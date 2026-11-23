@@ -36,7 +36,7 @@ class AnalyticsServiceTest {
         when(tasks.countByStatusAndArchivedFalse(TaskStatus.COMPLETED)).thenReturn(6L);
         when(tasks.countByStatusAndArchivedFalse(TaskStatus.IN_PROGRESS)).thenReturn(2L);
         when(tasks.countByStatusAndArchivedFalse(TaskStatus.YET_TO_START)).thenReturn(2L);
-        when(tasks.findByDeadlineBeforeAndStatusNotAndArchivedFalseOrderByDeadlineAsc(any(LocalDate.class), eq(TaskStatus.COMPLETED)))
+        when(tasks.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(any(LocalDate.class), any()))
                 .thenReturn(List.of(new Task()));
 
         AnalyticsService.Summary summary = service.summary();

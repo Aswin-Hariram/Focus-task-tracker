@@ -91,7 +91,12 @@ public class TaskService {
         }
     }
 
-    public List<Task> overdue() { return repository.findByDeadlineBeforeAndStatusNotAndArchivedFalseOrderByDeadlineAsc(LocalDate.now(), TaskStatus.COMPLETED); }
+    public static final List<TaskStatus> NON_OVERDUE_STATUSES = List.of(TaskStatus.COMPLETED, TaskStatus.BLOCKED);
+
+    public List<Task> overdue() {
+        return repository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(
+                LocalDate.now(), NON_OVERDUE_STATUSES);
+    }
     public List<Task> completed(String query, Long categoryId, LocalDate from, LocalDate to) {
         LocalDateTime start = from == null ? LocalDate.of(1970, 1, 1).atStartOfDay() : from.atStartOfDay();
         LocalDateTime before = to == null ? LocalDate.of(9999, 12, 31).atStartOfDay() : to.plusDays(1).atStartOfDay();

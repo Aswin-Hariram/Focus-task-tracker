@@ -2090,6 +2090,34 @@ class ProductivityApplicationTest {
         assertThat(updates.findById(initialUpdate.getId())).isEmpty();
     }
 
+    @Test
+    void blockedTaskIsNotConsideredOverdue() throws Exception {
+        Task task = createTask("Blocked Task Test", TaskStatus.IN_PROGRESS);
+        task.setDeadline(LocalDate.now().minusDays(2));
+        task = tasks.save(task);
+
+        // While IN_PROGRESS, past deadline means it's overdue
+        assertThat(task.isOverdue()).isTrue();
+        mvc.perform(get("/overdue"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Blocked Task Test")));
+
+        // Move to BLOCKED
+        mvc.perform(post("/tasks/{id}/status", task.getId())
+                        .param("status", "BLOCKED")
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isOk());
+
+        Task updated = tasks.findById(task.getId()).orElseThrow();
+        assertThat(updated.getStatus()).isEqualTo(TaskStatus.BLOCKED);
+        assertThat(updated.isOverdue()).isFalse();
+
+        // Overdue page should NOT include the blocked task
+        mvc.perform(get("/overdue"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Blocked Task Test"))));
+    }
+
     private Task createTask(String name, TaskStatus status) {
         Task task = new Task();
         task.setName(name); task.setDescription("Test task"); task.setCategory(category);

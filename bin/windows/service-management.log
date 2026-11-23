@@ -1,0 +1,104 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261124013722
+Username: ASWIN-PT8296\aswin-pt8296
+RunAs User: ASWIN-PT8296\aswin-pt8296
+Configuration Name: 
+Machine: ASWIN-PT8296 (Microsoft Windows NT 10.0.26200.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\Focus-task-tracker\bin\windows\focus.ps1 -Action install
+Process ID: 45900
+PSVersion: 5.1.26100.9711
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9711
+BuildVersion: 10.0.26100.9711
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is D:\Focus-task-tracker\bin\windows\service-management.log
+waiting for server to shut down.... done
+server stopped
+2026-11-24 01:37:30,655 INFO  - Installing service 'Focus Productivity Tracker (FocusTracker)'...
+2026-11-24 01:37:30,751 INFO  - Service 'Focus Productivity Tracker (FocusTracker)' was installed successfully.
+2026-11-24 01:37:31,366 INFO  - Starting service 'Focus Productivity Tracker (FocusTracker)'...
+2026-11-24 01:37:32,005 INFO  - Service 'Focus Productivity Tracker (FocusTracker)' started successfully.
+**********************
+Windows PowerShell transcript end
+End time: 20261124013732
+**********************
+**********************
+Windows PowerShell transcript start
+Start time: 20261124013845
+Username: ASWIN-PT8296\aswin-pt8296
+RunAs User: ASWIN-PT8296\aswin-pt8296
+Configuration Name: 
+Machine: ASWIN-PT8296 (Microsoft Windows NT 10.0.26200.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\Focus-task-tracker\bin\windows\focus.ps1 -Action stop
+Process ID: 30932
+PSVersion: 5.1.26100.9711
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9711
+BuildVersion: 10.0.26100.9711
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is D:\Focus-task-tracker\bin\windows\service-management.log
+2026-11-24 01:38:45,727 INFO  - Stopping service 'Focus Productivity Tracker (FocusTracker)'...
+2026-11-24 01:38:45,737 INFO  - Service 'Focus Productivity Tracker (FocusTracker)' stopped successfully.
+**********************
+Windows PowerShell transcript end
+End time: 20261124013845
+**********************
+**********************
+Windows PowerShell transcript start
+Start time: 20261124013905
+Username: ASWIN-PT8296\aswin-pt8296
+RunAs User: ASWIN-PT8296\aswin-pt8296
+Configuration Name: 
+Machine: ASWIN-PT8296 (Microsoft Windows NT 10.0.26200.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\Focus-task-tracker\bin\windows\focus.ps1 -Action start
+Process ID: 48180
+PSVersion: 5.1.26100.9711
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9711
+BuildVersion: 10.0.26100.9711
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is D:\Focus-task-tracker\bin\windows\service-management.log
+2026-11-24 01:39:06,073 INFO  - Starting service 'Focus Productivity Tracker (FocusTracker)'...
+2026-11-24 01:39:06,648 INFO  - Service 'Focus Productivity Tracker (FocusTracker)' started successfully.
+**********************
+Windows PowerShell transcript end
+End time: 20261124013906
+**********************
+**********************
+Windows PowerShell transcript start
+Start time: 20261124014431
+Username: ASWIN-PT8296\aswin-pt8296
+RunAs User: ASWIN-PT8296\aswin-pt8296
+Configuration Name: 
+Machine: ASWIN-PT8296 (Microsoft Windows NT 10.0.26200.0)
+Host Application: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\Focus-task-tracker\bin\windows\focus.ps1 -Action stop
+Process ID: 37348
+PSVersion: 5.1.26100.9711
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9711
+BuildVersion: 10.0.26100.9711
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is D:\Focus-task-tracker\bin\windows\service-management.log
+2026-11-24 01:44:32,539 INFO  - Stopping service 'Focus Productivity Tracker (FocusTracker)'...
+2026-11-24 01:44:32,551 INFO  - Service 'Focus Productivity Tracker (FocusTracker)' stopped successfully.
+**********************
+Windows PowerShell transcript end
+End time: 20261124014432
+**********************

@@ -1,0 +1,18 @@
+<service>
+  <id>FocusTracker</id>
+  <name>Focus Productivity Tracker</name>
+  <description>Focus productivity app with bundled PostgreSQL.</description>
+  <executable>C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot\bin\java.exe</executable>
+  <arguments>-jar "%BASE%\..\focus.jar" "--logging.file.name=%BASE%\logs\focus.log"</arguments>
+  <workingdirectory>%BASE%\..\..\productivity-app</workingdirectory>
+  <env name="APP_STORAGE_ROOT" value="%BASE%\..\..\productivity-app\storage"/>
+  <env name="APP_POSTGRES_DATA_DIR" value="%BASE%\..\..\productivity-app\postgres-data"/>
+  <env name="APP_STORAGE_DEFAULT_LOCATION" value="%BASE%\..\..\productivity-app\storage"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+  <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll"/>
+  <stoptimeout>60 sec</stoptimeout>
+  <onfailure action="restart" delay="15 sec"/>
+</service>

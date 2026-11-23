@@ -12,6 +12,9 @@ case "${OS_NAME}" in
     Linux*)
         exec "${SCRIPT_DIR}/linux/focus" "$@"
         ;;
+    MINGW*|MSYS*|CYGWIN*|Windows*)
+        exec powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "${SCRIPT_DIR}/windows/focus.ps1" -Action "${1:-status}"
+        ;;
     *)
         echo "Detected OS: ${OS_NAME}"
         if [[ -x "${SCRIPT_DIR}/linux/focus" ]]; then

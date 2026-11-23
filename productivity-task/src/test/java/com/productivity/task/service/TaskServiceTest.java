@@ -259,4 +259,32 @@ class TaskServiceTest {
         assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
         assertThat(task.getTotalTimeSpentSeconds()).isGreaterThanOrEqualTo(60L);
     }
+
+    @Test
+    void testOverdueExcludesCompletedAndBlocked() {
+        when(repository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(any(), eq(TaskService.NON_OVERDUE_STATUSES)))
+                .thenReturn(List.of());
+
+        List<Task> overdue = service.overdue();
+        assertThat(overdue).isEmpty();
+        verify(repository).findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(any(), eq(TaskService.NON_OVERDUE_STATUSES));
+    }
+
+    @Test
+    void testTaskIsOverdueProperty() {
+        Task task = new Task();
+        task.setDeadline(LocalDate.now().minusDays(1));
+
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        assertThat(task.isOverdue()).isTrue();
+
+        task.setStatus(TaskStatus.YET_TO_START);
+        assertThat(task.isOverdue()).isTrue();
+
+        task.setStatus(TaskStatus.COMPLETED);
+        assertThat(task.isOverdue()).isFalse();
+
+        task.setStatus(TaskStatus.BLOCKED);
+        assertThat(task.isOverdue()).isFalse();
+    }
 }

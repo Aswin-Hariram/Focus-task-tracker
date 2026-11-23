@@ -73,7 +73,11 @@ public class Task extends AuditableEntity {
     public void setIteration(int iteration) { this.iteration = Math.max(1, iteration); }
     public boolean isArchived() { return archived; }
     public void setArchived(boolean archived) { this.archived = archived; }
-    public boolean isOverdue() { return DateTimeUtils.isOverdue(deadline, LocalDate.now()) && status != TaskStatus.COMPLETED; }
+    public boolean isOverdue() {
+        return DateTimeUtils.isOverdue(deadline, LocalDate.now())
+                && status != TaskStatus.COMPLETED
+                && status != TaskStatus.BLOCKED;
+    }
     public Integer getBoardPosition() { return boardPosition; }
     public void setBoardPosition(Integer boardPosition) { this.boardPosition = boardPosition; }
     public int getAttachmentCount() { return attachmentCount; }

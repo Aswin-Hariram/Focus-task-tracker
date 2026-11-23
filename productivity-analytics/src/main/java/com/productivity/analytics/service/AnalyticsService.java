@@ -3,6 +3,7 @@ package com.productivity.analytics.service;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskRepository;
+import com.productivity.task.service.TaskService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -27,7 +28,8 @@ public class AnalyticsService {
         long completed = tasks.countByStatusAndArchivedFalse(TaskStatus.COMPLETED);
         long inProgress = tasks.countByStatusAndArchivedFalse(TaskStatus.IN_PROGRESS);
         long pending = tasks.countByStatusAndArchivedFalse(TaskStatus.YET_TO_START);
-        long overdue = tasks.findByDeadlineBeforeAndStatusNotAndArchivedFalseOrderByDeadlineAsc(LocalDate.now(), TaskStatus.COMPLETED).size();
+        long overdue = tasks.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(
+                LocalDate.now(), TaskService.NON_OVERDUE_STATUSES).size();
         int completionRate = total == 0 ? 0 : (int) Math.round(completed * 100.0 / total);
         return new Summary(total, completed, inProgress, pending, overdue, completionRate);
     }

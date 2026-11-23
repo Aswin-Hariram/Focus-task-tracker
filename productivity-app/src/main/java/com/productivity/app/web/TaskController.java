@@ -72,10 +72,10 @@ public class TaskController {
             counts.put(value.name(), 0L);
         }
         matches.forEach(task -> counts.merge(task.getStatus().name(), 1L, Long::sum));
-        var order = "recent".equals(sort)
+        Comparator<LocalDate> dateOrder = "due-desc".equals(sort) ? Comparator.reverseOrder() : Comparator.naturalOrder();
+        Comparator<Task> order = "recent".equals(sort)
                 ? Comparator.comparing(Task::getCreatedAt).reversed()
-                : Comparator.comparing(Task::getDeadline, Comparator.nullsLast(
-                        "due-desc".equals(sort) ? Comparator.<LocalDate>reverseOrder() : Comparator.naturalOrder()));
+                : Comparator.comparing(Task::getDeadline, Comparator.nullsLast(dateOrder));
         var filtered = matches.stream()
                 .filter(task -> status == null || task.getStatus() == status)
                 .sorted(order)

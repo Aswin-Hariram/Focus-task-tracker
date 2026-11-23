@@ -163,7 +163,9 @@ public class DashboardController {
             long completed = taskRepository.countByStatusAndArchivedFalse(TaskStatus.COMPLETED);
             long inProgress = taskRepository.countByStatusAndArchivedFalse(TaskStatus.IN_PROGRESS);
             long pending = taskRepository.countByStatusAndArchivedFalse(TaskStatus.YET_TO_START);
-            long overdue = taskRepository.findByDeadlineBeforeAndStatusNotAndArchivedFalseOrderByDeadlineAsc(LocalDate.now(), TaskStatus.COMPLETED).size();
+            long overdue = tasks != null ? tasks.overdue().size()
+                    : taskRepository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(
+                            LocalDate.now(), TaskService.NON_OVERDUE_STATUSES).size();
             int completionRate = total == 0 ? 0 : (int) Math.round(completed * 100.0 / total);
             return new SummaryView(total, completed, inProgress, pending, overdue, completionRate);
         }

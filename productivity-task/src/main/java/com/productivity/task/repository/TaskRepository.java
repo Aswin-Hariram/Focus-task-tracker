@@ -17,6 +17,7 @@ import org.springframework.data.repository.query.Param;
 public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findByPlannedDateAndArchivedFalseOrderByPriorityDescCreatedAtAsc(LocalDate date);
     List<Task> findByStatusAndArchivedFalseOrderByCompletedAtDesc(TaskStatus status);
+    List<Task> findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(LocalDate date, java.util.Collection<TaskStatus> statuses);
     List<Task> findByDeadlineBeforeAndStatusNotAndArchivedFalseOrderByDeadlineAsc(LocalDate date, TaskStatus status);
     List<Task> findByTimerStatus(TaskTimerStatus timerStatus);
     Optional<Task> findFirstByTimerStatus(TaskTimerStatus timerStatus);
