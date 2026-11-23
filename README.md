@@ -100,8 +100,11 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 ```
 
 ```bash
-# Universal CLI & Service controller:
+# Universal CLI & Service controller (macOS, Linux, Windows):
 ./bin/focus {run|start|stop|restart|status|logs|update|uninstall}
+
+# Windows Service (Command Prompt or PowerShell):
+.\bin\windows\focus.bat {install|start|stop|restart|status|uninstall}
 
 # Standalone Updaters:
 ./bin/update             # macOS & Linux auto-dispatcher
@@ -112,7 +115,7 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 ./bin/mac/Focus-Uninstall # Native universal Mach-O binary (macOS)
 ```
 
-For full details, see [`bin/README.md`](file:///Users/aswinhariram/My%20Creativity/Productivity_Management/personal-productivity-tracker/bin/README.md).
+For full details, see [`bin/README.md`](file:///Users/aswinhariram/My%20Creativity/Productivity_Management/personal-productivity-tracker/bin/README.md) and [`bin/windows/README.md`](file:///Users/aswinhariram/My%20Creativity/Productivity_Management/personal-productivity-tracker/bin/windows/README.md).
 
 ## Tests
 
