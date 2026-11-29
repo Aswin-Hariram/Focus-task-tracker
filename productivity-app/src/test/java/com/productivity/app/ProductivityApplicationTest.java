@@ -2004,6 +2004,7 @@ class ProductivityApplicationTest {
         var originalMove = activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(),
                 category.getName(), category.getColor(), TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
                 TaskStatus.YET_TO_START, originalStart, null));
+        var persistedStart = activity.findById(originalMove.getId()).orElseThrow().getOccurredAt();
         String edit = "/tasks/" + task.getId() + "/progress/activity/" + originalMove.getId() + "/edit";
         mvc.perform(post("/tasks/{id}/status", task.getId()).param("status", "COMPLETED"))
                 .andExpect(status().is3xxRedirection());
@@ -2032,7 +2033,7 @@ class ProductivityApplicationTest {
         assertThat(iterations.findByTaskIdAndIterationNumber(task.getId(), 2).orElseThrow().getStartedAt())
                 .isEqualTo(restartDate);
         assertThat(activity.findById(originalMove.getId()).orElseThrow().getOccurredAt())
-                .isEqualTo(originalMove.getOccurredAt());
+                .isEqualTo(persistedStart);
         assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()).get(0)).satisfies(event -> {
             assertThat(event.getPreviousStatus()).isEqualTo(TaskStatus.COMPLETED);
             assertThat(event.getOccurredAt()).isEqualTo(restartDate);
