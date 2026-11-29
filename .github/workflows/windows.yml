@@ -49,6 +49,15 @@ jobs:
 
           Invoke-FocusCommand 'focus' @('start')
           Wait-ForDashboard
+          $pidFile = '.\productivity-app\postgres-data\postmaster.pid'
+          $oldPostgres = Get-Content -LiteralPath $pidFile
+          if ($oldPostgres[3] -ne '5436') { throw 'Expected bundled PostgreSQL on port 5436.' }
+          Invoke-FocusCommand 'focus' @('start')
+          Wait-ForDashboard
+          $newPostgres = Get-Content -LiteralPath $pidFile
+          if ($newPostgres[0] -eq $oldPostgres[0] -or $newPostgres[3] -ne '5436') {
+            throw 'The replacement service did not start a new PostgreSQL process on port 5436.'
+          }
           Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/board' -TimeoutSec 10 | Out-Null
           $settings = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings' -TimeoutSec 10
           if ($settings.Content -notmatch 'id="focusFolder"' -or $settings.Content -match 'id="focusBrowse"') {

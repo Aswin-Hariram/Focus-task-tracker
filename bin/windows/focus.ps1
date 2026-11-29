@@ -9,6 +9,8 @@ $wrapper = Join-Path $PSScriptRoot 'FocusService.exe'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $jar = Join-Path $root 'bin/focus.jar'
 $configPath = Join-Path $PSScriptRoot 'FocusService.xml'
+$postgresData = Join-Path $root 'productivity-app\postgres-data'
+$artifact = Join-Path $root 'productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar'
 
 function Get-FocusService {
     Get-Service -Name $serviceName -ErrorAction SilentlyContinue
@@ -50,7 +52,7 @@ function Build-FocusJar {
         $env:JAVA_HOME = Split-Path $javaBin -Parent
     }
 
-    Write-Host 'Building the Windows Focus JAR. The first build may take a few minutes.'
+    Write-Host 'Building the Windows Focus JAR.'
     Push-Location -LiteralPath $root
     try {
         & $maven.Source -B -Pwindows-x64 -DskipTests clean package
@@ -59,14 +61,20 @@ function Build-FocusJar {
         Pop-Location
     }
 
-    $artifact = Join-Path $root 'productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar'
     if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) {
         throw "Maven completed but the expected JAR was missing: $artifact"
     }
+}
+
+function Publish-FocusJar {
     $temporary = "$jar.$PID.tmp"
     try {
         [IO.File]::Copy($artifact, $temporary, $true)
-        [IO.File]::Move($temporary, $jar)
+        if ([IO.File]::Exists($jar)) {
+            [IO.File]::Replace($temporary, $jar, [NullString]::Value)
+        } else {
+            [IO.File]::Move($temporary, $jar)
+        }
     } finally {
         [IO.File]::Delete($temporary)
     }
@@ -93,15 +101,43 @@ function Install-FocusWrapper {
     }
 }
 
-function Initialize-FocusDependencies {
-    if ([IO.File]::Exists($jar) -and [IO.File]::Exists($wrapper)) { return }
-
-    $lock = [IO.File]::Open("$wrapper.bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+function Stop-FocusPostgres {
+    $pidFile = Join-Path $postgresData 'postmaster.pid'
     try {
-        if (-not [IO.File]::Exists($jar)) { Build-FocusJar }
-        if (-not [IO.File]::Exists($wrapper)) { Install-FocusWrapper }
-    } finally {
-        $lock.Dispose()
+        $lines = [IO.File]::ReadAllLines($pidFile)
+    } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {
+        return
+    }
+    $postgresPid = 0
+    $startedAt = 0L
+    if ($lines.Length -lt 3 -or -not [int]::TryParse($lines[0], [ref]$postgresPid) -or
+        $postgresPid -le 0 -or -not [long]::TryParse($lines[2], [ref]$startedAt) -or
+        [IO.Path]::GetFullPath($lines[1]) -ne $postgresData) {
+        throw "Could not verify the PostgreSQL instance recorded in $pidFile."
+    }
+
+    $postgres = Get-Process -Id $postgresPid -ErrorAction SilentlyContinue
+    if (-not $postgres -or $postgres.ProcessName -ne 'postgres') { return }
+    $processStart = ([DateTimeOffset]$postgres.StartTime).ToUnixTimeSeconds()
+    if ([Math]::Abs($processStart - $startedAt) -gt 5) { return }
+
+    $pgCtl = Join-Path (Split-Path -Parent $postgres.Path) 'pg_ctl.exe'
+    Write-Host 'Stopping the PostgreSQL instance for this Focus checkout.'
+    & $pgCtl stop -D $postgresData -m fast -w -t 60
+    if ($LASTEXITCODE -ne 0) { throw "Bundled PostgreSQL did not stop. See $pidFile." }
+}
+
+function Remove-FocusService([System.ServiceProcess.ServiceController]$Service) {
+    Set-FocusServiceState $Service $false
+    $Service.Dispose()
+    Stop-FocusPostgres
+    Invoke-Wrapper 'uninstall'
+
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    while ($registered = Get-FocusService) {
+        $registered.Dispose()
+        if ([DateTime]::UtcNow -ge $deadline) { throw 'Windows has not released the old FocusTracker registration.' }
+        Start-Sleep -Milliseconds 250
     }
 }
 
@@ -143,8 +179,8 @@ try {
         exit 0
     }
 
-    $service = Get-FocusService
     if ($Action -eq 'status') {
+        $service = Get-FocusService
         if ($service) { Write-Output "${serviceName}: $($service.Status)" }
         else { Write-Output "${serviceName}: Not installed" }
         exit 0
@@ -155,7 +191,6 @@ try {
         if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
             throw 'Bundled PostgreSQL requires the Microsoft Visual C++ Redistributable (x64). Install it from https://aka.ms/vc14/vc_redist.x64.exe and retry.'
         }
-        Initialize-FocusDependencies
     }
 
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -167,7 +202,20 @@ try {
         exit $process.ExitCode
     }
 
+    $lock = [IO.File]::Open("$wrapper.bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    $service = Get-FocusService
     if ($Action -in 'install', 'start') {
+        $publishJar = $Action -eq 'start' -or -not [IO.File]::Exists($jar)
+        if ($publishJar) { Build-FocusJar }
+        if (-not [IO.File]::Exists($wrapper)) { Install-FocusWrapper }
+        if ($Action -eq 'start') {
+            if ($service) {
+                Remove-FocusService $service
+            } else {
+                Stop-FocusPostgres
+            }
+        }
+        if ($publishJar) { Publish-FocusJar }
         Install-FocusService
         $service = Get-FocusService
     }
@@ -187,9 +235,7 @@ try {
             Set-FocusServiceState $service $true
         }
         'uninstall' {
-            Set-FocusServiceState $service $false
-            $service.Dispose()
-            Invoke-Wrapper 'uninstall'
+            Remove-FocusService $service
             Write-Output "${serviceName}: Uninstalled"
             exit 0
         }
@@ -200,4 +246,6 @@ try {
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
+} finally {
+    if ($lock) { $lock.Dispose() }
 }

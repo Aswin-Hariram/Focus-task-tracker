@@ -18,7 +18,7 @@ final class EmbeddedPostgresSupport {
         Path storageRoot = storageRoot();
         System.setProperty("app.storage.root", storageRoot.toString());
         Path dataDirectory = postgresDataDirectory(storageRoot);
-        int port = parsePort(environment("EMBEDDED_POSTGRES_PORT", "5433"));
+        int port = parsePort(environment("EMBEDDED_POSTGRES_PORT", "5436"));
 
         try {
             postgres = EmbeddedPostgres.builder()

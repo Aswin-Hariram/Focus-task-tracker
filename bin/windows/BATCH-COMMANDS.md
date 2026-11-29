@@ -12,18 +12,16 @@ without elevation.
 
 | Command | What it does |
 | --- | --- |
-| `focus.bat start` | Builds the Windows JAR and downloads WinSW if missing, then registers and starts the service as needed. Double-clicking runs this command. |
+| `focus.bat start` | Builds a fresh Windows JAR, stops and unregisters the old service, then registers and starts its replacement with bundled PostgreSQL. Double-clicking runs this command. |
 | `focus.bat stop` | Stops the service while keeping it registered for automatic startup. |
 | `focus.bat refresh` | Stops and starts the installed service to reload the existing JAR and saved module settings. `restart` is an alias. |
 | `focus.bat status` | Reports the current service state or whether it is uninstalled. |
-| `focus.bat install` | Runs the same setup and service startup as `start`. |
+| `focus.bat install` | Installs and starts the service if needed, building the JAR when it is missing. |
 | `focus.bat uninstall` | Stops the service and removes its registration. PostgreSQL data and attachments are preserved. |
 | `focus.bat help` | Prints the available commands. |
 
-To replace the JAR after pulling changes, build the new Windows JAR from the
-repository root with `mvn -Pwindows-x64 clean verify`. Then run `focus.bat stop`, copy the new JAR over
-`bin\focus.jar`, and run `focus.bat start`. Uninstall the service before
-moving the checkout to a different path.
+After pulling changes, run `focus.bat start` to rebuild and replace the service.
+Uninstall the service before moving the checkout to a different path.
 
 ## modules.bat
 

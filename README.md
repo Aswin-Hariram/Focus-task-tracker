@@ -40,7 +40,7 @@ mvn -pl productivity-app -am spring-boot:run -Dwithout-board -Dwithout-overdue -
 
 Open [http://localhost:8484](http://localhost:8484). On the first local launch, the application creates a small set of editable starter records. Set `APP_SEED_DEMO_DATA=false` to begin with an empty database.
 
-PostgreSQL data persists under `postgres-data/` (separate from the `storage/` directory). The bundled server listens on local port `5433` by default and stops cleanly with the application. Flyway creates and validates the schema automatically.
+PostgreSQL data persists under `postgres-data/` (separate from the `storage/` directory). The bundled server listens on local port `5436` by default and stops cleanly with the application. Flyway creates and validates the schema automatically.
 
 To run the packaged application:
 
@@ -48,7 +48,7 @@ To run the packaged application:
 java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar
 ```
 
-Use another local database port when `5433` is occupied:
+Use another local database port when `5436` is occupied:
 
 ```bash
 EMBEDDED_POSTGRES_PORT=5544 java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar
@@ -75,7 +75,7 @@ java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar
 | `APP_POSTGRES_DATA_DIR` | `./postgres-data` | Bundled PostgreSQL database directory |
 | `APP_SEED_DEMO_DATA` | `true` locally, `false` in prod | Starter records |
 | `APP_EMBEDDED_POSTGRES_ENABLED` | `true` | Start bundled PostgreSQL; set to `false` for an external database |
-| `EMBEDDED_POSTGRES_PORT` | `5433` | Bundled PostgreSQL local port |
+| `EMBEDDED_POSTGRES_PORT` | `5436` | Bundled PostgreSQL local port |
 | `DB_URL` | unset locally | External PostgreSQL JDBC URL; setting it bypasses bundled PostgreSQL |
 | `DB_USERNAME` | `postgres` locally | External database username |
 | `DB_PASSWORD` | empty locally | Database password |

@@ -27,7 +27,7 @@ if [[ ! -f "${JAR_PATH}" ]]; then
 fi
 
 SERVER_PORT="${SERVER_PORT:-8484}"
-EMBEDDED_POSTGRES_PORT="${EMBEDDED_POSTGRES_PORT:-5433}"
+EMBEDDED_POSTGRES_PORT="${EMBEDDED_POSTGRES_PORT:-5436}"
 LOG_DIR="${HOME}/Library/Logs/Focus"
 
 echo "=== Installing Focus as a macOS LaunchAgent ==="

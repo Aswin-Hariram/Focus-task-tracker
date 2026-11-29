@@ -43,17 +43,17 @@ bin\windows\focus.bat start
 bin\windows\focus.bat status
 ```
 
-On the first start, the script builds `bin\focus.jar` with the `windows-x64`
-Maven profile and downloads and verifies WinSW 2.12.0 as
-`bin\windows\FocusService.exe` if those files are missing. It reuses files
-already in place. Accept the administrator prompt to register and start the service.
+Accept the administrator prompt. Each start builds a fresh Windows JAR before
+stopping the existing service, shuts down its bundled PostgreSQL, and replaces
+the service registration. The replacement uses the same database and attachment
+directories. The script downloads and verifies WinSW 2.12.0 if it is missing.
 The status command should report
 `FocusTracker: Running`. Open [Focus](http://localhost:8484) once the app has
 started.
 
 If the service reports `Running` but the page does not load, check
 `bin\windows\logs\focus.log` and `bin\windows\logs\FocusService.err.log`.
-The default ports are `8484` for the app and `5433` for bundled PostgreSQL.
+The default ports are `8484` for the app and `5436` for bundled PostgreSQL.
 If the logs show an access error, check that LocalService can read the JDK,
 JAR, wrapper, and configuration. The installer grants it modify access to
 the logs, storage, and PostgreSQL data directories.
