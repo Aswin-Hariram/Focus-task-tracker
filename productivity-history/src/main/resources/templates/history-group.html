@@ -1,12 +1,130 @@
   <section class="history-group" th:fragment="activityGroup(group)">
-    <header>
+    <header class="history-group-header">
       <h2 th:text="${(group.key == historyToday ? 'Today · ' : (group.key == yesterday ? 'Yesterday · ' : '')) + #temporals.format(group.key, 'd MMM yyyy')}">Today</h2>
-      <span th:text="${group.value.size() + (group.value.size() == 1 ? ' activity' : ' activities')}">1 activity</span>
+      <span class="history-group-count" th:text="${group.value.size() + (group.value.size() == 1 ? ' activity' : ' activities')}">1 activity</span>
     </header>
-    <ul class="history-rows surface">
+
+    <!-- Timeline Track (Matches Task Timeline structure) -->
+    <ol class="history-timeline-track" th:if="${timeline}">
+      <li th:each="item : ${group.value}"
+          class="history-timeline-item"
+          th:classappend="${item.action}"
+          th:data-timeline-status="${item.status?.name()}"
+          th:data-timeline-action="${item.action?.name()}">
+        <span class="history-timeline-icon" aria-hidden="true">
+          <svg><use th:href="@{'/images/icons.svg#' + ${item.action.icon}}"/></svg>
+        </span>
+
+        <!-- Work session card matching task details page -->
+        <div th:if="${item.action?.name() == 'SESSION'}"
+             class="history-timeline-card timeline-work-sessions"
+             th:aria-current="${item.id == selected?.id ? 'true' : null}">
+          <a class="history-timeline-select"
+             th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${item.id},view=${view})}"
+             th:data-select-event="${item.id}"
+             th:aria-label="${'Select ' + item.taskName + ' work session'}"></a>
+          <div class="timeline-work-header">
+            <span>
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>
+              <strong th:text="${item.sessions.size() > 1 ? 'Work sessions (' + item.sessions.size() + ')' : 'Work session'}">Work sessions</strong>
+              <strong class="history-timeline-task" th:text="${'· ' + item.taskName}">· Task name</strong>
+              <span class="history-category"><i th:style="'--category-color:' + ${item.categoryColor}"></i><span th:text="${item.categoryName}">Daily Tasks</span></span>
+            </span>
+            <span class="timeline-work-duration-total" th:text="|Total: ${item.sessionDuration != null ? item.sessionDuration : item.label}|">Total: 0s</span>
+          </div>
+          <ol class="timeline-work-list" th:if="${!item.sessions.isEmpty()}">
+            <li th:each="workLog, sItem : ${item.sessions}">
+              <span class="timeline-work-icon" aria-hidden="true">
+                <svg class="btn-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z"/></svg>
+              </span>
+              <div class="timeline-work-details">
+                <strong th:text="${item.sessions.size() > 1 ? 'Session ' + sItem.count : 'Session'}">Session 1</strong>
+                <div class="timeline-work-dates">
+                  <time th:datetime="${workLog.startedAt}" th:text="${#temporals.format(workLog.startedAt, 'hh:mm a')}">Start</time>
+                  <span aria-hidden="true">–</span>
+                  <time th:datetime="${workLog.endedAt}"
+                        th:text="${#temporals.format(workLog.endedAt, workLog.startedAt.toLocalDate().equals(workLog.endedAt.toLocalDate()) ? 'hh:mm a' : 'd MMM, hh:mm a')}">End</time>
+                </div>
+                <p th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</p>
+              </div>
+              <strong class="timeline-work-duration" th:text="${workLog.formattedDuration}">0s</strong>
+            </li>
+          </ol>
+          <div class="timeline-work-list" th:if="${item.sessions.isEmpty()}">
+            <div class="timeline-work-item">
+              <span class="timeline-work-icon" aria-hidden="true">
+                <svg class="btn-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z"/></svg>
+              </span>
+              <div class="timeline-work-details">
+                <strong>Session</strong>
+                <div class="timeline-work-dates">
+                  <time th:if="${item.sessionStartedAt != null}" th:datetime="${item.sessionStartedAt}"
+                        th:text="${#temporals.format(item.sessionStartedAt, 'hh:mm a')}">Start</time>
+                  <span th:if="${item.sessionStartedAt != null}" aria-hidden="true">–</span>
+                  <time th:datetime="${item.occurredAt}" th:text="${#temporals.format(item.occurredAt, 'hh:mm a')}">End</time>
+                </div>
+                <p th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}">Session note</p>
+              </div>
+              <strong class="timeline-work-duration" th:text="${item.sessionDuration != null ? item.sessionDuration : item.label}">0s</strong>
+            </div>
+          </div>
+          <div class="history-timeline-footer">
+            <time class="history-timeline-time" th:datetime="${item.occurredAt}">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
+              <span th:text="${#temporals.format(item.occurredAt, 'hh:mm a')}">10:24 AM</span>
+            </time>
+            <a th:if="${item.action?.name() != 'DELETED'}"
+               class="history-timeline-action-hint"
+               th:href="@{/tasks/{id}(id=${item.taskId})}">
+              <span>View details</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <!-- Standard Timeline Card (for other activities) -->
+        <div th:unless="${item.action?.name() == 'SESSION'}"
+             class="history-timeline-card"
+             th:aria-current="${item.id == selected?.id ? 'true' : null}">
+          <a class="history-timeline-select"
+             th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${item.id},view=${view})}"
+             th:data-select-event="${item.id}"
+             th:aria-label="${'Select ' + item.taskName + ' activity'}"></a>
+          <div class="history-timeline-card-header">
+            <div class="history-timeline-entry">
+              <strong class="history-timeline-task" th:text="${item.taskName}">Task name</strong>
+              <div class="history-timeline-summary">
+                <span th:text="${item.summary}">Task created</span>
+                <span class="history-timeline-transition" th:if="${item.previousStatus != null}" th:text="${'(From ' + item.previousStatus.label + ')'}">(From Yet to start)</span>
+              </div>
+            </div>
+            <div class="history-timeline-meta">
+              <span class="history-badge" th:text="${item.label}">Created</span>
+              <span class="history-category"><i th:style="'--category-color:' + ${item.categoryColor}"></i><span th:text="${item.categoryName}">Work</span></span>
+            </div>
+          </div>
+          <p class="history-timeline-note" th:if="${!#strings.isEmpty(item.note)}" th:text="${item.note}">Note</p>
+          <div class="history-timeline-footer">
+            <time class="history-timeline-time" th:datetime="${item.occurredAt}">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
+              <span th:text="${#temporals.format(item.occurredAt, 'hh:mm a')}">10:24 AM</span>
+            </time>
+            <a th:if="${item.action?.name() != 'DELETED'}"
+               class="history-timeline-action-hint"
+               th:href="@{/tasks/{id}(id=${item.taskId})}">
+              <span>View details</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+          </div>
+        </div>
+      </li>
+    </ol>
+
+    <!-- Standard List View -->
+    <ul class="history-rows surface" th:unless="${timeline}">
       <li th:each="item : ${group.value}">
         <a class="history-row" th:classappend="${item.action}" th:data-select-event="${item.id}"
-           th:href="@{/history(query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},event=${item.id},view=${view})}"
+           th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${item.id},view=${view})}"
            th:aria-current="${item.id == selected?.id ? 'true' : null}">
           <span class="history-icon" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${item.action.icon}}"/></svg></span>
           <span class="history-row-title"><strong th:text="${item.taskName}">Task</strong><small th:text="${item.summary}">Task created</small></span>

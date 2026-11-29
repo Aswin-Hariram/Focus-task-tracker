@@ -2,6 +2,7 @@ package com.productivity.overdue.controller;
 
 import com.productivity.category.service.CategoryService;
 import com.productivity.overdue.service.OverdueService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 
 @Controller
+@ConditionalOnProperty(name = "focus.modules.overdue", havingValue = "true", matchIfMissing = true)
 public class OverdueController {
     private final OverdueService overdue;
     private final CategoryService categories;

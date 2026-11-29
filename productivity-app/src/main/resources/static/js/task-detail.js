@@ -1,4 +1,24 @@
 (() => {
+  const resourceLinksTab = document.getElementById('taskResourceLinksTab');
+  const resourceLinkComposer = document.getElementById('taskLinkComposer');
+  const resourceAddLink = document.getElementById('taskResourceAddLink');
+  if (resourceLinksTab && resourceLinkComposer && resourceAddLink && typeof bootstrap !== 'undefined') {
+    const composer = bootstrap.Collapse.getOrCreateInstance(resourceLinkComposer, { toggle: false });
+    resourceAddLink.addEventListener('click', () => {
+      bootstrap.Tab.getOrCreateInstance(resourceLinksTab).show();
+      composer.show();
+      if (resourceLinkComposer.classList.contains('show')) document.getElementById('linkLabel')?.focus();
+    });
+    resourceLinkComposer.addEventListener('shown.bs.collapse', () => {
+      resourceAddLink.setAttribute('aria-expanded', 'true');
+      document.getElementById('linkLabel')?.focus();
+    });
+    resourceLinkComposer.addEventListener('hidden.bs.collapse', () => {
+      resourceAddLink.setAttribute('aria-expanded', 'false');
+    });
+    resourceLinksTab.addEventListener('hidden.bs.tab', () => composer.hide());
+  }
+
   const timeline = document.querySelector('.task-detail');
   const timelineModal = document.getElementById('timelineEntryModal');
   if (timeline && timelineModal && typeof bootstrap !== 'undefined') {
@@ -7,7 +27,7 @@
     let opener;
     timeline.addEventListener('click', (event) => {
       const card = event.target.closest('[data-timeline-card]');
-      if (!card || (event.target.closest('a, button, summary, form, details') &&
+      if (!card || (event.target.closest('a, button, summary, form, details, .dropdown-menu') &&
           !event.target.closest('[data-timeline-open]'))) return;
 
       opener = card.querySelector('[data-timeline-open]');
@@ -57,6 +77,14 @@
         link.select();
         feedback.textContent = 'The link is selected. Copy it using your keyboard or device menu.';
       }
+    });
+  }
+
+  const reworkPlanned = document.getElementById('reworkPlannedDate');
+  const reworkDeadline = document.getElementById('reworkDeadline');
+  if (reworkPlanned && reworkDeadline) {
+    reworkPlanned.addEventListener('change', () => {
+      reworkDeadline.min = reworkPlanned.value;
     });
   }
 
@@ -145,7 +173,6 @@
     const btnStartLabel = document.getElementById('btnTimerStartLabel');
     const formStart = document.getElementById('formTimerStart');
     const formPause = document.getElementById('formTimerPause');
-    const formStop = document.getElementById('formTimerStop');
 
     const formatTimerDigits = (secs) => {
       const s = Math.max(0, Math.floor(secs));
@@ -223,6 +250,7 @@
     formStart?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
+        if (timerStatus === 'STOPPED' && !(await window.captureTimerNote(formStart, true))) return;
         const data = await postTimerAction(formStart);
         timerStarted = data.timerStartedAtMillis ?? Date.now();
         timerAccumulated = data.timerAccumulatedSeconds || 0;
@@ -249,24 +277,6 @@
       } catch (err) {
         console.error('Error pausing timer:', err);
         formPause.submit();
-      }
-    });
-
-    formStop?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        const data = await postTimerAction(formStop);
-        timerStarted = null;
-        timerAccumulated = 0;
-        totalSeconds = data.totalTimeSpentSeconds || 0;
-        updateUIState('STOPPED');
-        if (window.showToast) window.showToast(`Timer stopped. Total time: ${data.formattedTotalTime}`, 'success');
-        if (window.syncGlobalTimer) window.syncGlobalTimer();
-        // Reload page after brief delay to show recorded time sessions in timeline/history
-        setTimeout(() => window.location.reload(), 700);
-      } catch (err) {
-        console.error('Error stopping timer:', err);
-        formStop.submit();
       }
     });
   }

@@ -2,6 +2,7 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="utf-8">
+  <link rel="icon" type="image/svg+xml" th:href="@{/images/focus-logo.svg}">
   <script>
     (function() {
       try {
@@ -17,7 +18,7 @@
   <meta name="color-scheme" content="light dark">
   <title>Focus Fresh v1.0.0 — Download &amp; Setup</title>
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
-  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.40')}">
   <style>
     :root {
       --ff-primary: #2563eb;
@@ -97,9 +98,6 @@
     }
     .brand-mark-square {
       width: 2rem; height: 2rem;
-      background: var(--ff-primary); color: #fff;
-      display: inline-flex; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 1.1rem; border-radius: 0.45rem;
       flex-shrink: 0;
     }
     .nav-pill-active {
@@ -892,7 +890,7 @@
 <nav class="site-nav py-2">
   <div class="container-xl d-flex align-items-center justify-content-between gap-3">
     <a th:href="@{/dashboard}" class="d-flex align-items-center gap-2 text-decoration-none">
-      <span class="brand-mark-square">F</span>
+      <img class="brand-mark-square" th:src="@{/images/focus-logo.svg}" width="32" height="32" alt="">
       <span class="fw-bold text-dark fs-6">Focus Fresh</span>
       <span class="badge bg-light text-secondary border ms-1" style="font-size:0.72rem;font-weight:600;">v1.0.0</span>
     </a>
@@ -1303,38 +1301,15 @@
               <svg width="28" height="28" viewBox="0 0 88 88" fill="currentColor"><path d="M0 12.4L35.7 7.6V42H0zM40.3 6.9L88 0v42H40.3zM0 46h35.7v34.4L0 75.6zM40.3 46H88V88L40.3 81.1z"/></svg>
             </div>
             <h3 class="fs-5 fw-bold text-dark mb-1">Focus for Windows</h3>
-            <p class="text-secondary small mb-4">Native 64-bit Windows distribution with automated Setup installer, prior version cleanup, auto-starting background service, and desktop shortcuts.</p>
-
-            <a th:href="@{/download/file/win-setup}" class="dl-btn-primary mb-1">
-              <span class="d-inline-flex align-items-center gap-2">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
-                Download Setup Installer (.exe)
-              </span>
-              <span class="dl-btn-size">88.5 MB</span>
-            </a>
-            <div class="rec-note mb-3"><span class="rec-dot">●</span> Recommended for Windows — 1-Click Automated Setup</div>
-
-            <div class="d-flex flex-column gap-2 mb-4">
-              <a th:href="@{/download/file/win-zip}" class="dl-btn-secondary">
-                <span class="d-inline-flex align-items-center gap-2">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                  Windows Portable Distribution (.zip)
-                </span>
-                <span class="dl-btn-size-sm">88.5 MB</span>
-              </a>
-              <a th:href="@{/download/file/win-exe}" class="dl-btn-secondary">
-                <span class="d-inline-flex align-items-center gap-2">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                  Focus Silent GUI Launcher (Focus.exe)
-                </span>
-                <span class="dl-btn-size-sm">2.5 KB</span>
-              </a>
-              <a th:href="@{/download/file/win-console}" class="dl-btn-secondary">
-                <span class="d-inline-flex align-items-center gap-2">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-                  Focus Console Launcher (.exe)
-                </span>
-                <span class="dl-btn-size-sm">2.5 KB</span>
+            <p class="text-secondary small mb-4">Build Focus from source and run it as a Windows service with bundled PostgreSQL.</p>
+            <a href="https://github.com/Aswin-Hariram/Focus-task-tracker/blob/HEAD/bin/windows/README.md"
+               class="dl-btn-primary mb-4">Windows setup guide</a>
+            <div class="d-flex flex-column gap-2 mb-4"
+                 th:unless="${releases.?[platform == 'Windows' and available].isEmpty()}">
+              <a th:each="release : ${releases.?[platform == 'Windows' and available]}"
+                 th:href="@{/download/file/{key}(key=${release.key})}" class="dl-btn-secondary">
+                <span th:text="${release.name}"></span>
+                <span class="dl-btn-size-sm" th:text="${release.displaySize}"></span>
               </a>
             </div>
 
@@ -1345,59 +1320,21 @@
               </div>
               <ul class="req-list">
                 <li><svg class="req-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> 64-bit Windows 10 or Windows 11</li>
-                <li><svg class="req-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Java 17+ (or bundled portable runtime)</li>
-                <li><svg class="req-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> No external database needed (embedded PostgreSQL)</li>
+                <li><svg class="req-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> 64-bit Java 17 JDK, Maven, and Git</li>
+                <li><svg class="req-check" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Microsoft Visual C++ Redistributable (x64)</li>
               </ul>
             </div>
           </div>
         </div>
         <div class="col-lg-7">
           <div class="platform-right-card">
-            <h4 class="fs-5 fw-bold text-dark mb-4">Step-by-Step Windows Setup Instructions</h4>
-
-            <div class="step-item">
-              <div class="step-badge">1</div>
-              <div class="flex-grow-1">
-                <div class="step-icon-chip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> 1-Click Setup</div>
-                <div class="step-title">Run Focus-1.0.0-Setup.exe</div>
-                <p class="step-desc">Double-click <code>Focus-1.0.0-Setup.exe</code>. If a previous version of Focus is detected, the installer will prompt to cleanly delete it and start a fresh installation.</p>
-              </div>
-            </div>
-
-            <div class="step-item">
-              <div class="step-badge">2</div>
-              <div class="flex-grow-1">
-                <div class="step-icon-chip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Automated Setup</div>
-                <div class="step-title">Zero-Configuration Installation &amp; Shortcuts</div>
-                <p class="step-desc">The installer deploys application files, creates Start Menu and Desktop shortcuts, and registers an uninstaller in Windows Apps &amp; Features.</p>
-              </div>
-            </div>
-
-            <div class="step-item">
-              <div class="step-badge">3</div>
-              <div class="flex-grow-1">
-                <div class="step-icon-chip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg> Auto Service</div>
-                <div class="step-title">Automatic Background Service &amp; Dashboard Launch</div>
-                <p class="step-desc">The installer automatically configures and starts the <code>FocusProductivityTracker</code> scheduled task service on port 8484 and opens <a href="http://localhost:8484" target="_blank" rel="noopener">http://localhost:8484</a> in your default browser. Zero PowerShell or command prompt steps required!</p>
-              </div>
-            </div>
-
-            <div class="step-item">
-              <div class="step-badge">4</div>
-              <div class="flex-grow-1">
-                <div class="step-icon-chip"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82"/></svg> Management</div>
-                <div class="step-title">Service Control &amp; Uninstall (Optional)</div>
-                <p class="step-desc mb-1">Focus runs silently in the background on startup. To inspect status, stop, or manage via command line:</p>
-                <div class="cmd-box">
-                  <code>.\bin\win\focus.bat status</code>
-                  <button class="cmd-copy-btn" onclick="copySnippetText(this,'.\\bin\\win\\focus.bat status')">
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                    Copy
-                  </button>
-                </div>
-                <p class="step-footnote">To stop: <code>.\bin\win\focus.bat stop</code> | To uninstall: Windows Settings &gt; Apps or <code>.\bin\win\uninstall.bat</code></p>
-              </div>
-            </div>
+            <h4 class="fs-5 fw-bold text-dark mb-4">Run Focus on Windows</h4>
+            <ol>
+              <li class="mb-2">Install the prerequisites and clone the repository using the Windows setup guide.</li>
+              <li class="mb-2">From the checkout, run <code>bin\windows\focus.bat start</code> and accept the administrator prompt. The first startup builds the app and downloads the service wrapper.</li>
+              <li class="mb-2">Check <code>bin\windows\focus.bat status</code> and open <a href="http://localhost:8484">localhost:8484</a> on the Windows PC.</li>
+            </ol>
+            <p class="step-footnote">Run <code>bin\windows\focus.bat stop</code> to stop Focus or <code>bin\windows\focus.bat uninstall</code> to remove its service registration.</p>
 
           </div>
         </div>
@@ -1573,84 +1510,17 @@
               </a>
             </td>
           </tr>
-          <!-- Windows Automated Setup EXE -->
-          <tr>
+          <tr th:each="release : ${releases.?[platform == 'Windows' and available]}">
+            <td>Windows</td>
             <td>
-              <span class="tbl-platform-cell">
-                <svg width="14" height="14" viewBox="0 0 88 88" fill="currentColor"><path d="M0 12.4L35.7 7.6V42H0zM40.3 6.9L88 0v42H40.3zM0 46h35.7v34.4L0 75.6zM40.3 46H88V88L40.3 81.1z"/></svg>
-                Windows
-              </span>
+              <strong class="d-block small text-dark" th:text="${release.name}"></strong>
+              <span class="text-secondary" th:text="${release.description}"></span>
             </td>
-            <td>
-              <strong class="d-block small text-dark">Focus Automated Setup Installer (.exe)</strong>
-              <span class="text-secondary" style="font-size:0.76rem;">1-Click GUI setup with clean fresh-install prompt, shortcuts, and auto background service.</span>
-            </td>
-            <td><code class="small">Focus-1.0.0-Setup.exe</code></td>
-            <td><span class="badge bg-light text-secondary border">88.5 MB</span></td>
+            <td><code class="small" th:text="${release.filename}"></code></td>
+            <td th:text="${release.displaySize}"></td>
             <td class="text-end">
-              <a class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1 px-3" th:href="@{/download/file/win-setup}">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Download
-              </a>
-            </td>
-          </tr>
-          <!-- Windows ZIP -->
-          <tr>
-            <td>
-              <span class="tbl-platform-cell">
-                <svg width="14" height="14" viewBox="0 0 88 88" fill="currentColor"><path d="M0 12.4L35.7 7.6V42H0zM40.3 6.9L88 0v42H40.3zM0 46h35.7v34.4L0 75.6zM40.3 46H88V88L40.3 81.1z"/></svg>
-                Windows
-              </span>
-            </td>
-            <td>
-              <strong class="d-block small text-dark">Focus Windows Portable Distribution</strong>
-              <span class="text-secondary" style="font-size:0.76rem;">Complete portable package with Focus.exe, Focus-Console.exe, and tools.</span>
-            </td>
-            <td><code class="small">Focus-1.0.0-Windows.zip</code></td>
-            <td><span class="badge bg-light text-secondary border">88.5 MB</span></td>
-            <td class="text-end">
-              <a class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1 px-3" th:href="@{/download/file/win-zip}">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Download
-              </a>
-            </td>
-          </tr>
-          <!-- Windows EXE -->
-          <tr>
-            <td>
-              <span class="tbl-platform-cell">
-                <svg width="14" height="14" viewBox="0 0 88 88" fill="currentColor"><path d="M0 12.4L35.7 7.6V42H0zM40.3 6.9L88 0v42H40.3zM0 46h35.7v34.4L0 75.6zM40.3 46H88V88L40.3 81.1z"/></svg>
-                Windows
-              </span>
-            </td>
-            <td>
-              <strong class="d-block small text-dark">Focus Silent GUI Launcher</strong>
-              <span class="text-secondary" style="font-size:0.76rem;">Native 64-bit launcher that boots Focus silently and opens your browser.</span>
-            </td>
-            <td><code class="small">Focus.exe</code></td>
-            <td><span class="badge bg-light text-secondary border">2.5 KB</span></td>
-            <td class="text-end">
-              <a class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1 px-3" th:href="@{/download/file/win-exe}">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Download
-              </a>
-            </td>
-          </tr>
-          <!-- Windows Console EXE -->
-          <tr>
-            <td>
-              <span class="tbl-platform-cell">
-                <svg width="14" height="14" viewBox="0 0 88 88" fill="currentColor"><path d="M0 12.4L35.7 7.6V42H0zM40.3 6.9L88 0v42H40.3zM0 46h35.7v34.4L0 75.6zM40.3 46H88V88L40.3 81.1z"/></svg>
-                Windows
-              </span>
-            </td>
-            <td>
-              <strong class="d-block small text-dark">Focus Console Launcher</strong>
-              <span class="text-secondary" style="font-size:0.76rem;">Console executable with real-time log output.</span>
-            </td>
-            <td><code class="small">Focus-Console.exe</code></td>
-            <td><span class="badge bg-light text-secondary border">2.5 KB</span></td>
-            <td class="text-end">
-              <a class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1 px-3" th:href="@{/download/file/win-console}">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Download
-              </a>
+              <a class="btn btn-outline-primary btn-sm"
+                 th:href="@{/download/file/{key}(key=${release.key})}">Download</a>
             </td>
           </tr>
           <!-- Linux JAR -->
@@ -1811,7 +1681,7 @@
           </h3>
           <div id="c4" class="accordion-collapse collapse" aria-labelledby="h4" data-bs-parent="#faqAccordion">
             <div class="accordion-body">
-              In a terminal, press <kbd>Ctrl + C</kbd> for graceful shutdown. In daemon mode on macOS or Linux, run <code>./bin/mac/focus stop</code> or <code>./bin/linux/focus stop</code>. On Windows, run <code>.\bin\win\focus.bat stop</code> or close the console window. To completely uninstall on Windows, use <strong>Windows Settings &gt; Apps</strong> or run <code>.\bin\win\uninstall.bat</code>.
+              In a terminal, press <kbd>Ctrl + C</kbd> for graceful shutdown. In daemon mode on macOS or Linux, run <code>./bin/mac/focus stop</code> or <code>./bin/linux/focus stop</code>. On Windows, run <code>bin\windows\focus.bat stop</code> to stop the service or <code>bin\windows\focus.bat uninstall</code> to remove its registration.
             </div>
           </div>
         </div>
@@ -1825,7 +1695,7 @@
 <footer class="site-footer">
   <div class="container-xl d-flex flex-wrap align-items-center justify-content-between gap-3">
     <div class="d-flex align-items-center gap-2">
-      <span class="brand-mark-square" style="width:1.6rem;height:1.6rem;font-size:0.9rem;">F</span>
+      <img class="brand-mark-square" th:src="@{/images/focus-logo.svg}" width="26" height="26" alt="" style="width:1.6rem;height:1.6rem;">
       <span class="fw-bold text-dark">Focus Fresh</span>
       <span class="badge bg-light text-secondary border ms-1" style="font-size:0.68rem;">v1.0.0</span>
     </div>
@@ -1853,6 +1723,7 @@
 
 <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
 <script th:src="@{/js/app.js}"></script>
+<script th:src="@{/js/datepicker.js}"></script>
 <script>
   function switchPlatform(platform) {
     ['tabBtnMac','tabBtnWin','tabBtnLinux','tabBtnAll'].forEach(function(id) {

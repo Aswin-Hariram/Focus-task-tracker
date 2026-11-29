@@ -484,6 +484,22 @@ Create reusable components for:
 
 Components should share design tokens and consistent visual behavior.
 
+### Page controls
+
+- Use the shared page title, spacing, and button styles. Position the primary action predictably beside the title or in the page toolbar. Use illustrated banners where the page design calls for them.
+- Use the same labels for equivalent actions, such as **Apply filters**, **Clear filters**, and **Items per page**. Make it clear when filters take effect. An immediate filter refresh should update the result count and reset pagination.
+- Show a result count and clickable page numbers for paginated lists. Add previous and next controls, identify the current page with `aria-current="page"`, and keep keyboard focus on the selected page control after a client-side update.
+- Distinguish a genuinely empty list from a search with no matches. Offer a next step suited to the state, such as **Create task**, **Browse tasks**, or **Clear filters**.
+- Use the shared date picker and date formatting conventions. Use **No due date** wherever a missing deadline needs a visible label, and include the year when users compare dates across years.
+
+### Selection and task actions
+
+- A **Select all** checkbox selects rows on the current page. Give the checkbox a page-specific accessible label, use the indeterminate state for partial selection, and clear or reconcile selection when the page or filters change.
+- Keep selection separate from task status. Use an explicit action such as **Complete selected** for changes and explain relevant side effects before confirmation, including stopping active timers.
+- Submit a bulk change through one bounded request. Report success only after the server confirms the result. For an all-or-nothing operation, show one outcome for the whole selection.
+- Label an action **Undo** only when it restores the original state and its recorded side effects. Use confirmation and cancellation before saving when the operation cannot be reversed accurately.
+- Route completion through the shared task status logic from forms, lists, and the Board. Preserve earlier completion dates and iteration history when editing a task.
+
 ---
 
 ## 8. Typography and Spacing
@@ -595,70 +611,34 @@ Store the user's theme preference when appropriate and respect system preference
 
 ## 12. Thymeleaf Architecture
 
-Organize reusable fragments and static assets.
+Use the existing Maven module boundaries when placing templates, JavaScript, styles, and images.
 
-Suggested structure:
+| Owner | Code and assets |
+|---|---|
+| `productivity-app` | Shared Thymeleaf layout, navigation, design tokens, theme, notifications, date picker, and app-owned pages such as Dashboard, Tasks, Settings, and Share. |
+| Feature modules | Templates, scripts, styles, and images specific to Board, Analytics, Categories, History, Overdue, or Starred. |
+| `productivity-core` | Shared backend utilities, contracts, and infrastructure used by multiple modules. |
+| Domain modules | Business rules for the owning domain. Task status transitions, timers, and iterations belong to `productivity-task`. |
 
-```text
-src/main/resources/
-├── templates/
-│   ├── fragments/
-│   │   ├── sidebar.html
-│   │   ├── topbar.html
-│   │   ├── search.html
-│   │   ├── page-header.html
-│   │   ├── task-card.html
-│   │   ├── stat-card.html
-│   │   └── notifications.html
-│   │
-│   ├── dashboard.html
-│   ├── daily-board.html
-│   ├── tasks.html
-│   ├── overdue.html
-│   ├── history.html
-│   ├── analytics.html
-│   ├── categories.html
-│   └── settings.html
-│
-└── static/
-    ├── css/
-    │   ├── tokens.css
-    │   ├── layout.css
-    │   ├── components.css
-    │   ├── dashboard.css
-    │   ├── daily-board.css
-    │   └── themes.css
-    │
-    ├── js/
-    │   ├── app.js
-    │   ├── search.js
-    │   ├── dashboard.js
-    │   ├── daily-board.js
-    │   └── theme.js
-    │
-    └── images/
-        ├── landscape-banner.svg
-        └── empty-tasks.svg
-```
-
-Adapt the structure to the existing project rather than unnecessarily reorganizing working code.
+- Extend the shared layout in `productivity-app/src/main/resources/templates/fragments/layout.html`. Load each feature's assets only where the page uses them.
+- Give every public static asset path one owner in the packaged application. Consolidate identical files and deliberately resolve conflicting versions before removing duplicates.
+- Extract a shared component when multiple pages use the same behavior or presentation. Keep shared APIs independent of optional feature modules. For example, Overdue completion uses the Tasks endpoint so it works with Board disabled.
 
 ---
 
 ## 13. Implementation Workflow
 
-1. Follow the existing `.claude` UI skill and design-quality process.
-2. Treat the approved Focus dashboard and Daily Board screenshots as the primary visual references.
-3. Do not reselect the visual style.
-4. Inspect the existing Thymeleaf templates, stylesheets, JavaScript, and backend routes.
-5. Establish shared design tokens and reusable components.
-6. Implement the global sidebar and top navigation.
-7. Implement the Dashboard design.
-8. Implement the Daily Board design.
-9. Apply the same design language to remaining pages.
-10. Verify responsive layouts and interactive behavior.
-11. Test keyboard navigation and accessibility.
-12. Confirm that all existing backend functionality remains intact.
+1. Review the approved Dashboard and Daily Board references and the current module implementation.
+2. Reuse existing tokens, components, and routes. Add shared code at the appropriate module boundary when multiple features need it.
+3. Verify the affected page at desktop, tablet, and mobile widths in both themes.
+4. Exercise keyboard navigation, empty states, and the success and failure paths for changed interactions.
+5. Run the project tests and verify that moved assets still resolve from the packaged application.
+
+### Data and deployment checks
+
+- Test workspace export and restore together at the same limits. A Focus backup supports 9,999 attachments plus one manifest. Reject oversized exports before writing archive bytes and give the user a clear reason.
+- Use native PostgreSQL integration coverage for changes that depend on row locks, concurrent transactions, or PostgreSQL triggers. The H2 compatibility suite covers application behavior on H2.
+- The documented local application is single-user. Before describing a shared deployment as ready, verify how users authenticate, who can export, restore, or reset workspace data, and how administrative actions are attributed.
 
 ### Quality Checklist
 
@@ -668,7 +648,9 @@ Adapt the structure to the existing project rather than unnecessarily reorganizi
 - [ ] Responsive on desktop, tablet, and mobile.
 - [ ] Functional global search.
 - [ ] Dynamic task data and statistics.
-- [ ] Working task status actions.
+- [ ] Task actions preserve timers, iterations, and history.
+- [ ] Selection, confirmation, pagination, and batch feedback behave consistently.
+- [ ] Each packaged static asset has one owner and optional features work independently.
 - [ ] Consistent category and priority colors.
 - [ ] Accessible focus and hover states.
 - [ ] Working light and dark themes.
@@ -677,7 +659,7 @@ Adapt the structure to the existing project rather than unnecessarily reorganizi
 
 ---
 
-## 14. Instruction for Claude
+## 14. Design Brief for Future Changes
 
 > Use **Modern Productivity Enterprise** as the approved visual direction for the Focus application.
 >
@@ -689,7 +671,7 @@ Adapt the structure to the existing project rather than unnecessarily reorganizi
 >
 > Before implementing pages, establish shared CSS design tokens, layout components, and reusable Thymeleaf fragments.
 >
-> Preserve all existing backend routes, APIs, data bindings, task operations, authentication, and business logic.
+> Preserve the behavior existing routes, APIs, data bindings, and task operations rely on unless the requested change requires an update.
 >
 > Prioritize visual consistency, accessibility, responsiveness, and maintainability.
 >

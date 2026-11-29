@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Entity
@@ -37,12 +38,18 @@ public class Task extends AuditableEntity {
     @Size(max = 2000, message = "Use 2,000 characters or fewer") @Column(length = 2000) private String completionNote;
     @Column(nullable = false) private int iteration = 1;
     @Column(nullable = false) private boolean archived;
+    @Column(nullable = false) private boolean starred;
+    @Column(name = "starred_at") private LocalDateTime starredAt;
     private Integer boardPosition;
     @Column(name = "total_time_spent_seconds", nullable = false) private long totalTimeSpentSeconds = 0L;
     @NotNull @Enumerated(EnumType.STRING) @Column(name = "timer_status", nullable = false, length = 20) private TaskTimerStatus timerStatus = TaskTimerStatus.STOPPED;
     @Column(name = "timer_started_at") private LocalDateTime timerStartedAt;
+    @Column(name = "timer_session_note", length = 500) private String timerSessionNote;
     @Column(name = "timer_session_started_at") private LocalDateTime timerSessionStartedAt;
     @Column(name = "timer_accumulated_seconds", nullable = false) private long timerAccumulatedSeconds = 0L;
+    @Convert(converter = TimerInterval.Converter.class)
+    @Column(name = "timer_intervals", columnDefinition = "text")
+    private List<TimerInterval> timerIntervals;
     @Convert(converter = TimerDailySeconds.class)
     @Column(name = "timer_daily_seconds", columnDefinition = "text")
     private Map<LocalDate, Long> timerDailySeconds;
@@ -73,6 +80,13 @@ public class Task extends AuditableEntity {
     public void setIteration(int iteration) { this.iteration = Math.max(1, iteration); }
     public boolean isArchived() { return archived; }
     public void setArchived(boolean archived) { this.archived = archived; }
+    public boolean isStarred() { return starred; }
+    public void setStarred(boolean starred) {
+        this.starred = starred;
+        this.starredAt = starred ? (this.starredAt != null ? this.starredAt : LocalDateTime.now()) : null;
+    }
+    public LocalDateTime getStarredAt() { return starredAt; }
+    public void setStarredAt(LocalDateTime starredAt) { this.starredAt = starredAt; }
     public boolean isOverdue() {
         return DateTimeUtils.isOverdue(deadline, LocalDate.now())
                 && status != TaskStatus.COMPLETED
@@ -94,10 +108,31 @@ public class Task extends AuditableEntity {
         return timerStartedAt == null ? null : timerStartedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }
     public void setTimerStartedAt(LocalDateTime timerStartedAt) { this.timerStartedAt = timerStartedAt; }
+    public String getTimerSessionNote() { return timerSessionNote; }
+    public void setTimerSessionNote(String note) { this.timerSessionNote = note; }
     public LocalDateTime getTimerSessionStartedAt() { return timerSessionStartedAt; }
     public void setTimerSessionStartedAt(LocalDateTime value) { timerSessionStartedAt = value; }
     public long getTimerAccumulatedSeconds() { return timerAccumulatedSeconds; }
     public void setTimerAccumulatedSeconds(long timerAccumulatedSeconds) { this.timerAccumulatedSeconds = Math.max(0, timerAccumulatedSeconds); }
+
+    public List<TimerInterval> getTimerIntervals() {
+        return timerIntervals == null ? null : List.copyOf(timerIntervals);
+    }
+
+    public void setTimerIntervals(List<TimerInterval> intervals) {
+        timerIntervals = intervals == null ? null : List.copyOf(intervals);
+    }
+
+    public List<TimerInterval> recordedTimerIntervals() {
+        var intervals = new java.util.ArrayList<TimerInterval>();
+        if (timerIntervals != null) {
+            intervals.addAll(timerIntervals);
+        } else {
+            TimerInterval.addLegacyIntervals(intervals, getTimerDailySeconds(),
+                    timerStartedAt == null ? getUpdatedAt() : timerStartedAt);
+        }
+        return intervals;
+    }
 
     public Map<LocalDate, Long> getTimerDailySeconds() {
         if (timerDailySeconds != null) return new HashMap<>(timerDailySeconds);

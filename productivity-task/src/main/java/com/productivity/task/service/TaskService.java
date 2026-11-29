@@ -6,12 +6,15 @@ import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskIteration;
 import com.productivity.task.entity.TaskTimeLog;
 import com.productivity.task.entity.TimerDailySeconds;
+import com.productivity.task.entity.TimerInterval;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.enums.TaskTimerStatus;
+import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.repository.TaskIterationRepository;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -28,22 +31,29 @@ public class TaskService {
     private final TaskRepository repository;
     private final TaskIterationRepository taskIterations;
     private final TaskTimeLogRepository timeLogs;
+    private final TaskActivityRepository activityRepository;
 
     public TaskService(TaskRepository repository) {
-        this(repository, null, null);
+        this(repository, null, null, null);
     }
 
     public TaskService(TaskRepository repository, TaskIterationRepository taskIterations) {
-        this(repository, taskIterations, null);
+        this(repository, taskIterations, null, null);
+    }
+
+    public TaskService(TaskRepository repository, TaskIterationRepository taskIterations, TaskTimeLogRepository timeLogs) {
+        this(repository, taskIterations, timeLogs, null);
     }
 
     @Autowired
     public TaskService(TaskRepository repository,
                        @Autowired(required = false) TaskIterationRepository taskIterations,
-                       @Autowired(required = false) TaskTimeLogRepository timeLogs) {
+                       @Autowired(required = false) TaskTimeLogRepository timeLogs,
+                       @Autowired(required = false) TaskActivityRepository activityRepository) {
         this.repository = repository;
         this.taskIterations = taskIterations;
         this.timeLogs = timeLogs;
+        this.activityRepository = activityRepository;
     }
     public Task get(Long id) { return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Task not found")); }
     public List<Task> search(String query, Long categoryId) { return repository.search(normalizeQuery(query), categoryId, null, null); }
@@ -54,7 +64,7 @@ public class TaskService {
     public List<Task> forBoard(LocalDate date) {
         LocalDate today = LocalDate.now();
         List<Task> boardTasks = date != null && date.equals(today)
-                ? repository.findForBoardWithRollover(today, TaskStatus.COMPLETED,
+                ? repository.findForBoardWithRollover(today, TaskStatus.COMPLETED, TaskStatus.BLOCKED,
                         today.atStartOfDay(), today.plusDays(1).atStartOfDay())
                 : forDate(date);
         return boardTasks.stream()
@@ -64,9 +74,11 @@ public class TaskService {
 
     @Transactional
     public void placeOnBoard(Long id, LocalDate date, TaskStatus status, Long before, Long after) {
+        Task moved = getForUpdate(id);
         List<Task> boardTasks = forBoard(date);
-        Task moved = boardTasks.stream().filter(task -> task.getId().equals(id)).findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Task is no longer on this board"));
+        if (boardTasks.stream().noneMatch(task -> task.getId().equals(id))) {
+            throw new ResourceNotFoundException("Task is no longer on this board");
+        }
 
         List<Task> destination = new ArrayList<>(boardTasks.stream()
                 .filter(task -> task.getStatus().getBoardColumn() == status.getBoardColumn() && !task.getId().equals(id))
@@ -84,7 +96,7 @@ public class TaskService {
             if (before == null) position++;
         }
 
-        if (moved.getStatus() != status) changeStatus(id, status, null);
+        if (moved.getStatus() != status) changeStatus(moved, status, null);
         destination.add(position, moved);
         for (int i = 0; i < destination.size(); i++) {
             destination.get(i).setBoardPosition(i);
@@ -97,6 +109,24 @@ public class TaskService {
         return repository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(
                 LocalDate.now(), NON_OVERDUE_STATUSES);
     }
+    public List<Task> starred() {
+        return repository.findByStarredTrueAndArchivedFalseOrderByStarredAtDescCreatedAtDesc();
+    }
+    @Transactional
+    public Task toggleStar(Long id) {
+        Task task = get(id);
+        boolean next = !task.isStarred();
+        task.setStarred(next);
+        task.setStarredAt(next ? LocalDateTime.now() : null);
+        return repository.save(task);
+    }
+    @Transactional
+    public Task setStarred(Long id, boolean starred) {
+        Task task = get(id);
+        task.setStarred(starred);
+        task.setStarredAt(starred ? LocalDateTime.now() : null);
+        return repository.save(task);
+    }
     public List<Task> completed(String query, Long categoryId, LocalDate from, LocalDate to) {
         LocalDateTime start = from == null ? LocalDate.of(1970, 1, 1).atStartOfDay() : from.atStartOfDay();
         LocalDateTime before = to == null ? LocalDate.of(9999, 12, 31).atStartOfDay() : to.plusDays(1).atStartOfDay();
@@ -105,22 +135,69 @@ public class TaskService {
 
     @Transactional
     public Task save(Task task) {
-        if (task.getDeadline() != null && task.getDeadline().isBefore(task.getPlannedDate())) {
-            throw new IllegalArgumentException("Deadline cannot be earlier than the planned date");
-        }
+        boolean isNew = task.getId() == null;
+        validateDates(task);
         synchronizeCompletion(task, task.getStatus());
-        return repository.save(task);
+        Task saved = repository.save(task);
+        if (isNew) {
+            recordActivity(saved, TaskActivity.Action.CREATED, saved.getStatus(), null,
+                    saved.getCreatedAt() != null ? saved.getCreatedAt() : LocalDateTime.now(), null);
+            if (saved.getStatus() == TaskStatus.COMPLETED) {
+                recordActivity(saved, TaskActivity.Action.COMPLETED, TaskStatus.COMPLETED, null,
+                        saved.getCompletedAt() != null ? saved.getCompletedAt() : LocalDateTime.now(), saved.getCompletionNote());
+            }
+        }
+        return saved;
     }
 
     @Transactional
     public Task save(Task task, TaskStatus status, String completionNote) {
-        Task saved = save(task);
-        if (!reopenCompletedTask(saved, status)) {
-            saved.setStatus(status);
+        if (task.getId() == null) {
+            task.setStatus(status != null ? status : TaskStatus.YET_TO_START);
+            if (completionNote != null && !completionNote.isBlank()) {
+                task.setCompletionNote(completionNote.trim());
+            } else {
+                task.setCompletionNote(null);
+            }
+            synchronizeCompletion(task, task.getStatus());
+            return save(task);
+        }
+        validateDates(task);
+        Task saved = getForUpdate(task.getId());
+        saved.setName(task.getName());
+        saved.setDescription(task.getDescription());
+        saved.setPlannedDate(task.getPlannedDate());
+        saved.setDeadline(task.getDeadline());
+        saved.setPriority(task.getPriority());
+        saved.setCategory(task.getCategory());
+
+        if (saved.getStatus() == status) {
             saved.setCompletionNote(completionNote);
-            synchronizeCompletion(saved, status);
+        } else {
+            if (saved.getStatus() != TaskStatus.COMPLETED) {
+                saved.setCompletionNote(completionNote);
+            }
+            changeStatus(saved, status, completionNote);
         }
         return saved;
+    }
+
+    private void validateDates(Task task) {
+        if (task.getDeadline() != null && task.getDeadline().isBefore(task.getPlannedDate())) {
+            throw new IllegalArgumentException("Deadline cannot be earlier than the planned date");
+        }
+    }
+
+    @Transactional
+    public void completeSelected(List<Long> ids) {
+        if (ids.isEmpty() || ids.size() > 500 || ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new IllegalArgumentException("Select between 1 and 500 valid tasks.");
+        }
+        // Acquire locks in the same order for overlapping batches.
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            Task task = getForUpdate(id);
+            if (task.getStatus() != TaskStatus.COMPLETED) changeStatus(task, TaskStatus.COMPLETED, null);
+        }
     }
 
     @Transactional
@@ -145,28 +222,47 @@ public class TaskService {
 
     @Transactional
     public void changeStatus(Long id, TaskStatus status, String completionNote) {
-        Task task = get(id);
-        if (reopenCompletedTask(task, status)) return;
+        changeStatus(getForUpdate(id), status, completionNote);
+    }
+
+    private void changeStatus(Task task, TaskStatus status, String completionNote) {
+        TaskStatus previous = task.getStatus();
+        if (reopenCompletedTask(task, status)) {
+            recordActivity(task, TaskActivity.Action.STATUS_CHANGED, status, previous, LocalDateTime.now(), completionNote);
+            return;
+        }
         task.setStatus(status);
         if (completionNote != null && !completionNote.isBlank()) task.setCompletionNote(completionNote.trim());
         synchronizeCompletion(task, status);
         if (status == TaskStatus.COMPLETED) {
             if (task.getTimerStatus() != TaskTimerStatus.STOPPED) {
-                stopTimer(task.getId(), "Completed task");
+                stopTimer(task, task.getTimerSessionNote() == null ? "Completed task" : null);
             }
             recordIterationCompletion(task, task.getIteration(), task.getCompletedAt(), task.getCompletionNote());
+            recordActivity(task, TaskActivity.Action.COMPLETED, TaskStatus.COMPLETED, previous,
+                    task.getCompletedAt() != null ? task.getCompletedAt() : LocalDateTime.now(), task.getCompletionNote());
+        } else if (previous != status) {
+            recordActivity(task, TaskActivity.Action.STATUS_CHANGED, status, previous,
+                    LocalDateTime.now(), task.getCompletionNote());
         }
     }
 
     @Transactional
     public Task lockForTimelineEdit(Long id) {
-        return repository.findForTimelineEdit(id).orElseThrow(() -> new ResourceNotFoundException("Task not found"));
+        return getForUpdate(id);
+    }
+
+    private Task getForUpdate(Long id) {
+        return repository.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Task not found"));
     }
 
     @Transactional
     public void reopenFromTimeline(Task task, LocalDateTime startedAt) {
+        TaskStatus previous = task.getStatus();
         beginNewIteration(task, TaskStatus.IN_PROGRESS, startedAt);
         repository.flush();
+        recordActivity(task, TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, previous,
+                startedAt != null ? startedAt : LocalDateTime.now(), "Reopened from timeline");
     }
 
     @Transactional
@@ -200,6 +296,7 @@ public class TaskService {
     @Transactional
     public Task startRework(Long id, LocalDate newPlannedDate, LocalDate newDeadline) {
         Task task = get(id);
+        TaskStatus previous = task.getStatus();
         if (newPlannedDate != null) {
             task.setPlannedDate(newPlannedDate);
         }
@@ -212,7 +309,10 @@ public class TaskService {
             task.setDeadline(null);
         }
         beginNewIteration(task, TaskStatus.IN_PROGRESS);
-        return repository.save(task);
+        Task saved = repository.save(task);
+        recordActivity(saved, TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, previous,
+                LocalDateTime.now(), "Started rework");
+        return saved;
     }
 
     private boolean reopenCompletedTask(Task task, TaskStatus status) {
@@ -266,6 +366,7 @@ public class TaskService {
     @Transactional
     public void delete(Long id) {
         Task task = get(id);
+        recordActivity(task, TaskActivity.Action.DELETED, task.getStatus(), null, LocalDateTime.now(), null);
         if (taskIterations != null) {
             taskIterations.deleteByTaskId(id);
         }
@@ -277,7 +378,12 @@ public class TaskService {
 
     @Transactional
     public Task startTimer(Long taskId) {
-        Task task = get(taskId);
+        return startTimer(taskId, null);
+    }
+
+    @Transactional
+    public Task startTimer(Long taskId, String note) {
+        Task task = getForUpdate(taskId);
         if (task.getStatus() != TaskStatus.IN_PROGRESS) {
             throw new IllegalArgumentException("Move this task to In progress before starting its timer.");
         }
@@ -289,14 +395,18 @@ public class TaskService {
         if (task.getTimerStatus() == TaskTimerStatus.STOPPED) {
             task.setTimerAccumulatedSeconds(0L);
             task.setTimerDailySeconds(java.util.Map.of());
+            task.setTimerIntervals(List.of());
             task.setTimerSessionStartedAt(now);
+            task.setTimerSessionNote(normalizeSessionNote(note));
         } else {
-            task.setTimerDailySeconds(task.getTimerDailySeconds());
             if (task.getTimerSessionStartedAt() == null) {
                 LocalDateTime lastUpdated = task.getUpdatedAt() == null ? now : task.getUpdatedAt();
                 task.setTimerSessionStartedAt(lastUpdated.minusSeconds(task.getTimerAccumulatedSeconds()));
             }
         }
+        var daily = task.getTimerDailySeconds();
+        daily.putIfAbsent(now.toLocalDate(), 0L);
+        task.setTimerDailySeconds(daily);
         task.setTimerStatus(TaskTimerStatus.RUNNING);
         task.setTimerStartedAt(now);
         return repository.save(task);
@@ -304,7 +414,7 @@ public class TaskService {
 
     @Transactional
     public Task pauseTimer(Long taskId) {
-        Task task = get(taskId);
+        Task task = getForUpdate(taskId);
         if (task.getTimerStatus() != TaskTimerStatus.RUNNING) {
             return task;
         }
@@ -318,6 +428,9 @@ public class TaskService {
                 task.setTimerSessionStartedAt(task.getTimerStartedAt().minusSeconds(task.getTimerAccumulatedSeconds()));
             }
             var daily = task.getTimerDailySeconds();
+            var intervals = task.recordedTimerIntervals();
+            intervals.add(new TimerInterval(task.getTimerStartedAt(), now));
+            task.setTimerIntervals(intervals);
             TimerDailySeconds.addInterval(daily, task.getTimerStartedAt(), now);
             task.setTimerDailySeconds(daily);
             task.setTimerAccumulatedSeconds(task.getActiveSessionSeconds(now));
@@ -328,17 +441,27 @@ public class TaskService {
 
     @Transactional
     public Task stopTimer(Long taskId, String note) {
-        Task task = get(taskId);
+        return stopTimer(getForUpdate(taskId), note);
+    }
+
+    private Task stopTimer(Task task, String note) {
         if (task.getTimerStatus() == TaskTimerStatus.STOPPED) {
             return task;
         }
+        note = normalizeSessionNote(note);
+        if (note == null) note = task.getTimerSessionNote();
         LocalDateTime now = LocalDateTime.now();
         long sessionSeconds = task.getActiveSessionSeconds(now);
         var daily = task.getTimerDailySeconds();
+        var intervals = task.recordedTimerIntervals();
         if (task.getTimerStatus() == TaskTimerStatus.RUNNING) {
             TimerDailySeconds.addInterval(daily, task.getTimerStartedAt(), now);
+            if (task.getTimerStartedAt() != null) intervals.add(new TimerInterval(task.getTimerStartedAt(), now));
         }
-        if (sessionSeconds == 0) daily.merge(now.toLocalDate(), 1L, Long::sum);
+        if (sessionSeconds == 0) {
+            LocalDateTime startedAt = task.getTimerSessionStartedAt();
+            daily.merge((startedAt == null ? now : startedAt).toLocalDate(), 1L, Long::sum);
+        }
 
         long recordedSeconds = Math.max(1, sessionSeconds);
         task.setTotalTimeSpentSeconds(task.getTotalTimeSpentSeconds() + recordedSeconds);
@@ -347,6 +470,7 @@ public class TaskService {
             if (startedAt == null) startedAt = now.minusSeconds(recordedSeconds);
             TaskTimeLog log = new TaskTimeLog(task, startedAt, now, recordedSeconds, note);
             log.setDailySeconds(daily);
+            log.setTimerIntervals(intervals);
             timeLogs.save(log);
         }
 
@@ -354,12 +478,30 @@ public class TaskService {
         task.setTimerStartedAt(null);
         task.setTimerAccumulatedSeconds(0L);
         task.setTimerDailySeconds(null);
+        task.setTimerIntervals(null);
         task.setTimerSessionStartedAt(null);
+        task.setTimerSessionNote(null);
         return repository.save(task);
     }
 
     public List<TaskTimeLog> timeLogsForTask(Long taskId) {
         return timeLogs != null ? timeLogs.findByTaskIdOrderByStartedAtDesc(taskId) : List.of();
+    }
+
+    @Transactional
+    public void updateSessionNote(Long taskId, Long sessionId, String note) {
+        TaskTimeLog session = timeLogs.findByIdAndTaskId(sessionId, taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Work session not found"));
+        session.setNote(normalizeSessionNote(note));
+    }
+
+    private String normalizeSessionNote(String note) {
+        if (note == null || note.isBlank()) return null;
+        String trimmed = note.trim();
+        if (trimmed.length() > 500) {
+            throw new IllegalArgumentException("Work session notes must be 500 characters or fewer.");
+        }
+        return trimmed;
     }
 
     public long timerDayBaseSeconds(Task task, LocalDate day) {
@@ -371,8 +513,43 @@ public class TaskService {
         return repository.findByTimerStatus(TaskTimerStatus.RUNNING);
     }
 
+    public List<Task> findOpenTimerTasks(String query, Long categoryId) {
+        return repository.findOpenTimerTasks(normalizeQuery(query), categoryId, TaskTimerStatus.STOPPED);
+    }
+
     public Optional<Task> getActiveTimer() {
         return repository.findFirstByTimerStatus(TaskTimerStatus.RUNNING);
+    }
+
+    private void recordActivity(Task task, TaskActivity.Action action, TaskStatus status,
+                                TaskStatus previousStatus, LocalDateTime occurredAt, String note) {
+        if (activityRepository == null || task == null || task.getId() == null) return;
+        List<TaskActivity> existing = activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId());
+        LocalDateTime eventTime = occurredAt != null ? occurredAt : LocalDateTime.now();
+        boolean alreadyRecorded = existing.stream().anyMatch(a ->
+                a.getAction() == action &&
+                (action == TaskActivity.Action.CREATED || a.getStatus() == status) &&
+                a.getOccurredAt() != null &&
+                Math.abs(Duration.between(a.getOccurredAt(), eventTime).toSeconds()) <= 3);
+        if (alreadyRecorded) {
+            return;
+        }
+        Long categoryId = task.getCategory() != null && task.getCategory().getId() != null ? task.getCategory().getId() : 0L;
+        String categoryName = task.getCategory() != null && task.getCategory().getName() != null ? task.getCategory().getName() : "General";
+        String categoryColor = task.getCategory() != null && task.getCategory().getColor() != null ? task.getCategory().getColor() : "#64748b";
+        TaskActivity act = new TaskActivity(
+                task.getId(),
+                task.getName(),
+                categoryId,
+                categoryName,
+                categoryColor,
+                action,
+                status,
+                previousStatus,
+                eventTime,
+                note
+        );
+        activityRepository.save(act);
     }
 
     private void synchronizeCompletion(Task task, TaskStatus status) {

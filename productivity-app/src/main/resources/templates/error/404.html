@@ -28,7 +28,7 @@
         <a class="btn btn-outline-secondary px-4" th:href="@{/tasks}">
           <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#check-square}"/></svg>View All Tasks
         </a>
-        <a class="btn btn-outline-secondary px-4" th:href="@{/board}">
+        <a class="btn btn-outline-secondary px-4" th:if="${hasBoardModule == null or hasBoardModule}" th:href="@{/board}">
           <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#board}"/></svg>Daily Board
         </a>
       </div>
@@ -36,11 +36,11 @@
       <div class="border-top pt-4 mt-2">
         <p class="text-muted small mb-2">Looking for something specific?</p>
         <div class="d-flex justify-content-center gap-3 small text-secondary">
-          <a class="text-decoration-none" th:href="@{/history}">Completed History</a>
+          <a class="text-decoration-none" th:if="${hasHistoryModule == null or hasHistoryModule}" th:href="@{/history}">Completed History</a>
           <span>·</span>
           <a class="text-decoration-none" th:href="@{/categories}">Categories</a>
           <span>·</span>
-          <a class="text-decoration-none" th:href="@{/analytics}">Analytics</a>
+          <a class="text-decoration-none" th:if="${hasAnalyticsModule == null or hasAnalyticsModule}" th:href="@{/analytics}">Analytics</a>
           <span>·</span>
           <a class="text-decoration-none" th:href="@{/settings}">Settings</a>
         </div>

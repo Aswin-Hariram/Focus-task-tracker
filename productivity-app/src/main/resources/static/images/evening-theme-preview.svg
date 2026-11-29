@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600">
+  <defs>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#2563EB" flood-opacity="0.12"/>
+    </filter>
+    <clipPath id="lightClip">
+      <rect width="420" height="316" rx="28"/>
+    </clipPath>
+    <clipPath id="darkClip">
+      <rect width="420" height="316" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <!-- Light mode browser -->
+  <g transform="translate(105 85) rotate(-6 210 158)" filter="url(#shadow)">
+    <g clip-path="url(#lightClip)">
+      <rect width="420" height="316" fill="#EFF5FD"/>
+      <rect width="420" height="57" fill="#C5DDF9"/>
+      <circle cx="36" cy="29" r="9" fill="#FF7075"/>
+      <circle cx="67" cy="29" r="9" fill="#84CC16"/>
+      <circle cx="98" cy="29" r="9" fill="#38BDF8"/>
+      <circle cx="210" cy="148" r="31" fill="#FBBF24"/>
+      <path d="M210 92V105 M210 191V204 M154 148H167 M253 148H266
+               M170 108L180 118 M240 178L250 188 M170 188L180 178 M240 118L250 108"
+            fill="none" stroke="#F59E0B" stroke-width="6" stroke-linecap="round"/>
+      <path d="M0 240 C50 218 82 225 123 248 S201 265 250 225 S327 205 420 245 V316 H0 Z"
+            fill="#D9E7FA"/>
+      <path d="M0 272 C70 237 110 251 155 279 S231 300 278 253 S356 232 420 250 V316 H0 Z"
+            fill="#BAD7F9"/>
+    </g>
+    <rect width="420" height="316" rx="28" fill="none" stroke="#A8C8FF" stroke-width="3"/>
+  </g>
+
+  <!-- Dark mode browser -->
+  <g transform="translate(540 145) rotate(5 210 158)" filter="url(#shadow)">
+    <g clip-path="url(#darkClip)">
+      <rect width="420" height="316" fill="#132039"/>
+      <rect width="420" height="57" fill="#20334D"/>
+      <circle cx="36" cy="29" r="9" fill="#FF7075"/>
+      <circle cx="67" cy="29" r="9" fill="#FCD34D"/>
+      <circle cx="98" cy="29" r="9" fill="#7DD3FC"/>
+      <path d="M224 105 A40 40 0 1 0 256 161 A39 39 0 0 1 224 105 Z" fill="#93C5FD"/>
+      <path d="M0 225 L78 255 L145 222 L213 260 L290 217 L358 254 L420 230 V316 H0 Z" fill="#385373"/>
+      <path d="M0 272 L76 246 L159 290 L245 253 L334 290 L420 263 V316 H0 Z" fill="#283B5B"/>
+    </g>
+    <rect width="420" height="316" rx="28" fill="none" stroke="#38577F" stroke-width="3"/>
+  </g>
+
+  <!-- Transition arrow and accent lines -->
+  <path d="M405 443 Q465 520 535 456 M505 447 L535 456 L526 486"
+        fill="none" stroke="#182B4D" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M940 109L931 79 M971 110L983 81 M997 130L1024 115"
+        fill="none" stroke="#182B4D" stroke-width="7" stroke-linecap="round"/>
+</svg>

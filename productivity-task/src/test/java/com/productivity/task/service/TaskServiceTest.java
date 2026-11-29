@@ -85,7 +85,7 @@ class TaskServiceTest {
         task.setId(1L);
         task.setName("Task");
         task.setStatus(TaskStatus.IN_PROGRESS);
-        when(repository.findById(1L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(task));
 
         service.changeStatus(1L, TaskStatus.COMPLETED, "Done successfully");
         assertThat(task.getStatus()).isEqualTo(TaskStatus.COMPLETED);
@@ -173,7 +173,7 @@ class TaskServiceTest {
         Task task = new Task();
         task.setId(10L);
         task.setStatus(TaskStatus.IN_PROGRESS);
-        when(repository.findById(10L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Task updated = service.startTimer(10L);
@@ -194,8 +194,8 @@ class TaskServiceTest {
         task2.setName("Task 2");
         task2.setStatus(TaskStatus.IN_PROGRESS);
 
-        when(repository.findById(1L)).thenReturn(Optional.of(task1));
-        when(repository.findById(2L)).thenReturn(Optional.of(task2));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(task1));
+        when(repository.findByIdForUpdate(2L)).thenReturn(Optional.of(task2));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.startTimer(1L);
@@ -216,7 +216,7 @@ class TaskServiceTest {
         task.setTimerStatus(TaskTimerStatus.RUNNING);
         task.setTimerStartedAt(java.time.LocalDateTime.now().minusSeconds(30));
         task.setTimerAccumulatedSeconds(15L);
-        when(repository.findById(10L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Task paused = service.pauseTimer(10L);
@@ -232,7 +232,7 @@ class TaskServiceTest {
         task.setTimerStatus(TaskTimerStatus.PAUSED);
         task.setTimerAccumulatedSeconds(60L);
         task.setTotalTimeSpentSeconds(120L);
-        when(repository.findById(10L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Task stopped = service.stopTimer(10L, "Sprint work");
@@ -244,6 +244,25 @@ class TaskServiceTest {
     }
 
     @Test
+    void sessionKeepsStartNoteWhenStoppedWithoutAnotherNote() {
+        Task task = new Task();
+        task.setId(10L);
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
+        when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.startTimer(10L, "  Review the plan  ");
+        service.pauseTimer(10L);
+        service.startTimer(10L);
+        service.stopTimer(10L, "");
+
+        var session = org.mockito.ArgumentCaptor.forClass(TaskTimeLog.class);
+        verify(timeLogs).save(session.capture());
+        assertThat(session.getValue().getNote()).isEqualTo("Review the plan");
+        assertThat(task.getTimerSessionNote()).isNull();
+    }
+
+    @Test
     void testChangeStatusToCompletedAutoStopsTimer() {
         Task task = new Task();
         task.setId(10L);
@@ -251,7 +270,7 @@ class TaskServiceTest {
         task.setTimerStatus(TaskTimerStatus.RUNNING);
         task.setTimerStartedAt(java.time.LocalDateTime.now().minusSeconds(10));
         task.setTimerAccumulatedSeconds(50L);
-        when(repository.findById(10L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.changeStatus(10L, TaskStatus.COMPLETED, "Done");
@@ -286,5 +305,62 @@ class TaskServiceTest {
 
         task.setStatus(TaskStatus.BLOCKED);
         assertThat(task.isOverdue()).isFalse();
+    }
+
+    @Test
+    void testForBoardCallsRolloverExcludingCompletedAndBlocked() {
+        LocalDate today = LocalDate.now();
+        Task t1 = new Task();
+        t1.setId(1L);
+        t1.setName("Active task");
+        when(repository.findForBoardWithRollover(eq(today), eq(TaskStatus.COMPLETED), eq(TaskStatus.BLOCKED),
+                eq(today.atStartOfDay()), eq(today.plusDays(1).atStartOfDay()))).thenReturn(List.of(t1));
+
+        List<Task> boardTasks = service.forBoard(today);
+        assertThat(boardTasks).containsExactly(t1);
+        verify(repository).findForBoardWithRollover(eq(today), eq(TaskStatus.COMPLETED), eq(TaskStatus.BLOCKED),
+                eq(today.atStartOfDay()), eq(today.plusDays(1).atStartOfDay()));
+    }
+
+    @Test
+    void testForBoardHistoricalDateDoesNotUseRollover() {
+        LocalDate oct12 = LocalDate.of(2026, 10, 12);
+        Task oct12Task = new Task();
+        oct12Task.setId(2L);
+        oct12Task.setName("Oct 12 task");
+        when(repository.findByPlannedDateAndArchivedFalseOrderByPriorityDescCreatedAtAsc(oct12))
+                .thenReturn(List.of(oct12Task));
+
+        List<Task> boardTasks = service.forBoard(oct12);
+        assertThat(boardTasks).containsExactly(oct12Task);
+        verify(repository).findByPlannedDateAndArchivedFalseOrderByPriorityDescCreatedAtAsc(oct12);
+        verify(repository, never()).findForBoardWithRollover(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testSaveNewTaskSkipsDuplicateCreatedActivityWhenAlreadyRecordedByTrigger() {
+        var activityRepo = mock(com.productivity.task.repository.TaskActivityRepository.class);
+        var serviceWithActivity = new TaskService(repository, taskIterations, timeLogs, activityRepo);
+
+        Task task = new Task();
+        task.setName("Aswin8055's Org");
+        task.setPlannedDate(LocalDate.now());
+
+        when(repository.save(any(Task.class))).thenAnswer(invocation -> {
+            Task t = invocation.getArgument(0);
+            t.setId(50L);
+            return t;
+        });
+
+        com.productivity.task.entity.TaskActivity existingCreated = new com.productivity.task.entity.TaskActivity(
+                50L, "Aswin8055's Org", 1L, "General", "#64748b",
+                com.productivity.task.entity.TaskActivity.Action.CREATED,
+                TaskStatus.YET_TO_START, null, java.time.LocalDateTime.now(), null
+        );
+        when(activityRepo.findByTaskIdOrderByOccurredAtDescIdDesc(50L)).thenReturn(List.of(existingCreated));
+
+        serviceWithActivity.save(task, TaskStatus.YET_TO_START, null);
+
+        verify(activityRepo, never()).save(any());
     }
 }

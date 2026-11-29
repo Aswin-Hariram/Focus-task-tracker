@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div th:replace="~{fragments/layout :: flash}"></div>
+
+<main class="page-shell">
+  <div class="page-container starred-page" th:data-default-view="${view}"
+       th:data-filtered-out-count="${allStarredCount - starredTasks.size()}">
+
+    <!-- Header -->
+    <header class="starred-header">
+      <div class="starred-title-group">
+        <div class="starred-hero-icon" aria-hidden="true">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#title-starred'"/></svg>
+        </div>
+        <div>
+          <h1 class="starred-title">Starred Tasks</h1>
+          <p class="starred-subtitle">Quick access to the work that matters most.</p>
+        </div>
+      </div>
+      <div class="starred-pills-row" role="group" aria-label="Filter starred tasks by status">
+        <button type="button" class="starred-pill-tab active" data-status-filter="ALL" aria-pressed="true">
+          <span>All starred</span>
+          <span class="pill-count" id="pillCountAll" th:text="'(' + ${allStarredCount} + ')'">(0)</span>
+        </button>
+        <button type="button" class="starred-pill-tab" data-status-filter="IN_PROGRESS" aria-pressed="false">
+          <span>In progress</span>
+          <span class="pill-count" id="pillCountInProgress" th:text="'(' + ${inProgressCount} + ')'">(0)</span>
+        </button>
+        <button type="button" class="starred-pill-tab" data-status-filter="COMPLETED" aria-pressed="false">
+          <span>Completed</span>
+          <span class="pill-count" id="pillCountCompleted" th:text="'(' + ${completedCount} + ')'">(0)</span>
+        </button>
+        <button type="button" class="starred-pill-tab" data-status-filter="YET_TO_START" aria-pressed="false">
+          <span>Yet to start</span>
+          <span class="pill-count" id="pillCountYetToStart" th:text="'(' + ${yetToStartCount} + ')'">(0)</span>
+        </button>
+        <button th:if="${blockedCount > 0}" type="button" class="starred-pill-tab" data-status-filter="BLOCKED" aria-pressed="false">
+          <span>Blocked</span>
+          <span class="pill-count" id="pillCountBlocked" th:text="'(' + ${blockedCount} + ')'">(0)</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Filter & Sort Toolbar -->
+    <div class="surface starred-toolbar" role="group" aria-label="Starred task filters, sorting, and view">
+      <div class="starred-toolbar-filters">
+        <span class="starred-filter-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+          </svg>
+        </span>
+        <div class="starred-select-pill">
+          <label class="visually-hidden" for="starredCategoryFilter">Category</label>
+          <select id="starredCategoryFilter" class="form-select form-select-sm starred-select" aria-label="Filter by category">
+            <option value="">Category</option>
+            <option th:each="cat : ${categories}" th:value="${cat.id}" th:text="${cat.name}" th:selected="${selectedCategory == cat.id}">Category</option>
+          </select>
+        </div>
+        <div class="starred-select-pill">
+          <label class="visually-hidden" for="starredPriorityFilter">Priority</label>
+          <select id="starredPriorityFilter" class="form-select form-select-sm starred-select" aria-label="Filter by priority">
+            <option value="">Priority</option>
+            <option th:each="p : ${priorities}" th:value="${p.name()}" th:text="${p.label}" th:selected="${selectedPriority == p}">Priority</option>
+          </select>
+        </div>
+        <div class="starred-select-pill">
+          <label class="visually-hidden" for="starredStatusFilter">Status</label>
+          <select id="starredStatusFilter" class="form-select form-select-sm starred-select" aria-label="Filter by status">
+            <option value="">Status</option>
+            <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.label}" th:selected="${selectedStatus == s}">Status</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="starred-toolbar-right">
+        <div class="starred-sort-pill">
+          <span class="starred-sort-prefix">Sort by:</span>
+          <label class="visually-hidden" for="starredSortSelect">Sort starred tasks</label>
+          <select id="starredSortSelect" class="form-select form-select-sm starred-sort-select" aria-label="Sort starred tasks">
+            <option value="recent" th:selected="${sort == 'recent'}">Recently starred</option>
+            <option value="priority" th:selected="${sort == 'priority'}">Priority</option>
+            <option value="due" th:selected="${sort == 'due'}">Due date</option>
+            <option value="progress" th:selected="${sort == 'progress'}">Progress</option>
+            <option value="name" th:selected="${sort == 'name'}">Name</option>
+          </select>
+        </div>
+
+        <div class="starred-view-toggle" role="group" aria-label="View mode">
+          <button type="button" class="starred-view-btn active" id="viewListBtn" data-view="list" title="List view" aria-label="List view" aria-pressed="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+              <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+            </svg>
+          </button>
+          <button type="button" class="starred-view-btn" id="viewBoardBtn" data-view="board" title="Board view" aria-label="Board view" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- List View Table Card -->
+    <section class="surface starred-table-card" id="starredListView" th:classappend="${starredTasks.isEmpty()} ? 'd-none' : ''" aria-label="Starred tasks list">
+      <div class="table-responsive">
+        <table class="table starred-table align-middle mb-0" id="starredTable" data-resizable-columns="starred">
+          <thead>
+          <tr>
+            <th scope="col" class="col-star" data-fixed-column><span class="visually-hidden">Star</span></th>
+            <th scope="col">Task</th>
+            <th scope="col">Category</th>
+            <th scope="col">Priority</th>
+            <th scope="col">Status</th>
+            <th scope="col">Progress</th>
+            <th scope="col">Due date</th>
+            <th scope="col">Time spent</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+          </thead>
+          <tbody id="starredTableBody">
+          <tr th:each="task, iter : ${starredTasks}"
+              th:with="percent=${task.status.name() == 'COMPLETED' ? 100 : (task.status.name() == 'IN_PROGRESS' ? 50 : 0)}"
+              th:data-task-id="${task.id}"
+              th:data-status="${task.status.name()}"
+              th:data-priority="${task.priority.name()}"
+              th:data-priority-rank="${task.priority.name() == 'HIGH' ? 3 : (task.priority.name() == 'MEDIUM' ? 2 : 1)}"
+              th:data-category-id="${task.category != null ? task.category.id : ''}"
+              th:data-progress="${percent}"
+              th:data-due="${task.deadline != null ? task.deadline.toString() : '9999-12-31'}"
+              th:data-starred-order="${iter.index}"
+              th:data-name="${task.name}">
+            <td class="col-star">
+              <button type="button" class="star-toggle-btn is-starred" th:data-task-id="${task.id}"
+                      th:attr="aria-label=|Unstar ${task.name}|" title="Remove from starred">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2.5l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.39l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z"/>
+                </svg>
+              </button>
+            </td>
+            <td class="starred-task-cell">
+              <a class="starred-task-link" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task name</a>
+              <p class="starred-task-desc" th:if="${!#strings.isEmpty(task.description)}" th:text="${task.description}">Description</p>
+            </td>
+            <td>
+              <span class="category-mark" th:if="${task.category != null}">
+                <i class="category-dot" th:style="|--category-color:${task.category.color}|"></i>
+                <span th:text="${task.category.name}">Category</span>
+              </span>
+              <span th:unless="${task.category != null}">—</span>
+            </td>
+            <td>
+              <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span>
+            </td>
+            <td>
+              <span th:class="'status-pill status-' + ${task.status}" th:text="${task.status.label}">Status</span>
+            </td>
+            <td>
+              <div class="starred-progress">
+                <div class="starred-progress-track" role="progressbar" th:aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="starred-progress-fill" th:classappend="${percent == 100} ? 'is-completed' : (${percent == 0} ? 'is-zero' : '')"
+                       th:style="|width:${percent}%|"></div>
+                </div>
+                <span class="starred-progress-label" th:text="|${percent}%|">0%</span>
+              </div>
+            </td>
+            <td>
+              <span class="starred-meta-cell" th:classappend="${task.overdue} ? 'is-overdue' : ''">
+                <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+                <span th:text="${task.deadline == null ? 'No due date' : #temporals.format(task.deadline, 'd MMM')}">19 Nov</span>
+              </span>
+            </td>
+            <td>
+              <span class="starred-meta-cell" th:classappend="${task.timerStatus.name() == 'RUNNING'} ? 'is-running' : ''" th:title="'Time spent: ' + ${task.formattedTotalTime}">
+                <svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
+                <span th:text="${task.formattedCompactTime}">0h 0m</span>
+              </span>
+            </td>
+            <td class="text-end">
+              <div class="dropdown">
+                <button class="tasks-actions" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport"
+                        aria-expanded="false" th:attr="aria-label=|Actions for ${task.name}|">⋯</button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  <li><a class="dropdown-item" th:href="@{/tasks/{id}(id=${task.id})}">
+                    <svg aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg> View task
+                  </a></li>
+                  <li><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
+                    <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit task
+                  </a></li>
+                  <li><hr class="dropdown-divider"></li>
+                  <li>
+                    <button type="button" class="dropdown-item text-warning-emphasis js-unstar-action" th:data-task-id="${task.id}">
+                      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#star}"/></svg> Remove star
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+      <footer class="starred-table-footer">
+        <span id="starredCountText" th:text="|${starredTasks.size()} ${starredTasks.size() == 1 ? 'starred task' : 'starred tasks'}|">0 starred tasks</span>
+      </footer>
+    </section>
+
+    <!-- Board / Grid View -->
+    <section class="starred-board-grid d-none" id="starredBoardView" aria-label="Starred tasks board">
+      <article class="surface starred-card"
+               th:each="task, iter : ${starredTasks}"
+               th:with="percent=${task.status.name() == 'COMPLETED' ? 100 : (task.status.name() == 'IN_PROGRESS' ? 50 : 0)}"
+               th:data-task-id="${task.id}"
+               th:data-status="${task.status.name()}"
+               th:data-priority="${task.priority.name()}"
+               th:data-priority-rank="${task.priority.name() == 'HIGH' ? 3 : (task.priority.name() == 'MEDIUM' ? 2 : 1)}"
+               th:data-category-id="${task.category != null ? task.category.id : ''}"
+               th:data-progress="${percent}"
+               th:data-due="${task.deadline != null ? task.deadline.toString() : '9999-12-31'}"
+               th:data-starred-order="${iter.index}"
+               th:data-name="${task.name}">
+        <div class="starred-card-top">
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="star-toggle-btn is-starred" th:data-task-id="${task.id}"
+                    th:attr="aria-label=|Unstar ${task.name}|" title="Remove from starred">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2.5l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.39l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z"/>
+              </svg>
+            </button>
+            <span class="category-mark" th:if="${task.category != null}">
+              <i class="category-dot" th:style="|--category-color:${task.category.color}|"></i>
+              <span th:text="${task.category.name}">Category</span>
+            </span>
+          </div>
+          <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span>
+        </div>
+        <a class="starred-card-title" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task</a>
+        <p class="starred-card-desc" th:if="${!#strings.isEmpty(task.description)}" th:text="${task.description}">Description</p>
+        <div class="starred-progress mt-auto pt-2">
+          <div class="starred-progress-track">
+            <div class="starred-progress-fill" th:classappend="${percent == 100} ? 'is-completed' : (${percent == 0} ? 'is-zero' : '')"
+                 th:style="|width:${percent}%|"></div>
+          </div>
+          <span class="starred-progress-label" th:text="|${percent}%|">0%</span>
+        </div>
+        <div class="starred-card-footer">
+          <span th:class="'status-pill status-' + ${task.status}" th:text="${task.status.label}">Status</span>
+          <div class="d-flex align-items-center gap-3">
+            <span class="starred-meta-cell">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+              <span th:text="${task.deadline == null ? 'No due date' : #temporals.format(task.deadline, 'd MMM')}">19 Nov</span>
+            </span>
+            <span class="starred-meta-cell">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
+              <span th:text="${task.formattedCompactTime}">0h 0m</span>
+            </span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Empty State -->
+    <section class="surface empty-state py-5" id="starredEmptyState" th:classappend="${!starredTasks.isEmpty()} ? 'd-none' : ''">
+      <div class="starred-empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2.5l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.39l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z"/>
+        </svg>
+      </div>
+      <h2 id="starredEmptyTitle" th:text="${allStarredCount > 0} ? 'No matching starred tasks' : 'No starred tasks yet'">No starred tasks yet</h2>
+      <p id="starredEmptyBody" th:text="${allStarredCount > 0} ? 'Clear your filters to see all starred tasks.' : 'Star a task to find it here.'">Star a task to find it here.</p>
+      <a id="starredClearFilters" class="btn btn-primary btn-sm" th:classappend="${allStarredCount == 0} ? 'd-none'"
+         th:href="@{/starred(sort=${sort},view=${view})}">Clear filters</a>
+      <a id="starredBrowseTasks" class="btn btn-primary btn-sm" th:classappend="${allStarredCount > 0} ? 'd-none'"
+         th:href="@{/tasks}">Browse tasks</a>
+    </section>
+
+  </div>
+</main>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/starred.js(v='1.0.3')}"></script>
+</body>
+</html>

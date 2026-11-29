@@ -16,6 +16,7 @@
         <module name="productivity-core" />
         <module name="productivity-history" />
         <module name="productivity-overdue" />
+        <module name="productivity-starred" />
       </profile>
     </annotationProcessing>
   </component>
@@ -30,6 +31,7 @@
       <module name="productivity-history" options="-parameters" />
       <module name="productivity-overdue" options="-parameters" />
       <module name="productivity-progress" options="-parameters" />
+      <module name="productivity-starred" options="-parameters" />
       <module name="productivity-task" options="-parameters" />
     </option>
   </component>

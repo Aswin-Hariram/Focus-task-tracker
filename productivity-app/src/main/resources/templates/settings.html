@@ -12,7 +12,7 @@
     <!-- Hero Banner with Slate Nature Illustration -->
     <div class="page-hero-banner hero-banner-slate">
       <div class="hero-banner-content">
-        <h1 class="hero-banner-title">Settings</h1>
+        <h1 class="hero-banner-title"><span class="page-title-icon" aria-hidden="true"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#title-settings'"/></svg></span> Settings</h1>
         <p class="hero-banner-subtitle">Workspace appearance, theme preferences, backups, and application configuration.</p>
         <div class="hero-banner-actions">
           <a class="btn btn-primary btn-sm shadow-sm" th:href="@{/dashboard}">
@@ -32,7 +32,7 @@
     <section class="surface mb-4">
       <div class="surface-header">
         <h2 class="section-heading">Focus storage</h2>
-        <p class="section-caption">Focus saves task files, links, and updates inside a folder named <code>focus</code> at this location. Default location is your <strong>Documents</strong> folder.</p>
+        <p class="section-caption">Focus saves task files, links, and updates inside a folder named <code>focus</code> at this location.</p>
       </div>
       <div class="surface-body">
         <form method="post" th:action="@{/settings/storage}">
@@ -40,8 +40,9 @@
           <label for="focusFolder" class="form-label">Folder on this computer</label>
           <div class="input-group">
             <input type="text" class="form-control" id="focusFolder" name="folder" th:value="${focusLocation}"
-                   placeholder="Enter the full path to an existing folder (e.g. Documents)" required>
+                   placeholder="Enter the full path to an existing folder" required>
             <button type="button" class="btn btn-outline-secondary" id="focusBrowse"
+                    th:if="${supportsFolderPicker}"
                     th:attr="data-url=@{/settings/storage/browse}">Browse</button>
             <button type="submit" class="btn btn-primary">Save location</button>
           </div>
@@ -227,7 +228,7 @@
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 <script>
   const focusBrowse = document.getElementById('focusBrowse');
-  focusBrowse.addEventListener('click', async () => {
+  focusBrowse?.addEventListener('click', async () => {
     const status = document.getElementById('focusBrowseStatus');
     const token = focusBrowse.form.elements.namedItem('_csrf').value;
     focusBrowse.disabled = true;

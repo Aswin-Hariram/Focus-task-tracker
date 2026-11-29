@@ -13,10 +13,11 @@
   <section class="dashboard-hero" aria-label="Welcome and current week">
     <div class="greeting-banner">
       <h1 class="greeting-artwork">
+        <span class="greeting-title" th:text="${greeting}">Welcome</span>
         <img class="landscape-svg greeting-artwork-light" th:src="@{/images/dashboard-banner.svg}"
-             width="2028" height="566" alt="Good Morning, Aswin!">
+             width="2028" height="566" alt="">
         <img class="landscape-svg greeting-artwork-dark" th:src="@{/images/dashboard-banner-dark.svg}"
-             width="2104" height="613" alt="Good Morning, Aswin!">
+             width="2104" height="613" alt="">
       </h1>
       <p class="visually-hidden">A current view of planned work, progress, and deadlines.</p>
     </div>
@@ -24,14 +25,77 @@
     <!-- Mini Calendar / Week Strip Widget -->
     <div class="week-strip-card surface">
       <div class="week-strip-header">
-        <a class="week-nav-btn" th:href="@{/dashboard(date=${prevWeekDate})}" aria-label="Previous week" title="Previous week">
+        <a class="week-nav-btn" th:href="@{/dashboard(date=${prevMonthDate})}" aria-label="Previous month" title="Previous month">
           <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-left}"/></svg>
         </a>
         <div class="d-inline-flex align-items-center gap-2">
-          <span class="week-month-label" th:text="${weekMonthYear}">November 2026</span>
+          <div class="dropdown">
+            <button class="btn btn-sm week-month-label dropdown-toggle" type="button" id="dashboardMonthPicker"
+                    data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Choose month and year">
+              <span th:text="${weekMonthYear}">November 2026</span>
+            </button>
+            <div class="dropdown-menu week-month-picker" aria-labelledby="dashboardMonthPicker"
+                 th:attr="data-selected-date=${#temporals.format(selectedDate, 'yyyy-MM-dd')},data-today-date=${#temporals.format(today, 'yyyy-MM-dd')},data-selected-year=${selectedDate.year},data-selected-month=${selectedDate.monthValue}">
+
+              <!-- View Switcher Tabs -->
+              <div class="week-picker-tabs">
+                <button type="button" class="week-picker-tab active" data-tab="months">Months</button>
+                <button type="button" class="week-picker-tab" data-tab="years">Years</button>
+              </div>
+
+              <!-- View 1: Months Grid View -->
+              <div class="week-picker-view week-picker-view-months">
+                <div class="week-year-bar">
+                  <button type="button" class="week-year-nav week-year-prev" aria-label="Previous year" title="Previous year">
+                    <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                  </button>
+                  <button type="button" class="week-year-toggle-btn" title="Click to view years grid">
+                    <span class="week-year-display" th:text="${selectedDate.year}">2026</span>
+                    <svg class="week-picker-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  </button>
+                  <button type="button" class="week-year-nav week-year-next" aria-label="Next year" title="Next year">
+                    <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                  </button>
+                </div>
+
+                <!-- 12-Month Grid -->
+                <div class="week-months-grid" role="grid" aria-label="Months">
+                  <a th:each="month : ${calendarMonths}"
+                     th:href="@{/dashboard(date=${selectedDate.year} + '-' + (${month.value < 10 ? '0' + month.value : month.value}) + '-01')}"
+                     class="week-month-chip"
+                     th:classappend="${(month == selectedDate.month ? ' is-selected' : '') + (month == today.month and selectedDate.year == today.year ? ' is-current' : '')}"
+                     th:data-month="${month.value}"
+                     th:text="${month.getDisplayName(T(java.time.format.TextStyle).SHORT, T(java.util.Locale).ENGLISH)}">Nov</a>
+                </div>
+              </div>
+
+              <!-- View 2: Years Grid View (Plain 12-year grid like months) -->
+              <div class="week-picker-view week-picker-view-years" style="display: none;">
+                <div class="week-year-bar">
+                  <button type="button" class="week-year-nav week-decade-prev" aria-label="Previous years" title="Previous years">
+                    <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                  </button>
+                  <div class="week-decade-display fw-bold font-monospace"></div>
+                  <button type="button" class="week-year-nav week-decade-next" aria-label="Next years" title="Next years">
+                    <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                  </button>
+                </div>
+
+                <!-- 12-Year Grid -->
+                <div class="week-years-grid" role="grid" aria-label="Years"></div>
+              </div>
+
+              <!-- Quick action footer -->
+              <div class="week-month-picker-footer pt-2 mt-2 border-top">
+                <a th:href="@{/dashboard(date=${#temporals.format(today, 'yyyy-MM-01')})}"
+                   class="btn btn-sm btn-outline-secondary w-100 week-month-today-btn"
+                   title="Jump to current month">Current month</a>
+              </div>
+            </div>
+          </div>
           <a th:if="${!isToday}" th:href="@{/dashboard}" class="badge bg-light text-dark border text-decoration-none px-2 py-1" style="font-size:0.75rem;" title="Go to today">Today</a>
         </div>
-        <a class="week-nav-btn" th:href="@{/dashboard(date=${nextWeekDate})}" aria-label="Next week" title="Next week">
+        <a class="week-nav-btn" th:href="@{/dashboard(date=${nextMonthDate})}" aria-label="Next month" title="Next month">
           <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
         </a>
       </div>
@@ -58,7 +122,8 @@
   <!-- Second Row: 4 Metric Stat Cards -->
   <section class="dashboard-metrics-grid summary-metrics" aria-label="Task summary">
     <!-- Tasks today -->
-    <article class="metric-card metric-card-blue surface">
+    <a class="metric-card metric-card-blue surface dashboard-card-link" th:href="@{/tasks(from=${selectedDate},to=${selectedDate})}"
+       th:attr="aria-label=${isToday ? 'View tasks today in task list' : 'View tasks for ' + #temporals.format(selectedDate, 'd MMM') + ' in task list'}">
       <div class="metric-card-top">
         <div class="metric-icon-box icon-box-blue">
           <svg><use th:href="@{/images/icons.svg#clipboard}"/></svg>
@@ -69,10 +134,11 @@
         <div class="metric-card-value" th:text="${todayCount}">6</div>
         <div class="metric-card-note" th:text="${isToday ? 'Planned for the current date' : 'Planned for ' + #temporals.format(selectedDate, 'EEEE, d MMMM')}">Planned for the current date</div>
       </div>
-    </article>
+    </a>
 
     <!-- In progress -->
-    <article class="metric-card metric-card-amber surface">
+    <a class="metric-card metric-card-amber surface dashboard-card-link" th:href="@{/tasks(status='IN_PROGRESS')}"
+       aria-label="View in progress tasks in task list">
       <div class="metric-card-top">
         <div class="metric-icon-box icon-box-amber">
           <svg><use th:href="@{/images/icons.svg#hourglass}"/></svg>
@@ -83,24 +149,26 @@
         <div class="metric-card-value" th:text="${summary.inProgress}">2</div>
         <div class="metric-card-note">Active across all dates</div>
       </div>
-    </article>
+    </a>
 
     <!-- Completed -->
-    <article class="metric-card metric-card-green surface">
+    <a class="metric-card metric-card-green surface dashboard-card-link" th:href="@{/tasks(status='COMPLETED')}"
+       aria-label="View completed tasks in task list">
       <div class="metric-card-top">
         <div class="metric-icon-box icon-box-green">
           <svg><use th:href="@{/images/icons.svg#check-circle}"/></svg>
         </div>
       </div>
       <div class="metric-card-body">
-        <span class="metric-card-label">Completed</span>
-        <div class="metric-card-value" th:text="${summary.completed}">2</div>
-        <div class="metric-card-note">All completed work</div>
+        <span class="metric-card-label" th:text="${isToday ? 'Completed today' : 'Completed for ' + #temporals.format(selectedDate, 'd MMM')}">Completed today</span>
+        <div class="metric-card-value" th:text="${todayCompletedCount}">0</div>
+        <div class="metric-card-note" th:text="${isToday ? 'Completed for the current date' : 'Completed for ' + #temporals.format(selectedDate, 'EEEE, d MMMM')}">Completed for the current date</div>
       </div>
-    </article>
+    </a>
 
     <!-- Overdue -->
-    <article class="metric-card metric-card-red surface">
+    <a class="metric-card metric-card-red surface dashboard-card-link" th:href="${hasOverdueModule == null or hasOverdueModule} ? @{/overdue} : @{/tasks}"
+       aria-label="View overdue tasks">
       <div class="metric-card-top">
         <div class="metric-icon-box icon-box-red">
           <svg><use th:href="@{/images/icons.svg#warning}"/></svg>
@@ -111,7 +179,7 @@
         <div class="metric-card-value" th:text="${summary.overdue}">0</div>
         <div class="metric-card-note">Needs a date or status update</div>
       </div>
-    </article>
+    </a>
   </section>
 
   <!-- Third Row: Main Two-Column Grid (Today's Work + Stack) -->
@@ -128,42 +196,9 @@
             <p class="card-subheading" th:text="${isToday ? 'Tasks currently planned for today.' : 'Tasks planned for ' + #temporals.format(selectedDate, 'EEEE, d MMMM yyyy') + '.'}">Tasks currently planned for today.</p>
           </div>
         </div>
-        <a th:href="@{/board(date=${selectedDate})}" class="btn btn-outline-secondary btn-sm">
+        <a th:href="${hasBoardModule == null or hasBoardModule} ? @{/board(date=${selectedDate},category='')} : @{/tasks(from=${selectedDate},to=${selectedDate})}" class="btn btn-outline-secondary btn-sm">
           <span>View board</span>
           <svg class="btn-icon"><use th:href="@{/images/icons.svg#arrow}"/></svg>
-        </a>
-      </div>
-
-      <!-- Filter Tabs -->
-      <div class="work-filter-tabs" role="tablist">
-        <button type="button" class="tab-pill active" data-filter="all" role="tab" aria-selected="true">
-          <svg class="tab-icon"><use th:href="@{/images/icons.svg#clipboard}"/></svg>
-          <span>All</span>
-          <span class="tab-count" th:text="|(${todayCount})|">(6)</span>
-        </button>
-        <button type="button" class="tab-pill" data-filter="inbox" role="tab" aria-selected="false">
-          <svg class="tab-icon"><use th:href="@{/images/icons.svg#inbox}"/></svg>
-          <span>Inbox</span>
-          <span class="tab-count" th:text="|(${inboxTasks.size()})|">(2)</span>
-        </button>
-        <button type="button" class="tab-pill" data-filter="now" role="tab" aria-selected="false">
-          <svg class="tab-icon"><use th:href="@{/images/icons.svg#clock}"/></svg>
-          <span>Now</span>
-          <span class="tab-count" th:text="|(${inProgressTasks.size()})|">(1)</span>
-        </button>
-        <button type="button" class="tab-pill" data-filter="tomorrow" role="tab" aria-selected="false">
-          <svg class="tab-icon"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-          <span th:text="${isToday ? 'Tomorrow' : 'Next day'}">Tomorrow</span>
-          <span class="tab-count" th:text="|(${tomorrowCount})|">(1)</span>
-        </button>
-        <button type="button" class="tab-pill" data-filter="nextweek" role="tab" aria-selected="false">
-          <svg class="tab-icon"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-          <span>Next week</span>
-          <span class="tab-count" th:text="|(${nextWeekCount})|">(2)</span>
-        </button>
-        <a th:href="@{/board(date=${selectedDate})}" class="tab-pill tab-link" role="tab" title="Custom date on board">
-          <svg class="tab-icon"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-          <span>Custom</span>
         </a>
       </div>
 
@@ -173,7 +208,7 @@
         <div th:each="task : ${todayTasks}"
              class="task-row"
              th:classappend="${task.status.name() == 'COMPLETED'} ? ' is-completed' : ''"
-             th:attr="data-task-id=${task.id},data-status=${task.status.name()},data-bucket='today'">
+             th:attr="data-task-id=${task.id},data-status=${task.status.name()}">
           <button type="button" class="task-check-btn"
                   th:classappend="${task.status.name() == 'COMPLETED'} ? ' checked' : ''"
                   th:attr="data-task-id=${task.id},data-status=${task.status.name()}"
@@ -216,78 +251,8 @@
           </a>
         </div>
 
-        <!-- Tomorrow's Tasks (hidden until Tomorrow tab is clicked) -->
-        <div th:each="task : ${tomorrowTasks}"
-             class="task-row is-tomorrow-task"
-             style="display: none;"
-             th:attr="data-task-id=${task.id},data-status=${task.status.name()},data-bucket='tomorrow'">
-          <button type="button" class="task-check-btn"
-                  th:classappend="${task.status.name() == 'COMPLETED'} ? ' checked' : ''"
-                  th:attr="data-task-id=${task.id},data-status=${task.status.name()}"
-                  aria-label="Toggle task completion">
-            <svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-          </button>
-          <div class="task-info">
-            <a class="task-row-title" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task name</a>
-            <div class="category-meta" th:if="${task.category != null}">
-              <span class="category-dot" th:style="'--category-color:' + ${task.category.color}"></span>
-              <span th:text="${task.category.name}">Category</span>
-            </div>
-          </div>
-          <div class="task-deadline-badge">
-            <th:block th:if="${task.deadline != null}">
-              <svg class="meta-icon"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-              <span th:text="${'Due ' + #temporals.format(task.deadline, 'd MMM')}">Due 24 Nov</span>
-            </th:block>
-            <th:block th:if="${task.deadline == null}">
-              <span class="text-muted">-</span>
-            </th:block>
-          </div>
-          <div class="task-pill-col">
-            <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${#strings.capitalize(#strings.toLowerCase(task.priority))}">Medium</span>
-          </div>
-          <a th:href="@{/tasks/{id}(id=${task.id})}" class="task-arrow-link" aria-label="View task details">
-            <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
-          </a>
-        </div>
-
-        <!-- Next Week's Tasks (hidden until Next week tab is clicked) -->
-        <div th:each="task : ${nextWeekTasks}"
-             class="task-row is-nextweek-task"
-             style="display: none;"
-             th:attr="data-task-id=${task.id},data-status=${task.status.name()},data-bucket='nextweek'">
-          <button type="button" class="task-check-btn"
-                  th:classappend="${task.status.name() == 'COMPLETED'} ? ' checked' : ''"
-                  th:attr="data-task-id=${task.id},data-status=${task.status.name()}"
-                  aria-label="Toggle task completion">
-            <svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-          </button>
-          <div class="task-info">
-            <a class="task-row-title" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task name</a>
-            <div class="category-meta" th:if="${task.category != null}">
-              <span class="category-dot" th:style="'--category-color:' + ${task.category.color}"></span>
-              <span th:text="${task.category.name}">Category</span>
-            </div>
-          </div>
-          <div class="task-deadline-badge">
-            <th:block th:if="${task.deadline != null}">
-              <svg class="meta-icon"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-              <span th:text="${'Due ' + #temporals.format(task.deadline, 'd MMM')}">Due 24 Nov</span>
-            </th:block>
-            <th:block th:if="${task.deadline == null}">
-              <span class="text-muted">-</span>
-            </th:block>
-          </div>
-          <div class="task-pill-col">
-            <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${#strings.capitalize(#strings.toLowerCase(task.priority))}">Medium</span>
-          </div>
-          <a th:href="@{/tasks/{id}(id=${task.id})}" class="task-arrow-link" aria-label="View task details">
-            <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
-          </a>
-        </div>
-
         <!-- Empty State for Today's Work -->
-        <div class="empty-state" id="dashboardEmptyState" th:style="${todayTasks.isEmpty()} ? '' : 'display: none;'">
+        <div class="empty-state" id="dashboardEmptyState" th:if="${todayTasks.isEmpty()}">
           <svg><use th:href="@{/images/icons.svg#check-square}"/></svg>
           <h2>No tasks in this view</h2>
           <p>Create a task or move planned work here when you are ready.</p>
@@ -299,7 +264,8 @@
     <!-- Right Column: Completion Rate + Overdue Stack -->
     <div class="dashboard-stack">
       <!-- Completion Rate Card -->
-      <section class="surface completion-card">
+      <a class="surface completion-card dashboard-card-link"
+         th:href="${hasAnalyticsModule == null or hasAnalyticsModule} ? @{/analytics#analytics-trend-title} : @{/tasks(status='COMPLETED')}">
         <div class="completion-card-header">
           <div class="d-flex align-items-center gap-3">
             <div class="card-title-icon icon-box-green">
@@ -307,7 +273,7 @@
             </div>
             <div>
               <h2 class="card-heading">Completion rate</h2>
-              <p class="card-subheading">Completed share of all tasks.</p>
+              <p class="card-subheading">Completed share of tasks for the selected date.</p>
             </div>
           </div>
           <strong class="completion-rate-value" th:text="${summary.completionRate + '%'}">29%</strong>
@@ -319,7 +285,7 @@
           </div>
           <img class="completion-trend-box" th:src="@{/images/analytics-growth.svg}" alt="">
         </div>
-      </section>
+      </a>
 
       <!-- Overdue Card -->
       <section class="surface overdue-card">
@@ -333,7 +299,7 @@
               <p class="card-subheading">Oldest deadlines first.</p>
             </div>
           </div>
-          <a th:href="@{/overdue}" class="btn btn-outline-secondary btn-sm">View all</a>
+          <a th:href="${hasOverdueModule == null or hasOverdueModule} ? @{/overdue} : @{/tasks}" class="btn btn-outline-secondary btn-sm stretched-link" aria-label="View all overdue tasks">View all</a>
         </div>
         <div class="overdue-card-body">
           <!-- Empty State Graphic when overdue is empty -->
@@ -346,7 +312,9 @@
           <div th:if="${!overduePreview.isEmpty()}" class="overdue-list">
             <div class="attachment-row" th:each="item : ${overduePreview}">
               <div class="attachment-name">
-                <strong th:text="${item.task.name}">Task</strong>
+                <a th:href="@{/tasks/{id}(id=${item.task.id})}" class="text-reset text-decoration-none">
+                  <strong th:text="${item.task.name}">Task</strong>
+                </a>
                 <small class="text-danger" th:text="${item.daysOverdue + ' days overdue'}">1 day overdue</small>
               </div>
               <a th:href="@{/tasks/{id}(id=${item.task.id})}" aria-label="View task">
@@ -361,6 +329,24 @@
 
 </div>
 </main>
+<div class="modal fade" id="eveningThemePrompt" tabindex="-1" aria-labelledby="eveningThemeTitle" aria-describedby="eveningThemeDescription" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content evening-theme-card">
+      <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+      <img class="evening-theme-preview" th:src="@{/images/evening-theme-preview.svg}" width="1200" height="600" alt="">
+      <h2 id="eveningThemeTitle">Do you want to use Dark Mode?</h2>
+      <p id="eveningThemeDescription">Switch to a darker theme for a more comfortable view in low light.</p>
+      <div class="evening-theme-actions">
+        <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#sun}"/></svg> Keep Light Mode
+        </button>
+        <button class="btn btn-dark" type="button" data-bs-dismiss="modal" data-evening-theme-dark>
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#moon}"/></svg> Use Dark Mode
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 </body>
 </html>

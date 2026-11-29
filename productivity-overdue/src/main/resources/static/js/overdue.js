@@ -17,7 +17,17 @@
   const paginationInfo = document.getElementById('paginationInfo');
   const noFilterResultsNotice = document.getElementById('noFilterResultsNotice');
 
+  const pageSizeSelect = document.getElementById('overduePageSize');
+  const pageNumbers = document.getElementById('overduePageNumbers');
+  const completeSelectedButton = document.getElementById('completeSelectedOverdue');
+  const rowCheckboxes = Array.from(tbody.querySelectorAll('.task-row-checkbox'));
+  const previousPageButton = document.getElementById('prevPageBtn');
+  const nextPageButton = document.getElementById('nextPageBtn');
+  const pageSizeControl = document.getElementById('overduePageSizeControl');
+
   let activePriority = 'ALL';
+  let filteredRows = [];
+  let currentPage = 1;
 
   const OVERDUE_MEMORY_KEY = 'overdue';
 
@@ -72,13 +82,85 @@
     LOW: 1
   };
 
+  const visibleCheckboxes = () => rowCheckboxes.filter((checkbox) =>
+    !checkbox.disabled && checkbox.closest('tr').style.display !== 'none');
+
+  const updateSelection = () => {
+    const checkboxes = visibleCheckboxes();
+    const selectedCount = checkboxes.filter((checkbox) => checkbox.checked).length;
+    selectAllCheckbox.checked = selectedCount > 0 && selectedCount === checkboxes.length;
+    selectAllCheckbox.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+    selectAllCheckbox.disabled = checkboxes.length === 0;
+    completeSelectedButton.disabled = selectedCount === 0;
+  };
+
+  const renderPage = (focusPageNumber = false) => {
+    const pageSize = Number(pageSizeSelect?.value || 25);
+    const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+    currentPage = Math.min(Math.max(1, currentPage), pageCount);
+    const start = (currentPage - 1) * pageSize;
+    const pageRows = filteredRows.slice(start, start + pageSize);
+    allRows.forEach((row) => { row.style.display = 'none'; });
+    pageRows.forEach((row) => {
+      row.style.display = '';
+      tbody.appendChild(row);
+    });
+
+    const hasResults = pageRows.length > 0;
+    noFilterResultsNotice?.classList.toggle('d-none', hasResults);
+    table.style.display = hasResults ? '' : 'none';
+    if (paginationInfo) {
+      paginationInfo.textContent = hasResults
+        ? `Showing ${start + 1} - ${start + pageRows.length} of ${filteredRows.length} overdue tasks`
+        : 'Showing 0 overdue tasks';
+    }
+    const firstPage = Math.max(1, Math.min(currentPage - 2, pageCount - 4));
+    const lastPage = Math.min(firstPage + 4, pageCount);
+    pageNumbers.replaceChildren();
+    for (let page = firstPage; page <= lastPage; page += 1) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn-pagination-page';
+      button.textContent = String(page);
+      button.setAttribute('aria-label', `Page ${page}`);
+      if (page === currentPage) {
+        button.classList.add('active');
+        button.setAttribute('aria-current', 'page');
+      }
+      button.addEventListener('click', () => {
+        currentPage = page;
+        renderPage(true);
+      });
+      pageNumbers.appendChild(button);
+      if (focusPageNumber && page === currentPage) button.focus();
+    }
+    if (previousPageButton) previousPageButton.disabled = currentPage === 1;
+    if (nextPageButton) nextPageButton.disabled = currentPage === pageCount;
+    rowCheckboxes.forEach((checkbox) => { checkbox.checked = false; });
+    updateSelection();
+  };
+
+  pageSizeControl?.classList.replace('d-none', 'd-flex');
+  pageSizeSelect?.addEventListener('change', () => {
+    currentPage = 1;
+    renderPage();
+  });
+  previousPageButton?.addEventListener('click', () => {
+    currentPage -= 1;
+    renderPage();
+  });
+  nextPageButton?.addEventListener('click', () => {
+    currentPage += 1;
+    renderPage();
+  });
+
   const applyFiltersAndSort = () => {
     const selectedCat = categorySelect ? categorySelect.value.trim().toLowerCase() : '';
     const selectedDelay = delaySelect ? parseInt(delaySelect.value, 10) : NaN;
     const selectedSort = sortSelect ? sortSelect.value : 'delay-desc';
 
     // 1. Filter rows
-    let visibleRows = allRows.filter((row) => {
+    filteredRows = allRows.filter((row) => {
       const rowPriority = (row.dataset.priority || '').toUpperCase();
       const rowCat = (row.dataset.category || '').toLowerCase();
       const rowDays = parseInt(row.dataset.daysOverdue || '0', 10);
@@ -102,7 +184,7 @@
     });
 
     // 2. Sort visible rows
-    visibleRows.sort((a, b) => {
+    filteredRows.sort((a, b) => {
       const aDays = parseInt(a.dataset.daysOverdue || '0', 10);
       const bDays = parseInt(b.dataset.daysOverdue || '0', 10);
       const aDate = new Date(a.dataset.deadline || 0).getTime();
@@ -122,34 +204,8 @@
       }
     });
 
-    // 3. Update DOM visibility and order
-    allRows.forEach((row) => {
-      row.style.display = 'none';
-    });
-
-    visibleRows.forEach((row) => {
-      row.style.display = '';
-      tbody.appendChild(row);
-    });
-
-    // 4. Update empty results notices & pagination info
-    if (visibleRows.length === 0) {
-      if (noFilterResultsNotice) noFilterResultsNotice.classList.remove('d-none');
-      table.style.display = 'none';
-      if (paginationInfo) paginationInfo.textContent = 'Showing 0 of 0 overdue tasks';
-    } else {
-      if (noFilterResultsNotice) noFilterResultsNotice.classList.add('d-none');
-      table.style.display = '';
-      if (paginationInfo) {
-        paginationInfo.textContent = `Showing 1 - ${visibleRows.length} of ${allRows.length} overdue tasks`;
-      }
-    }
-
-    // Uncheck select all if filtered
-    if (selectAllCheckbox) {
-      selectAllCheckbox.checked = false;
-    }
-
+    currentPage = 1;
+    renderPage();
     saveOverdueMemory();
   };
 
@@ -234,117 +290,84 @@
   loadOverdueMemory();
   applyFiltersAndSort();
 
-  // Helper for task completion via Board API with Undo toast
-  const updateTaskStatus = async (taskId, targetStatus, row, cb) => {
-    const taskTitle = row?.querySelector('.task-title-link')?.textContent?.trim() || 'Task';
-    const csrf = document.querySelector('meta[name="_csrf"]')?.content ||
-                 row?.querySelector('input[name="_csrf"]')?.value || '';
-    const isCompleted = targetStatus === 'COMPLETED';
+  const completeTasks = async (forms) => {
+    const rows = forms.map((form) => form.closest('tr'));
+    const body = new URLSearchParams();
+    const csrf = new FormData(forms[0]).get('_csrf');
+    if (csrf) body.set('_csrf', csrf);
+    rows.forEach((row) => body.append('ids', row.dataset.taskId));
 
+    const response = await fetch(completeSelectedButton.dataset.url, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body
+    });
+    if (!response.ok || !(await response.json()).success) {
+      throw new Error('Status update failed');
+    }
+
+    rows.forEach((row, index) => {
+      row.classList.add('is-completed');
+      const progressFill = row.querySelector('.table-progress-fill');
+      const progressPct = row.querySelector('.table-progress-pct');
+      if (progressFill) progressFill.style.width = '100%';
+      if (progressPct) progressPct.textContent = '100%';
+      const checkbox = row.querySelector('.task-row-checkbox');
+      checkbox.checked = false;
+      checkbox.disabled = true;
+      forms[index].querySelector('button[type="submit"]').disabled = true;
+    });
+    updateSelection();
+  };
+
+  let confirmationOpen = false;
+
+  const confirmCompletion = async (forms) => {
+    if (confirmationOpen || forms.length === 0) return;
+    confirmationOpen = true;
     try {
-      const formData = new URLSearchParams();
-      formData.append('status', targetStatus);
-      if (csrf) formData.append('_csrf', csrf);
+      const message = forms.length === 1
+        ? 'Mark this task as completed? Any active timer will be stopped.'
+        : `Mark ${forms.length} tasks as completed? Any active timers will be stopped.`;
+      const confirmed = window.focusConfirm
+        ? await window.focusConfirm({
+            title: 'Complete tasks',
+            message,
+            proceedLabel: 'Mark complete',
+            isDestructive: false
+          })
+        : window.confirm(message);
+      if (!confirmed) return;
 
-      const res = await fetch(`/board/tasks/${taskId}/move`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'X-CSRF-TOKEN': csrf || ''
-        },
-        body: formData.toString()
-      });
-
-      if (!res.ok) throw new Error('Status update failed');
-
-      if (row) {
-        row.classList.toggle('is-completed', isCompleted);
-        const progressFill = row.querySelector('.table-progress-fill');
-        const progressPct = row.querySelector('.table-progress-pct');
-        if (progressFill) progressFill.style.width = isCompleted ? '100%' : '50%';
-        if (progressPct) progressPct.textContent = isCompleted ? '100%' : '50%';
-      }
-
-      if (cb) {
-        cb.checked = isCompleted;
-      }
-
-      if (window.showToast) {
-        const msg = isCompleted
-          ? `Task "${taskTitle}" marked as completed`
-          : `Task "${taskTitle}" marked as in progress`;
-
-        window.showToast(msg, 'success', {
-          actionText: 'Undo',
-          onAction: async () => {
-            const revertStatus = isCompleted ? 'IN_PROGRESS' : 'COMPLETED';
-            const revertData = new URLSearchParams();
-            revertData.append('status', revertStatus);
-            if (csrf) revertData.append('_csrf', csrf);
-
-            const revertRes = await fetch(`/board/tasks/${taskId}/move`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'X-CSRF-TOKEN': csrf || ''
-              },
-              body: revertData.toString()
-            });
-
-            if (!revertRes.ok) throw new Error('Undo failed');
-            if (cb) cb.checked = !isCompleted;
-            if (row) {
-              row.classList.toggle('is-completed', !isCompleted);
-              const progressFill = row.querySelector('.table-progress-fill');
-              const progressPct = row.querySelector('.table-progress-pct');
-              if (progressFill) progressFill.style.width = !isCompleted ? '100%' : '50%';
-              if (progressPct) progressPct.textContent = !isCompleted ? '100%' : '50%';
-            }
-            window.showToast(`Task "${taskTitle}" status restored`, 'success');
-          }
-        });
-      }
-    } catch (err) {
-      console.error('Overdue status update error:', err);
-      if (cb) cb.checked = !isCompleted;
-      if (window.showToast) {
-        window.showToast('Failed to update task status.', 'danger');
-      }
+      await completeTasks(forms);
+      window.showToast?.(forms.length === 1 ? 'Task marked as completed.' : `${forms.length} tasks marked as completed.`, 'success');
+    } catch (error) {
+      console.error('Overdue status update error:', error);
+      window.showToast?.('Could not complete the selected tasks. Refresh the list and try again.', 'error');
+    } finally {
+      confirmationOpen = false;
     }
   };
 
-  // Row completion checkbox handler
-  tbody.querySelectorAll('.task-row-checkbox').forEach((cb) => {
-    cb.addEventListener('change', () => {
-      const row = cb.closest('tr');
-      const taskId = cb.value;
-      const targetStatus = cb.checked ? 'COMPLETED' : 'IN_PROGRESS';
-      updateTaskStatus(taskId, targetStatus, row, cb);
+  rowCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', updateSelection));
+
+  selectAllCheckbox.addEventListener('change', () => {
+    visibleCheckboxes().forEach((checkbox) => {
+      checkbox.checked = selectAllCheckbox.checked;
     });
+    updateSelection();
   });
 
-  // Select all checkbox handler
-  if (selectAllCheckbox) {
-    selectAllCheckbox.addEventListener('change', () => {
-      const isChecked = selectAllCheckbox.checked;
-      tbody.querySelectorAll('.task-row-checkbox').forEach((cb) => {
-        const row = cb.closest('tr');
-        if (row && row.style.display !== 'none') {
-          if (cb.checked !== isChecked) {
-            const taskId = cb.value;
-            const targetStatus = isChecked ? 'COMPLETED' : 'IN_PROGRESS';
-            updateTaskStatus(taskId, targetStatus, row, cb);
-          }
-        }
-      });
-    });
-  }
+  completeSelectedButton.addEventListener('click', () => {
+    const forms = visibleCheckboxes().filter((checkbox) => checkbox.checked)
+      .map((checkbox) => checkbox.closest('tr').querySelector('[data-overdue-completion]'));
+    confirmCompletion(forms);
+  });
 
   // Export CSV handler
   if (exportCsvBtn) {
     exportCsvBtn.addEventListener('click', () => {
-      const visibleRows = allRows.filter((r) => r.style.display !== 'none');
-      if (visibleRows.length === 0) {
+      if (filteredRows.length === 0) {
         if (window.showToast) {
           window.showToast('No overdue tasks to export.', 'warning');
         } else {
@@ -354,7 +377,7 @@
       }
 
       let csv = 'Task,Category,Priority,Due Date,Days Overdue\n';
-      visibleRows.forEach((row) => {
+      filteredRows.forEach((row) => {
         const title = (row.querySelector('.task-title-link')?.textContent || '').replace(/"/g, '""');
         const cat = (row.querySelector('.category-name-text')?.textContent || '').replace(/"/g, '""');
         const pri = (row.querySelector('.priority-pill')?.textContent || '').trim();
@@ -376,18 +399,10 @@
     });
   }
 
-  // Handle Mark as completed from dropdown menu
-  document.querySelectorAll('form[action*="/status"]').forEach((form) => {
-    const statusInput = form.querySelector('input[name="status"][value="COMPLETED"]');
-    if (!statusInput) return;
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const row = form.closest('tr');
-      const actionParts = form.action.split('/');
-      const taskId = form.dataset.taskId || actionParts[actionParts.length - 2];
-      const cb = row?.querySelector('.task-row-checkbox');
-      updateTaskStatus(taskId, 'COMPLETED', row, cb);
+  tbody.querySelectorAll('[data-overdue-completion]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      confirmCompletion([form]);
     });
   });
 })();

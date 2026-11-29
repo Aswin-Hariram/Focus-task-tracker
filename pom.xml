@@ -25,6 +25,7 @@
         <module>productivity-progress</module>
         <module>productivity-attachment</module>
         <module>productivity-board</module>
+        <module>productivity-starred</module>
         <module>productivity-overdue</module>
         <module>productivity-history</module>
         <module>productivity-analytics</module>

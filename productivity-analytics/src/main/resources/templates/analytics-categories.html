@@ -1,0 +1,83 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dashboard(activity)" th:with="categories=${activity.categoryAnalytics}">
+  <div class="analytics-grid analytics-category-grid">
+    <section class="surface analytics-panel" aria-labelledby="analytics-category-work">
+      <h2 id="analytics-category-work">Work by category</h2>
+      <p>Distribution of your worked time</p>
+      <div class="analytics-status analytics-category-donut">
+        <div class="analytics-donut" th:style="${categories.stops.isEmpty() ? '' : '--analytics-donut: conic-gradient(' + categories.stops + ')'}">
+          <div><strong th:text="${activity.worked}">0m</strong><small>Total</small></div>
+        </div>
+        <ul class="analytics-status-list" th:unless="${categories.focus.isEmpty()}">
+          <li th:each="item : ${categories.focus}" th:style="|--analytics-slice:${item.color}|">
+            <i aria-hidden="true"></i><span th:text="${item.name}">Category</span>
+            <strong th:text="|${item.percent}%|">0%</strong><small th:text="${item.duration}">0m</small>
+          </li>
+        </ul>
+        <p th:if="${categories.focus.isEmpty()}">No worked time in this period.</p>
+      </div>
+    </section>
+
+    <section class="surface analytics-panel" aria-labelledby="analytics-category-trend" data-analytics-trend data-category-trend>
+      <header class="analytics-panel-header">
+        <div><h2 id="analytics-category-trend">Category trend</h2><p>Worked time for your top three categories</p></div>
+        <ul class="analytics-category-legend">
+          <li th:each="item : ${categories.trendSeries}" th:data-category-name="${item.name}" th:data-category-color="${item.color}"
+              th:style="|--analytics-slice:${item.color}|"><i aria-hidden="true"></i><span th:text="${item.name}">Category</span></li>
+        </ul>
+      </header>
+      <p class="analytics-empty" th:if="${categories.trend.isEmpty()}">No worked time to plot.</p>
+      <div class="analytics-trend" hidden>
+        <canvas aria-hidden="true"></canvas>
+        <output aria-hidden="true" class="analytics-chart-tip" hidden></output>
+      </div>
+      <details class="analytics-data" th:unless="${categories.trend.isEmpty()}">
+        <summary>Chart values</summary>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th scope="col">Period starting</th><th scope="col" th:each="item : ${categories.trendSeries}" th:text="${item.name}">Category</th></tr></thead>
+            <tbody><tr th:each="point : ${categories.trend}">
+              <th scope="row" th:text="${point.label}">1 Nov</th>
+              <td th:each="value : ${point.values}" th:data-category-seconds="${value.seconds}" th:text="${value.duration}">0m</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <div class="analytics-grid analytics-category-grid analytics-category-grid-bottom">
+    <section class="surface analytics-panel" aria-labelledby="analytics-category-focus">
+      <h2 id="analytics-category-focus">Category focus (time share)</h2>
+      <p>How your time is distributed in the selected period</p>
+      <p class="analytics-empty" th:if="${categories.focus.isEmpty()}">No category time to show.</p>
+      <div class="analytics-share" aria-hidden="true" th:unless="${categories.focus.isEmpty()}">
+        <span th:each="item : ${categories.focus}" th:style="|--analytics-slice:${item.color}; flex-basis:${item.share}%|">
+          <span th:if="${item.percent >= 7}" th:text="|${item.percent}%|">0%</span>
+        </span>
+      </div>
+      <ul class="analytics-category-cards" th:unless="${categories.focus.isEmpty()}">
+        <li th:each="item : ${categories.focus}" th:style="|--analytics-slice:${item.color}|">
+          <svg aria-hidden="true"><use th:href="@{/images/category-icons.svg} + '#' + ${item.icon}"/></svg>
+          <strong th:text="${item.name}">Category</strong>
+          <span th:text="${item.duration}">0m</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="surface analytics-panel" aria-labelledby="analytics-category-comparison">
+      <h2 id="analytics-category-comparison">Category comparison</h2>
+      <p>Worked time compared with the previous period</p>
+      <p class="analytics-empty" th:if="${categories.comparisons.isEmpty()}">No category time in either period.</p>
+      <div class="table-responsive" th:unless="${categories.comparisons.isEmpty()}">
+        <table class="table table-sm analytics-session-table analytics-comparison mb-0">
+          <thead><tr><th scope="col">Category</th><th scope="col">Current period</th><th scope="col">Previous period</th><th scope="col">Change</th></tr></thead>
+          <tbody><tr th:each="item : ${categories.comparisons}">
+            <th scope="row"><span th:style="|--analytics-slice:${item.color}|"><svg aria-hidden="true"><use th:href="@{/images/category-icons.svg} + '#' + ${item.icon}"/></svg><span th:text="${item.name}">Category</span></span></th>
+            <td th:text="${item.current}">0m</td><td th:text="${item.previous}">0m</td>
+            <td class="analytics-change" th:classappend="${item.change.startsWith('-') ? 'is-negative' : (item.change.startsWith('+') ? 'is-positive' : '')}" th:text="${item.change}">0%</td>
+          </tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</th:block>

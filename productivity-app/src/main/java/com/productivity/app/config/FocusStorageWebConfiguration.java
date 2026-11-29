@@ -52,6 +52,12 @@ public class FocusStorageWebConfiguration implements WebMvcConfigurer, HandlerIn
             sync(request, null);
             return;
         }
+        if (path.equals("/tasks/complete-selected")) {
+            if (request.getAttribute("completedTaskIds") instanceof java.util.List<?> ids) {
+                ids.stream().distinct().forEach(id -> sync(request, (Long) id));
+            }
+            return;
+        }
         String viewName = view == null ? null : view.getViewName();
         var redirect = TASK_REDIRECT.matcher(viewName == null ? "" : viewName);
         Long id = taskId(request);

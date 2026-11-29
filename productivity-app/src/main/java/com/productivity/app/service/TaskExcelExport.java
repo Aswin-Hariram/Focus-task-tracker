@@ -1,5 +1,6 @@
 package com.productivity.app.service;
 
+import com.productivity.attachment.entity.ReferenceLink;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
@@ -14,7 +15,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.apache.poi.common.usermodel.HyperlinkType;
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
@@ -60,7 +63,7 @@ public class TaskExcelExport {
                     col("Date", 17), col("Task", 35), col("Description", 52), col("Status", 21),
                     col("Due Date", 17), col("Priority", 14), col("Time Spent", 17),
                     col("Task Completed Date", 23), col("Category", 24), col("Completion Note", 44),
-                    col("Iteration", 12), col("Archived", 12), col("Task ID", 14), col("Created At", 23),
+                    col("Reference Link", 65), col("Iteration", 12), col("Archived", 12), col("Task ID", 14), col("Created At", 23),
                     col("Last Updated", 23), col("Board Position", 18), col("Timer Status", 17),
                     col("Timer Started", 23), col("Timer Session Started", 24), col("Current Session", 20),
                     col("Category ID", 16), col("Category Color", 18), col("Category Archived", 21));
@@ -92,13 +95,13 @@ public class TaskExcelExport {
                 String id = id(task.getId());
                 String name = task.getName();
                 var category = task.getCategory();
+                var details = data.details(task.getId());
                 tasks.add(task.getPlannedDate(), name, task.getDescription(), task.getStatus().getLabel(), task.getDeadline(),
                         task.getPriority().getLabel(), Duration.ofSeconds(task.getTotalTimeSpentSeconds()),
-                        task.getCompletedAt(), category.getName(), task.getCompletionNote(), task.getIteration(),
+                        task.getCompletedAt(), category.getName(), task.getCompletionNote(), referenceLinks(details.links()), task.getIteration(),
                         task.isArchived(), id, task.getCreatedAt(), task.getUpdatedAt(), task.getBoardPosition(),
                         task.getTimerStatus().name(), task.getTimerStartedAt(), task.getTimerSessionStartedAt(),
                         Duration.ofSeconds(task.getTimerAccumulatedSeconds()), id(category.getId()), category.getColor(), category.isArchived());
-                var details = data.details(task.getId());
                 for (var value : details.progress()) {
                     progress.add(id, name, id(value.getId()), value.getIteration(), value.getRecordedAt(),
                             value.getDescription(), value.getReminder(), value.getCreatedAt(), value.getUpdatedAt());
@@ -138,6 +141,13 @@ public class TaskExcelExport {
             book.write(output);
             return output.toByteArray();
         }
+    }
+
+    private static Object referenceLinks(List<ReferenceLink> links) {
+        if (links.size() == 1) return new WebLink(links.get(0).getUrl());
+        String urls = links.stream().map(ReferenceLink::getUrl).collect(Collectors.joining("\n"));
+        return urls.length() <= SpreadsheetVersion.EXCEL2007.getMaxTextLength()
+                ? urls : "See Reference Links sheet (" + links.size() + " links)";
     }
 
     private static void addDaily(Sheet sheet, String taskId, String taskName, String logId, Map<LocalDate, Long> totals) {
@@ -262,7 +272,7 @@ public class TaskExcelExport {
             color(3, lastRow, "$D4=\"In progress\"", 0xDEECFF);
             color(3, lastRow, "$D4=\"Blocked/Closed\"", 0xFCE4E6);
             color(5, lastRow, "$F4=\"High\"", 0xFFF1CC);
-            color(4, lastRow, "AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$L4<>TRUE)", 0xFCE4E6);
+            color(4, lastRow, "AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$D4<>\"Blocked/Closed\",$M4<>TRUE)", 0xFCE4E6);
         }
 
         private void dropdown(int column, int lastRow, String[] values) {

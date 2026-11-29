@@ -1,0 +1,102 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dashboard(activity, period)"
+          th:with="work=${activity.workSessions}, comparison=${period == 'year' ? 'vs last year' : 'vs previous period'}">
+  <section class="analytics-metrics" aria-label="Work session summary">
+    <th:block th:replace="~{analytics-work-sessions :: metric('Total sessions', ${work.total}, ${work.totalChange}, ${comparison}, 'layers', 'analytics-blue')}"></th:block>
+    <th:block th:replace="~{analytics-work-sessions :: metric('Focus time', ${activity.worked}, ${activity.workedChange}, ${comparison}, 'check-circle', 'analytics-green')}"></th:block>
+    <th:block th:replace="~{analytics-work-sessions :: metric('Avg. session length', ${work.average}, ${work.averageChange}, ${comparison}, 'hourglass', 'analytics-amber')}"></th:block>
+    <article class="surface analytics-metric analytics-purple">
+      <span class="analytics-metric-icon"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
+      <div>
+        <h2>Active days</h2>
+        <strong><span th:text="${activity.activeDays}">0</span> <span class="analytics-denominator" th:text="|/ ${activity.days}|">/ 365</span></strong>
+        <small th:text="|${activity.activeRate()}% of the period|">0% of the period</small>
+      </div>
+    </article>
+  </section>
+
+  <div class="analytics-grid analytics-grid-primary">
+    <section class="surface analytics-panel" aria-labelledby="analytics-session-trend" data-analytics-trend>
+      <header class="analytics-panel-header">
+        <div><h2 id="analytics-session-trend">Work sessions over time</h2><p>Completed sessions and logged focus time</p></div>
+      </header>
+      <figure class="analytics-trend" data-plot-series="activities" hidden>
+        <figcaption>Completed sessions</figcaption>
+        <canvas aria-hidden="true"></canvas>
+        <output aria-hidden="true" class="analytics-chart-tip" hidden></output>
+      </figure>
+      <figure class="analytics-trend" data-plot-series="seconds" hidden>
+        <figcaption>Logged focus time</figcaption>
+        <canvas aria-hidden="true"></canvas>
+        <output aria-hidden="true" class="analytics-chart-tip" hidden></output>
+      </figure>
+      <details class="analytics-data">
+        <summary>Chart values</summary>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th scope="col">Period starting</th><th scope="col">Sessions</th><th scope="col">Focus time</th></tr></thead>
+            <tbody><tr th:each="point : ${work.trend}" th:data-activities="${point.count}" th:data-seconds="${point.seconds}">
+              <th scope="row" th:text="${point.label}">Jan</th><td th:text="${point.count}">0</td>
+              <td th:text="${point.duration}">0m</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="surface analytics-panel" aria-labelledby="analytics-session-distribution">
+      <h2 id="analytics-session-distribution">Session distribution</h2>
+      <p>Completed sessions by duration</p>
+      <div class="analytics-status">
+        <div class="analytics-donut" th:style="${work.stops.isEmpty() ? '' : '--analytics-donut: conic-gradient(' + work.stops + ')'}">
+          <div><strong th:text="${work.total}">0</strong><small>Sessions</small></div>
+        </div>
+        <ul class="analytics-status-list">
+          <li th:each="slice : ${work.distribution}" th:style="|--analytics-slice:${slice.color}|">
+            <i aria-hidden="true"></i><span th:text="${slice.label}">&lt; 5 min</span>
+            <small th:text="|${slice.percent}%|">0%</small><strong th:text="${slice.count}">0</strong>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <div class="analytics-grid analytics-grid-secondary">
+    <section class="surface analytics-panel" aria-labelledby="analytics-session-days">
+      <h2 id="analytics-session-days">Session activity by day</h2>
+      <p>Recorded sessions by the weekday they started</p>
+      <ul class="analytics-weekday-chart">
+        <li th:each="day : ${work.weekdays}">
+          <div class="analytics-weekday-column" th:style="|--analytics-height:${day.height}%|">
+            <strong th:text="${day.count}">0</strong><span aria-hidden="true"></span>
+          </div>
+          <span th:text="${day.day}">Mon</span>
+        </li>
+      </ul>
+    </section>
+    <section class="surface analytics-panel" aria-labelledby="analytics-focus-pattern">
+      <h2 id="analytics-focus-pattern">Focus pattern</h2>
+      <p>When your recorded work sessions started</p>
+      <div class="analytics-heat-scroll">
+        <div class="analytics-heatmap" role="table" aria-labelledby="analytics-focus-pattern">
+          <div class="analytics-heat-row" role="row" th:each="row, loop : ${work.heatmap}">
+            <span role="rowheader" th:text="${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'}[loop.index]}">Mon</span>
+            <span role="cell" class="analytics-heat-cell" th:each="cell : ${row}" th:style="|--analytics-intensity:${cell.intensity}%|"
+                  th:title="${cell.label}" th:aria-label="${cell.label}"></span>
+          </div>
+          <div class="analytics-heat-hours" aria-hidden="true"><span>12 AM</span><span>4 AM</span><span>8 AM</span><span>12 PM</span><span>4 PM</span><span>8 PM</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</th:block>
+
+<article xmlns:th="http://www.thymeleaf.org" class="surface analytics-metric" th:fragment="metric(title, value, change, comparison, icon, color)"
+         th:classappend="${color}">
+  <span class="analytics-metric-icon"><svg aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${icon}}"/></svg></span>
+  <div>
+    <h2 th:text="${title}">Total sessions</h2>
+    <strong th:text="${value}">0</strong>
+    <span class="analytics-change" th:classappend="${change.startsWith('-') ? 'is-negative' : (change.startsWith('+') ? 'is-positive' : '')}" th:text="${change}">0%</span>
+    <small th:text="${comparison}">vs previous period</small>
+  </div>
+</article>

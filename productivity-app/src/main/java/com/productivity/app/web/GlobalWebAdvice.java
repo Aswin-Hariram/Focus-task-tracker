@@ -35,6 +35,7 @@ public class GlobalWebAdvice {
         model.addAttribute("today", LocalDate.now());
         if (applicationContext != null) {
             model.addAttribute("hasBoardModule", applicationContext.containsBean("boardController"));
+            model.addAttribute("hasStarredModule", applicationContext.containsBean("starredController"));
             model.addAttribute("hasAnalyticsModule", applicationContext.containsBean("analyticsController"));
             model.addAttribute("hasOverdueModule", applicationContext.containsBean("overdueController"));
             model.addAttribute("hasHistoryModule", applicationContext.containsBean("historyController"));

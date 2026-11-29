@@ -219,6 +219,8 @@
 }
 
 .kanban-column {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   padding: 1.1rem;
   border: 1px solid var(--color-border);
@@ -324,9 +326,19 @@
 
 .kanban-list {
   display: flex;
+  flex: 1;
   min-height: 10rem;
   flex-direction: column;
   gap: 0.85rem;
+}
+
+.board-add-task {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  margin-top: .85rem;
+  border-style: dashed;
 }
 
 /* Task Cards */
@@ -1056,11 +1068,39 @@
   width: 6rem;
   height: 6rem;
   flex-shrink: 0;
-  border: .32rem solid var(--bs-primary-border-subtle);
-  border-block-start-color: var(--color-primary);
-  border-inline-end-color: var(--color-primary);
+  position: relative;
   border-radius: 50%;
+  --timer-ring-track: #dbe5f1;
+  --timer-ring-blue: #2563eb;
+  --timer-ring-teal: #087d70;
+  --timer-ring-purple: #7c3aed;
+  --timer-ring-amber: #a45a00;
+  --timer-ring-color: var(--timer-ring-blue);
 }
+
+.board-timer-clock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: .32rem;
+  background: conic-gradient(var(--timer-ring-color) 0 var(--timer-lap-progress, 0%), var(--timer-ring-track) 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .board-timer-clock {
+  --timer-ring-track: #2b3547;
+  --timer-ring-blue: #60a5fa;
+  --timer-ring-teal: #2dd4bf;
+  --timer-ring-purple: #a78bfa;
+  --timer-ring-amber: #fbbf24;
+}
+
+.board-timer-clock[data-timer-lap="1"] { --timer-ring-color: var(--timer-ring-teal); }
+.board-timer-clock[data-timer-lap="2"] { --timer-ring-color: var(--timer-ring-purple); }
+.board-timer-clock[data-timer-lap="3"] { --timer-ring-color: var(--timer-ring-amber); }
 
 .board-timer-clock strong, .board-timer-facts dd { font-variant-numeric: tabular-nums; }
 .board-timer-clock span { color: var(--color-muted); font-size: .66rem; }
@@ -1165,3 +1205,7 @@
   border-color: #ef4444;
 }
 
+
+.task-card:not([data-task-status="IN_PROGRESS"]) .board-progress-actions,
+.task-card[data-task-status="IN_PROGRESS"] .board-status-actions { display: none; }
+.task-card [data-board-progress-trigger].open-progress-modal-btn { cursor: pointer; }

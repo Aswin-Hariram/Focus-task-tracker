@@ -7,98 +7,146 @@
 <div th:replace="~{fragments/layout :: flash}"></div>
 
 <main class="page-shell">
-  <div class="page-container history-page">
+  <div class="page-container history-page"
+       th:with="hasFilters=${!#strings.isEmpty(query) or selectedCategory != null or from != null or to != null or action != null or selectedStatus != null}">
     <header class="history-heading">
-      <div>
-        <h1><span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#history}"/></svg></span> History</h1>
-        <p>View your past tasks, status changes, and activity timeline.</p>
+      <div class="history-heading-title">
+        <span class="page-title-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg(v='2')} + '#title-history'"/></svg></span>
+        <div>
+          <h1>History</h1>
+          <p>View your past tasks, status changes, and activity timeline.</p>
+        </div>
       </div>
       <nav class="history-segments surface" aria-label="Activity type">
-        <a th:href="@{/history(query=${query},category=${selectedCategory},from=${from},to=${to},view=${view})}"
-           th:aria-current="${action == null ? 'true' : null}">All activity</a>
+        <a th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},view=${view})}"
+           th:aria-current="${action == null and selectedStatus == null ? 'true' : null}">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
+          <span>All activity</span>
+        </a>
         <a th:each="item : ${actionTabs}"
-           th:href="@{/history(query=${query},category=${selectedCategory},from=${from},to=${to},action=${item},view=${view})}"
-           th:aria-current="${item == action ? 'true' : null}"
-           th:text="${item.name() == 'STATUS_CHANGED' ? 'Status changes' : item.label}">Completed</a>
+           th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${item},view=${view})}"
+           th:aria-current="${item == action and selectedStatus == null ? 'true' : null}">
+          <svg aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${item.icon}}"/></svg>
+          <span th:text="${item.name() == 'STATUS_CHANGED' ? 'Status changes' : (item.name() == 'SESSION' ? 'Work sessions' : item.label)}">Completed</span>
+        </a>
+        <a th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action='STATUS_CHANGED',status='BLOCKED',view=${view})}"
+           th:aria-current="${selectedStatus?.name() == 'BLOCKED' ? 'true' : null}">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
+          <span>Blocked/Closed</span>
+        </a>
       </nav>
     </header>
 
-    <section class="history-metrics" aria-label="History summary">
-      <article class="history-metric history-blue">
-        <span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#check}"/></svg></span>
-        <div><strong th:text="${total}">0</strong><span>Total activities</span></div>
+    <section class="dashboard-metrics-grid summary-metrics history-metrics" aria-label="History summary">
+      <article class="metric-card metric-card-blue surface">
+        <div class="metric-card-top">
+          <div class="metric-icon-box icon-box-blue" aria-hidden="true">
+            <svg><use th:href="@{/images/icons.svg#history}"/></svg>
+          </div>
+        </div>
+        <div class="metric-card-body">
+          <span class="metric-card-label">Total activity</span>
+          <div class="metric-card-value" th:text="${total}">0</div>
+          <div class="metric-card-note">Across all activity types</div>
+        </div>
       </article>
-      <article class="history-metric history-green">
-        <span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#check-circle}"/></svg></span>
-        <div><strong th:text="${completionCount}">0</strong><span>Tasks completed</span></div>
+      <article class="metric-card metric-card-green surface">
+        <div class="metric-card-top">
+          <div class="metric-icon-box icon-box-green" aria-hidden="true">
+            <svg><use th:href="@{/images/icons.svg#check-circle}"/></svg>
+          </div>
+        </div>
+        <div class="metric-card-body">
+          <span class="metric-card-label">Tasks completed</span>
+          <div class="metric-card-value" th:text="${completionCount}">0</div>
+          <div class="metric-card-note">Unique tasks marked complete</div>
+        </div>
       </article>
-      <article class="history-metric history-amber">
-        <span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#arrow}"/></svg></span>
-        <div><strong th:text="${statusCount}">0</strong><span>Status changes</span></div>
+      <article class="metric-card metric-card-amber surface">
+        <div class="metric-card-top">
+          <div class="metric-icon-box icon-box-amber" aria-hidden="true">
+            <svg><use th:href="@{/images/icons.svg#clock}"/></svg>
+          </div>
+        </div>
+        <div class="metric-card-body">
+          <span class="metric-card-label">Total worked time</span>
+          <div class="metric-card-value" id="historyWorkedTime" th:text="${workedTime}"
+               th:data-summary-url="@{/history/work-summary(query=${query},category=${selectedCategory},from=${from},to=${to})}">0</div>
+          <div class="metric-card-note">Elapsed time with a Task Timer active</div>
+        </div>
       </article>
-      <article class="history-metric history-purple">
-        <span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
-        <div>
-          <strong th:text="${rangeDays != null ? rangeDays + (rangeDays == 1 ? ' day' : ' days') : (from != null or to != null ? 'Custom' : 'All time')}">All time</strong>
-          <span>History range</span>
-          <small th:if="${from != null or to != null}">
-            <span th:if="${from != null}" th:text="${(to == null ? 'From ' : '') + #temporals.format(from, 'd MMM yyyy')}"></span>
-            <span th:if="${to != null}" th:text="${(from == null ? 'Through ' : ' – ') + #temporals.format(to, 'd MMM yyyy')}"></span>
-          </small>
+      <article class="metric-card metric-card-purple surface">
+        <div class="metric-card-top">
+          <div class="metric-icon-box icon-box-purple" aria-hidden="true">
+            <svg><use th:href="@{/images/icons.svg#calendar}"/></svg>
+          </div>
+        </div>
+        <div class="metric-card-body">
+          <span class="metric-card-label">Total worked days</span>
+          <div class="metric-card-value" id="historyWorkedDays" th:text="${workedDayCount}">0</div>
+          <div class="metric-card-note">Days a Task Timer was active</div>
         </div>
       </article>
     </section>
 
-    <div class="history-workspace" th:classappend="${selected == null} ? ' history-no-selection' : ''">
-      <section aria-label="Activity feed">
-        <form class="history-filters" method="get" th:action="@{/history}">
-          <label class="history-mobile-search" for="historyQuery">Search activity
-            <input class="form-control form-control-sm" id="historyQuery" name="query" type="search" th:value="${query}">
-          </label>
-          <input type="hidden" name="view" th:value="${view}">
-          <div class="history-dates">
-            <label for="historyFrom">From<input class="form-control form-control-sm" id="historyFrom" name="from" type="date" th:value="${from}"></label>
-            <label for="historyTo">To<input class="form-control form-control-sm" id="historyTo" name="to" type="date" th:value="${to}"></label>
-          </div>
-          <label class="history-filter-field" for="historyCategory">Category
-            <select class="form-select form-select-sm" id="historyCategory" name="category">
-              <option value="">All categories</option>
-              <option th:each="item : ${categories}" th:value="${item.id}" th:selected="${item.id == selectedCategory}"
-                      th:text="${item.name + (item.archived ? ' (archived)' : '')}">Work</option>
-            </select>
-          </label>
-
-          <button class="btn btn-outline-secondary btn-sm" type="submit">Apply</button>
-          <a th:if="${!#strings.isEmpty(query) or selectedCategory != null or from != null or to != null or action != null}"
-             th:href="@{/history(view=${view},clear='true')}" class="btn btn-link btn-sm" data-clear-filter="history" id="clearHistoryFiltersBtn">Clear</a>
-        </form>
-
-        <div class="history-feed-toolbar">
-          <a class="history-export" th:if="${hasAnalyticsModule == null or hasAnalyticsModule}"
-             th:href="@{/analytics/export(query=${query},category=${selectedCategory},from=${from},to=${to})}">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg> Completed tasks CSV
-          </a>
-          <a class="history-export" th:href="@{/analytics/export.xlsx(query=${query},category=${selectedCategory},from=${from},to=${to})}">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg> Completed tasks Excel
-          </a>
-          <nav class="history-segments surface" aria-label="Feed layout">
-            <a th:href="@{/history(query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},event=${selected?.id},tab=${tab},view='list')}"
-               th:aria-current="${!timeline ? 'true' : null}">List</a>
-            <a th:href="@{/history(query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},event=${selected?.id},tab=${tab},view='timeline')}"
-               th:aria-current="${timeline ? 'true' : null}">Timeline</a>
-          </nav>
+    <section class="history-toolbar surface" aria-label="History filters and view">
+      <form class="history-filters" method="get" th:action="@{/history}">
+        <input type="hidden" name="query" th:value="${query}">
+        <input type="hidden" name="view" th:value="${view}">
+        <input type="hidden" name="action" th:if="${action != null}" th:value="${action}">
+        <input type="hidden" name="status" th:if="${selectedStatus != null}" th:value="${selectedStatus}">
+        <div class="history-dates">
+          <label for="historyFrom">From<input class="form-control form-control-sm" id="historyFrom" name="from" type="date" th:value="${from}"></label>
+          <label for="historyTo">To<input class="form-control form-control-sm" id="historyTo" name="to" type="date" th:value="${to}"></label>
         </div>
+        <label class="history-filter-field" for="historyCategory">Category
+          <select class="form-select form-select-sm" id="historyCategory" name="category">
+            <option value="">All categories</option>
+            <option th:each="item : ${categories}" th:value="${item.id}" th:selected="${item.id == selectedCategory}"
+                    th:text="${item.name + (item.archived ? ' (archived)' : '')}">Work</option>
+          </select>
+        </label>
 
-        <div class="surface empty-state" th:if="${groups.isEmpty()}">
+        <label class="history-filter-field" for="historySort">Sort by
+          <select class="form-select form-select-sm" id="historySort" name="sort">
+            <option value="newest" th:selected="${historySort == 'newest'}">Newest first</option>
+            <option value="oldest" th:selected="${historySort == 'oldest'}">Oldest first</option>
+          </select>
+        </label>
+
+        <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+        <a th:if="${hasFilters}"
+           th:href="@{/history(sort=${historySort},view=${view},clear='true')}" class="btn btn-link btn-sm" data-clear-filter="history" id="clearHistoryFiltersBtn">Clear</a>
+      </form>
+      <div class="history-feed-toolbar">
+        <nav class="history-segments surface" aria-label="Feed layout">
+          <a th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected?.id},tab=${tab},view='list')}"
+             th:aria-current="${!timeline ? 'true' : null}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg> List
+          </a>
+          <a th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected?.id},tab=${tab},view='timeline')}"
+             th:aria-current="${timeline ? 'true' : null}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"></line><circle cx="12" cy="7" r="2.5"></circle><circle cx="12" cy="17" r="2.5"></circle></svg> Timeline
+          </a>
+        </nav>
+        <th:block th:replace="~{fragments/download-menu :: menu(${query}, ${selectedCategory}, ${from}, ${to}, ${hasAnalyticsModule == null or hasAnalyticsModule})}"></th:block>
+      </div>
+    </section>
+
+    <div class="history-workspace" th:classappend="${selected == null} ? ' history-no-selection' : ''">
+      <section class="history-feed" aria-label="Activity feed">
+        <div class="surface empty-state history-empty" th:if="${groups.isEmpty()}">
           <span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#history}"/></svg></span>
-          <h2>No activity found</h2>
-          <p>Task activity will appear here when it matches your filters.</p>
+          <h2 th:text="${hasFilters ? 'No activity matches your filters' : 'No activity yet'}">No activity yet</h2>
+          <a th:if="${hasFilters}" th:href="@{/history(sort=${historySort},view=${view},clear='true')}"
+             class="btn btn-outline-secondary btn-sm" data-clear-filter="history">Clear filters</a>
+          <p th:unless="${hasFilters}">Task activity will appear here as you create and update tasks.</p>
         </div>
         <div th:classappend="${timeline} ? ' history-timeline' : ''">
-          <th:block th:each="group : ${groups}" th:if="${!group.key.isBefore(yesterday)}">
+          <th:block th:each="group : ${groups}" th:if="${historySort == 'oldest' or !group.key.isBefore(yesterday)}">
             <section th:replace="~{history-group :: activityGroup(${group})}"></section>
           </th:block>
-          <details class="history-earlier surface" th:if="${earlierCount > 0}"
+          <details class="history-earlier surface" th:if="${historySort != 'oldest' and earlierCount > 0}"
                    th:open="${selected != null and selected.occurredAt.toLocalDate().isBefore(yesterday)}">
             <summary>Earlier <span th:text="${earlierCount + (earlierCount == 1 ? ' activity' : ' activities')}">1 activity</span></summary>
             <th:block th:each="group : ${groups}" th:if="${group.key.isBefore(yesterday)}">
@@ -119,25 +167,37 @@
         </header>
         <nav class="history-panel-tabs" aria-label="Task information">
           <a th:each="item : ${ {'activity','details','related'} }"
-             th:href="@{/history(query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},event=${selected.id},tab=${item},view=${view})} + '#history-task'"
+             th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected.id},tab=${item},view=${view})} + '#history-task'"
              th:aria-current="${item == tab ? 'true' : null}" th:text="${#strings.capitalize(item)}">Activity</a>
         </nav>
         <ol class="history-task-events" th:if="${tab == 'activity'}">
-          <li th:each="item : ${taskEvents}">
-            <span class="history-icon" th:classappend="${item.action}" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${item.action.icon}}"/></svg></span>
-            <div>
+          <li th:each="item : ${taskEvents}"
+              th:classappend="${item.action}"
+              th:data-timeline-status="${item.status?.name()}"
+              th:data-timeline-action="${item.action?.name()}">
+            <span class="history-icon" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${item.action.icon}}"/></svg></span>
+            <div class="history-task-event-details">
               <strong th:text="${item.summary}">Task created</strong>
-              <p th:if="${item.previousStatus != null}" th:text="${'From ' + item.previousStatus.label}"></p>
+              <p class="history-event-transition" th:if="${item.previousStatus != null}" th:text="${'From ' + item.previousStatus.label}"></p>
+              <p class="history-event-transition" th:if="${item.action?.name() == 'SESSION' and item.sessionStartedAt != null}"
+                 th:text="${#temporals.format(item.sessionStartedAt, 'hh:mm a') + ' – ' + #temporals.format(item.occurredAt, 'hh:mm a')}"></p>
               <p class="history-event-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}"></p>
             </div>
-            <time th:datetime="${item.occurredAt}" th:text="${#temporals.format(item.occurredAt, 'd MMM, hh:mm a')}">22 Nov, 10:24 AM</time>
+            <time class="history-task-event-time" th:datetime="${item.occurredAt}">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+              <span th:text="${#temporals.format(item.occurredAt, 'd MMM, hh:mm a')}">22 Nov, 10:24 AM</span>
+            </time>
           </li>
         </ol>
         <dl class="history-details" th:if="${tab == 'details'}">
           <dt>Selected activity</dt><dd th:text="${selected.summary}">Completed</dd>
           <dt>Recorded at</dt><dd th:text="${#temporals.format(selected.occurredAt, 'd MMM yyyy, hh:mm a')}">Date</dd>
+          <th:block th:if="${selected.action?.name() == 'SESSION' and selected.sessionDuration != null}"><dt>Session duration</dt><dd th:text="${selected.sessionDuration}">45m 20s</dd></th:block>
           <th:block th:if="${selected.status != null}"><dt>Status at the time</dt><dd th:text="${selected.status.label}">Completed</dd></th:block>
-          <th:block th:unless="${#strings.isEmpty(selected.note)}"><dt>Completion note</dt><dd class="history-event-note" th:text="${selected.note}">Note</dd></th:block>
+          <th:block th:unless="${#strings.isEmpty(selected.note)}">
+            <dt th:text="${selected.action?.name() == 'SESSION' ? 'Session note' : (selected.action?.name() == 'COMPLETED' ? 'Completion note' : 'Note')}">Note</dt>
+            <dd class="history-event-note" th:text="${selected.note}">Note</dd>
+          </th:block>
         </dl>
         <div class="history-related" th:if="${tab == 'related'}">
           <h3>Tasks in <span th:text="${selected.categoryName}">Work</span></h3>
@@ -157,7 +217,7 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/history.js(v='1.1.0')}"></script>
+<script th:src="@{/js/history.js(v='1.1.9')}"></script>
 
 
 </body>

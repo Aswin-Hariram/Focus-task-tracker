@@ -17,9 +17,10 @@ bin/
 ├── windows/                      # Windows Service & CLI
 │   ├── FocusService.exe          # WinSW 2.12.0 64-bit service wrapper binary
 │   ├── FocusService.xml          # WinSW service configuration definition
-│   ├── focus.bat                 # Windows batch launcher (start, stop, status, install, uninstall)
+│   ├── focus.bat                 # Windows service commands (start, stop, refresh, status, install, uninstall)
 │   ├── focus.ps1                 # PowerShell service controller with UAC elevation & auto-discovery
-│   ├── focus-scheduled-task.ps1  # Fallback user-level scheduled task manager
+│   ├── modules.bat               # List, hide, or show optional modules
+│   ├── modules.ps1               # Save module settings for the service
 │   ├── README.md                 # Windows service documentation
 │   └── logs/                     # Windows service wrapper & runtime logs
 │
@@ -134,9 +135,11 @@ Universal dispatchers automatically detect the current OS (macOS, Linux, or Wind
 
 Focus runs as a background Windows Service (`FocusTracker`) via WinSW and the `NT AUTHORITY\LocalService` account, starting automatically upon boot without needing a user to log in.
 
+Follow the [Windows setup steps](windows/README.md). The first start builds the JAR and downloads the wrapper when needed.
+
 ### Commands
 
-From `cmd.exe` or PowerShell in `bin\windows`:
+From Command Prompt in `bin\windows`:
 
 ```cmd
 :: Install and register the Windows Service (requests UAC elevation):
@@ -151,8 +154,13 @@ focus.bat status
 :: Stop the service:
 focus.bat stop
 
-:: Restart the service:
-focus.bat restart
+:: Restart the service and apply module settings:
+focus.bat refresh
+
+:: Hide or show optional modules, then refresh:
+modules.bat hide board
+modules.bat show board
+modules.bat list
 
 :: Uninstall the Windows Service (preserves data and database):
 focus.bat uninstall

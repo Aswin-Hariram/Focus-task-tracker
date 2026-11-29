@@ -1,15 +1,155 @@
 (() => {
+  const download = document.querySelector('.download-menu');
+  if (download) {
+    document.addEventListener('click', (event) => {
+      if (download.open && !download.contains(event.target)) download.open = false;
+    });
+    download.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !download.open) return;
+      download.open = false;
+      download.querySelector('summary').focus();
+    });
+    download.addEventListener('click', (event) => {
+      if (event.target.closest('.download-menu-option')) {
+        download.querySelector('summary').focus();
+        download.open = false;
+      }
+    });
+  }
+
+  window.captureTimerNote = (timerForm, starting) => new Promise((resolve) => {
+    const dialog = document.getElementById('timerNoteModal');
+    const form = dialog?.querySelector('form');
+    const input = document.getElementById('timerNoteInput');
+    if (!form || !input || !window.bootstrap?.Modal) {
+      resolve(true);
+      return;
+    }
+    const modal = bootstrap.Modal.getOrCreateInstance(dialog);
+    const trigger = document.activeElement;
+    document.getElementById('timerNoteTitle').textContent = starting ? 'Start work session' : 'Stop work session';
+    document.getElementById('timerNoteSubmit').textContent = starting ? 'Start session' : 'Stop and save';
+    input.placeholder = starting ? 'What will you work on?' : 'What did you work on?';
+    input.value = '';
+    let confirmed = false;
+    const save = (event) => {
+      event.preventDefault();
+      const note = timerForm.querySelector('input[name="note"]') || document.createElement('input');
+      note.type = 'hidden';
+      note.name = 'note';
+      note.value = input.value;
+      timerForm.append(note);
+      confirmed = true;
+      modal.hide();
+    };
+    form.addEventListener('submit', save);
+    dialog.addEventListener('shown.bs.modal', () => input.focus(), { once: true });
+    dialog.addEventListener('hidden.bs.modal', () => {
+      form.removeEventListener('submit', save);
+      trigger?.focus();
+      resolve(confirmed);
+    }, { once: true });
+    modal.show();
+  });
+
+  document.querySelectorAll('table[data-resizable-columns]').forEach((table) => {
+    const headers = Array.from(table.tHead.rows[0].cells);
+    const group = document.createElement('colgroup');
+    const columns = headers.map(() => group.appendChild(document.createElement('col')));
+    const minimumWidths = headers.map((header) => {
+      const minimum = Number.parseFloat(getComputedStyle(header).minWidth) || 0;
+      return Math.max(80, minimum);
+    });
+    let widths;
+
+    const applyWidths = () => {
+      columns.forEach((column, index) => { column.style.width = `${widths[index]}px`; });
+      const total = widths.reduce((sum, width) => sum + width, 0);
+      table.style.width = `max(100%, ${total}px)`;
+      table.classList.add('table-columns-sized');
+    };
+
+    const setWidth = (index, width) => {
+      widths ||= headers.map((header) => Math.round(header.getBoundingClientRect().width));
+      widths[index] = Math.min(1600, Math.max(minimumWidths[index], Math.round(width)));
+      applyWidths();
+    };
+
+    table.prepend(group);
+
+    headers.forEach((header, index) => {
+      if (header.hasAttribute('data-fixed-column')) return;
+      const name = header.textContent.trim();
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = 'table-column-resize';
+      handle.setAttribute('aria-label', `Resize ${name} column with the left and right arrow keys`);
+      handle.title = `Resize ${name}`;
+      header.classList.add('table-resizable-heading');
+      header.appendChild(handle);
+
+      let drag;
+      handle.addEventListener('pointerdown', (event) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        drag = { id: event.pointerId, x: event.clientX, width: widths?.[index] ?? header.getBoundingClientRect().width };
+        handle.setPointerCapture(event.pointerId);
+      });
+      handle.addEventListener('pointermove', (event) => {
+        if (drag?.id !== event.pointerId) return;
+        const offset = event.clientX - drag.x;
+        if (!offset && !widths) return;
+        setWidth(index, drag.width + offset);
+      });
+      handle.addEventListener('lostpointercapture', () => {
+        drag = undefined;
+      });
+      handle.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const step = event.shiftKey ? 32 : 8;
+        const width = widths?.[index] ?? header.getBoundingClientRect().width;
+        setWidth(index, width + (event.key === 'ArrowLeft' ? -step : step));
+      });
+    });
+  });
+
   const sidebar = document.querySelector('#appSidebar');
+  if (window.bootstrap?.Dropdown) {
+    document.querySelectorAll('[data-bs-toggle="dropdown"][data-bs-boundary="viewport"]').forEach((trigger) => {
+      bootstrap.Dropdown.getOrCreateInstance(trigger, {
+        popperConfig: (config) => ({ ...config, strategy: 'fixed' })
+      });
+    });
+  }
   const toggles = document.querySelectorAll('[data-sidebar-toggle]');
+  const mobileSidebar = window.matchMedia('(max-width: 767.98px)');
+  const sidebarButton = document.querySelector('[data-sidebar-toggle][aria-expanded]');
   const setOpen = (open) => {
+    if (!open && mobileSidebar.matches && sidebar?.contains(document.activeElement)) {
+      sidebarButton?.focus();
+    }
+    if (sidebar) sidebar.inert = mobileSidebar.matches && !open;
     document.body.classList.toggle('sidebar-open', open);
     toggles.forEach((toggle) => {
       if (toggle.hasAttribute('aria-expanded')) toggle.setAttribute('aria-expanded', String(open));
     });
   };
+  setOpen(false);
+  mobileSidebar.addEventListener('change', () => setOpen(false));
   toggles.forEach((toggle) => toggle.addEventListener('click', () => setOpen(!document.body.classList.contains('sidebar-open'))));
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setOpen(false); });
-  sidebar?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => setOpen(false)));
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) setOpen(false);
+  });
+
+  const currentSidebarLink = sidebar?.querySelector('a.active');
+  if (currentSidebarLink) {
+    currentSidebarLink.setAttribute('aria-current', 'page');
+    const indicator = document.createElement('span');
+    indicator.className = 'sidebar-active-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    currentSidebarLink.append(indicator);
+  }
 
   const csrfMeta = document.querySelector('meta[name="_csrf"]');
   const csrfToken = csrfMeta?.content;
@@ -176,7 +316,7 @@
         const searchStr = cleanParams.toString();
         window.history.replaceState(null, '', '/tasks' + (searchStr ? '?' + searchStr : ''));
       } else {
-        const filterKeys = ['query', 'category', 'status', 'priority', 'sort'];
+        const filterKeys = ['query', 'field', 'category', 'status', 'priority', 'from', 'to', 'sort'];
         const activeParams = new URLSearchParams();
         let hasCustomFilter = false;
 
@@ -184,7 +324,7 @@
           const val = params.get(k);
           if (val !== null && val.trim() !== '') {
             activeParams.set(k, val.trim());
-            if (k === 'sort' && val.trim() !== 'due') hasCustomFilter = true;
+            if (k === 'sort' && val.trim() !== 'recent') hasCustomFilter = true;
             if (k !== 'sort') hasCustomFilter = true;
           }
         });
@@ -236,10 +376,13 @@
     if (isHistoryPage) {
       if (params.has('clear')) {
         FilterMemory.remove('history');
-        const view = params.get('view');
-        window.history.replaceState(null, '', '/history' + (view ? '?view=' + view : ''));
+        const retained = new URLSearchParams();
+        if (params.has('view')) retained.set('view', params.get('view'));
+        if (params.get('sort') === 'oldest') retained.set('sort', 'oldest');
+        const search = retained.toString();
+        window.history.replaceState(null, '', '/history' + (search ? '?' + search : ''));
       } else {
-        const filterKeys = ['query', 'category', 'from', 'to', 'action', 'view'];
+        const filterKeys = ['query', 'category', 'from', 'to', 'action', 'view', 'sort'];
         const activeParams = new URLSearchParams();
         let hasFilter = false;
 
@@ -247,7 +390,7 @@
           const val = params.get(k);
           if (val !== null && val.trim() !== '') {
             activeParams.set(k, val.trim());
-            if (k !== 'view') hasFilter = true;
+            if (k !== 'view' && k !== 'sort') hasFilter = true;
           }
         });
 
@@ -280,7 +423,7 @@
         } else {
           FilterMemory.remove('categories');
         }
-      } else if (!params.has('edit')) {
+      } else if (!window.location.search && !document.querySelector('.category-dialog[open]')) {
         const saved = FilterMemory.get('categories');
         if (saved === 'active' || saved === 'archived') {
           window.location.replace('/categories?filter=' + encodeURIComponent(saved));
@@ -388,12 +531,31 @@
     });
   });
 
+  document.getElementById('taskPageSize')?.addEventListener('change', (event) => {
+    event.target.form.requestSubmit();
+  });
+
   initTasksFilterMemory();
   initBoardFilterMemory();
   initHistoryFilterMemory();
   initCategoriesFilterMemory();
   initAnalyticsFilterMemory();
   updateNavigationLinksWithFilterMemory();
+
+  const greetingTitle = document.querySelector('.dashboard-container .greeting-title');
+  if (greetingTitle) {
+    const updateGreeting = () => {
+      const hour = new Date().getHours();
+      const greeting = hour >= 5 && hour < 12 ? 'Good Morning'
+        : hour >= 12 && hour < 17 ? 'Good Afternoon'
+        : 'Good Evening';
+      const text = greetingTitle.textContent.replace(/^Good (Morning|Afternoon|Evening)\b/, greeting);
+      if (text !== greetingTitle.textContent) greetingTitle.textContent = text;
+    };
+    updateGreeting();
+    window.setInterval(updateGreeting, 60000);
+    window.addEventListener('focus', updateGreeting);
+  }
 
   const scrollDashboardCalendar = () => {
     const monthCalendar = document.getElementById('dashboardCalendarWeeks');
@@ -405,12 +567,18 @@
 
   // Dashboard Calendar Navigation without full page refresh
   document.addEventListener('click', async (event) => {
-    const link = event.target.closest('.week-strip-card a.week-day-number, .week-strip-card a.week-nav-btn, .week-strip-header a[title="Go to today"]');
+    const link = event.target.closest('.week-strip-card a.week-day-number, .week-strip-card a.week-nav-btn, .week-strip-header a[title="Go to today"], .week-strip-card a.week-month-chip, .week-strip-card a.week-month-today-btn');
     if (!link) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
     const href = link.getAttribute('href');
     if (!href || (!href.startsWith('/dashboard') && !href.startsWith('/?') && href !== '/')) return;
+
+    // Close month dropdown if open
+    const dropdownToggle = document.getElementById('dashboardMonthPicker');
+    if (dropdownToggle && window.bootstrap?.Dropdown) {
+      bootstrap.Dropdown.getInstance(dropdownToggle)?.hide();
+    }
 
     event.preventDefault();
     try {
@@ -436,10 +604,180 @@
       if (newMetrics && currentMetrics) currentMetrics.outerHTML = newMetrics.outerHTML;
       if (newTodaysWork && currentTodaysWork) currentTodaysWork.outerHTML = newTodaysWork.outerHTML;
 
+      const newPicker = document.querySelector('.week-month-picker');
+      if (newPicker) {
+        renderDashboardYears(newPicker);
+      }
+
       window.history.pushState({ path: href }, '', href);
       scrollDashboardCalendar();
     } catch (err) {
       window.location.href = href;
+    }
+  });
+
+  // Dashboard Calendar Month & Year Picker Functions
+  const updateDashboardMonthChips = (picker, year) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    const selectedDateStr = picker.dataset.selectedDate || '';
+    const todayStr = picker.dataset.todayDate || '';
+
+    picker.querySelectorAll('.week-month-chip').forEach((chip) => {
+      const month = parseInt(chip.dataset.month, 10);
+      const newDate = `${year}-${pad(month)}-01`;
+      chip.href = `/dashboard?date=${newDate}`;
+
+      const isSelected = selectedDateStr.startsWith(`${year}-${pad(month)}`);
+      const isCurrent = todayStr.startsWith(`${year}-${pad(month)}`);
+      chip.classList.toggle('is-selected', isSelected);
+      chip.classList.toggle('is-current', isCurrent && !isSelected);
+    });
+  };
+
+  const renderDashboardYears = (picker, explicitStart) => {
+    if (!picker) return;
+    const yearDisplay = picker.querySelector('.week-year-display');
+    const activeYear = parseInt(yearDisplay?.textContent.trim(), 10) || new Date().getFullYear();
+    const todayYear = new Date().getFullYear();
+
+    let startYear;
+    if (typeof explicitStart === 'number') {
+      startYear = explicitStart;
+    } else if (picker.dataset.decadeStart) {
+      startYear = parseInt(picker.dataset.decadeStart, 10);
+    } else {
+      startYear = Math.floor(activeYear / 10) * 10;
+    }
+    picker.dataset.decadeStart = String(startYear);
+
+    const endYear = startYear + 11;
+    const decadeDisplay = picker.querySelector('.week-decade-display');
+    if (decadeDisplay) {
+      decadeDisplay.textContent = `${startYear} – ${endYear}`;
+    }
+
+    const grid = picker.querySelector('.week-years-grid');
+    if (!grid) return;
+
+    grid.innerHTML = '';
+    for (let y = startYear; y <= endYear; y++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'week-year-chip';
+      if (y === activeYear) btn.classList.add('is-selected');
+      if (y === todayYear && y !== activeYear) btn.classList.add('is-current');
+      btn.dataset.year = String(y);
+      btn.title = `Select ${y}`;
+      btn.textContent = String(y);
+      grid.appendChild(btn);
+    }
+  };
+
+  const switchDashboardPickerTab = (picker, tabName) => {
+    if (!picker) return;
+    const monthsView = picker.querySelector('.week-picker-view-months');
+    const yearsView = picker.querySelector('.week-picker-view-years');
+    const tabBtns = picker.querySelectorAll('.week-picker-tab');
+
+    tabBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+
+    if (tabName === 'years') {
+      if (monthsView) monthsView.style.display = 'none';
+      if (yearsView) yearsView.style.display = '';
+      renderDashboardYears(picker);
+    } else {
+      if (yearsView) yearsView.style.display = 'none';
+      if (monthsView) monthsView.style.display = '';
+    }
+  };
+
+  // Initialize years grid if picker exists on page load
+  const initialDashboardPicker = document.querySelector('.week-month-picker');
+  if (initialDashboardPicker) {
+    renderDashboardYears(initialDashboardPicker);
+  }
+
+  // When month picker dropdown is opened, reset to months view and refresh years
+  document.addEventListener('show.bs.dropdown', (event) => {
+    if (event.target && event.target.id === 'dashboardMonthPicker') {
+      const picker = document.querySelector('.week-month-picker');
+      if (picker) {
+        switchDashboardPickerTab(picker, 'months');
+        renderDashboardYears(picker);
+      }
+    }
+  });
+
+  // Handle clicks inside dashboard month & year picker
+  document.addEventListener('click', (event) => {
+    // 1. Tab switching between Months and Years
+    const tabBtn = event.target.closest('.week-picker-tab');
+    if (tabBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const picker = tabBtn.closest('.week-month-picker');
+      if (picker) switchDashboardPickerTab(picker, tabBtn.dataset.tab);
+      return;
+    }
+
+    // 2. Year title toggle button in Months view -> opens Years view
+    const toggleYearBtn = event.target.closest('.week-year-toggle-btn');
+    if (toggleYearBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const picker = toggleYearBtn.closest('.week-month-picker');
+      if (picker) switchDashboardPickerTab(picker, 'years');
+      return;
+    }
+
+    // 3. Stepping years in Months view (prev/next year)
+    const prevYearBtn = event.target.closest('.week-year-prev');
+    const nextYearBtn = event.target.closest('.week-year-next');
+    if (prevYearBtn || nextYearBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const picker = (prevYearBtn || nextYearBtn).closest('.week-month-picker');
+      if (!picker) return;
+      const yearDisplay = picker.querySelector('.week-year-display');
+      if (!yearDisplay) return;
+      let year = parseInt(yearDisplay.textContent.trim(), 10) || new Date().getFullYear();
+      year += prevYearBtn ? -1 : 1;
+      yearDisplay.textContent = String(year);
+      updateDashboardMonthChips(picker, year);
+      picker.dataset.decadeStart = String(Math.floor(year / 10) * 10);
+      return;
+    }
+
+    // 4. Stepping decades in Years view (prev/next 12-year range)
+    const decadePrev = event.target.closest('.week-decade-prev');
+    const decadeNext = event.target.closest('.week-decade-next');
+    if (decadePrev || decadeNext) {
+      event.preventDefault();
+      event.stopPropagation();
+      const picker = (decadePrev || decadeNext).closest('.week-month-picker');
+      if (!picker) return;
+      const currentStart = parseInt(picker.dataset.decadeStart, 10) || (Math.floor((parseInt(picker.querySelector('.week-year-display')?.textContent, 10) || new Date().getFullYear()) / 10) * 10);
+      const newStart = currentStart + (decadePrev ? -12 : 12);
+      renderDashboardYears(picker, newStart);
+      return;
+    }
+
+    // 5. Selecting a year chip in the 12-year grid
+    const yearChip = event.target.closest('.week-year-chip');
+    if (yearChip) {
+      event.preventDefault();
+      event.stopPropagation();
+      const picker = yearChip.closest('.week-month-picker');
+      if (!picker) return;
+      const chosenYear = parseInt(yearChip.dataset.year, 10);
+      const yearDisplay = picker.querySelector('.week-year-display');
+      if (yearDisplay) yearDisplay.textContent = String(chosenYear);
+      updateDashboardMonthChips(picker, chosenYear);
+      picker.dataset.decadeStart = String(Math.floor(chosenYear / 10) * 10);
+      switchDashboardPickerTab(picker, 'months');
+      return;
     }
   });
 
@@ -551,7 +889,7 @@
       const input = picker.querySelector('input');
       const upload = input.id === 'attachmentFile'
         ? document.getElementById('taskEditorDropzone') || picker.querySelector('.supporting-files-upload')
-        : picker.querySelector('.supporting-files-upload');
+        : picker.querySelector('#progressModalAddFilesBtn, .supporting-files-upload');
       if (!upload) return;
       const list = picker.querySelector('ul');
       const template = picker.querySelector('template');
@@ -590,15 +928,16 @@
       };
 
       upload.addEventListener('click', () => input.click());
-      if (upload.id === 'taskEditorDropzone' || upload.hasAttribute('data-file-drop') || upload.classList.contains('file-dropzone')) {
-        upload.addEventListener('dragover', (event) => {
+      const dropTarget = input.id === 'progressModalFiles' ? picker : upload;
+      if (dropTarget !== upload || upload.id === 'taskEditorDropzone' || upload.hasAttribute('data-file-drop') || upload.classList.contains('file-dropzone')) {
+        dropTarget.addEventListener('dragover', (event) => {
           if (!event.dataTransfer.types.includes('Files')) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'copy';
           upload.classList.add('is-dragover');
         });
-        upload.addEventListener('dragleave', () => upload.classList.remove('is-dragover'));
-        upload.addEventListener('drop', (event) => {
+        dropTarget.addEventListener('dragleave', () => upload.classList.remove('is-dragover'));
+        dropTarget.addEventListener('drop', (event) => {
           event.preventDefault();
           upload.classList.remove('is-dragover');
           if (!event.dataTransfer.files.length) return;
@@ -931,10 +1270,15 @@
       if (activeUndoHandler === executeAction) {
         activeUndoHandler = null;
       }
+      if (toast.classList.contains('is-leaving')) return;
+      toast.inert = true;
       toast.classList.add('is-leaving');
-      setTimeout(() => {
+      const transitions = toast.getAnimations?.() ?? [];
+      if (transitions.length) {
+        Promise.allSettled(transitions.map((transition) => transition.finished)).then(() => toast.remove());
+      } else {
         toast.remove();
-      }, 150);
+      }
     };
 
     const executeAction = async () => {
@@ -1054,7 +1398,7 @@
   });
 
   // Enterprise Accessible Confirmation Dialog (Delete & Modify)
-  window.focusConfirm = function({ title, message, proceedLabel = 'Proceed', isDestructive = true }) {
+  window.focusConfirm = function({ title, message, proceedLabel = 'Proceed', isDestructive = true, variant }) {
     return new Promise((resolve) => {
       const modalEl = document.getElementById('focusConfirmModal');
       if (!modalEl || typeof bootstrap === 'undefined') {
@@ -1063,6 +1407,9 @@
       }
 
       const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      const trigger = document.activeElement;
+      const isUnstar = variant === 'unstar';
+      modalEl.classList.toggle('focus-confirm-unstar', isUnstar);
       const titleEl = document.getElementById('focusConfirmModalTitle');
       const msgEl = document.getElementById('focusConfirmModalMessage');
       const proceedBtn = document.getElementById('focusConfirmProceedBtn');
@@ -1077,7 +1424,15 @@
       }
 
       if (iconBadge) {
-        if (isDestructive) {
+        if (isUnstar) {
+          iconBadge.className = 'confirm-icon-badge confirm-icon-unstar mx-auto mb-3';
+          iconBadge.innerHTML = `
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.1 5.8L12 2L15.1 8.3L22 9.3L17.4 13.8M18 17L18.2 21L12 17.7L5.8 21L7 14.1L2 9.3L6.2 8.7"/>
+              <path d="M2 2L22 22"/>
+            </svg>
+          `;
+        } else if (isDestructive) {
           iconBadge.className = 'confirm-icon-badge mx-auto mb-3';
           iconBadge.innerHTML = `
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1108,16 +1463,27 @@
       const handleHidden = () => {
         proceedBtn?.removeEventListener('click', handleProceed);
         modalEl.removeEventListener('hidden.bs.modal', handleHidden);
-        if (!confirmed) resolve(false);
+        if (!confirmed) {
+          trigger?.focus();
+          resolve(false);
+        }
       };
 
       proceedBtn?.addEventListener('click', handleProceed, { once: true });
       modalEl.addEventListener('hidden.bs.modal', handleHidden, { once: true });
 
+      modalEl.addEventListener('shown.bs.modal', () => cancelBtn?.focus(), { once: true });
       modal.show();
-      cancelBtn?.focus();
     });
   };
+
+  window.focusConfirmUnstar = () => window.focusConfirm({
+    title: 'Unstar this task?',
+    message: 'The task will stay in your tasks after it’s removed from Starred.',
+    proceedLabel: 'Unstar',
+    isDestructive: false,
+    variant: 'unstar'
+  });
 
   document.querySelectorAll('[data-confirm]').forEach((form) => {
     form.addEventListener('submit', async (event) => {
@@ -1129,15 +1495,12 @@
       const isMod = lower.includes('modify') || lower.includes('save') || lower.includes('changes') || lower.includes('update') || lower.includes('edit');
 
       let title = isDel ? 'Confirm Delete' : (isMod ? 'Confirm Modification' : 'Confirm Action');
-      let proceedLabel = isDel ? 'Delete' : (isMod ? 'Save changes' : 'Proceed');
+      const proceedLabel = isDel ? 'Delete' : (isMod ? 'Save changes' : 'Proceed');
       let isDestructive = isDel || lower.includes('replace') || lower.includes('restore');
 
-      const confirmed = await window.focusConfirm({
-        title,
-        message,
-        proceedLabel,
-        isDestructive
-      });
+      const confirmed = form.dataset.confirmVariant === 'unstar'
+        ? await window.focusConfirmUnstar()
+        : await window.focusConfirm({ title, message, proceedLabel, isDestructive });
       if (confirmed) {
         form.dataset.confirmed = 'true';
         const action = form.getAttribute('action') || '';
@@ -1270,13 +1633,21 @@
   // Theme management
   const THEME_KEY = 'focus-theme';
 
-  const applyTheme = (theme) => {
+  let themeTransitionTimeout;
+  const applyTheme = (theme, animate = false) => {
     const effectiveTheme = (theme === 'auto' || !theme)
       ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       : theme;
 
-    document.documentElement.setAttribute('data-theme', effectiveTheme);
-    document.documentElement.setAttribute('data-bs-theme', effectiveTheme);
+    const root = document.documentElement;
+    if (animate && root.dataset.theme !== effectiveTheme &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      root.classList.add('theme-transition');
+      clearTimeout(themeTransitionTimeout);
+      themeTransitionTimeout = setTimeout(() => root.classList.remove('theme-transition'), 250);
+    }
+    root.setAttribute('data-theme', effectiveTheme);
+    root.setAttribute('data-bs-theme', effectiveTheme);
 
     const stored = localStorage.getItem(THEME_KEY) || 'auto';
     document.querySelectorAll('[data-theme-set]').forEach((btn) => {
@@ -1284,13 +1655,13 @@
     });
   };
 
-  const setTheme = (theme) => {
+  const setTheme = (theme, animate = true) => {
     if (theme === 'auto') {
       localStorage.removeItem(THEME_KEY);
     } else {
       localStorage.setItem(THEME_KEY, theme);
     }
-    applyTheme(theme);
+    applyTheme(theme, animate);
   };
 
   document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
@@ -1310,92 +1681,243 @@
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (!localStorage.getItem(THEME_KEY)) {
-        applyTheme('auto');
+        applyTheme('auto', true);
       }
     });
   }
 
   if (document.querySelector('[data-workspace-reset="true"]')) {
-    setTheme('auto');
+    setTheme('auto', false);
   } else {
     applyTheme(localStorage.getItem(THEME_KEY) || 'auto');
   }
 
-  // ⌘ K Search shortcut
+  const eveningPrompt = document.getElementById('eveningThemePrompt');
+  if (eveningPrompt && window.bootstrap?.Modal) {
+    const promptKey = 'focus-evening-theme-prompt';
+    const modal = bootstrap.Modal.getOrCreateInstance(eveningPrompt);
+    let shownDay;
+    let previousFocus;
+
+    const showEveningPrompt = () => {
+      const now = new Date();
+      if (document.hidden || now.getHours() < 18 || document.documentElement.dataset.theme !== 'light'
+          || document.querySelector('.modal.show, dialog[open]')) return;
+
+      const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+      if (shownDay === today) return;
+      try {
+        if (localStorage.getItem(promptKey) === today) return;
+        localStorage.setItem(promptKey, today);
+      } catch {
+        // Still limit the prompt to once per day while this page is open.
+      }
+      shownDay = today;
+      previousFocus = document.activeElement;
+      modal.show();
+    };
+
+    const checkEveningPrompt = () => {
+      if (navigator.locks) {
+        navigator.locks.request(promptKey, showEveningPrompt).catch(showEveningPrompt);
+      } else {
+        showEveningPrompt();
+      }
+    };
+    eveningPrompt.querySelector('[data-evening-theme-dark]').addEventListener('click', () => setTheme('dark'));
+    eveningPrompt.addEventListener('hidden.bs.modal', () => {
+      const focusTarget = previousFocus === document.body ? document.querySelector('[data-theme-toggle]') : previousFocus;
+      focusTarget?.focus();
+    });
+    document.addEventListener('visibilitychange', checkEveningPrompt);
+    window.addEventListener('focus', checkEveningPrompt);
+    window.setInterval(checkEveningPrompt, 30000);
+    checkEveningPrompt();
+  }
+
   const searchInput = document.querySelector('#topbarSearchInput');
-  document.addEventListener('keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      searchInput?.focus();
-      searchInput?.select();
-    }
-    if (event.key === 'Escape' && document.activeElement === searchInput) {
-      searchInput?.blur();
-    }
-  });
+  const searchPanel = document.querySelector('#topbarSearchSuggestions');
+  if (searchInput && searchPanel) {
+    const form = searchInput.form;
+    const field = form.elements.field;
+    const clear = form.querySelector('.search-clear');
+    const results = searchPanel.querySelector('.search-suggestions-results');
+    const status = searchPanel.querySelector('.search-suggestions-status');
+    const viewAll = searchPanel.querySelector('.search-suggestions-all');
+    const star = searchPanel.querySelector('[data-search-star]');
+    const facets = [...searchPanel.querySelectorAll('[data-search-field]')];
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+    form.querySelector('.search-kbd').textContent = isMac ? '⌘ K' : 'Ctrl K';
+    searchPanel.querySelector('[data-search-new-tab]').textContent = isMac ? '⌘ ↵' : 'Ctrl ↵';
+    clear.hidden = !searchInput.value;
+    let request;
+    let debounce;
+    let currentCounts;
 
-  // Dashboard Today's Work Tabs
-  const applyTaskFilter = (filter) => {
-    const taskRows = document.querySelectorAll('.todays-task-list .task-row');
-    const emptyState = document.querySelector('#dashboardEmptyState');
-    let visibleCount = 0;
-    taskRows.forEach((row) => {
-      const bucket = row.dataset.bucket;
-      const status = row.dataset.status;
-      let show = false;
+    searchInput.setAttribute('aria-controls', searchPanel.id);
 
-      if (filter === 'all') {
-        show = bucket === 'today';
-      } else if (filter === 'inbox') {
-        show = bucket === 'today' && status === 'YET_TO_START';
-      } else if (filter === 'now') {
-        show = bucket === 'today' && status === 'IN_PROGRESS';
-      } else if (filter === 'tomorrow') {
-        show = bucket === 'tomorrow';
-      } else if (filter === 'nextweek') {
-        show = bucket === 'nextweek';
+    const cancelRequest = () => {
+      clearTimeout(debounce);
+      request?.abort();
+    };
+
+    const closeSearch = () => {
+      cancelRequest();
+      searchPanel.hidden = true;
+    };
+
+    const updateFacets = (counts = {}) => {
+      facets.forEach((button) => {
+        const key = button.dataset.searchField;
+        button.setAttribute('aria-pressed', String(key === field.value));
+        button.querySelector('[data-search-count]').textContent = counts[key] == null ? '' : `(${counts[key]})`;
+      });
+    };
+
+    const appendExcerpt = (element, excerpt) => {
+      const highlight = document.createElement('mark');
+      highlight.textContent = excerpt.match;
+      element.append(excerpt.before, highlight, excerpt.after);
+    };
+
+    const renderSearchHit = (match) => {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = match.url;
+
+      const indicator = document.createElement('span');
+      indicator.className = 'search-result-star';
+      indicator.classList.toggle('is-starred', match.starred);
+      if (match.starred) indicator.setAttribute('aria-label', 'Starred');
+      indicator.append(star.content.cloneNode(true));
+
+      const body = document.createElement('span');
+      body.className = 'search-result-body';
+      const name = document.createElement('strong');
+      if (match.evidence?.title) {
+        appendExcerpt(name, match.evidence.text);
+      } else {
+        name.textContent = match.name;
+      }
+      const category = document.createElement('small');
+      category.textContent = match.category;
+      body.append(name, category);
+      if (match.evidence && !match.evidence.title) {
+        const snippet = document.createElement('small');
+        const label = document.createElement('b');
+        label.textContent = match.evidence.field;
+        snippet.append(label, ' · ');
+        appendExcerpt(snippet, match.evidence.text);
+        body.append(snippet);
       }
 
-      row.style.display = show ? 'grid' : 'none';
-      if (show) visibleCount++;
+      const badge = document.createElement('span');
+      badge.className = 'status-pill status-' + match.status;
+      badge.textContent = match.statusLabel;
+      link.append(indicator, body, badge);
+      item.append(link);
+      return item;
+    };
+
+    const showResults = (counts) => {
+      cancelRequest();
+      const query = searchInput.value.trim();
+      clear.hidden = !searchInput.value;
+      searchPanel.hidden = !query;
+      results.replaceChildren();
+      viewAll.hidden = true;
+      status.textContent = query ? 'Searching…' : '';
+      updateFacets(counts);
+      if (!query) return;
+
+      debounce = setTimeout(async () => {
+        const controller = new AbortController();
+        request = controller;
+        const url = new URL(form.dataset.suggestionsUrl, window.location.href);
+        url.searchParams.set('query', query);
+        url.searchParams.set('field', field.value);
+        try {
+          const response = await fetch(url, { signal: controller.signal });
+          if (!response.ok) throw new Error('Search request failed');
+          const preview = await response.json();
+          if (controller.signal.aborted) return;
+          currentCounts = preview.counts;
+          updateFacets(currentCounts);
+          results.replaceChildren(...preview.matches.map(renderSearchHit));
+          status.textContent = preview.matches.length ? '' : 'No matching results.';
+          viewAll.hidden = preview.matches.length === 0;
+        } catch {
+          if (!controller.signal.aborted) {
+            status.textContent = 'Live search unavailable.';
+            viewAll.hidden = false;
+          }
+        }
+      }, 180);
+    };
+
+    searchInput.addEventListener('focus', () => {
+      if (searchPanel.hidden) showResults();
     });
-
-    if (emptyState) {
-      emptyState.style.display = visibleCount === 0 ? 'flex' : 'none';
-    }
-  };
-
-  document.addEventListener('click', (e) => {
-    const tab = e.target.closest('.work-filter-tabs .tab-pill[data-filter]');
-    if (!tab) return;
-    const workTabs = document.querySelectorAll('.work-filter-tabs .tab-pill[data-filter]');
-    workTabs.forEach((t) => {
-      t.classList.remove('active');
-      t.setAttribute('aria-selected', 'false');
+    searchInput.addEventListener('click', () => {
+      if (searchPanel.hidden) showResults();
     });
-    tab.classList.add('active');
-    tab.setAttribute('aria-selected', 'true');
-    applyTaskFilter(tab.dataset.filter);
-    if (tab.dataset.filter && tab.dataset.filter !== 'all') {
-      FilterMemory.set('dashboard_work', tab.dataset.filter);
-    } else {
-      FilterMemory.remove('dashboard_work');
-    }
-  });
-
-  const savedWorkFilter = FilterMemory.get('dashboard_work');
-  if (savedWorkFilter && savedWorkFilter !== 'all') {
-    const matchingTab = document.querySelector(`.work-filter-tabs .tab-pill[data-filter="${savedWorkFilter}"]`);
-    if (matchingTab) {
-      const workTabs = document.querySelectorAll('.work-filter-tabs .tab-pill[data-filter]');
-      workTabs.forEach((t) => {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
+    searchInput.addEventListener('input', () => {
+      field.value = 'all';
+      currentCounts = undefined;
+      showResults();
+    });
+    clear.addEventListener('click', () => {
+      searchInput.value = '';
+      field.value = 'all';
+      searchInput.focus();
+      showResults();
+    });
+    facets.forEach((button) => {
+      button.addEventListener('click', () => {
+        if (field.value === button.dataset.searchField) return;
+        field.value = button.dataset.searchField;
+        showResults(currentCounts);
       });
-      matchingTab.classList.add('active');
-      matchingTab.setAttribute('aria-selected', 'true');
-      applyTaskFilter(savedWorkFilter);
-    }
+    });
+    form.addEventListener('focusout', (event) => {
+      if (!form.contains(event.relatedTarget)) closeSearch();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!form.contains(event.target)) closeSearch();
+    });
+    form.addEventListener('keydown', (event) => {
+      if (event.isComposing || searchPanel.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        searchInput.focus();
+        closeSearch();
+        return;
+      }
+      const links = [...results.querySelectorAll('a')];
+      const current = links.indexOf(event.target);
+      if (!links.length || (event.target !== searchInput && current < 0)) return;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const link = links[Math.max(0, current)];
+        if (event.metaKey || event.ctrlKey) {
+          window.open(link.href, '_blank', 'noopener');
+        } else {
+          link.click();
+        }
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const next = event.key === 'ArrowDown' ? current + 1 : (current < 0 ? links.length - 1 : current - 1);
+        (links[next] || searchInput).focus();
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+        if (searchPanel.hidden) showResults();
+      }
+    });
   }
 
   function parseReferenceUrl(value) {
@@ -1481,6 +2003,31 @@
 
   setupDynamicLinks('modalLinksContainer', 'modalAddLinkBtn');
   setupDynamicLinks('progressModalLinksContainer', 'progressModalAddLinkBtn', true);
+
+  const progressMaterials = document.getElementById('progressUpdateForm');
+  if (progressMaterials) {
+    const files = document.getElementById('progressModalFiles');
+    const fileCount = document.getElementById('progressModalFileCount');
+    const linkCount = document.getElementById('progressModalLinkCount');
+    const savedFiles = document.querySelector('#progressModalExistingFiles [data-existing-items]');
+    const savedLinks = document.querySelector('#progressModalExistingLinks [data-existing-items]');
+    const draftLinks = document.getElementById('progressModalLinksContainer');
+    const updateMaterialCounts = () => {
+      const totalFiles = files.files.length + savedFiles.querySelectorAll('[data-remove]:not(:checked)').length;
+      const totalLinks = Array.from(draftLinks.querySelectorAll('[name="linkUrls"]'))
+        .filter((input) => parseReferenceUrl(input.value)).length
+        + savedLinks.querySelectorAll('[data-remove]:not(:checked)').length;
+      fileCount.textContent = totalFiles ? ` (${totalFiles})` : '';
+      linkCount.textContent = totalLinks ? ` (${totalLinks})` : '';
+    };
+    const observer = new MutationObserver(updateMaterialCounts);
+    [files.closest('[data-supporting-files]').querySelector('ul'), savedFiles, savedLinks, draftLinks]
+      .forEach((list) => observer.observe(list, { childList: true, subtree: true }));
+    progressMaterials.addEventListener('input', updateMaterialCounts);
+    progressMaterials.addEventListener('click', (event) => {
+      if (event.target.closest('[data-remove-toggle]')) updateMaterialCounts();
+    });
+  }
   setupDynamicLinks('detailProgressLinksContainer', 'detailProgressAddLinkBtn', true);
   setupDynamicLinks('taskEditorLinkRows', 'taskEditorAddLink', true);
 
@@ -1603,6 +2150,8 @@
           e.preventDefault();
           const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
           recordedAtInput.value = now;
+          recordedAtInput.dispatchEvent(new Event('input', { bubbles: true }));
+          recordedAtInput.dispatchEvent(new Event('change', { bubbles: true }));
         };
       }
     }
@@ -1951,6 +2500,11 @@
             if (row) row.dataset.status = 'COMPLETED';
             const pillCol = row?.querySelector('.task-pill-col');
             if (pillCol) pillCol.innerHTML = '<span class="status-pill status-COMPLETED">Completed</span>';
+            const completedMetricVal = document.querySelector('.metric-card-green .metric-card-value');
+            if (completedMetricVal) {
+              const currentVal = parseInt(completedMetricVal.textContent.trim() || '0', 10);
+              completedMetricVal.textContent = String(currentVal + 1);
+            }
 
             try {
               const resp = await window.sendFocusUpload(`/tasks/${taskId}/status`, formData);
@@ -1987,6 +2541,11 @@
                         if (pillCol) {
                           const isYetToStart = (currentStatus === 'YET_TO_START');
                           pillCol.innerHTML = `<span class="status-pill status-${isYetToStart ? 'YET_TO_START' : 'IN_PROGRESS'}">${isYetToStart ? 'Yet to start' : 'In progress'}</span>`;
+                        }
+                        const completedMetricVal = document.querySelector('.metric-card-green .metric-card-value');
+                        if (completedMetricVal) {
+                          const currentVal = parseInt(completedMetricVal.textContent.trim() || '0', 10);
+                          completedMetricVal.textContent = String(Math.max(0, currentVal - 1));
                         }
                         window.showToast(`Task "${taskName}" reopened`, 'success');
                       } else {
@@ -2205,6 +2764,7 @@
       if (!form) return;
       e.preventDefault();
       const isPause = form.action.includes('/pause');
+      if (!isPause && !(await window.captureTimerNote(form, false))) return;
       const actionLabel = isPause ? 'Pause' : 'Stop';
       try {
         const data = await handleTopbarAction(form, actionLabel);

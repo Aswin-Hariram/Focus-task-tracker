@@ -1,14 +1,62 @@
-# Focus Windows Service
+# Clone Focus from GitHub and run it as a Windows service
 
-Focus runs as the Windows service `FocusTracker` (display name: Focus Productivity Tracker), using WinSW 2.12.0 and the built-in LocalService account. It starts automatically after Windows boots, without signing in. The old scheduled task is disabled.
+These steps use Command Prompt on 64-bit Windows. Focus runs as the
+`FocusTracker` service under the built-in LocalService account and starts
+automatically after Windows boots.
 
-Run `focus.bat start`, `stop`, `restart`, `status`, or `uninstall` from this directory. Commands that modify the service request administrator elevation. Double-clicking focus.bat starts it. Uninstall removes the service, preserving application data.
+## 1. Install the prerequisites
 
-Application: http://localhost:8484
-Logs: `logs\focus.log`, `logs\FocusService.out.log`, `logs\FocusService.err.log`
-Configuration: `FocusService.xml`
-Data and attachments: `..\..\productivity-app\postgres-data` and `..\..\productivity-app\storage`
+Install Git for Windows, a 64-bit Java 17 JDK, Maven, and the
+[Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
+required by bundled PostgreSQL. Make Git and Maven available on `PATH`.
+The first start needs internet access to build the JAR
+and fetch WinSW. Set `JAVA_HOME` to the JDK directory. Open a new
+Command Prompt and check the tools:
 
-Do not move this installation while the service is installed. Stop and uninstall first, then run `focus.bat install` from the new location. The Java executable path is specified in FocusService.xml.
+```cmd
+git --version
+java -version
+mvn -version
+```
 
-Wrapper source: https://github.com/winsw/winsw/releases/tag/v2.12.0
+## 2. Clone the repository
+
+Choose a local folder that the LocalService account can read. From that folder, run:
+
+```cmd
+git clone https://github.com/Aswin-Hariram/Focus-task-tracker.git
+cd Focus-task-tracker
+dir bin\windows\*.bat
+```
+
+The checkout should contain `focus.bat` and `modules.bat`. If either is missing,
+check out the branch that contains the Windows service scripts before continuing.
+If GitHub prompts for access, sign in with an account that can read the repository.
+
+## 3. Start and verify the service
+
+Stop any manually launched Focus instance or legacy Focus scheduled task before
+starting the service. From the repository root, run:
+
+```cmd
+bin\windows\focus.bat start
+bin\windows\focus.bat status
+```
+
+On the first start, the script builds `bin\focus.jar` with the `windows-x64`
+Maven profile and downloads and verifies WinSW 2.12.0 as
+`bin\windows\FocusService.exe` if those files are missing. It reuses files
+already in place. Accept the administrator prompt to register and start the service.
+The status command should report
+`FocusTracker: Running`. Open [Focus](http://localhost:8484) once the app has
+started.
+
+If the service reports `Running` but the page does not load, check
+`bin\windows\logs\focus.log` and `bin\windows\logs\FocusService.err.log`.
+The default ports are `8484` for the app and `5433` for bundled PostgreSQL.
+If the logs show an access error, check that LocalService can read the JDK,
+JAR, wrapper, and configuration. The installer grants it modify access to
+the logs, storage, and PostgreSQL data directories.
+
+For everyday commands, module settings, and updating the JAR, see the
+[Windows batch command reference](BATCH-COMMANDS.md).

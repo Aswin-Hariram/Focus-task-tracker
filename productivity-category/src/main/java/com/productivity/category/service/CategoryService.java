@@ -3,7 +3,9 @@ package com.productivity.category.service;
 import com.productivity.category.entity.Category;
 import com.productivity.category.repository.CategoryRepository;
 import com.productivity.core.exception.ResourceNotFoundException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,11 @@ public class CategoryService {
 
     @Transactional
     public Category update(Long id, String name, String color) {
+        return update(id, name, color, null);
+    }
+
+    @Transactional
+    public Category update(Long id, String name, String color, String icon) {
         Category category = get(id);
         String trimmedName = name == null ? "" : name.trim();
         repository.findByNameIgnoreCase(trimmedName)
@@ -39,8 +46,20 @@ public class CategoryService {
         if (color != null && !color.isBlank()) {
             category.setColor(color.trim());
         }
+        if (icon != null) category.setIcon(icon);
         return repository.save(category);
     }
+
+    public Map<Long, Long> taskCounts() {
+        var counts = new HashMap<Long, Long>();
+        for (Object[] row : repository.countTasksByCategory()) {
+            counts.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
+        return counts;
+    }
+
+    @Transactional
+    public boolean deleteUnused(Long id) { return repository.deleteUnused(id) > 0; }
 
     @Transactional
     public void toggleArchived(Long id) {

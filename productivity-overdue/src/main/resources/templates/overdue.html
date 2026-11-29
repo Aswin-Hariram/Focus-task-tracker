@@ -11,8 +11,39 @@
   <div class="page-container overdue-page">
 
     <header class="overdue-header">
-      <h1 class="overdue-title">Overdue Tasks</h1>
-      <p class="overdue-subtitle">Tasks that have passed their due date and need your attention.</p>
+      <div>
+        <h1 class="overdue-title"><span class="page-title-icon" aria-hidden="true"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#title-overdue'"/></svg></span> Overdue Tasks</h1>
+        <p class="overdue-subtitle">Tasks that have passed their due date and need your attention.</p>
+      </div>
+      <div class="overdue-pills-row" role="group" aria-label="Filter by priority">
+        <button type="button" class="overdue-pill-tab active" data-priority-filter="ALL" aria-pressed="true">
+          <svg class="pill-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+          <span>All overdue</span>
+          <span class="pill-badge" th:text="'(' + ${overdueTasks.size()} + ')'">(6)</span>
+        </button>
+
+        <button type="button" class="overdue-pill-tab" data-priority-filter="HIGH" aria-pressed="false">
+          <span class="dot-indicator dot-red"></span>
+          <span>High</span>
+          <span class="pill-badge" th:text="'(' + ${overdueTasks.?[task.priority.name() == 'HIGH'].size()} + ')'">(2)</span>
+        </button>
+
+        <button type="button" class="overdue-pill-tab" data-priority-filter="MEDIUM" aria-pressed="false">
+          <span class="dot-indicator dot-amber"></span>
+          <span>Medium</span>
+          <span class="pill-badge" th:text="'(' + ${overdueTasks.?[task.priority.name() == 'MEDIUM'].size()} + ')'">(3)</span>
+        </button>
+
+        <button type="button" class="overdue-pill-tab" data-priority-filter="LOW" aria-pressed="false">
+          <span class="dot-indicator dot-green"></span>
+          <span>Low</span>
+          <span class="pill-badge" th:text="'(' + ${overdueTasks.?[task.priority.name() == 'LOW'].size()} + ')'">(1)</span>
+        </button>
+      </div>
     </header>
 
     <section class="dashboard-metrics-grid summary-metrics mb-4" aria-label="Overdue summary statistics">
@@ -66,37 +97,6 @@
       </article>
     </section>
 
-    <!-- Priority Filter Pills Tabs Row -->
-    <div class="overdue-pills-row d-flex align-items-center gap-2 mb-3">
-      <button type="button" class="overdue-pill-tab active" data-priority-filter="ALL" aria-pressed="true">
-        <svg class="pill-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-          <line x1="12" y1="9" x2="12" y2="13"/>
-          <line x1="12" y1="17" x2="12.01" y2="17"/>
-        </svg>
-        <span>All overdue</span>
-        <span class="pill-badge" th:text="'(' + ${overdueTasks.size()} + ')'">(6)</span>
-      </button>
-
-      <button type="button" class="overdue-pill-tab" data-priority-filter="HIGH" aria-pressed="false">
-        <span class="dot-indicator dot-red"></span>
-        <span>High</span>
-        <span class="pill-badge" th:text="'(' + ${overdueTasks.?[task.priority.name() == 'HIGH'].size()} + ')'">(2)</span>
-      </button>
-
-      <button type="button" class="overdue-pill-tab" data-priority-filter="MEDIUM" aria-pressed="false">
-        <span class="dot-indicator dot-amber"></span>
-        <span>Medium</span>
-        <span class="pill-badge" th:text="'(' + ${overdueTasks.?[task.priority.name() == 'MEDIUM'].size()} + ')'">(3)</span>
-      </button>
-
-      <button type="button" class="overdue-pill-tab" data-priority-filter="LOW" aria-pressed="false">
-        <span class="dot-indicator dot-green"></span>
-        <span>Low</span>
-        <span class="pill-badge" th:text="'(' + ${overdueTasks.?[task.priority.name() == 'LOW'].size()} + ')'">(1)</span>
-      </button>
-    </div>
-
     <!-- Filter & Sort Toolbar Row -->
     <div class="overdue-toolbar d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
       <!-- Left side dropdown filters -->
@@ -108,14 +108,14 @@
           </select>
         </div>
 
-        <div class="custom-select-wrapper">
-          <select class="form-select form-select-sm custom-select-pill" id="filterPrioritySelect" aria-label="Filter by priority">
-            <option value="">All priorities</option>
-            <option value="HIGH">High</option>
-            <option value="MEDIUM">Medium</option>
-            <option value="LOW">Low</option>
-          </select>
-        </div>
+<!--        <div class="custom-select-wrapper">-->
+<!--          <select class="form-select form-select-sm custom-select-pill" id="filterPrioritySelect" aria-label="Filter by priority">-->
+<!--            <option value="">All priorities</option>-->
+<!--            <option value="HIGH">High</option>-->
+<!--            <option value="MEDIUM">Medium</option>-->
+<!--            <option value="LOW">Low</option>-->
+<!--          </select>-->
+<!--        </div>-->
 
         <div class="custom-select-wrapper">
           <select class="form-select form-select-sm custom-select-pill" id="filterDelaySelect" aria-label="Filter by delay duration">
@@ -138,12 +138,8 @@
           </select>
         </div>
 
-        <button class="btn btn-icon-square" type="button" title="Reset all filters" id="resetFiltersBtn" aria-label="Reset filters">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
-          </svg>
-        </button>
 
+        <button th:unless="${overdueTasks.isEmpty()}" class="btn btn-outline-primary btn-sm" type="button" id="completeSelectedOverdue" th:data-url="@{/tasks/complete-selected}" disabled>Complete selected</button>
         <button class="btn btn-icon-square" type="button" title="Export CSV" id="exportCsvBtn" aria-label="Export to CSV">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -157,11 +153,11 @@
     <!-- Main Tasks Table Card -->
     <div class="overdue-table-card surface shadow-sm mb-4">
       <div class="table-responsive" th:if="${!overdueTasks.isEmpty()}">
-        <table class="table overdue-table align-middle mb-0" id="overdueTasksTable">
+        <table class="table overdue-table align-middle mb-0" id="overdueTasksTable" data-resizable-columns="overdue">
           <thead>
             <tr>
-              <th class="th-checkbox">
-                <input type="checkbox" class="custom-form-checkbox" id="selectAllCheckbox" aria-label="Select all tasks" title="Select all tasks">
+              <th class="th-checkbox" data-fixed-column>
+                <input type="checkbox" class="custom-form-checkbox" id="selectAllCheckbox" aria-label="Select all tasks on this page" title="Select all tasks on this page">
               </th>
               <th class="th-task">Task</th>
               <th class="th-category">Category</th>
@@ -181,7 +177,7 @@
                 th:data-days-overdue="${item.daysOverdue}"
                 th:data-deadline="${item.task.deadline}">
               <td class="td-checkbox">
-                <input type="checkbox" class="custom-form-checkbox task-row-checkbox" th:value="${item.task.id}" aria-label="Mark task as completed" title="Mark task as completed">
+                <input type="checkbox" class="custom-form-checkbox task-row-checkbox" th:value="${item.task.id}" th:aria-label="|Select ${item.task.name}|" title="Select task">
               </td>
 
               <!-- Task info (Title + Description) -->
@@ -253,21 +249,21 @@
                         <circle cx="19" cy="12" r="2"/>
                       </svg>
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                    <ul class="dropdown-menu dropdown-menu-end">
                       <li>
-                        <form method="post" th:action="@{/tasks/{id}/status(id=${item.task.id})}" th:data-task-id="${item.task.id}">
+                        <form method="post" th:action="@{/tasks/{id}/status(id=${item.task.id})}" data-overdue-completion>
                           <input type="hidden" name="_csrf" th:value="${_csrf}">
                           <input type="hidden" name="status" value="COMPLETED">
                           <input type="hidden" name="redirectUrl" value="/overdue">
-                          <button class="dropdown-item d-flex align-items-center gap-2" type="submit">
-                            <svg style="width:14px;height:14px;color:var(--color-success,#16a34a);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                          <button class="dropdown-item dropdown-item-featured" type="submit">
+                            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#check}"/></svg>
                             Mark as completed
                           </button>
                         </form>
                       </li>
                       <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2" th:href="@{/tasks/{id}/edit(id=${item.task.id})}">
-                          <svg style="width:14px;height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        <a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${item.task.id})}">
+                          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
                           Reschedule task
                         </a>
                       </li>
@@ -276,8 +272,8 @@
                         <form method="post" th:action="@{/tasks/{id}/delete(id=${item.task.id})}" data-confirm="Permanently delete this overdue task? This action cannot be undone.">
                           <input type="hidden" name="_csrf" th:value="${_csrf}">
                           <input type="hidden" name="redirectUrl" value="/overdue">
-                          <button class="dropdown-item text-danger d-flex align-items-center gap-2" type="submit">
-                            <svg style="width:14px;height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          <button class="dropdown-item text-danger" type="submit">
+                            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
                             Delete task
                           </button>
                         </form>
@@ -315,15 +311,24 @@
               th:text="'Showing 1 - ' + ${overdueTasks.size()} + ' of ' + ${overdueTasks.size()} + ' overdue tasks'">
           Showing 1 - 3 of 3 overdue tasks
         </span>
-        <div class="pagination-controls d-flex align-items-center gap-1">
+        <div class="align-items-center gap-2 ms-auto d-none" id="overduePageSizeControl">
+          <label for="overduePageSize">Items per page</label>
+          <select id="overduePageSize" class="form-select form-select-sm w-auto">
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="500">500</option>
+          </select>
+        </div>
+        <nav class="pagination-controls d-flex flex-wrap align-items-center gap-1" aria-label="Overdue task pages">
           <button class="btn-pagination-nav" id="prevPageBtn" disabled aria-label="Previous page">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
-          <button class="btn-pagination-page active" aria-current="page">1</button>
+          <span class="d-inline-flex flex-wrap gap-1" id="overduePageNumbers"></span>
           <button class="btn-pagination-nav" id="nextPageBtn" disabled aria-label="Next page">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
           </button>
-        </div>
+        </nav>
       </div>
     </div>
 
@@ -331,6 +336,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/overdue.js(v='1.2.0')}"></script>
+<script th:src="@{/js/overdue.js(v='1.2.4')}"></script>
 </body>
 </html>

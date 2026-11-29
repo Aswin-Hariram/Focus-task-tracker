@@ -6,6 +6,11 @@
 
 /* Page Header */
 .overdue-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.25rem;
   margin-bottom: 1.5rem;
 }
 
@@ -170,8 +175,6 @@
 
 .overdue-table-card .table-responsive {
   border-radius: 16px 16px 0 0;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
 .overdue-table {
@@ -282,7 +285,6 @@
 .th-category, .td-category {
   width: 125px;
   min-width: 115px;
-  white-space: nowrap;
 }
 
 .th-priority, .td-priority {
@@ -605,8 +607,12 @@ tr.overdue-task-row.is-completed .task-title-link {
   justify-content: center;
   cursor: pointer;
   background: transparent;
-  color: #334155;
+  color: var(--color-text, #334155);
   transition: all 0.15s ease;
+}
+
+.btn-pagination-page:hover:not(.active) {
+  border-color: var(--color-border, #e2e8f0);
 }
 
 .btn-pagination-page.active {

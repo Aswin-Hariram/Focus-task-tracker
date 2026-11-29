@@ -1,9 +1,13 @@
 package com.productivity.category.controller;
 
 import com.productivity.category.entity.Category;
+import com.productivity.category.entity.CategoryIcon;
 import com.productivity.category.service.CategoryService;
+import com.productivity.core.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Locale;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -13,76 +17,136 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 @RequestMapping("/categories")
 public class CategoryController {
+    private static final int PAGE_SIZE = 6;
     private final CategoryService categories;
     public CategoryController(CategoryService categories) { this.categories = categories; }
 
+    @ModelAttribute("categoryIcons")
+    public CategoryIcon[] categoryIcons() { return CategoryIcon.values(); }
+
     @GetMapping
     public String list(@RequestParam(required = false) Long edit,
-                       @RequestParam(required = false, defaultValue = "all") String filter,
+                       @RequestParam(defaultValue = "false") boolean create,
+                       @RequestParam(defaultValue = "all") String filter,
+                       @RequestParam(defaultValue = "") String query,
+                       @RequestParam(defaultValue = "list") String view,
+                       @RequestParam(defaultValue = "1") int page,
                        Model model) {
-        model.addAttribute("pageTitle", "Categories");
-        List<Category> allList = categories.findAll();
-        List<Category> displayedList;
-        if ("active".equalsIgnoreCase(filter)) {
-            displayedList = allList.stream().filter(c -> !c.isArchived()).toList();
-        } else if ("archived".equalsIgnoreCase(filter)) {
-            displayedList = allList.stream().filter(Category::isArchived).toList();
-        } else {
-            displayedList = allList;
-        }
-
-        model.addAttribute("categories", displayedList);
-        model.addAttribute("filter", filter);
-
+        Category form = new Category();
         if (edit != null) {
             try {
-                Category toEdit = categories.get(edit);
-                model.addAttribute("categoryForm", toEdit);
-                model.addAttribute("isEditing", true);
-            } catch (Exception ignored) {
-                if (!model.containsAttribute("categoryForm")) {
-                    model.addAttribute("categoryForm", new Category());
-                    model.addAttribute("isEditing", false);
-                }
+                form = categories.get(edit);
+            } catch (ResourceNotFoundException ignored) {
+                // A stale edit link still opens the category list.
             }
-        } else if (!model.containsAttribute("categoryForm")) {
-            model.addAttribute("categoryForm", new Category());
-            model.addAttribute("isEditing", false);
         }
+        model.addAttribute("categoryForm", form);
+        model.addAttribute("showCategoryDialog", create || form.getId() != null);
+        populateList(model, filter, query, view, page);
         return "categories";
     }
 
     @PostMapping
     public String save(@Valid @ModelAttribute("categoryForm") Category category, BindingResult result,
+                       @RequestParam(defaultValue = "all") String filter,
+                       @RequestParam(defaultValue = "") String query,
+                       @RequestParam(defaultValue = "list") String view,
+                       @RequestParam(defaultValue = "1") int page,
                        Model model, RedirectAttributes redirect) {
-        if (result.hasErrors()) {
-            model.addAttribute("categories", categories.findAll());
-            model.addAttribute("pageTitle", "Categories");
-            model.addAttribute("isEditing", category.getId() != null);
-            return "categories";
+        if (category.getIcon() != null && !CategoryIcon.isKnown(category.getIcon())) {
+            result.rejectValue("icon", "unknown", "Choose an icon from the category icon pack");
         }
-        try {
-            if (category.getId() != null) {
-                categories.update(category.getId(), category.getName(), category.getColor());
-                redirect.addFlashAttribute("success", "Category updated");
-            } else {
-                categories.save(category);
-                redirect.addFlashAttribute("success", "Category saved");
+        if (!result.hasErrors()) {
+            try {
+                if (category.getId() != null) {
+                    categories.update(category.getId(), category.getName(), category.getColor(), category.getIcon());
+                    redirect.addFlashAttribute("success", "Category updated");
+                } else {
+                    categories.save(category);
+                    redirect.addFlashAttribute("success", "Category saved");
+                }
+                return redirectToList(filter, query, view, page, redirect);
+            } catch (IllegalArgumentException ex) {
+                result.rejectValue("name", "duplicate", ex.getMessage());
             }
-        } catch (IllegalArgumentException ex) {
-            result.rejectValue("name", "duplicate", ex.getMessage());
-            model.addAttribute("categories", categories.findAll());
-            model.addAttribute("pageTitle", "Categories");
-            model.addAttribute("isEditing", category.getId() != null);
-            return "categories";
         }
-        return "redirect:/categories";
+        model.addAttribute("showCategoryDialog", true);
+        populateList(model, filter, query, view, page);
+        return "categories";
     }
 
     @PostMapping("/{id}/toggle")
-    public String toggle(@PathVariable Long id, RedirectAttributes redirect) {
+    public String toggle(@PathVariable Long id,
+                         @RequestParam(defaultValue = "all") String filter,
+                         @RequestParam(defaultValue = "") String query,
+                         @RequestParam(defaultValue = "list") String view,
+                         @RequestParam(defaultValue = "1") int page,
+                         RedirectAttributes redirect) {
         categories.toggleArchived(id);
         redirect.addFlashAttribute("success", "Category status updated");
+        return redirectToList(filter, query, view, page, redirect);
+    }
+
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable Long id,
+                         @RequestParam(defaultValue = "all") String filter,
+                         @RequestParam(defaultValue = "") String query,
+                         @RequestParam(defaultValue = "list") String view,
+                         @RequestParam(defaultValue = "1") int page,
+                         RedirectAttributes redirect) {
+        boolean deleted;
+        try {
+            deleted = categories.deleteUnused(id);
+        } catch (DataIntegrityViolationException ex) {
+            deleted = false;
+        }
+        if (deleted) {
+            redirect.addFlashAttribute("success", "Category deleted");
+        } else {
+            redirect.addFlashAttribute("error", "Only unused categories can be deleted");
+        }
+        return redirectToList(filter, query, view, page, redirect);
+    }
+
+    private void populateList(Model model, String filter, String query, String view, int page) {
+        List<Category> all = categories.findAll();
+        var taskCounts = categories.taskCounts();
+        String status = "active".equalsIgnoreCase(filter) ? "active" : "archived".equalsIgnoreCase(filter) ? "archived" : "all";
+        String search = query.strip().toLowerCase(Locale.ROOT);
+        List<Category> matches = all.stream()
+                .filter(category -> status.equals("all") || category.isArchived() == status.equals("archived"))
+                .filter(category -> category.getName().toLowerCase(Locale.ROOT).contains(search))
+                .toList();
+        int pages = Math.max(1, (matches.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        int current = Math.max(1, Math.min(page, pages));
+        int first = (current - 1) * PAGE_SIZE;
+        int last = Math.min(first + PAGE_SIZE, matches.size());
+        long archived = all.stream().filter(Category::isArchived).count();
+
+        model.addAttribute("pageTitle", "Categories");
+        model.addAttribute("categories", matches.subList(first, last));
+        model.addAttribute("categoryTaskCounts", taskCounts);
+        model.addAttribute("totalCategories", all.size());
+        model.addAttribute("activeCategories", all.size() - archived);
+        model.addAttribute("archivedCategories", archived);
+        model.addAttribute("totalCategoryTasks", taskCounts.values().stream().mapToLong(Long::longValue).sum());
+        model.addAttribute("filter", status);
+        model.addAttribute("query", query);
+        model.addAttribute("view", "grid".equals(view) ? "grid" : "list");
+        model.addAttribute("page", current);
+        model.addAttribute("pageCount", pages);
+        model.addAttribute("firstPageLink", Math.max(1, current - 2));
+        model.addAttribute("lastPageLink", Math.min(pages, current + 2));
+        model.addAttribute("firstCategory", matches.isEmpty() ? 0 : first + 1);
+        model.addAttribute("lastCategory", last);
+        model.addAttribute("matchingCategories", matches.size());
+    }
+
+    private String redirectToList(String filter, String query, String view, int page, RedirectAttributes redirect) {
+        if (!"all".equals(filter)) redirect.addAttribute("filter", filter);
+        if (!query.isBlank()) redirect.addAttribute("query", query);
+        if ("grid".equals(view)) redirect.addAttribute("view", view);
+        if (page > 1) redirect.addAttribute("page", page);
         return "redirect:/categories";
     }
 }

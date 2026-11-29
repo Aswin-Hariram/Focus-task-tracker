@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<details class="download-menu" th:fragment="menu(query, category, from, to, csvEnabled)">
+  <summary class="download-menu-toggle">
+    <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+    Download
+    <svg class="download-menu-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </summary>
+  <div class="download-menu-panel">
+    <a class="download-menu-option" th:href="@{/analytics/export.xlsx(query=${query},category=${category},from=${from},to=${to})}">
+      <span class="download-menu-format download-menu-xlsx" aria-hidden="true">XLSX</span>
+      <span><strong>Excel (.xlsx)</strong><small>Best for analysis and reporting</small></span>
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+    </a>
+    <a class="download-menu-option" th:if="${csvEnabled}"
+       th:href="@{/analytics/export(query=${query},category=${category},from=${from},to=${to})}">
+      <span class="download-menu-format download-menu-csv" aria-hidden="true">CSV</span>
+      <span><strong>CSV (.csv)</strong><small>Lightweight and widely compatible</small></span>
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+    </a>
+  </div>
+</details>
+</body>
+</html>

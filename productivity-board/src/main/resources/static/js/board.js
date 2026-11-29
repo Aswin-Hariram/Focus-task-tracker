@@ -75,8 +75,14 @@
       if (crossedMidnight) refreshTimerDay(now);
       const diff = Math.max(0, Math.floor((now - startedTime) / 1000));
 
+      const sessionSeconds = accumulated + diff;
       const sessionEl = item.querySelector('[data-board-session]');
-      if (sessionEl) sessionEl.textContent = formatTimerDigits(accumulated + diff);
+      if (sessionEl) sessionEl.textContent = formatTimerDigits(sessionSeconds);
+      const clock = item.querySelector('.board-timer-clock');
+      if (clock) {
+        clock.style.setProperty('--timer-lap-progress', `${(sessionSeconds % 60) / 60 * 100}%`);
+        clock.dataset.timerLap = String(Math.floor(sessionSeconds / 60) % 4);
+      }
 
       const todayEl = item.querySelector('[data-board-today]');
       const beforeToday = Math.max(0, Math.floor((dayStart - startedTime) / 1000));
@@ -142,6 +148,39 @@
   const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
 
   let draggedCard = null;
+  const cardMovements = new WeakMap();
+  const reducedBoardMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const captureCardPositions = (...lists) => {
+    const positions = new Map();
+    if (reducedBoardMotion.matches || !Element.prototype.animate) return positions;
+    new Set(lists).forEach((list) => {
+      list?.querySelectorAll('.task-card').forEach((card) => {
+        positions.set(card, card.getBoundingClientRect());
+      });
+    });
+    return positions;
+  };
+
+  const animateCardPositions = (positions) => {
+    if (!positions.size) return;
+    const motion = getComputedStyle(board);
+    const duration = Number.parseFloat(motion.getPropertyValue('--motion-normal')) || 200;
+    const easing = motion.getPropertyValue('--ease-layout').trim() || 'ease';
+    positions.forEach((_, card) => cardMovements.get(card)?.cancel());
+    const movements = Array.from(positions, ([card, first]) => {
+      const last = card.getBoundingClientRect();
+      return { card, x: first.left - last.left, y: first.top - last.top };
+    });
+    movements.forEach(({ card, x, y }) => {
+      if (Math.abs(x) < 1 && Math.abs(y) < 1) return;
+      const animation = card.animate(
+        [{ translate: `${x}px ${y}px` }, { translate: 'none' }],
+        { duration, easing }
+      );
+      cardMovements.set(card, animation);
+    });
+  };
   let sourceColumn = null;
   let sourceIndex = -1;
   let sourceStatus = null;
@@ -254,6 +293,17 @@
   };
 
   const updateCardStatusDisplay = (card, newStatus) => {
+    const canLogProgress = newStatus === 'IN_PROGRESS';
+    card.querySelectorAll('[data-board-progress-trigger]').forEach((trigger) => {
+      trigger.classList.toggle('open-progress-modal-btn', canLogProgress);
+      if (canLogProgress) {
+        trigger.setAttribute('role', 'button');
+        trigger.tabIndex = 0;
+      } else {
+        trigger.removeAttribute('role');
+        trigger.removeAttribute('tabindex');
+      }
+    });
     const timerGroup = card.querySelector('.card-timer-btn-group');
     if (timerGroup) timerGroup.hidden = newStatus !== 'IN_PROGRESS';
     const statusTextEl = card.querySelector('.task-card-status-text');
@@ -411,6 +461,8 @@
       const targetStatus = sameColumn ? prevStatus : column.dataset.status;
       const origIdx = sourceIndex;
 
+      const cardPositions = captureCardPositions(cardRef.parentElement, list);
+
       // Extract sibling anchor ids for position persistence
       let beforeTaskId = null;
       let afterTaskId = null;
@@ -432,6 +484,7 @@
       }
 
       cleanupDrag();
+      animateCardPositions(cardPositions);
 
       // Check if task stayed in the exact same spot
       const currentIdx = Array.from(list.querySelectorAll('.task-card')).indexOf(cardRef);
@@ -439,8 +492,8 @@
         return;
       }
 
-      // Drag from one section to another is considered as progress update
-      if (!sameColumn) {
+      // A move can include a progress update when the task is already in progress.
+      if (!sameColumn && prevStatus === 'IN_PROGRESS') {
         let defaultDesc = `Moved to ${targetStatus}`;
         if (targetStatus === 'IN_PROGRESS') {
           defaultDesc = 'Moved to In Progress';
@@ -664,7 +717,7 @@
   // Handle click on Progress button / badge / progress bar to show progress update modal
   board.addEventListener('click', (event) => {
     const btn = event.target.closest('.open-progress-modal-btn');
-    if (!btn) return;
+    if (!btn || btn.closest('.task-card')?.dataset.taskStatus !== 'IN_PROGRESS') return;
     event.preventDefault();
     const menuToggle = btn.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
     if (menuToggle) bootstrap.Dropdown.getInstance(menuToggle)?.hide();
@@ -813,7 +866,16 @@
     if (!form) return;
     e.preventDefault();
     try {
+      const timerStatus = form.closest('.task-card')?.dataset.timerStatus || form.dataset.timerStatus;
+      const stopping = form.action.endsWith('/timer/stop');
+      const starting = form.action.endsWith('/timer/start') && timerStatus !== 'PAUSED';
+      if ((starting || stopping) && !(await window.captureTimerNote(form, starting))) return;
       const data = await postBoardTimerAction(form);
+      document.querySelectorAll('.board-timer-quick-start-form').forEach((candidate) => {
+        if (candidate.action.endsWith(`/tasks/${data.taskId}/timer/start`)) {
+          candidate.dataset.timerStatus = data.timerStatus;
+        }
+      });
       if (window.syncGlobalTimer) window.syncGlobalTimer();
       const card = form.closest('.task-card') || document.querySelector(`.task-card[data-task-id="${data.taskId}"]`);
       if (card) {

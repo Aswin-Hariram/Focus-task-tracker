@@ -7,6 +7,7 @@ import com.productivity.attachment.entity.ReferenceLink;
 import com.productivity.attachment.repository.AttachmentRepository;
 import com.productivity.attachment.repository.ReferenceLinkRepository;
 import com.productivity.category.entity.Category;
+import com.productivity.category.entity.CategoryIcon;
 import com.productivity.category.repository.CategoryRepository;
 import com.productivity.core.exception.ResourceNotFoundException;
 import com.productivity.core.security.SecurityUtils;
@@ -17,6 +18,7 @@ import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskIteration;
 import com.productivity.task.entity.TaskTimeLog;
+import com.productivity.task.entity.TimerInterval;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.enums.TaskTimerStatus;
@@ -62,6 +64,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class BackupService {
     private static final Logger LOG = LoggerFactory.getLogger(BackupService.class);
     private static final String MANIFEST = "focus-backup.json";
+    private static final int MAX_BACKUP_ENTRIES = 10_000;
 
     private final CategoryRepository categories;
     private final TaskRepository tasks;
@@ -99,6 +102,9 @@ public class BackupService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void createBackup(OutputStream output) throws IOException {
         List<Attachment> allAttachments = attachments.findAll();
+        if (allAttachments.size() >= MAX_BACKUP_ENTRIES) {
+            throw new BackupEntryLimitException();
+        }
         BackupData data = new BackupData(
                 2,
                 Instant.now(),
@@ -291,6 +297,7 @@ public class BackupService {
         Category category = new Category();
         category.setName(item.name());
         category.setColor(item.color());
+        if (CategoryIcon.isKnown(item.icon())) category.setIcon(item.icon());
         category.setArchived(item.archived());
         category.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
         return categories.save(category);
@@ -308,14 +315,18 @@ public class BackupService {
         task.setCompletedAt(item.completedAt());
         task.setCompletionNote(item.completionNote());
         task.setArchived(item.archived());
+        task.setStarred(Boolean.TRUE.equals(item.starred()));
+        task.setStarredAt(Boolean.TRUE.equals(item.starred()) ? item.starredAt() : null);
         task.setIteration(item.iteration() != null ? item.iteration() : 1);
         task.setBoardPosition(item.boardPosition());
         task.setTotalTimeSpentSeconds(item.totalTimeSpentSeconds());
         task.setTimerStatus(item.timerStatus());
         task.setTimerStartedAt(item.timerStartedAt());
         task.setTimerSessionStartedAt(item.timerSessionStartedAt());
+        task.setTimerSessionNote(item.timerSessionNote());
         task.setTimerAccumulatedSeconds(item.timerAccumulatedSeconds());
         task.setTimerDailySeconds(item.timerDailySeconds());
+        task.setTimerIntervals(item.timerIntervals());
         task.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
         return tasks.save(task);
     }
@@ -350,6 +361,7 @@ public class BackupService {
             TaskTimeLog log = new TaskTimeLog(required(taskMap, item.taskId(), "task"), item.startedAt(),
                     item.endedAt(), item.durationSeconds(), item.note());
             if (item.dailySeconds() != null) log.setDailySeconds(item.dailySeconds());
+            log.setTimerIntervals(item.timerIntervals());
             log.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
             timeLogs.save(log);
         }
@@ -471,8 +483,8 @@ public class BackupService {
             if (!XmlSecurityConfig.getInstance().matchesRegex("backup-entry", name)) {
                 throw new IllegalArgumentException("Backup contains an unexpected entry: " + name);
             }
-            if (entries.size() >= 10_000) {
-                throw new IllegalArgumentException("Backup archive exceeds entry count limits");
+            if (entries.size() >= MAX_BACKUP_ENTRIES) {
+                throw new BackupEntryLimitException();
             }
             entries.put(name, entry);
         }
@@ -557,18 +569,25 @@ public class BackupService {
 
     private String entryName(Long id) { return "attachments/" + id + ".bin"; }
 
-    private CategoryData categoryData(Category value) { return new CategoryData(value.getId(), value.getName(), value.getColor(), value.isArchived(), value.getCreatedAt(), value.getUpdatedAt()); }
+    private CategoryData categoryData(Category value) { return new CategoryData(value.getId(), value.getName(), value.getColor(), value.isArchived(), value.getCreatedAt(), value.getUpdatedAt(), value.getIcon()); }
     private TaskData taskData(Task value) {
         return new TaskData(value.getId(), value.getCategory().getId(), value.getName(), value.getDescription(),
                 value.getPlannedDate(), value.getDeadline(), value.getStatus(), value.getPriority(),
                 value.getCompletedAt(), value.getCompletionNote(), value.getIteration(), value.isArchived(),
                 value.getCreatedAt(), value.getUpdatedAt(), value.getBoardPosition(), value.getTotalTimeSpentSeconds(),
                 value.getTimerStatus(), value.getTimerStartedAt(), value.getTimerSessionStartedAt(),
-                value.getTimerAccumulatedSeconds(), value.getTimerDailySeconds());
+                value.getTimerAccumulatedSeconds(), value.getTimerDailySeconds(), value.getTimerIntervals(),
+                value.isStarred(), value.getStarredAt(), value.getTimerSessionNote());
     }
     private ProgressData progressData(ProgressUpdate value) { return new ProgressData(value.getId(), value.getTask().getId(), value.getDescription(), value.getReminder(), value.getRecordedAt(), value.getIteration(), value.getCreatedAt(), value.getUpdatedAt()); }
     private AttachmentData attachmentData(Attachment value) { return new AttachmentData(value.getId(), value.getTaskId(), value.getProgressUpdateId(), value.getOriginalName(), value.getContentType(), value.getSizeBytes(), value.getCreatedAt(), value.getUpdatedAt()); }
     private LinkData linkData(ReferenceLink value) { return new LinkData(value.getId(), value.getTaskId(), value.getLabel(), value.getUrl(), value.getCreatedAt(), value.getUpdatedAt(), value.getProgressUpdateId()); }
+
+    public static final class BackupEntryLimitException extends IllegalArgumentException {
+        private BackupEntryLimitException() {
+            super("A Focus backup supports at most " + (MAX_BACKUP_ENTRIES - 1) + " attachments.");
+        }
+    }
 
     public record RestoreResult(int categories, int tasks, int progressUpdates, int attachments) {}
     public interface Identified { Long id(); }
@@ -589,10 +608,11 @@ public class BackupService {
     }
     public record TimeLogData(Long taskId, LocalDateTime startedAt, LocalDateTime endedAt, long durationSeconds,
                               String note, Map<LocalDate, Long> dailySeconds,
-                              LocalDateTime createdAt, LocalDateTime updatedAt) {
+                              LocalDateTime createdAt, LocalDateTime updatedAt,
+                              List<TimerInterval> timerIntervals) {
         static TimeLogData from(TaskTimeLog item) {
             return new TimeLogData(item.getTask().getId(), item.getStartedAt(), item.getEndedAt(), item.getDurationSeconds(),
-                    item.getNote(), item.getDailySeconds(), item.getCreatedAt(), item.getUpdatedAt());
+                    item.getNote(), item.getDailySeconds(), item.getCreatedAt(), item.getUpdatedAt(), item.getTimerIntervals());
         }
     }
     public record ActivityData(Long taskId, String taskName, Long categoryId, String categoryName, String categoryColor,
@@ -604,12 +624,14 @@ public class BackupService {
                     item.getOccurredAt(), item.getNote(), item.getProgressUpdateId());
         }
     }
-    public record CategoryData(Long id, String name, String color, boolean archived, LocalDateTime createdAt, LocalDateTime updatedAt) implements Identified {}
+    public record CategoryData(Long id, String name, String color, boolean archived, LocalDateTime createdAt, LocalDateTime updatedAt, String icon) implements Identified {}
     public record TaskData(Long id, Long categoryId, String name, String description, LocalDate plannedDate, LocalDate deadline,
                            TaskStatus status, Priority priority, LocalDateTime completedAt, String completionNote, Integer iteration, boolean archived,
                            LocalDateTime createdAt, LocalDateTime updatedAt, Integer boardPosition, long totalTimeSpentSeconds,
                            TaskTimerStatus timerStatus, LocalDateTime timerStartedAt, LocalDateTime timerSessionStartedAt,
-                           long timerAccumulatedSeconds, Map<LocalDate, Long> timerDailySeconds) implements Identified {}
+                           long timerAccumulatedSeconds, Map<LocalDate, Long> timerDailySeconds,
+                           List<TimerInterval> timerIntervals, Boolean starred, LocalDateTime starredAt,
+                           String timerSessionNote) implements Identified {}
     public record ProgressData(Long id, Long taskId, String description, String reminder, LocalDateTime recordedAt, Integer iteration,
                                LocalDateTime createdAt, LocalDateTime updatedAt) implements Identified {}
     public record AttachmentData(Long id, Long taskId, Long progressUpdateId, String originalName, String contentType,

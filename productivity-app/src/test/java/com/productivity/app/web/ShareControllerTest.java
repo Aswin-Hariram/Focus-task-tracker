@@ -15,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -72,6 +73,8 @@ class ShareControllerTest {
                 .andExpect(content().string(containsString("Download Focus Fresh")))
                 .andExpect(content().string(containsString("Focus for macOS")))
                 .andExpect(content().string(containsString("Focus for Windows")))
+                .andExpect(content().string(containsString("Windows setup guide")))
+                .andExpect(content().string(not(containsString("/download/file/win-setup"))))
                 .andExpect(content().string(containsString("Focus for Linux")))
                 .andExpect(content().string(containsString("Step-by-Step macOS Setup Instructions")))
                 .andExpect(content().string(containsString("data-theme-toggle")))

@@ -72,7 +72,7 @@ public class FocusStorageController {
     @ResponseBody
     public Map<String, String> browse(HttpServletRequest request) throws IOException, InterruptedException {
         requireLocal(request);
-        if (!System.getProperty("os.name").startsWith("Mac")) {
+        if (!supportsFolderPicker()) {
             throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
         }
         Process picker = new ProcessBuilder("/usr/bin/osascript", "-e",
@@ -84,6 +84,10 @@ public class FocusStorageController {
         } finally {
             picker.destroy();
         }
+    }
+
+    static boolean supportsFolderPicker() {
+        return System.getProperty("os.name", "").startsWith("Mac");
     }
 
     private static void requireLocal(HttpServletRequest request) {

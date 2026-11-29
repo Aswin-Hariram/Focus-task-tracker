@@ -1,0 +1,86 @@
+name: Windows build and service check
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Focus Windows
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Focus Windows
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: 'Focus Windows/**/pom.xml'
+      - name: Build and test
+        shell: cmd
+        run: mvn -B -Pwindows-x64 clean verify
+      - name: Install and smoke-test the Windows service
+        shell: powershell
+        run: |
+          function Invoke-FocusCommand([string]$Script, [string[]]$Arguments) {
+            & ".\bin\windows\$Script.bat" @Arguments
+            if ($LASTEXITCODE -ne 0) {
+              throw "$Script $Arguments failed with exit code $LASTEXITCODE."
+            }
+          }
+
+          function Wait-ForDashboard {
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              try {
+                $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/dashboard' -TimeoutSec 5
+                if ($response.StatusCode -eq 200) { return }
+              } catch {
+                Start-Sleep -Seconds 2
+              }
+            }
+            throw 'Focus did not serve the dashboard after starting the service.'
+          }
+
+          Invoke-FocusCommand 'focus' @('start')
+          Wait-ForDashboard
+          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/board' -TimeoutSec 10 | Out-Null
+          $settings = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings' -TimeoutSec 10
+          if ($settings.Content -notmatch 'id="focusFolder"' -or $settings.Content -match 'id="focusBrowse"') {
+            throw 'Windows settings should offer manual storage path entry.'
+          }
+          $export = Join-Path $env:RUNNER_TEMP 'focus-tasks.xlsx'
+          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings/data/tasks.xlsx' -TimeoutSec 10 -OutFile $export
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $workbook = [IO.Compression.ZipFile]::OpenRead($export)
+          try {
+            if (-not $workbook.GetEntry('xl/workbook.xml')) { throw 'The Excel export is missing its workbook.' }
+          } finally {
+            $workbook.Dispose()
+          }
+
+          Invoke-FocusCommand 'modules' @('hide', 'board')
+          Invoke-FocusCommand 'modules' @('hide', 'history')
+          Invoke-FocusCommand 'focus' @('refresh')
+          Wait-ForDashboard
+          foreach ($route in 'board', 'history') {
+            $status = curl.exe --silent --show-error --output NUL --write-out '%{http_code}' --max-time 10 "http://127.0.0.1:8484/$route"
+            if ($LASTEXITCODE -ne 0 -or $status -ne '404') {
+              throw "Expected /$route to return 404 after disabling it. Received $status."
+            }
+          }
+      - name: Collect service logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: focus-windows-service-logs
+          path: 'Focus Windows/bin/windows/logs/*.log'
+      - name: Remove the test service
+        if: always()
+        shell: cmd
+        run: bin\windows\focus.bat uninstall

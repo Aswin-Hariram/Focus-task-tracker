@@ -3,6 +3,7 @@ package com.productivity.app.web;
 import com.productivity.app.service.BackupService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -29,7 +30,14 @@ public class DataManagementController {
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString());
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate");
-        backups.createBackup(response.getOutputStream());
+        try {
+            backups.createBackup(response.getOutputStream());
+        } catch (BackupService.BackupEntryLimitException ex) {
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, null);
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setContentType("text/plain;charset=UTF-8");
+            response.getOutputStream().write(ex.getMessage().getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     @PostMapping("/restore")

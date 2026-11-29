@@ -10,6 +10,7 @@ import com.productivity.task.service.TaskService;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.Month;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.time.temporal.TemporalAdjusters;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
@@ -46,7 +48,12 @@ public class DashboardController {
 
     @GetMapping({"/", "/dashboard"})
     public String dashboard(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                            @RequestParam(required = false) Integer month,
+                            @RequestParam(required = false) Integer year,
                             Model model) {
+        if (date == null && month != null && year != null && month >= 1 && month <= 12 && year >= 1 && year <= 9999) {
+            return "redirect:/dashboard?date=" + LocalDate.of(year, month, 1);
+        }
         LocalDate today = LocalDate.now();
         LocalDate selectedDate = date != null ? date : today;
         boolean isToday = selectedDate.equals(today);
@@ -86,47 +93,56 @@ public class DashboardController {
             calendarWeeks.add(days);
         }
         model.addAttribute("calendarWeeks", calendarWeeks);
+        model.addAttribute("calendarMonths", Month.values());
         model.addAttribute("calendarOpeningWeek", openingWeek);
         model.addAttribute("weekMonthYear", selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)));
-        model.addAttribute("prevWeekDate", selectedDate.minusWeeks(1));
-        model.addAttribute("nextWeekDate", selectedDate.plusWeeks(1));
+        model.addAttribute("prevMonthDate", monthStart.minusMonths(1));
+        model.addAttribute("nextMonthDate", monthStart.plusMonths(1));
 
-        // Analytics summary
-        model.addAttribute("summary", buildSummary());
-
-        // Board tasks for selected date
+        // Tasks for selected date
         var todayBoard = buildTodayBoard(selectedDate);
         model.addAttribute("todayBoard", todayBoard);
         List<Task> inProgress = todayBoard.getOrDefault(TaskStatus.IN_PROGRESS, List.of());
         List<Task> yetToStart = todayBoard.getOrDefault(TaskStatus.YET_TO_START, List.of());
         List<Task> completed = todayBoard.getOrDefault(TaskStatus.COMPLETED, List.of());
+        List<Task> blocked = todayBoard.getOrDefault(TaskStatus.BLOCKED, List.of());
 
-        List<Task> todayAllTasks = new ArrayList<>();
-        todayAllTasks.addAll(inProgress);
-        todayAllTasks.addAll(yetToStart);
-        todayAllTasks.addAll(completed);
+        List<Task> plannedTodayTasks = new ArrayList<>();
+        plannedTodayTasks.addAll(inProgress);
+        plannedTodayTasks.addAll(yetToStart);
+        plannedTodayTasks.addAll(completed);
+        plannedTodayTasks.addAll(blocked);
 
-        model.addAttribute("todayTasks", todayAllTasks);
-        model.addAttribute("todayCount", todayAllTasks.size());
-        model.addAttribute("inProgressTasks", inProgress);
-        model.addAttribute("inboxTasks", yetToStart);
-        model.addAttribute("completedTasks", completed);
-
-        // Tomorrow (next day) and next week counts and tasks relative to selectedDate
-        LocalDate tomorrow = selectedDate.plusDays(1);
-        List<Task> tomorrowTasks = tasks != null ? tasks.forDate(tomorrow) : List.of();
-        model.addAttribute("tomorrowTasks", tomorrowTasks);
-        model.addAttribute("tomorrowCount", tomorrowTasks.size());
-
-        List<Task> nextWeekTasks = new ArrayList<>();
+        // Completed tasks for selected date (both planned for that date and completed on that date)
+        List<Task> completedForDate = new ArrayList<>(completed);
         if (tasks != null) {
-            for (int i = 2; i <= 8; i++) {
-                nextWeekTasks.addAll(tasks.forDate(selectedDate.plusDays(i)));
+            List<Task> completedOnDate = tasks.completed("", null, selectedDate, selectedDate);
+            Set<Long> existingCompletedIds = completedForDate.stream().map(Task::getId).collect(Collectors.toSet());
+            for (Task t : completedOnDate) {
+                if (existingCompletedIds.add(t.getId())) {
+                    completedForDate.add(t);
+                }
             }
         }
-        model.addAttribute("nextWeekTasks", nextWeekTasks);
-        model.addAttribute("nextWeekCount", nextWeekTasks.size());
 
+        List<Task> todayAllTasks = new ArrayList<>(plannedTodayTasks);
+        Set<Long> existingAllIds = todayAllTasks.stream().map(Task::getId).collect(Collectors.toSet());
+        for (Task t : completedForDate) {
+            if (existingAllIds.add(t.getId())) {
+                if (attachmentRepository != null) {
+                    t.setAttachmentCount((int) attachmentRepository.countByTaskId(t.getId()));
+                }
+                if (progressUpdateRepository != null) {
+                    t.setProgressUpdateCount((int) progressUpdateRepository.countByTaskId(t.getId()));
+                }
+                todayAllTasks.add(t);
+            }
+        }
+
+        model.addAttribute("summary", buildSummary(todayAllTasks.size(), completedForDate.size()));
+        model.addAttribute("todayTasks", todayAllTasks);
+        model.addAttribute("todayCount", plannedTodayTasks.size());
+        model.addAttribute("todayCompletedCount", completedForDate.size());
         // Overdue preview & trend
         model.addAttribute("overduePreview", buildOverduePreview(today));
         model.addAttribute("statuses", TaskStatus.values());
@@ -137,11 +153,12 @@ public class DashboardController {
     @GetMapping("/settings")
     public String settings(Model model) {
         model.addAttribute("pageTitle", "Settings");
+        model.addAttribute("supportsFolderPicker", FocusStorageController.supportsFolderPicker());
         return "settings";
     }
 
     private Map<TaskStatus, List<Task>> buildTodayBoard(LocalDate today) {
-        List<Task> dayTasks = tasks != null ? tasks.forBoard(today) : List.of();
+        List<Task> dayTasks = tasks != null ? tasks.forDate(today) : List.of();
         for (Task task : dayTasks) {
             if (attachmentRepository != null) {
                 task.setAttachmentCount((int) attachmentRepository.countByTaskId(task.getId()));
@@ -157,19 +174,15 @@ public class DashboardController {
         return board;
     }
 
-    private SummaryView buildSummary() {
-        if (taskRepository != null) {
-            long total = taskRepository.countByArchivedFalse();
-            long completed = taskRepository.countByStatusAndArchivedFalse(TaskStatus.COMPLETED);
-            long inProgress = taskRepository.countByStatusAndArchivedFalse(TaskStatus.IN_PROGRESS);
-            long pending = taskRepository.countByStatusAndArchivedFalse(TaskStatus.YET_TO_START);
-            long overdue = tasks != null ? tasks.overdue().size()
-                    : taskRepository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(
-                            LocalDate.now(), TaskService.NON_OVERDUE_STATUSES).size();
-            int completionRate = total == 0 ? 0 : (int) Math.round(completed * 100.0 / total);
-            return new SummaryView(total, completed, inProgress, pending, overdue, completionRate);
-        }
-        return new SummaryView(0, 0, 0, 0, 0, 0);
+    private SummaryView buildSummary(int totalForDate, int completedForDate) {
+        long inProgress = taskRepository == null ? 0
+                : taskRepository.countByStatusAndArchivedFalse(TaskStatus.IN_PROGRESS);
+        long overdue = tasks != null ? tasks.overdue().size()
+                : taskRepository == null ? 0
+                : taskRepository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(
+                        LocalDate.now(), TaskService.NON_OVERDUE_STATUSES).size();
+        int completionRate = totalForDate == 0 ? 0 : (int) Math.round(completedForDate * 100.0 / totalForDate);
+        return new SummaryView(inProgress, overdue, completionRate);
     }
 
     private List<OverdueItem> buildOverduePreview(LocalDate today) {
@@ -202,7 +215,7 @@ public class DashboardController {
     }
 
     public record DayView(LocalDate date, String dayName, int dayNumber, boolean isToday, boolean isSelected, boolean hasTasks) {}
-    public record SummaryView(long total, long completed, long inProgress, long pending, long overdue, int completionRate) {}
+    public record SummaryView(long inProgress, long overdue, int completionRate) {}
     public record OverdueItem(Task task, long daysOverdue) {}
     public record TrendPoint(LocalDate date, long count) {}
 }

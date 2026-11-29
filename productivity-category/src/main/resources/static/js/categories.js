@@ -1,71 +1,122 @@
-/* Categories Module Script - productivity-category */
 (() => {
-  const colorInput = document.querySelector('#categoryColor');
-  if (colorInput) {
-    colorInput.addEventListener('input', () => {
-      document.querySelectorAll('.category-dot-preview').forEach((el) => {
-        el.style.backgroundColor = colorInput.value;
-      });
+  document.querySelector('.category-filters select')?.addEventListener('change', (event) => {
+    event.target.form.requestSubmit();
+  });
+
+  const dialog = document.querySelector('.category-dialog');
+  if (dialog?.showModal) {
+    dialog.removeAttribute('open');
+    dialog.showModal();
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      window.location.assign(dialog.dataset.closeUrl);
     });
   }
 
-  // Handle Archive / Restore toggle with Undo popup
-  document.querySelectorAll('form[action*="/categories/"][action*="/toggle"]').forEach((form) => {
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const row = form.closest('tr');
-      const catName = row?.querySelector('strong')?.textContent?.trim() || 'Category';
-      const statusPill = row?.querySelector('.status-pill');
-      const toggleBtn = form.querySelector('button[type="submit"]');
-      const isCurrentlyArchived = toggleBtn ? toggleBtn.textContent.trim().toLowerCase() === 'restore' : false;
-      const csrf = form.querySelector('input[name="_csrf"]')?.value || document.querySelector('meta[name="_csrf"]')?.content;
+  const picker = document.querySelector('.category-icon-picker');
+  if (picker) {
+    const controls = picker.querySelector('.category-icon-controls');
+    const search = picker.querySelector('.category-icon-search');
+    const empty = picker.querySelector('.category-icon-empty');
+    const groups = Array.from(picker.querySelectorAll('[data-icon-group]'));
+    const options = Array.from(picker.querySelectorAll('.category-icon-option'));
+    let group = 'All';
+    controls.hidden = false;
 
+    const filterIcons = () => {
+      const query = search.value.trim().toLowerCase();
+      for (const option of options) {
+        const matchesGroup = group === 'All' || group === option.dataset.optionGroup;
+        const matchesQuery = option.title.toLowerCase().includes(query) || option.querySelector('input').value.includes(query);
+        option.hidden = !matchesGroup || !matchesQuery;
+      }
+      empty.hidden = options.some((option) => !option.hidden);
+    };
+    for (const button of groups) {
+      button.addEventListener('click', () => {
+        group = button.dataset.iconGroup;
+        groups.forEach((item) => item.setAttribute('aria-pressed', item === button));
+        filterIcons();
+      });
+    }
+    search.addEventListener('input', filterIcons);
+    search.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') event.preventDefault();
+    });
+
+    const colorInput = document.querySelector('#categoryColor');
+    const swatches = document.querySelector('.category-swatches');
+    const colors = Array.from(swatches.querySelectorAll('[data-color]'));
+    swatches.hidden = false;
+    const updateColor = () => {
+      const color = colorInput.value.toLowerCase();
+      picker.style.setProperty('--category-glyph-color', color);
+      colors.forEach((button) => button.setAttribute('aria-pressed', button.dataset.color.toLowerCase() === color));
+    };
+    for (const button of colors) {
+      button.addEventListener('click', () => {
+        colorInput.value = button.dataset.color;
+        updateColor();
+      });
+    }
+    colorInput.addEventListener('input', updateColor);
+    updateColor();
+  }
+
+  const metrics = document.querySelector('.category-metrics');
+  const setArchiveState = (form, archived) => {
+    const item = form.closest('tr, .category-card');
+    const status = item.querySelector('.status-pill');
+    const button = form.querySelector('button');
+    const name = item.querySelector('th strong, h3').textContent.trim();
+    const action = archived ? 'Restore' : 'Archive';
+    status.classList.toggle('status-YET_TO_START', archived);
+    status.classList.toggle('status-COMPLETED', !archived);
+    status.textContent = archived ? 'Archived' : 'Active';
+    button.title = action;
+    button.setAttribute('aria-label', `${action} ${name}`);
+    metrics.querySelectorAll('[data-category-status-count]').forEach((count) => {
+      const increment = (count.dataset.categoryStatusCount === 'archived') === archived;
+      count.textContent = Number(count.textContent) + (increment ? 1 : -1);
+    });
+    return name;
+  };
+
+  for (const form of document.querySelectorAll('.category-actions form[action$="/toggle"]')) {
+    if (form.elements.filter.value !== 'all' || !window.showToast) continue;
+    const button = form.querySelector('button');
+    const toggle = async () => {
+      const response = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
+      if (!response.ok) throw new Error('Category toggle failed');
+    };
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      const archived = button.title === 'Archive';
       try {
-        const res = await fetch(form.action, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'X-CSRF-TOKEN': csrf || ''
-          },
-          body: `_csrf=${encodeURIComponent(csrf || '')}`
-        });
-
-        if (!res.ok) throw new Error('Toggle failed');
-
-        const newArchived = !isCurrentlyArchived;
-        if (toggleBtn) toggleBtn.textContent = newArchived ? 'Restore' : 'Archive';
-        if (statusPill) {
-          statusPill.className = `status-pill ${newArchived ? 'status-YET_TO_START' : 'status-COMPLETED'}`;
-          statusPill.textContent = newArchived ? 'Archived' : 'Active';
-        }
-
-        const actionWord = newArchived ? 'archived' : 'restored';
-        if (window.showToast) {
-          window.showToast(`Category "${catName}" ${actionWord}`, 'success', {
-            actionText: 'Undo',
-            onAction: async () => {
-              const revertRes = await fetch(form.action, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/x-www-form-urlencoded',
-                  'X-CSRF-TOKEN': csrf || ''
-                },
-                body: `_csrf=${encodeURIComponent(csrf || '')}`
-              });
-              if (!revertRes.ok) throw new Error('Undo toggle failed');
-              if (toggleBtn) toggleBtn.textContent = isCurrentlyArchived ? 'Restore' : 'Archive';
-              if (statusPill) {
-                statusPill.className = `status-pill ${isCurrentlyArchived ? 'status-YET_TO_START' : 'status-COMPLETED'}`;
-                statusPill.textContent = isCurrentlyArchived ? 'Archived' : 'Active';
-              }
-              window.showToast(`Category "${catName}" ${isCurrentlyArchived ? 'archived' : 'restored'}`, 'success');
+        await toggle();
+        const name = setArchiveState(form, archived);
+        window.showToast(`Category "${name}" ${archived ? 'archived' : 'restored'}`, 'success', {
+          actionText: 'Undo',
+          onAction: async () => {
+            if (button.disabled || (button.title === 'Restore') !== archived) return;
+            button.disabled = true;
+            try {
+              await toggle();
+              setArchiveState(form, !archived);
+            } catch {
+              window.showToast('Could not undo the category change', 'danger');
+            } finally {
+              button.disabled = false;
             }
-          });
-        }
-      } catch (err) {
-        console.error('Category toggle error:', err);
-        form.submit();
+          }
+        });
+      } catch {
+        window.showToast('Could not update category status', 'danger');
+      } finally {
+        button.disabled = false;
       }
     });
-  });
+  }
 })();

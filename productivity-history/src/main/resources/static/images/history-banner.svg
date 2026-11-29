@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="160"
+     viewBox="0 0 1240 160" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F1F5FF"/>
+      <stop offset="100%" stop-color="#E0E7FA"/>
+    </linearGradient>
+    <clipPath id="bannerClip"><rect width="1240" height="160" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#bannerClip)">
+    <rect width="1240" height="160" fill="url(#background)"/>
+    <path d="M0 160H1240V55 C1160 10 1110 110 1020 65 S900 90 820 112 S650 150 540 160Z"
+          fill="#2563EB" opacity=".05"/>
+    <path d="M620 160 C760 130 870 135 980 95 S1100 80 1150 48 S1210 25 1240 30 V160Z"
+          fill="#2563EB" opacity=".09"/>
+    <path d="M850 160 C1000 150 1080 115 1150 90 S1210 65 1240 60 V160Z"
+          fill="#2563EB" opacity=".04"/>
+  </g>
+</svg>

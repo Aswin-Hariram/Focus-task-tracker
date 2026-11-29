@@ -167,6 +167,22 @@
             </dependencies>
         </profile>
         <profile>
+            <id>with-starred</id>
+            <activation>
+                <property>
+                    <name>!without-starred</name>
+                </property>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>com.productivity</groupId>
+                    <artifactId>productivity-starred</artifactId>
+                    <version>${project.version}</version>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
             <id>with-overdue</id>
             <activation>
                 <property>
@@ -210,6 +226,19 @@
                     <groupId>com.productivity</groupId>
                     <artifactId>productivity-analytics</artifactId>
                     <version>${project.version}</version>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>windows-x64</id>
+            <activation>
+                <os><family>windows</family><arch>amd64</arch></os>
+            </activation>
+            <dependencies>
+                <dependency>
+                    <groupId>io.zonky.test.postgres</groupId>
+                    <artifactId>embedded-postgres-binaries-windows-amd64</artifactId>
                     <scope>runtime</scope>
                 </dependency>
             </dependencies>

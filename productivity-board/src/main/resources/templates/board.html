@@ -10,7 +10,7 @@
   <div class="page-container board-container">
 
     <header class="board-heading mb-4">
-      <h1>Daily board</h1>
+      <h1><span class="page-title-icon" aria-hidden="true"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#title-board'"/></svg></span> Daily board</h1>
       <p>Track today’s work across statuses and browse planned work by date.</p>
     </header>
 
@@ -65,7 +65,7 @@
           </button>
           <ul class="dropdown-menu dropdown-menu-end board-timer-task-menu">
             <li th:each="candidate : ${boardTimerCandidates}">
-              <form method="post" th:action="@{/tasks/{id}/timer/start(id=${candidate.id})}" class="board-timer-quick-start-form">
+              <form method="post" th:action="@{/tasks/{id}/timer/start(id=${candidate.id})}" class="board-timer-quick-start-form" th:data-timer-status="${candidate.timerStatus.name()}">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">
                 <button type="submit" class="dropdown-item text-wrap" th:text="${candidate.name}">Task</button>
               </form>
@@ -239,13 +239,12 @@
             <p class="task-card-desc" th:if="${task.description != null and !task.description.isBlank()}" th:text="${task.description}">Description</p>
 
             <!-- Status & Percentage Progress Row (Clickable to log progress) -->
-            <div class="task-card-progress-section mt-2 mb-2 open-progress-modal-btn"
-                 role="button"
-                 tabindex="0"
-                 style="cursor: pointer;"
+            <div class="task-card-progress-section mt-2 mb-2" data-board-progress-trigger
+                 th:classappend="${task.status.name() == 'IN_PROGRESS'} ? 'open-progress-modal-btn'"
+                 th:attr="role=${task.status.name() == 'IN_PROGRESS' ? 'button' : null},tabindex=${task.status.name() == 'IN_PROGRESS' ? 0 : null}"
                  th:data-task-id="${task.id}"
                  th:data-task-name="${task.name}"
-                 title="Click to log progress update">
+                 th:title="${task.status.name() == 'IN_PROGRESS'} ? 'Click to log progress update' : null">
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <span class="task-card-status-label">
                   <svg class="btn-icon task-card-blocked-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#slash}"/></svg>
@@ -280,13 +279,12 @@
                 </span>
 
                 <!-- Progress updates count badge -->
-                <span class="task-meta-item open-progress-modal-btn"
-                      role="button"
-                      tabindex="0"
-                      style="cursor: pointer;"
+                <span class="task-meta-item" data-board-progress-trigger
+                      th:classappend="${task.status.name() == 'IN_PROGRESS'} ? 'open-progress-modal-btn'"
+                      th:attr="role=${task.status.name() == 'IN_PROGRESS' ? 'button' : null},tabindex=${task.status.name() == 'IN_PROGRESS' ? 0 : null}"
                       th:data-task-id="${task.id}"
                       th:data-task-name="${task.name}"
-                      th:title="${task.progressUpdateCount + ' progress update(s). Click to add progress.'}">
+                      th:title="${task.progressUpdateCount + ' progress update(s)'}">
                   <svg class="task-meta-icon"><use th:href="@{/images/icons.svg#message-square}"/></svg>
                   <span class="progress-count-val" th:text="${task.progressUpdateCount}">0</span>
                 </span>
@@ -312,7 +310,7 @@
 
                 <!-- Status Action Buttons -->
                 <div class="d-inline-flex gap-1 status-actions">
-                  <div class="dropdown">
+                  <div class="dropdown board-progress-actions">
                     <button type="button" class="btn btn-action btn-action-progress dropdown-toggle"
                             data-bs-toggle="dropdown" aria-expanded="false">Progress</button>
                     <ul class="dropdown-menu dropdown-menu-end">
@@ -329,12 +327,36 @@
                       </li>
                     </ul>
                   </div>
+                  <div class="dropdown board-status-actions">
+                    <button type="button" class="btn btn-action dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Status</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                      <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock'},
+                                                  {'IN_PROGRESS', 'In progress', 'hourglass'},
+                                                  {'COMPLETED', 'Complete', 'check'},
+                                                  {'BLOCKED', 'Blocked/Closed', 'slash'} } }">
+                        <form method="post" th:action="@{/tasks/{id}/status(id=${task.id})}">
+                          <input type="hidden" name="_csrf" th:value="${_csrf}">
+                          <input type="hidden" name="status" th:value="${choice[0]}">
+                          <input type="hidden" name="redirectUrl" th:value="@{/board(date=${selectedDate},category=${selectedCategory})}">
+                          <button type="submit" class="dropdown-item">
+                            <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
+                            <span th:text="${choice[1]}">Status</span>
+                          </button>
+                        </form>
+                      </li>
+                    </ul>
+                  </div>
                 </div>
               </div>
             </div>
           </article>
           <div class="empty-column" th:if="${board.get(status).isEmpty()}">No tasks in this status.</div>
         </div>
+        <a class="btn btn-outline-secondary btn-sm board-add-task"
+           th:href="@{/tasks/new(status=${status},plannedDate=${selectedDate},category=${selectedCategory})}"
+           th:aria-label="|Add task to ${status.label}|">
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Task
+        </a>
       </section>
     </div>
 
@@ -342,6 +364,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.13')}"></script>
+<script th:src="@{/js/board.js(v='1.0.17')}"></script>
 </body>
 </html>

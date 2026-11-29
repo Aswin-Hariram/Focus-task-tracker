@@ -22,6 +22,9 @@ public class Category extends AuditableEntity {
     @Column(nullable = false, length = 7)
     private String color = "#2563EB";
 
+    @Column(length = 32)
+    private String icon;
+
     @Column(nullable = false)
     private boolean archived;
 
@@ -31,6 +34,9 @@ public class Category extends AuditableEntity {
     public void setName(String name) { this.name = name == null ? null : name.trim(); }
     public String getColor() { return color; }
     public void setColor(String color) { this.color = color; }
+    public String getIcon() { return icon; }
+    public void setIcon(String icon) { this.icon = icon; }
+    public String getIconKey() { return CategoryIcon.keyOrDefault(icon); }
     public boolean isArchived() { return archived; }
     public void setArchived(boolean archived) { this.archived = archived; }
 }

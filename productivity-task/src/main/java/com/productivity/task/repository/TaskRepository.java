@@ -19,7 +19,16 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findByStatusAndArchivedFalseOrderByCompletedAtDesc(TaskStatus status);
     List<Task> findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(LocalDate date, java.util.Collection<TaskStatus> statuses);
     List<Task> findByDeadlineBeforeAndStatusNotAndArchivedFalseOrderByDeadlineAsc(LocalDate date, TaskStatus status);
+    List<Task> findByStarredTrueAndArchivedFalseOrderByStarredAtDescCreatedAtDesc();
     List<Task> findByTimerStatus(TaskTimerStatus timerStatus);
+    @Query("""
+            select task from Task task
+            where task.timerStatus <> :stopped
+              and (:category is null or task.category.id = :category)
+              and (:query = '' or lower(task.name) like lower(concat('%', :query, '%'))
+                   or lower(coalesce(task.description, '')) like lower(concat('%', :query, '%')))
+            """)
+    List<Task> findOpenTimerTasks(String query, Long category, TaskTimerStatus stopped);
     Optional<Task> findFirstByTimerStatus(TaskTimerStatus timerStatus);
     long countByStatusAndArchivedFalse(TaskStatus status);
     long countByArchivedFalse();
@@ -27,7 +36,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.id = :id")
-    Optional<Task> findForTimelineEdit(Long id);
+    Optional<Task> findByIdForUpdate(Long id);
 
     @Modifying
     @Query("update Task t set t.createdAt = :correctedAt where t.id = :id and t.createdAt = :previousAt")
@@ -71,11 +80,19 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
 
     @Query("select t from Task t where t.archived = false and (" +
            "t.plannedDate = :today or " +
-           "(t.plannedDate < :today and t.status <> :completedStatus) or " +
+           "(t.plannedDate < :today and t.status <> :completedStatus and t.status <> :blockedStatus) or " +
            "(t.plannedDate < :today and t.status = :completedStatus and t.completedAt >= :todayStart and t.completedAt < :todayEnd)" +
            ") order by t.priority desc, t.plannedDate asc, t.createdAt asc")
     List<Task> findForBoardWithRollover(@Param("today") LocalDate today,
                                        @Param("completedStatus") TaskStatus completedStatus,
+                                       @Param("blockedStatus") TaskStatus blockedStatus,
                                        @Param("todayStart") LocalDateTime todayStart,
                                        @Param("todayEnd") LocalDateTime todayEnd);
+
+    default List<Task> findForBoardWithRollover(LocalDate today,
+                                               TaskStatus completedStatus,
+                                               LocalDateTime todayStart,
+                                               LocalDateTime todayEnd) {
+        return findForBoardWithRollover(today, completedStatus, TaskStatus.BLOCKED, todayStart, todayEnd);
+    }
 }

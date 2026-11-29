@@ -104,7 +104,8 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 ./bin/focus {run|start|stop|restart|status|logs|update|uninstall}
 
 # Windows Service (Command Prompt or PowerShell):
-.\bin\windows\focus.bat {install|start|stop|restart|status|uninstall}
+.\bin\windows\focus.bat {install|start|stop|refresh|status|uninstall}
+.\bin\windows\modules.bat {list|hide <module>|show <module>}
 
 # Standalone Updaters:
 ./bin/update             # macOS & Linux auto-dispatcher
@@ -115,7 +116,7 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 ./bin/mac/Focus-Uninstall # Native universal Mach-O binary (macOS)
 ```
 
-For full details, see [`bin/README.md`](file:///Users/aswinhariram/My%20Creativity/Productivity_Management/personal-productivity-tracker/bin/README.md) and [`bin/windows/README.md`](file:///Users/aswinhariram/My%20Creativity/Productivity_Management/personal-productivity-tracker/bin/windows/README.md).
+See the [command reference](bin/README.md) and the [Windows setup guide](bin/windows/README.md).
 
 ## Tests
 

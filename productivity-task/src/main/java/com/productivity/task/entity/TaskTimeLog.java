@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 @Entity
@@ -32,6 +33,9 @@ public class TaskTimeLog extends AuditableEntity {
     @Column(name = "duration_seconds", nullable = false)
     private long durationSeconds;
 
+    @Convert(converter = TimerInterval.Converter.class)
+    @Column(name = "timer_intervals", columnDefinition = "text")
+    private List<TimerInterval> timerIntervals;
     @Convert(converter = TimerDailySeconds.class)
     @Column(name = "daily_seconds", columnDefinition = "text")
     private Map<LocalDate, Long> dailySeconds;
@@ -62,6 +66,14 @@ public class TaskTimeLog extends AuditableEntity {
     public void setDurationSeconds(long durationSeconds) { this.durationSeconds = Math.max(0, durationSeconds); }
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note == null ? null : note.trim(); }
+
+    public List<TimerInterval> getTimerIntervals() {
+        return timerIntervals == null ? null : List.copyOf(timerIntervals);
+    }
+
+    public void setTimerIntervals(List<TimerInterval> intervals) {
+        timerIntervals = intervals == null ? null : List.copyOf(intervals);
+    }
 
     public Map<LocalDate, Long> getDailySeconds() {
         return dailySeconds == null ? null : Map.copyOf(dailySeconds);

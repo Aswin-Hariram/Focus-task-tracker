@@ -2,6 +2,8 @@ package com.productivity.app;
 
 import com.productivity.category.entity.Category;
 import com.productivity.category.repository.CategoryRepository;
+import com.productivity.attachment.entity.Attachment;
+import com.productivity.attachment.entity.ReferenceLink;
 import com.productivity.attachment.repository.AttachmentRepository;
 import com.productivity.attachment.repository.ReferenceLinkRepository;
 import com.productivity.progress.entity.ProgressUpdate;
@@ -10,6 +12,7 @@ import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskIteration;
 import com.productivity.task.entity.TaskTimeLog;
+import com.productivity.task.entity.TimerInterval;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.enums.TaskTimerStatus;
@@ -23,6 +26,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -95,7 +101,7 @@ class ProductivityApplicationTest {
         if (hasBoard()) {
             mvc.perform(get("/board")).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("Daily board")));
         }
-        mvc.perform(get("/analytics")).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("Tasks by Category")));
+        mvc.perform(get("/analytics")).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("Task status")));
         mvc.perform(get("/overdue")).andExpect(status().isOk());
         mvc.perform(get("/history")).andExpect(status().isOk());
     }
@@ -114,6 +120,8 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("landscape-svg")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("/images/dashboard-banner.svg")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("/images/dashboard-banner-dark.svg")))
+                .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .contains("<span class=\"greeting-title\">" + result.getModelAndView().getModel().get("greeting") + "</span>"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("week-strip-card")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("week-strip-following")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("is-today")))
@@ -122,12 +130,62 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Completed")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Overdue")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Today’s work")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("work-filter-tabs")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("work-filter-tabs"))))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("task-check-btn")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Complete quarterly audit")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Completion rate")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("overdue-empty-illustration")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("No tasks are overdue.")));
+    }
+
+    @Test
+    void dashboardCardsNavigateToCorrectPageWithCorrectFilter() throws Exception {
+        LocalDate today = LocalDate.now();
+        LocalDate customDate = today.plusDays(3);
+
+        createTask("Today planned task", TaskStatus.YET_TO_START);
+        createTask("Active in-progress task", TaskStatus.IN_PROGRESS);
+        Task completedTask = createTask("Finished task", TaskStatus.COMPLETED);
+        completedTask.setCompletedAt(today.atStartOfDay());
+        tasks.save(completedTask);
+
+        Task customDateTask = new Task();
+        customDateTask.setName("Custom date planned task");
+        customDateTask.setDescription("Task for custom date");
+        customDateTask.setCategory(category);
+        customDateTask.setPlannedDate(customDate);
+        customDateTask.setPriority(Priority.MEDIUM);
+        customDateTask.setStatus(TaskStatus.YET_TO_START);
+        tasks.save(customDateTask);
+
+        // 1. Verify default /dashboard card links and filters
+        mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?from=" + today + "&amp;to=" + today + "\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?status=IN_PROGRESS\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?status=COMPLETED\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/overdue\"")));
+
+        // 2. Verify selecting custom date updates "Tasks for <date>" card link to that date
+        mvc.perform(get("/dashboard").param("date", customDate.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?from=" + customDate + "&amp;to=" + customDate + "\"")));
+
+        // 3. Verify navigating to the filtered tasks pages works correctly
+        mvc.perform(get("/tasks").param("from", today.toString()).param("to", today.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Today planned task")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Custom date planned task"))));
+
+        mvc.perform(get("/tasks").param("status", "IN_PROGRESS"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Active in-progress task")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Finished task"))));
+
+        mvc.perform(get("/tasks").param("status", "COMPLETED"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Finished task")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Active in-progress task"))));
     }
 
     @Test
@@ -147,16 +205,25 @@ class ProductivityApplicationTest {
         mvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/dashboard?date=")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"dashboardMonthPicker\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("week-nav-btn\" href=\"/board"))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("week-day-number\" href=\"/board"))));
 
         // 2. Navigate to /dashboard for custom date
         mvc.perform(get("/dashboard").param("date", customDate.toString()))
                 .andExpect(status().isOk())
+                .andExpect(model().attribute("prevMonthDate", customDate.withDayOfMonth(1).minusMonths(1)))
+                .andExpect(model().attribute("nextMonthDate", customDate.withDayOfMonth(1).plusMonths(1)))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Previous month\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Next month\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("is-selected")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Future milestone review")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/dashboard?date=")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Today")));
+
+        mvc.perform(get("/dashboard").param("month", "2").param("year", "2028"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/dashboard?date=2028-02-01"));
     }
 
     @Test
@@ -174,7 +241,24 @@ class ProductivityApplicationTest {
 
     @Test
     void viewsIncludeModularCssAndJs() throws Exception {
+        mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("datepicker.css")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("datepicker.js")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/css/board.css"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/css/analytics.css"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/js/analytics.js"))));
+
+        for (String asset : List.of("/css/datepicker.css", "/js/datepicker.js", "/css/analytics.css",
+                "/js/analytics.js", "/css/categories.css", "/js/categories.js", "/css/history.css",
+                "/images/history-banner.svg", "/images/history-banner-dark.svg", "/css/overdue.css",
+                "/js/overdue.js")) {
+            mvc.perform(get(asset)).andExpect(status().isOk());
+        }
+
         if (hasBoard()) {
+            mvc.perform(get("/css/board.css")).andExpect(status().isOk());
+            mvc.perform(get("/js/board.js")).andExpect(status().isOk());
             mvc.perform(get("/board"))
                     .andExpect(status().isOk())
                     .andExpect(content().string(org.hamcrest.Matchers.containsString("board.css")))
@@ -227,9 +311,20 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-yet-to-start")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-in-progress")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-completed")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Add task to Yet to start\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Add task to In progress\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Add task to Completed\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Architecture task")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Feature task")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Release task")));
+
+        LocalDate planned = LocalDate.now().plusDays(2);
+        mvc.perform(get("/tasks/new").param("status", "IN_PROGRESS")
+                        .param("plannedDate", planned.toString()).param("category", category.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("taskForm", org.hamcrest.Matchers.hasProperty("status", org.hamcrest.Matchers.is(TaskStatus.IN_PROGRESS))))
+                .andExpect(model().attribute("taskForm", org.hamcrest.Matchers.hasProperty("plannedDate", org.hamcrest.Matchers.is(planned))))
+                .andExpect(model().attribute("taskForm", org.hamcrest.Matchers.hasProperty("categoryId", org.hamcrest.Matchers.is(category.getId()))));
     }
 
     @Test
@@ -296,7 +391,7 @@ class ProductivityApplicationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("task-detail.css")))
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "task-detail-toolbar", "task-detail-breadcrumb", "Add progress update",
+                        "task-detail-toolbar", "task-detail-breadcrumb",
                         "Progress timeline", "Marked as completed", "Task created")));
     }
 
@@ -318,7 +413,7 @@ class ProductivityApplicationTest {
         earlier.setPlannedDate(today.minusDays(1));
         tasks.save(earlier);
 
-        mvc.perform(get("/analytics").param("period", "custom")
+        mvc.perform(get("/analytics").param("period", "custom").param("view", "Tasks")
                         .param("from", today.toString()).param("to", today.toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 of 1 planned tasks are complete (100%).")))
@@ -328,6 +423,47 @@ class ProductivityApplicationTest {
                         .param("from", today.toString()).param("to", today.minusDays(1).toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Choose a start and end date in order")));
+    }
+
+    @Test
+    void analyticsCategoriesRendersLoggedTimeAndPriorPeriodComparison() throws Exception {
+        LocalDate today = LocalDate.now();
+        category.setIcon("development");
+        categories.save(category);
+        Task task = createTask("Category analytics timer", TaskStatus.IN_PROGRESS);
+        timeLogs.save(new TaskTimeLog(task, today.atTime(9, 0), today.atTime(9, 20), 1200, null));
+        LocalDate previous = today.minusDays(1);
+        timeLogs.save(new TaskTimeLog(task, previous.atTime(9, 0), previous.atTime(9, 10), 600, null));
+
+        mvc.perform(get("/analytics").param("view", "Categories").param("period", "custom")
+                        .param("from", today.toString()).param("to", today.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Work by category")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Category trend")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Category focus (time share)")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Category comparison")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("category-icons.svg#development")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-category-seconds=\"1200\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("+100%")));
+    }
+
+    @Test
+    void analyticsWorkSessionsRendersChartsAndRecentLoggedWork() throws Exception {
+        LocalDate today = LocalDate.now();
+        Task task = createTask("Review work session chart", TaskStatus.IN_PROGRESS);
+        timeLogs.save(new TaskTimeLog(task, today.atTime(9, 0), today.atTime(9, 20), 1200, null));
+
+        mvc.perform(get("/analytics").param("period", "year").param("view", "Work sessions"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Avg. session length")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Work sessions over time")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-plot-series=\"activities\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-plot-series=\"seconds\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Session distribution")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Session activity by day")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Focus pattern")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-seconds=\"1200\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Review work session chart")));
     }
 
     @Test
@@ -354,7 +490,7 @@ class ProductivityApplicationTest {
         mvc.perform(multipart("/tasks/{taskId}/progress/{progressId}/attachments", task.getId(), update.getId())
                         .file(new MockMultipartFile("file", "statement.txt", "text/plain", "file contents".getBytes())))
                 .andExpect(status().is3xxRedirection());
-        var link = new com.productivity.attachment.entity.ReferenceLink();
+        var link = new ReferenceLink();
         link.setTaskId(task.getId());
         link.setProgressUpdateId(update.getId());
         link.setLabel("Statement reference");
@@ -386,6 +522,9 @@ class ProductivityApplicationTest {
             assertThat(first.getCell(6).getNumericCellValue()).isCloseTo(3600.0 / 86_400,
                     org.assertj.core.data.Offset.offset(1e-10));
             assertThat(first.getCell(7).getLocalDateTimeCellValue().toLocalDate()).isEqualTo(task.getCompletedAt().toLocalDate());
+            assertThat(sheet.getRow(2).getCell(9).getStringCellValue()).isEqualTo("Completion Note");
+            assertThat(sheet.getRow(2).getCell(10).getStringCellValue()).isEqualTo("Reference Link");
+            assertThat(first.getCell(10).getHyperlink().getAddress()).isEqualTo("https://example.com/statement");
             assertThat(sheet.getRow(4).getCell(1).getStringCellValue()).isEqualTo(open.getName());
             assertThat(sheet.getRow(4).getCell(7).getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.BLANK);
             assertThat(sheet.getDataValidations()).hasSize(2);
@@ -395,7 +534,9 @@ class ProductivityApplicationTest {
                     .containsExactly("Low", "Medium", "High");
             assertThat(sheet.getPaneInformation().isFreezePane()).isTrue();
             assertThat(sheet.getSheetConditionalFormatting().getNumConditionalFormattings()).isEqualTo(5);
-            assertThat(sheet.getCTWorksheet().getAutoFilter().getRef()).isEqualTo("A3:W5");
+            assertThat(sheet.getSheetConditionalFormatting().getConditionalFormattingAt(4).getRule(0).getFormula1())
+                    .isEqualTo("AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$D4<>\"Blocked/Closed\",$M4<>TRUE)");
+            assertThat(sheet.getCTWorksheet().getAutoFilter().getRef()).isEqualTo("A3:X5");
             assertThat(book.getSheet("Progress Updates").getRow(3).getCell(5).getStringCellValue()).isEqualTo("Reconciled the ledger");
             assertThat(book.getSheet("Timeline").getRow(3).getCell(7).getStringCellValue()).isEqualTo("Ledger closed");
             assertThat(book.getSheet("Iterations").getRow(3).getCell(5).getStringCellValue()).isEqualTo("First iteration");
@@ -444,6 +585,78 @@ class ProductivityApplicationTest {
     }
 
     @Test
+    void historyCountsLoggedWorkByDay() throws Exception {
+        LocalDate day = LocalDate.now().minusDays(2);
+        Task task = createTask("Logged work", TaskStatus.IN_PROGRESS);
+        TaskTimeLog log = new TaskTimeLog(task, day.atTime(23, 30), day.plusDays(1).atTime(0, 30), 3600, null);
+        timeLogs.save(log);
+        TaskTimeLog secondLog = new TaskTimeLog(task, day.atTime(14, 0), day.atTime(14, 15), 900, null);
+        secondLog.setDailySeconds(Map.of(day, 900L));
+        timeLogs.save(secondLog);
+        Task parallel = createTask("Parallel timer", TaskStatus.IN_PROGRESS);
+        TaskTimeLog overlapping = new TaskTimeLog(parallel, day.atTime(23, 40), day.plusDays(1).atTime(0, 15), 2100, null);
+        overlapping.setDailySeconds(Map.of(day, 1200L, day.plusDays(1), 900L));
+        overlapping.setTimerIntervals(List.of(new TimerInterval(
+                overlapping.getStartedAt(), overlapping.getEndedAt())));
+        timeLogs.save(overlapping);
+
+        mvc.perform(get("/history"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("workedTime", "1h 15m"))
+                .andExpect(model().attribute("workedDayCount", 2));
+        mvc.perform(get("/history/work-summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.time").value("1h 15m"))
+                .andExpect(jsonPath("$.days").value(2));
+        mvc.perform(get("/history").param("from", day.toString()).param("to", day.toString()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("workedTime", "45m"))
+                .andExpect(model().attribute("workedDayCount", 1));
+
+        LocalDate pausedDay = day.plusDays(2);
+        task.setTimerStatus(TaskTimerStatus.PAUSED);
+        task.setTimerSessionStartedAt(pausedDay.atTime(9, 0));
+        task.setTimerAccumulatedSeconds(120);
+        task.setTimerDailySeconds(Map.of(pausedDay, 120L));
+        tasks.save(task);
+        mvc.perform(get("/history"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("workedTime", "1h 17m"))
+                .andExpect(model().attribute("workedDayCount", 3));
+
+        task.setTimerAccumulatedSeconds(0);
+        task.setTimerDailySeconds(Map.of(pausedDay, 0L));
+        tasks.save(task);
+        mvc.perform(get("/history").param("from", pausedDay.toString()).param("to", pausedDay.toString()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("workedTime", "0"))
+                .andExpect(model().attribute("workedDayCount", 1));
+        mvc.perform(get("/history").param("query", "no matching tasks"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("workedTime", "0"))
+                .andExpect(model().attribute("workedDayCount", 0));
+    }
+
+    @Test
+    void historyCountsTwoRunningTimersAsOneElapsedInterval() throws Exception {
+        LocalDate day = LocalDate.now().minusDays(1);
+        Task first = createTask("First running timer", TaskStatus.IN_PROGRESS);
+        first.setTimerStatus(TaskTimerStatus.RUNNING);
+        first.setTimerStartedAt(day.atTime(23, 0));
+        tasks.save(first);
+        Task second = createTask("Second running timer", TaskStatus.IN_PROGRESS);
+        second.setTimerStatus(TaskTimerStatus.RUNNING);
+        second.setTimerStartedAt(day.atTime(23, 30));
+        tasks.save(second);
+
+        mvc.perform(get("/history/work-summary").param("from", day.toString()).param("to", day.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.time").value("1h 0m"))
+                .andExpect(jsonPath("$.days").value(1))
+                .andExpect(jsonPath("$.running").value(true));
+    }
+
+    @Test
     void overdueViewExcludesCompletedTasksAndTasksWithoutDeadlines() throws Exception {
         Task overdue = createTask("Actually overdue", TaskStatus.IN_PROGRESS);
         overdue.setDeadline(LocalDate.now().minusDays(3));
@@ -485,6 +698,8 @@ class ProductivityApplicationTest {
                 .andExpect(content().contentType("text/plain"));
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "Resources", "Files (1)", "Links (0)", "brief.txt", "Uploaded")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Preview notes.txt in a new tab")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Preview brief.txt in a new tab")));
     }
@@ -564,6 +779,8 @@ class ProductivityApplicationTest {
 
     @Test
     void fullBackupRestoresRecordsAndFiles() throws Exception {
+        category.setIcon("documentation");
+        categories.save(category);
         Task task = createTask("Backed up task", TaskStatus.IN_PROGRESS);
         addTimerAndIterationHistory(task);
         MockMultipartFile taskFile = new MockMultipartFile("file", "backup-note.txt", "text/plain", "keep me".getBytes());
@@ -578,6 +795,7 @@ class ProductivityApplicationTest {
 
         Task restored = tasks.findAll().stream().filter(item -> item.getName().equals("Backed up task")).findFirst().orElseThrow();
         assertTimerAndIterationHistory(restored);
+        assertThat(categories.findByNameIgnoreCase(category.getName()).orElseThrow().getIcon()).isEqualTo("documentation");
         assertThat(attachments.findByTaskIdOrderByCreatedAtDesc(restored.getId())).hasSize(1);
         var restoredFile = attachments.findByTaskIdOrderByCreatedAtDesc(restored.getId()).get(0);
         mvc.perform(get("/tasks/{taskId}/attachments/{attachmentId}", restored.getId(), restoredFile.getId()))
@@ -604,6 +822,7 @@ class ProductivityApplicationTest {
                 .andExpect(redirectedUrl("/settings"))
                 .andExpect(flash().attributeExists("success"));
 
+        assertThat(categories.findByNameIgnoreCase("Legacy").orElseThrow().getIconKey()).isEqualTo("tag");
         assertThat(tasks.findAll()).singleElement().satisfies(task -> {
             assertThat(task.getName()).isEqualTo("Legacy task");
             assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
@@ -647,27 +866,67 @@ class ProductivityApplicationTest {
     void categoryCreateAndEditLifecycle() throws Exception {
         mvc.perform(post("/categories")
                         .param("name", "Productivity")
-                        .param("color", "#10B981"))
+                        .param("color", "#10B981").param("icon", "development"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/categories"));
 
         Category saved = categories.findByNameIgnoreCase("Productivity").orElseThrow();
         assertThat(saved.getColor()).isEqualTo("#10B981");
+        assertThat(saved.getIcon()).isEqualTo("development");
 
         mvc.perform(get("/categories").param("edit", saved.getId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Productivity")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Productivity")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("category-icons.svg#development")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Search category icons")));
 
         mvc.perform(post("/categories")
                         .param("id", saved.getId().toString())
                         .param("name", "Deep Work")
-                        .param("color", "#6366F1"))
+                        .param("color", "#6366F1").param("icon", "focus"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/categories"));
 
         Category updated = categories.findById(saved.getId()).orElseThrow();
         assertThat(updated.getName()).isEqualTo("Deep Work");
         assertThat(updated.getColor()).isEqualTo("#6366F1");
+        assertThat(updated.getIcon()).isEqualTo("focus");
+
+        mvc.perform(post("/categories").param("name", "Unknown icon")
+                        .param("color", "#6366F1").param("icon", "not-in-pack"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Choose an icon from the category icon pack")));
+        assertThat(categories.findByNameIgnoreCase("Unknown icon")).isEmpty();
+    }
+
+    @Test
+    void categoriesSearchPaginatesAndOnlyDeletesUnusedCategories() throws Exception {
+        for (int index = 1; index <= 7; index++) {
+            Category entry = new Category();
+            entry.setName("Engineering " + index);
+            categories.save(entry);
+        }
+        var unused = categories.findByNameIgnoreCase("Engineering 7").orElseThrow();
+        createTask("Category still in use", TaskStatus.IN_PROGRESS);
+
+        mvc.perform(get("/categories").param("query", "engineering").param("view", "grid").param("page", "2"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Showing 7–7 of 7 categories")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Engineering 7")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Engineering 1"))));
+
+        mvc.perform(get("/categories").param("create", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("category-dialog")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("All (50)")));
+
+        mvc.perform(post("/categories/{id}/delete", category.getId()))
+                .andExpect(redirectedUrl("/categories")).andExpect(flash().attributeExists("error"));
+        assertThat(categories.findById(category.getId())).isPresent();
+
+        mvc.perform(post("/categories/{id}/delete", unused.getId()))
+                .andExpect(redirectedUrl("/categories")).andExpect(flash().attributeExists("success"));
+        assertThat(categories.findById(unused.getId())).isEmpty();
     }
 
     @Test
@@ -690,7 +949,7 @@ class ProductivityApplicationTest {
 
     @Test
     void taskListPaginatesSortedResultsAndPreservesFilters() throws Exception {
-        for (int day = 1; day <= 7; day++) {
+        for (int day = 1; day <= 26; day++) {
             Task task = createTask("Pagination fixture " + day, TaskStatus.IN_PROGRESS);
             task.setDeadline(LocalDate.of(2030, 1, day));
             tasks.save(task);
@@ -700,12 +959,24 @@ class ProductivityApplicationTest {
                         .param("query", "Pagination fixture")
                         .param("status", "IN_PROGRESS")
                         .param("sort", "due-desc")
+                        .param("size", "25")
                         .param("page", "2"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Showing 7–7 of 7 tasks")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Showing 26–26 of 26 tasks")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Pagination fixture 1")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Pagination fixture 7"))))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("sort=due-desc&amp;page=1")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Pagination fixture 26"))))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("sort=due-desc&amp;size=25&amp;page=1")));
+
+        for (int size : List.of(50, 100, 500)) {
+            mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", String.valueOf(size)))
+                    .andExpect(status().isOk())
+                    .andExpect(model().attribute("pageSize", size))
+                    .andExpect(model().attribute("lastResult", 26));
+        }
+        mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", "1000"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("pageSize", 25))
+                .andExpect(model().attribute("lastResult", 25));
     }
 
     @Test
@@ -780,7 +1051,7 @@ class ProductivityApplicationTest {
                 .andExpect(status().is3xxRedirection());
 
         // Add a reference link to the task
-        com.productivity.attachment.entity.ReferenceLink link = new com.productivity.attachment.entity.ReferenceLink();
+        com.productivity.attachment.entity.ReferenceLink link = new ReferenceLink();
         link.setTaskId(task.getId());
         link.setUrl("https://github.com/example/issue/99");
         link.setLabel("Issue #99");
@@ -843,7 +1114,11 @@ class ProductivityApplicationTest {
         task.setTimerStatus(TaskTimerStatus.PAUSED);
         task.setTimerAccumulatedSeconds(60);
         task.setTimerSessionStartedAt(day.atTime(18, 0));
+        task.setTimerSessionNote("Paused session note");
+        task.setStarred(true);
+        task.setStarredAt(day.atTime(17, 30));
         task.setTimerDailySeconds(Map.of(day, 60L));
+        task.setTimerIntervals(List.of(new TimerInterval(day.atTime(18, 0), day.atTime(18, 1))));
         tasks.save(task);
 
         TaskIteration iteration = new TaskIteration();
@@ -866,7 +1141,11 @@ class ProductivityApplicationTest {
         assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.PAUSED);
         assertThat(task.getTimerAccumulatedSeconds()).isEqualTo(60);
         assertThat(task.getTimerSessionStartedAt()).isEqualTo(day.atTime(18, 0));
+        assertThat(task.getTimerSessionNote()).isEqualTo("Paused session note");
+        assertThat(task.isStarred()).isTrue();
+        assertThat(task.getStarredAt()).isEqualTo(day.atTime(17, 30));
         assertThat(task.getTimerDailySeconds()).containsExactlyEntriesOf(Map.of(day, 60L));
+        assertThat(task.getTimerIntervals()).containsExactly(new TimerInterval(day.atTime(18, 0), day.atTime(18, 1)));
         assertThat(iterations.findByTaskIdOrderByIterationNumberAsc(task.getId())).singleElement()
                 .satisfies(item -> assertThat(item.getCompletionNote()).isEqualTo("First iteration"));
         assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(task.getId())).singleElement().satisfies(item -> {
@@ -1284,8 +1563,8 @@ class ProductivityApplicationTest {
     }
 
     @Test
-    void addProgressUpdateAllowsDetailsFilesAndLinksAndUpdatesStatus() throws Exception {
-        Task task = createTask("Task for progress update test", TaskStatus.YET_TO_START);
+    void addProgressUpdateAllowsDetailsFilesAndLinks() throws Exception {
+        Task task = createTask("Task for progress update test", TaskStatus.IN_PROGRESS);
 
         MockMultipartFile zipFile = new MockMultipartFile("files", "work-in-progress.zip", "application/zip", "zip-bytes".getBytes());
         MockMultipartFile logFile = new MockMultipartFile("files", "output.log", "text/plain", "log data".getBytes());
@@ -1301,7 +1580,6 @@ class ProductivityApplicationTest {
                         .param("linkLabels", "Benchmark Results"))
                 .andExpect(status().is3xxRedirection());
 
-        // 1. Task automatically transitioned from YET_TO_START to IN_PROGRESS
         Task updated = tasks.findById(task.getId()).orElseThrow();
         assertThat(updated.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
 
@@ -1380,16 +1658,14 @@ class ProductivityApplicationTest {
     }
 
     @Test
-    void boardProgressReopeningCompletedTaskStartsNewIteration() throws Exception {
+    void boardStatusMoveReopensCompletedTaskWithoutAddingProgress() throws Exception {
+        if (!hasBoard()) return;
         Task task = createTask("Completed task that needs rework", TaskStatus.COMPLETED);
         task.setCompletionNote("First iteration delivered");
         tasks.save(task);
 
-        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
-                        .param("description", "Revisit the requirements")
-                        .param("status", "YET_TO_START")
-                        .param("date", task.getPlannedDate().toString())
-                        .header("X-Requested-With", "XMLHttpRequest"))
+        mvc.perform(post("/board/tasks/{id}/move", task.getId())
+                        .param("status", "YET_TO_START").param("date", task.getPlannedDate().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("YET_TO_START"));
 
@@ -1398,8 +1674,7 @@ class ProductivityApplicationTest {
         assertThat(reworked.getCompletedAt()).isNull();
         assertThat(reworked.getCompletionNote()).isNull();
         assertThat(reworked.getPlannedDate()).isEqualTo(task.getPlannedDate());
-        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId()))
-                .singleElement().extracting(ProgressUpdate::getIteration).isEqualTo(2);
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).isEmpty();
 
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
@@ -1407,71 +1682,30 @@ class ProductivityApplicationTest {
     }
 
     @Test
-    void progressUpdateWithoutDescriptionKeepsTaskStatus() throws Exception {
-        Task task = createTask("Task waiting to start", TaskStatus.YET_TO_START);
+    void progressUpdatesRequireInProgressStatus() throws Exception {
+        for (TaskStatus inactive : List.of(TaskStatus.YET_TO_START, TaskStatus.COMPLETED, TaskStatus.BLOCKED)) {
+            Task task = createTask("Inactive progress " + inactive, inactive);
+            mvc.perform(get("/tasks/{id}", task.getId()))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Add progress update"))));
+            mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                            .param("description", "Attempted update")
+                            .param("status", "IN_PROGRESS")
+                            .header("X-Requested-With", "XMLHttpRequest"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.success").value(false));
+            assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(inactive);
+            assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).isEmpty();
+        }
 
-        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
-                        .param("description", "")
-                        .param("status", "")
-                        .param("keepCurrentStatus", "true")
+        Task active = createTask("Active progress", TaskStatus.IN_PROGRESS);
+        mvc.perform(multipart("/tasks/{id}/progress", active.getId())
+                        .param("status", "COMPLETED").param("description", "Final progress")
                         .header("X-Requested-With", "XMLHttpRequest"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("YET_TO_START"))
-                .andExpect(jsonPath("$.description").value("Progress update logged"))
-                .andExpect(jsonPath("$.updateCount").value(1));
-
-        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus())
-                .isEqualTo(TaskStatus.YET_TO_START);
-    }
-
-    @Test
-    void dragBetweenSectionsRecordsProgressUpdateAndMovesStatus() throws Exception {
-        Task task = createTask("Task dragged across sections", TaskStatus.YET_TO_START);
-
-        // 1. Move to IN_PROGRESS: logs as "Moved to In Progress"
-        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
-                        .param("status", "IN_PROGRESS")
-                        .header("X-Requested-With", "XMLHttpRequest"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.description").value("Moved to In Progress"))
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
-
-        Task inProgress = tasks.findById(task.getId()).orElseThrow();
-        assertThat(inProgress.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
-
-        // 2. Move to YET_TO_START: logs as "Yet to apply"
-        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
-                        .param("status", "YET_TO_START")
-                        .header("X-Requested-With", "XMLHttpRequest"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.description").value("Yet to apply"))
-                .andExpect(jsonPath("$.status").value("YET_TO_START"));
-
-        // 3. Move to COMPLETED: logs as "Completed"
-        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
-                        .param("status", "COMPLETED")
-                        .header("X-Requested-With", "XMLHttpRequest"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.description").value("Completed"))
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
-
-        // 4. Move to BLOCKED: logs as "Blocked/Closed"
-        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
-                        .param("status", "BLOCKED")
-                        .header("X-Requested-With", "XMLHttpRequest"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.description").value("Blocked/Closed"))
-                .andExpect(jsonPath("$.status").value("BLOCKED"));
-
-        var progressList = updates.findByTaskIdOrderByRecordedAtDesc(task.getId());
-        assertThat(progressList).hasSize(4);
-        assertThat(progressList).extracting("description").containsExactly(
-                "Blocked/Closed",
-                "Completed",
-                "Yet to apply",
-                "Moved to In Progress"
-        );
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(active.getId()))
+                .singleElement().extracting(ProgressUpdate::getDescription).isEqualTo("Final progress");
     }
 
     @Test
@@ -1489,7 +1723,7 @@ class ProductivityApplicationTest {
                         .param("categoryId", category.getId().toString())
                         .param("plannedDate", LocalDate.now().toString())
                         .param("priority", "HIGH")
-                        .param("status", "YET_TO_START"))
+                        .param("status", "IN_PROGRESS"))
                 .andExpect(status().is3xxRedirection());
 
         Task created = tasks.findAll().stream()
@@ -1600,7 +1834,7 @@ class ProductivityApplicationTest {
 
     @Test
     void resetAppRequiresConfirmationAndClearsWorkspace() throws Exception {
-        Task task = createTask("Reset fixture", TaskStatus.YET_TO_START);
+        Task task = createTask("Reset fixture", TaskStatus.IN_PROGRESS);
         mvc.perform(multipart("/tasks/{id}/progress", task.getId())
                         .file(new MockMultipartFile("files", "reset.txt", "text/plain", "clear this".getBytes()))
                         .param("description", "Progress before reset")
@@ -1653,6 +1887,32 @@ class ProductivityApplicationTest {
         mvc.perform(get("/board"))
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
                         "column-completed", "Blocked board card", "Completed board card")));
+    }
+
+    @Test
+    void pastClosedBlockedTaskIsNotShownTodayInBoardCompletedSection() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate oct12 = LocalDate.of(2026, 10, 12);
+        Task oct12Blocked = new Task();
+        oct12Blocked.setName("Oct 12 blocked task");
+        oct12Blocked.setDescription("Should not show on today's board");
+        oct12Blocked.setCategory(category);
+        oct12Blocked.setPlannedDate(oct12);
+        oct12Blocked.setPriority(Priority.HIGH);
+        oct12Blocked.setStatus(TaskStatus.BLOCKED);
+        tasks.save(oct12Blocked);
+
+        // 1. Today's board must NOT show the Oct 12 blocked task
+        mvc.perform(get("/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Oct 12 blocked task"))));
+
+        // 2. Oct 12's board DOES show the Oct 12 blocked task in the completed column
+        mvc.perform(get("/board").param("date", oct12.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "column-completed", "Oct 12 blocked task")));
     }
 
     @Test
@@ -1866,12 +2126,158 @@ class ProductivityApplicationTest {
 
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"timerSessionsCount\">1")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"timerSessionsCount\">1")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("id=\"timerHistoryContainer\""))))
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "Progress timeline", "timeline-work-sessions", "Work sessions (1)",
+                        "Total: " + logs.get(0).getFormattedDuration(), "Session 1", "Completed sprint task iteration")));
+
+        var session = logs.get(0);
+        mvc.perform(post("/tasks/{id}/timer/sessions/{sessionId}/note", task.getId(), session.getId())
+                        .param("note", "Updated session details"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "#work-session-" + session.getId()));
+        assertThat(timeLogs.findById(session.getId())).hasValueSatisfying(updated -> {
+            assertThat(updated.getNote()).isEqualTo("Updated session details");
+            assertThat(updated.getDurationSeconds()).isEqualTo(session.getDurationSeconds());
+        });
 
         // Verify tasks list page displays Time spent column
         mvc.perform(get("/tasks"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Time spent")));
+    }
+
+    @Test
+    void concurrentStopRequestsSaveOneSession() throws Exception {
+        Task task = createTask("Stop the same timer", TaskStatus.IN_PROGRESS);
+        task.setTimerStatus(TaskTimerStatus.PAUSED);
+        task.setTimerSessionStartedAt(LocalDateTime.now().minusMinutes(2));
+        task.setTimerAccumulatedSeconds(60);
+        tasks.save(task);
+
+        var executor = Executors.newFixedThreadPool(2);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        java.util.concurrent.Callable<Void> stop = () -> {
+            ready.countDown();
+            assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+            mvc.perform(post("/tasks/{id}/timer/stop", task.getId()).accept("application/json"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.timerStatus").value("STOPPED"));
+            return null;
+        };
+        try {
+            var first = executor.submit(stop);
+            var second = executor.submit(stop);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(task.getId())).hasSize(1);
+        assertThat(tasks.findById(task.getId()).orElseThrow().getTotalTimeSpentSeconds()).isEqualTo(60);
+    }
+
+    @Test
+    void editingACompletedTaskPreservesEarlierCompletionDates() throws Exception {
+        Task task = createTask("Task completed twice", TaskStatus.COMPLETED);
+        LocalDateTime current = LocalDateTime.of(2026, 6, 30, 12, 0);
+        LocalDateTime earlier = current.minusDays(2);
+        task.setCompletedAt(current);
+        task.setIteration(2);
+        tasks.save(task);
+        for (LocalDateTime date : List.of(earlier, current)) {
+            activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(), category.getName(),
+                    category.getColor(), TaskActivity.Action.COMPLETED, TaskStatus.COMPLETED,
+                    TaskStatus.IN_PROGRESS, date, null));
+        }
+
+        mvc.perform(post("/tasks/save")
+                        .param("id", task.getId().toString())
+                        .param("name", "Renamed completed task")
+                        .param("plannedDate", task.getPlannedDate().toString())
+                        .param("categoryId", category.getId().toString())
+                        .param("priority", task.getPriority().name())
+                        .param("status", "COMPLETED"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.COMPLETED)
+                .extracting(TaskActivity::getOccurredAt)
+                .containsExactly(current, earlier);
+        assertThat(tasks.findById(task.getId()).orElseThrow().getName()).isEqualTo("Renamed completed task");
+    }
+
+    @Test
+    void completingFromEditStopsTheTimerAndRecordsTheIteration() throws Exception {
+        Task task = createTask("Complete from edit", TaskStatus.IN_PROGRESS);
+        task.setTimerStatus(TaskTimerStatus.PAUSED);
+        task.setTimerAccumulatedSeconds(60);
+        task.setTimerSessionStartedAt(LocalDateTime.now().minusMinutes(2));
+        task.setTimerSessionNote("Focus session");
+        tasks.save(task);
+
+        mvc.perform(post("/tasks/save")
+                        .param("id", task.getId().toString())
+                        .param("name", task.getName())
+                        .param("plannedDate", task.getPlannedDate().toString())
+                        .param("categoryId", category.getId().toString())
+                        .param("priority", task.getPriority().name())
+                        .param("status", "COMPLETED")
+                        .param("completionNote", "Done from edit"))
+                .andExpect(status().is3xxRedirection());
+
+        Task completed = tasks.findById(task.getId()).orElseThrow();
+        assertThat(completed.getStatus()).isEqualTo(TaskStatus.COMPLETED);
+        assertThat(completed.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(task.getId())).singleElement()
+                .satisfies(log -> assertThat(log.getNote()).isEqualTo("Focus session"));
+        assertThat(iterations.findByTaskIdOrderByIterationNumberAsc(task.getId())).singleElement()
+                .satisfies(iteration -> assertThat(iteration.getCompletionNote()).isEqualTo("Done from edit"));
+    }
+
+    @Test
+    void batchCompletionAcceptsAFullPageInOneRequest() throws Exception {
+        String[] ids = new String[500];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = createTask("Batch task " + (i + 1), TaskStatus.IN_PROGRESS).getId().toString();
+        }
+        mvc.perform(post("/tasks/complete-selected").param("ids", ids).accept("application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        assertThat(tasks.countByStatusAndArchivedFalse(TaskStatus.COMPLETED)).isEqualTo(ids.length);
+    }
+
+    @Test
+    void batchCompletionRollsBackWhenASelectedTaskIsMissing() throws Exception {
+        Task task = createTask("Still in progress after failed batch", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/complete-selected")
+                        .param("ids", task.getId().toString(), Long.toString(Long.MAX_VALUE))
+                        .accept("application/json"))
+                .andExpect(status().isNotFound());
+        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(iterations.findByTaskIdOrderByIterationNumberAsc(task.getId())).isEmpty();
+    }
+
+    @Test
+    void overdueCompletionUsesTheTaskStatusEndpoint() throws Exception {
+        Task task = createTask("Overdue completion", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(LocalDate.now().minusDays(2));
+        task.setDeadline(LocalDate.now().minusDays(1));
+        tasks.save(task);
+
+        String statusPath = "/tasks/" + task.getId() + "/status";
+        mvc.perform(get("/overdue"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"" + statusPath + "\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-overdue-completion")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-url=\"/tasks/complete-selected\"")));
+        mvc.perform(post(statusPath).param("status", "COMPLETED").accept("application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.COMPLETED);
     }
 
     @Test
@@ -2021,11 +2427,42 @@ class ProductivityApplicationTest {
     }
 
     @Test
-    void historyPageRendersFilterMemoryAttributesAndClearLinks() throws Exception {
-        mvc.perform(get("/history").param("category", category.getId().toString()))
+    void tasksFilterByInclusivePlannedDateRange() throws Exception {
+        LocalDate first = LocalDate.now().plusDays(2);
+        LocalDate last = first.plusDays(2);
+        var plannedDays = Map.of("Before range", first.minusDays(1), "First day", first,
+                "Last day", last, "After range", last.plusDays(1));
+        for (var entry : plannedDays.entrySet()) {
+            Task task = createTask(entry.getKey(), TaskStatus.IN_PROGRESS);
+            task.setPlannedDate(entry.getValue());
+            tasks.save(task);
+        }
+
+        mvc.perform(get("/tasks").param("status", "IN_PROGRESS")
+                        .param("from", first.toString()).param("to", last.toString()))
                 .andExpect(status().isOk())
+                .andExpect(model().attribute("resultCount", 2))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("First day")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Last day")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Before range"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("After range"))));
+
+        mvc.perform(get("/tasks").param("from", last.toString()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("resultCount", 2));
+        mvc.perform(get("/tasks").param("from", last.toString()).param("to", first.toString()))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("resultCount", 0))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Check the planned date range")));
+    }
+
+    @Test
+    void historyPageRendersFilterMemoryAttributesAndClearLinks() throws Exception {
+        mvc.perform(get("/history").param("category", category.getId().toString()).param("sort", "oldest"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("value=\"oldest\" selected=\"selected\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("data-clear-filter=\"history\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("clear=true")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("sort=oldest&amp;view=list&amp;clear=true")));
     }
 
     @Test
@@ -2098,6 +2535,9 @@ class ProductivityApplicationTest {
 
         // While IN_PROGRESS, past deadline means it's overdue
         assertThat(task.isOverdue()).isTrue();
+        mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("overduePreview", org.hamcrest.Matchers.hasSize(1)));
         mvc.perform(get("/overdue"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Blocked Task Test")));
@@ -2112,10 +2552,181 @@ class ProductivityApplicationTest {
         assertThat(updated.getStatus()).isEqualTo(TaskStatus.BLOCKED);
         assertThat(updated.isOverdue()).isFalse();
 
+        mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("overduePreview", org.hamcrest.Matchers.empty()));
+
         // Overdue page should NOT include the blocked task
         mvc.perform(get("/overdue"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Blocked Task Test"))));
+    }
+
+    @Test
+    void dashboardShowsZeroTodayTasksWhenNonePlannedForTodayEvenWithPastTasks() throws Exception {
+        LocalDate today = LocalDate.now();
+        // Create an uncompleted task planned in the past (which used to roll over into forBoard)
+        Task pastTask = createTask("Past uncompleted task", TaskStatus.IN_PROGRESS);
+        pastTask.setPlannedDate(today.minusDays(2));
+        pastTask.setDeadline(today.plusDays(5));
+        tasks.save(pastTask);
+
+        // Create a task planned for tomorrow
+        Task tomorrowTask = createTask("Tomorrow task", TaskStatus.YET_TO_START);
+        tomorrowTask.setPlannedDate(today.plusDays(1));
+        tomorrowTask.setDeadline(today.plusDays(2));
+        tasks.save(tomorrowTask);
+
+        // Verify dashboard displays 0 for today's planned tasks, does not list the past task in today's work,
+        // and displays the empty state for today's work.
+        mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("todayCount", 0))
+                .andExpect(model().attribute("todayTasks", org.hamcrest.Matchers.empty()))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Tomorrow task"))))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Tasks today")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("No tasks in this view")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Past uncompleted task"))));
+    }
+
+    @Test
+    void dashboardShowsTodayCompletedCount() throws Exception {
+        LocalDate today = LocalDate.now();
+
+        // 1. Initially with no completed tasks, todayCompletedCount is 0
+        mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("todayCompletedCount", 0))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"0\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Completed today")));
+
+        // 2. Create a task planned for today that is completed
+        Task todayCompleted = createTask("Today completed task", TaskStatus.COMPLETED);
+        todayCompleted.setCompletedAt(today.atTime(10, 30));
+        tasks.save(todayCompleted);
+
+        // 3. Create an in-progress task for today
+        createTask("Today active task", TaskStatus.IN_PROGRESS);
+
+        // 4. Create a past task that was finished today
+        Task pastCompletedToday = createTask("Past task finished today", TaskStatus.COMPLETED);
+        pastCompletedToday.setPlannedDate(today.minusDays(3));
+        pastCompletedToday.setCompletedAt(today.atTime(11, 0));
+        tasks.save(pastCompletedToday);
+
+        Task unrelated = createTask("Completed on a different date", TaskStatus.COMPLETED);
+        unrelated.setPlannedDate(today.minusDays(5));
+        unrelated.setCompletedAt(today.minusDays(5).atTime(10, 0));
+        tasks.save(unrelated);
+
+        // 5. Verify the planned and completed counts and the tasks displayed for today.
+        mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("todayCompletedCount", 2))
+                .andExpect(model().attribute("todayCount", 2))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"67\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Today completed task")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Past task finished today")));
+
+        mvc.perform(get("/dashboard").param("date", today.minusDays(5).toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"100\"")));
+    }
+
+    @Test
+    void workspaceSearchMatchesRelatedContentAndRanksTaskNamesFirst() throws Exception {
+        Task related = createTask("Review delivery", TaskStatus.IN_PROGRESS);
+        related.setDescription("Deployment checklist");
+        tasks.save(related);
+        Task exact = createTask("Release_100%", TaskStatus.YET_TO_START);
+        createTask("ReleaseX1000", TaskStatus.YET_TO_START);
+        Task archived = createTask("Release_100%", TaskStatus.YET_TO_START);
+        archived.setArchived(true);
+        tasks.save(archived);
+
+        var attachment = new Attachment();
+        attachment.setTaskId(related.getId());
+        attachment.setOriginalName("Release_100%.pdf");
+        attachment.setStoredName("search-fixture.pdf");
+        attachment.setContentType("application/pdf");
+        attachments.save(attachment);
+
+        var link = new ReferenceLink();
+        link.setTaskId(related.getId());
+        link.setLabel("Runbook");
+        link.setUrl("https://example.com/release");
+        links.save(link);
+
+        var update = new ProgressUpdate();
+        update.setTask(related);
+        update.setDescription("Confirmed cutover");
+        update.setReminder("Check the monitoring dashboard");
+        updates.save(update);
+
+        assertThat(searchTaskIds("release_100%")).containsExactly(exact.getId(), related.getId());
+        for (String query : List.of("attachment:RELEASE_100%", "link:runbook", "https://example.com/release",
+                "notes:cutover", "monitoring dashboard", "description:checklist")) {
+            assertThat(searchTaskIds(query)).as(query).containsExactly(related.getId());
+        }
+        mvc.perform(get("/tasks/suggestions").param("query", "RELEASE_100%").param("field", "attachment"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value(related.getName()))
+                .andExpect(jsonPath("$[0].url").value("/tasks/" + related.getId()))
+                .andExpect(jsonPath("$[0].evidence.field").value("Attachment"))
+                .andExpect(jsonPath("$[0].evidence.text.match").value("Release_100%"))
+                .andExpect(jsonPath("$[0].evidence.text.after").value(".pdf"));
+        mvc.perform(get("/tasks/suggestions").param("query", "release_100%").param("field", "all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].evidence.title").value(true))
+                .andExpect(jsonPath("$[0].evidence.text.match").value("Release_100%"))
+                .andExpect(jsonPath("$[1].evidence.field").value("Attachment"));
+        mvc.perform(get("/tasks/suggestions").param("query", "cutover").param("field", "all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].evidence.field").value("Progress update"))
+                .andExpect(jsonPath("$[0].evidence.text.before").value("Confirmed "))
+                .andExpect(jsonPath("$[0].evidence.text.match").value("cutover"));
+        mvc.perform(get("/tasks/suggestions").param("query", "example.com").param("field", "all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].evidence.field").value("Link URL"))
+                .andExpect(jsonPath("$[0].evidence.text.match").value("example.com"));
+        mvc.perform(get("/tasks/suggestions").param("query", "r").param("field", "all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3));
+        mvc.perform(get("/tasks/suggestions").param("query", " "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/tasks").param("query", "runbook").param("field", "notes"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("resultCount", 0));
+        mvc.perform(get("/tasks/search-preview").param("query", "release").param("field", "attachment"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.all").value(3))
+                .andExpect(jsonPath("$.counts.tasks").value(2))
+                .andExpect(jsonPath("$.counts.notes").value(0))
+                .andExpect(jsonPath("$.counts.attachment").value(1))
+                .andExpect(jsonPath("$.counts.link").value(1))
+                .andExpect(jsonPath("$.matches.length()").value(1))
+                .andExpect(jsonPath("$.matches[0].name").value(related.getName()))
+                .andExpect(jsonPath("$.matches[0].status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.matches[0].evidence.text.match").value("Release"));
+        mvc.perform(get("/tasks/search-preview").param("query", "cutover").param("field", "notes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.notes").value(1))
+                .andExpect(jsonPath("$.matches[0].evidence.field").value("Progress update"));
+        assertThat(searchTaskIds("notes:runbook")).isEmpty();
+        assertThat(searchTaskIds("name:")).isEmpty();
+        assertThat(searchTaskIds("category:work")).contains(exact.getId(), related.getId())
+                .doesNotContain(archived.getId());
+    }
+
+    private List<Long> searchTaskIds(String query) throws Exception {
+        var result = mvc.perform(get("/tasks").param("query", query).param("sort", "relevance"))
+                .andExpect(status().isOk())
+                .andReturn();
+        List<?> matches = (List<?>) result.getModelAndView().getModel().get("tasks");
+        return matches.stream().map(Task.class::cast).map(Task::getId).toList();
     }
 
     private Task createTask(String name, TaskStatus status) {
