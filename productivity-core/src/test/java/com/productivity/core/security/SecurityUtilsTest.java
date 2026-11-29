@@ -63,6 +63,10 @@ class SecurityUtilsTest {
     void sanitizeFilenameStripsDangerousCharacters() {
         assertThat(SecurityUtils.sanitizeFilename("../../etc/passwd")).isEqualTo("passwd");
         assertThat(SecurityUtils.sanitizeFilename("report\r\nSet-Cookie: evil.pdf")).isEqualTo("report__Set-Cookie_ evil.pdf");
+        assertThat(SecurityUtils.sanitizeFilename("C:\\uploads\\report<draft>?.pdf")).isEqualTo("report_draft__.pdf");
+        assertThat(SecurityUtils.sanitizeFilename("folder/..")).isEqualTo("attachment");
+        assertThat(SecurityUtils.sanitizeFilename("NUL.txt")).isEqualTo("_NUL.txt");
+        assertThat(SecurityUtils.sanitizeFilename("report.pdf. ")).isEqualTo("report.pdf");
         assertThat(SecurityUtils.sanitizeFilename("normal_report.pdf")).isEqualTo("normal_report.pdf");
         assertThat(SecurityUtils.sanitizeFilename(null)).isEqualTo("attachment");
     }

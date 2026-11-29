@@ -100,11 +100,18 @@ public final class SecurityUtils {
         if (filename == null || filename.isBlank()) {
             return "attachment";
         }
-        // Extract base filename only
-        String base = Path.of(filename).getFileName().toString();
-        // Remove quotes, semicolons, colons, control characters, and newlines
-        String cleaned = base.replaceAll("[\"\\\\/:;\r\n\\x00-\\x1f]", "_").trim();
-        return cleaned.isEmpty() ? "attachment" : cleaned;
+        // Handle both separators before any filesystem parser sees the untrusted input.
+        String path = filename.replace('\\', '/').replaceFirst("/+\\z", "");
+        String base = path.substring(path.lastIndexOf('/') + 1);
+        String cleaned = base.replaceAll("[\"<>:;|?*\\x00-\\x1f\\x7f]", "_")
+                .trim().replaceFirst("[. ]+$", "");
+        if (cleaned.isEmpty()) {
+            return "attachment";
+        }
+        if (cleaned.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(\\..*)?")) {
+            return "_" + cleaned;
+        }
+        return cleaned;
     }
 
     /**
