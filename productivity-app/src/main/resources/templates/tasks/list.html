@@ -8,33 +8,37 @@
 
 <main class="page-shell">
   <div class="page-container">
-    <header class="page-header">
-      <div>
-        <h1 class="page-title"><span class="page-title-icon" aria-hidden="true"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#title-tasks'"/></svg></span> Tasks</h1>
-        <p class="page-subtitle">Manage, track, and organize all your tasks in one place.</p>
-      </div>
-      <nav class="tasks-tabs" aria-label="Filter by status">
-        <a class="tab-pill" th:classappend="${selectedStatus == null} ? 'active'"
-           th:attr="aria-current=${selectedStatus == null ? 'page' : null}"
-           th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
-          <svg class="tab-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#inbox}"/></svg>
-          <span th:text="|All tasks (${totalTasks})|">All tasks</span>
-        </a>
-        <a th:each="status, index : ${statuses}" class="tab-pill" th:classappend="${status == selectedStatus} ? 'active'"
-           th:attr="aria-current=${status == selectedStatus ? 'page' : null}"
-           th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${status},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
-          <svg class="tab-icon" aria-hidden="true"><use th:attr="href=@{'/images/icons.svg#' + ${index.first ? 'arrow' : (index.last ? 'check' : (status.name() == 'COMPLETED' ? 'check-circle' : 'clock'))}}"/></svg>
-          <span th:text="|${status.label} (${taskCounts[status.name()]})|">Status</span>
-        </a>
-      </nav>
+    <header class="workspace-list-header">
+      <h1 class="page-title">Tasks</h1>
+      <p class="page-subtitle">Manage, track, and organize your tasks.</p>
     </header>
 
-    <section class="metrics-grid" aria-label="Task summary">
-      <article th:replace="~{:: metric('Total tasks', ${totalTasks}, 'All matching tasks', 'blue', 'clipboard')}"></article>
-      <article th:replace="~{:: metric('Yet to start', ${taskCounts['YET_TO_START']}, 'Tasks waiting to be started', 'amber', 'arrow')}"></article>
-      <article th:replace="~{:: metric('In progress', ${taskCounts['IN_PROGRESS']}, 'Tasks currently in progress', 'cyan', 'clock')}"></article>
-      <article th:replace="~{:: metric('Completed', ${taskCounts['COMPLETED']}, 'Tasks finished', 'green', 'check-circle')}"></article>
-    </section>
+    <div class="workspace-list-toolbar">
+      <nav class="workspace-status-tabs" aria-label="Filter tasks by status">
+        <a th:aria-current="${selectedStatus == null ? 'page' : null}"
+           th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
+          <span>All</span>
+          <span class="workspace-tab-count" th:text="${totalTasks}">0</span>
+        </a>
+        <a th:each="status : ${statuses}" th:aria-current="${status == selectedStatus ? 'page' : null}"
+           th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${status},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
+          <span th:text="${status.label}">Status</span>
+          <span class="workspace-tab-count" th:text="${taskCounts[status.name()]}">0</span>
+        </a>
+      </nav>
+
+      <form class="workspace-list-search tasks-list-search" role="search" method="get" th:action="@{/tasks}">
+        <input type="hidden" name="size" th:value="${pageSize}">
+        <input type="hidden" name="sort" th:value="${sort}">
+        <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
+        <input th:if="${selectedCategory != null}" type="hidden" name="category" th:value="${selectedCategory}">
+        <input th:if="${selectedPriority != null}" type="hidden" name="priority" th:value="${selectedPriority}">
+        <input th:if="${from != null}" type="hidden" name="from" th:value="${from}">
+        <input th:if="${to != null}" type="hidden" name="to" th:value="${to}">
+        <input class="form-control" name="query" type="search" th:value="${query}" placeholder="Search tasks…" aria-label="Search tasks">
+        <button type="submit" aria-label="Submit task search"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg></button>
+      </form>
+    </div>
 
     <details class="surface p-3 mb-3" th:if="${!deletedTasks.isEmpty()}">
       <summary th:text="|Deleted tasks (${deletedTasks.size()})|">Deleted tasks</summary>
@@ -50,16 +54,11 @@
       </ul>
     </details>
 
-
-
-    <form class="surface tasks-filters" method="get" th:action="@{/tasks}" aria-label="Task filters">
+    <form class="tasks-filters" method="get" th:action="@{/tasks}" aria-label="Task filters">
       <input type="hidden" name="size" th:value="${pageSize}">
       <input th:if="${query != null}" type="hidden" name="query" th:value="${query}">
       <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
       <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
-      <svg class="tasks-filter-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M3 4h18l-7 8v6l-4 2v-8z"/>
-      </svg>
       <label class="tasks-filter-field tasks-filter-select">Category
         <select class="form-select" name="category">
           <option value="">All categories</option>
@@ -83,10 +82,10 @@
       </div>
       <label class="tasks-filter-field tasks-sort">Sort by
         <select class="form-select" name="sort">
+          <option value="recent" th:selected="${sort == 'recent'}">Newest first</option>
           <option value="relevance" th:selected="${sort == 'relevance'}">Best match</option>
           <option value="due" th:selected="${sort == 'due'}">Due date (Asc)</option>
           <option value="due-desc" th:selected="${sort == 'due-desc'}">Due date (Desc)</option>
-          <option value="recent" th:selected="${sort == 'recent'}">Newest first</option>
         </select>
       </label>
       <div class="tasks-filter-actions">
@@ -100,95 +99,9 @@
       <a class="ms-2" th:href="@{/tasks(category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">Clear search</a>
     </p>
     <section class="surface tasks-results" aria-label="Task results">
-      <div class="table-responsive" th:if="${!tasks.isEmpty()}">
-        <table class="table data-table align-middle mb-0" data-resizable-columns="tasks">
-          <thead>
-          <tr>
-            <th scope="col">Task</th>
-            <th scope="col">Category</th>
-            <th scope="col">Status</th>
-            <th scope="col">Priority</th>
-            <th scope="col">Progress</th>
-            <th scope="col">Time spent</th>
-            <th scope="col">Due date</th>
-            <th scope="col"><span class="visually-hidden">Actions</span></th>
-          </tr>
-          </thead>
-          <tbody>
-          <tr th:each="task : ${tasks}" th:with="percent=${task.status.name() == 'COMPLETED' ? 100 : (task.status.name() == 'IN_PROGRESS' ? 50 : 0)}">
-            <td class="tasks-name">
-              <div class="d-flex align-items-start gap-2">
-                <form th:action="@{/tasks/{id}/star(id=${task.id})}" method="post" th:data-confirm="${task.starred ? 'Unstar this task?' : null}" data-confirm-variant="unstar" class="d-inline">
-                  <input type="hidden" name="_csrf" th:value="${_csrf}">
-                  <input type="hidden" name="redirectUrl" value="/tasks">
-                  <button type="submit" class="task-star-btn" th:classappend="${task.starred} ? 'is-starred' : ''"
-                          th:attr="aria-label=${task.starred ? 'Unstar ' + task.name : 'Star ' + task.name}"
-                          th:title="${task.starred ? 'Remove from starred' : 'Add to starred'}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                    </svg>
-                  </button>
-                </form>
-                <div class="min-w-0">
-                  <a th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task</a>
-                  <span class="tasks-description" th:if="${!#strings.isEmpty(task.description)}" th:text="${task.description}"></span>
-                </div>
-              </div>
-            </td>
-            <td>
-              <span class="category-mark" th:if="${task.category != null}">
-                <i class="category-dot" th:style="|--category-color:${task.category.color}|"></i>
-                <span th:text="${task.category.name}">Category</span>
-              </span>
-              <span th:unless="${task.category != null}">—</span>
-            </td>
-            <td><span th:class="'status-pill status-' + ${task.status}" th:text="${task.status.label}">Status</span></td>
-            <td><span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span></td>
-            <td><div class="tasks-progress" title="Progress estimated from task status">
-              <progress max="100" th:value="${percent}" th:classappend="${percent == 100} ? 'is-completed'" aria-label="Estimated task progress"></progress>
-              <span th:text="|${percent}%|">0%</span>
-            </div></td>
-            <td>
-              <span class="tasks-time-badge" th:classappend="${task.timerStatus.name() == 'RUNNING'} ? 'is-running' : ''" th:title="'Time spent: ' + ${task.formattedTotalTime}">
-                <svg class="btn-icon" aria-hidden="true" style="width:.85rem;height:.85rem;"><use th:href="@{/images/icons.svg#clock}"/></svg>
-                <span th:text="${task.formattedCompactTime}">0m</span>
-                <span th:if="${task.timerStatus.name() == 'RUNNING'}" class="timer-live-dot" title="Timer is actively running"></span>
-              </span>
-            </td>
-            <td>
-              <span class="tasks-date" th:classappend="${task.overdue} ? 'danger-text'">
-                <svg aria-hidden="true"><use th:attr="href=@{'/images/icons.svg#' + ${task.deadline == null ? 'clock' : 'calendar'}}"/></svg>
-                <span th:text="${task.deadline == null ? 'No due date' : #temporals.format(task.deadline, 'd MMM yyyy')}">No due date</span>
-              </span>
-            </td>
-            <td class="text-end">
-              <div class="dropdown">
-                <button class="tasks-actions" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport"
-                        aria-expanded="false" th:attr="aria-label=|Actions for ${task.name}|">⋯</button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                  <li><a class="dropdown-item" th:href="@{/tasks/{id}(id=${task.id})}">
-                    <svg aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg> View task
-                  </a></li>
-                  <li><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
-                    <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit task
-                  </a></li>
-                  <li class="dropdown-item-text small" th:if="${task.plannedDate != null}" th:text="|Planned ${#temporals.format(task.plannedDate, 'd MMM yyyy')}|"></li>
-                  <li><hr class="dropdown-divider"></li>
-                  <li>
-                    <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-confirm="Permanently delete this task and all its files? This action cannot be undone.">
-                      <input type="hidden" name="_csrf" th:value="${_csrf}">
-                      <button class="dropdown-item text-danger" type="submit">
-                        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg> Delete task
-                      </button>
-                    </form>
-                  </li>
-                </ul>
-              </div>
-            </td>
-          </tr>
-          </tbody>
-        </table>
-      </div>
+      <th:block th:if="${!tasks.isEmpty()}">
+        <div th:replace="~{fragments/task-table :: taskTable(${tasks}, @{/tasks}, ${null}, 'tasks')}"></div>
+      </th:block>
 
       <div class="empty-state py-5" th:if="${tasks.isEmpty()}">
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
@@ -201,7 +114,7 @@
         <span th:unless="${tasks.isEmpty()}" th:text="|Showing ${firstResult}–${lastResult} of ${resultCount} tasks|">Showing tasks</span>
         <form class="d-flex align-items-center gap-2 ms-auto" method="get" th:action="@{/tasks}">
           <input th:if="${query != null}" type="hidden" name="query" th:value="${query}">
-      <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
+          <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
           <input th:if="${selectedCategory != null}" type="hidden" name="category" th:value="${selectedCategory}">
           <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
           <input th:if="${selectedPriority != null}" type="hidden" name="priority" th:value="${selectedPriority}">
@@ -233,16 +146,6 @@
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 
 <th:block th:remove="all">
-  <article th:fragment="metric(label, count, note, color, icon)" th:class="|surface metric-card metric-card-${color}|">
-    <div th:class="|metric-icon-box icon-box-${color}|">
-      <svg aria-hidden="true"><use th:attr="href=@{'/images/icons.svg#' + ${icon}}"/></svg>
-    </div>
-    <div>
-      <div class="metric-card-label" th:text="${label}">Total tasks</div>
-      <div class="metric-card-value" th:text="${count}">0</div>
-      <div class="metric-card-note" th:text="${note}"></div>
-    </div>
-  </article>
   <a th:fragment="pageLink(number, label, accessibleLabel)"
      th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize},page=${number})}"
      th:attr="aria-current=${number == currentPage ? 'page' : null},aria-label=${accessibleLabel}"

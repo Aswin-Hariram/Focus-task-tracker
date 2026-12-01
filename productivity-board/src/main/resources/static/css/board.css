@@ -118,9 +118,13 @@
 
 .category-select-wrapper {
   position: relative;
+  max-width: 100%;
 }
 
+.category-filter-form { min-width: 0; max-width: 100%; }
+
 .category-select {
+  max-width: 100%;
   height: 2.45rem;
   min-width: 10rem;
   padding: 0.45rem 2rem 0.45rem 0.95rem;
@@ -143,6 +147,8 @@
 
 .date-strip-nav {
   display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
 }
@@ -183,10 +189,11 @@
 
 .date-strip-current {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 0.5rem;
-  height: 2.35rem;
-  padding: 0 1rem;
+  min-height: 2.35rem;
+  padding: .3rem clamp(.5rem, 1vw, 1rem);
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -204,6 +211,7 @@
 }
 
 .date-strip-current .calendar-icon {
+  flex: none;
   width: 0.95rem;
   height: 0.95rem;
   color: var(--color-muted);
@@ -212,9 +220,8 @@
 /* Kanban Columns */
 .kanban {
   display: grid;
-  grid-template-columns: repeat(3, minmax(17rem, 1fr));
-  gap: 1.25rem;
-  overflow-x: auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: clamp(.75rem, 1.5vw, 1.25rem);
   padding-bottom: 0.75rem;
 }
 
@@ -469,9 +476,18 @@
   color: var(--color-text);
 }
 
+/* Keep the open menu above nearby cards. */
+.task-card:has(.dropdown-menu.show) { z-index: 2; }
+
+.task-card-header { flex-wrap: wrap; gap: .35rem; }
+.task-card-header > div:first-child { min-width: 0; max-width: 100%; }
+.task-card-header > div:last-child { flex: none; margin-inline-start: auto; }
+
 /* Category Pill */
 .category-pill {
   display: inline-flex;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 0.35rem;
   padding: 0.22rem 0.55rem;
@@ -483,8 +499,11 @@
   line-height: 1;
 }
 
+.category-pill .category-dot { flex: none; }
+
 /* Card Title */
 .task-card-title {
+  overflow-wrap: anywhere;
   margin: 0 0 0.35rem;
   font-size: 0.95rem;
   font-weight: 700;
@@ -505,10 +524,7 @@
   font-size: 0.82rem;
   line-height: 1.45;
   color: #64748b;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* Status & Progress Section */
@@ -554,14 +570,24 @@
 /* Footer & Meta Items */
 .task-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin-top: 0.85rem;
 }
 
+.task-card-meta, .task-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .5rem;
+  max-width: 100%;
+}
+.task-card-actions { margin-inline-start: auto; }
 .task-meta-item {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 0.25rem;
   font-size: 0.76rem;
@@ -570,6 +596,7 @@
 }
 
 .task-meta-icon {
+  flex: none;
   width: 0.85rem;
   height: 0.85rem;
   color: currentColor;
@@ -646,13 +673,6 @@
   color: var(--color-muted);
   font-size: 0.8rem;
   text-align: center;
-}
-
-/* Responsive Rules */
-@media (max-width: 768px) {
-  .kanban {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Dark Theme Overrides for Board (Black-Based) */
@@ -1208,4 +1228,8 @@
 
 .task-card:not([data-task-status="IN_PROGRESS"]) .board-progress-actions,
 .task-card[data-task-status="IN_PROGRESS"] .board-status-actions { display: none; }
+.task-card[data-task-status="YET_TO_START"] [data-board-status-option="YET_TO_START"],
+.task-card[data-task-status="IN_PROGRESS"] [data-board-status-option="IN_PROGRESS"],
+.task-card[data-task-status="COMPLETED"] [data-board-status-option="COMPLETED"],
+.task-card[data-task-status="BLOCKED"] [data-board-status-option="BLOCKED"] { display: none; }
 .task-card [data-board-progress-trigger].open-progress-modal-btn { cursor: pointer; }

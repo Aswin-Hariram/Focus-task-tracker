@@ -85,6 +85,11 @@ public class TaskTimeLog extends AuditableEntity {
 
     public long secondsOn(LocalDate day) {
         if (dailySeconds != null) return dailySeconds.getOrDefault(day, 0L);
+        if (timerIntervals != null) {
+            return timerIntervals.stream()
+                    .mapToLong(interval -> TimerDailySeconds.onDay(interval.start(), interval.end(), day))
+                    .sum();
+        }
         return TimerDailySeconds.onDay(endedAt.minusSeconds(durationSeconds), endedAt, day);
     }
 

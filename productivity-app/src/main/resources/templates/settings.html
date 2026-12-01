@@ -64,7 +64,7 @@
           </div>
           <p class="section-caption mb-0">Create and share a link for anyone to download a fresh, self-contained Focus workspace with platform-specific setup instructions.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
           <a class="btn btn-primary btn-sm shadow-sm" th:href="@{/share}">
             <svg class="btn-icon"><use th:href="@{/images/icons.svg#share}"/></svg>Open Share Hub
           </a>
@@ -116,7 +116,7 @@
             <strong class="d-block mb-1">Color Theme</strong>
             <span class="text-secondary small">Switch between Light and Dark mode, or follow your operating system automatically.</span>
           </div>
-          <div class="btn-group shadow-sm" role="group" aria-label="Theme selector">
+          <div class="btn-group workspace-button-group shadow-sm" role="group" aria-label="Theme selector">
             <button type="button" class="btn btn-outline-secondary btn-sm" data-theme-set="light">
               <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#sun}"/></svg>Light
             </button>

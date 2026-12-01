@@ -5,6 +5,7 @@ import com.productivity.category.entity.CategoryIcon;
 import com.productivity.category.service.CategoryService;
 import com.productivity.core.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,6 +31,7 @@ public class CategoryController {
                        @RequestParam(defaultValue = "all") String filter,
                        @RequestParam(defaultValue = "") String query,
                        @RequestParam(defaultValue = "list") String view,
+                       @RequestParam(defaultValue = "asc") String sort,
                        @RequestParam(defaultValue = "1") int page,
                        Model model) {
         Category form = new Category();
@@ -42,7 +44,7 @@ public class CategoryController {
         }
         model.addAttribute("categoryForm", form);
         model.addAttribute("showCategoryDialog", create || form.getId() != null);
-        populateList(model, filter, query, view, page);
+        populateList(model, filter, query, view, sort, page);
         return "categories";
     }
 
@@ -51,6 +53,7 @@ public class CategoryController {
                        @RequestParam(defaultValue = "all") String filter,
                        @RequestParam(defaultValue = "") String query,
                        @RequestParam(defaultValue = "list") String view,
+                        @RequestParam(defaultValue = "asc") String sort,
                        @RequestParam(defaultValue = "1") int page,
                        Model model, RedirectAttributes redirect) {
         if (category.getIcon() != null && !CategoryIcon.isKnown(category.getIcon())) {
@@ -65,13 +68,13 @@ public class CategoryController {
                     categories.save(category);
                     redirect.addFlashAttribute("success", "Category saved");
                 }
-                return redirectToList(filter, query, view, page, redirect);
+                return redirectToList(filter, query, view, sort, page, redirect);
             } catch (IllegalArgumentException ex) {
                 result.rejectValue("name", "duplicate", ex.getMessage());
             }
         }
         model.addAttribute("showCategoryDialog", true);
-        populateList(model, filter, query, view, page);
+        populateList(model, filter, query, view, sort, page);
         return "categories";
     }
 
@@ -80,11 +83,12 @@ public class CategoryController {
                          @RequestParam(defaultValue = "all") String filter,
                          @RequestParam(defaultValue = "") String query,
                          @RequestParam(defaultValue = "list") String view,
+                         @RequestParam(defaultValue = "asc") String sort,
                          @RequestParam(defaultValue = "1") int page,
                          RedirectAttributes redirect) {
         categories.toggleArchived(id);
         redirect.addFlashAttribute("success", "Category status updated");
-        return redirectToList(filter, query, view, page, redirect);
+        return redirectToList(filter, query, view, sort, page, redirect);
     }
 
     @PostMapping("/{id}/delete")
@@ -92,6 +96,7 @@ public class CategoryController {
                          @RequestParam(defaultValue = "all") String filter,
                          @RequestParam(defaultValue = "") String query,
                          @RequestParam(defaultValue = "list") String view,
+                          @RequestParam(defaultValue = "asc") String sort,
                          @RequestParam(defaultValue = "1") int page,
                          RedirectAttributes redirect) {
         boolean deleted;
@@ -105,17 +110,20 @@ public class CategoryController {
         } else {
             redirect.addFlashAttribute("error", "Only unused categories can be deleted");
         }
-        return redirectToList(filter, query, view, page, redirect);
+        return redirectToList(filter, query, view, sort, page, redirect);
     }
 
-    private void populateList(Model model, String filter, String query, String view, int page) {
+    private void populateList(Model model, String filter, String query, String view, String sort, int page) {
         List<Category> all = categories.findAll();
         var taskCounts = categories.taskCounts();
         String status = "active".equalsIgnoreCase(filter) ? "active" : "archived".equalsIgnoreCase(filter) ? "archived" : "all";
         String search = query.strip().toLowerCase(Locale.ROOT);
+        boolean descending = "desc".equals(sort);
+        Comparator<Category> byName = Comparator.comparing(Category::getName, String.CASE_INSENSITIVE_ORDER);
         List<Category> matches = all.stream()
                 .filter(category -> status.equals("all") || category.isArchived() == status.equals("archived"))
                 .filter(category -> category.getName().toLowerCase(Locale.ROOT).contains(search))
+                .sorted(descending ? byName.reversed() : byName)
                 .toList();
         int pages = Math.max(1, (matches.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int current = Math.max(1, Math.min(page, pages));
@@ -129,11 +137,11 @@ public class CategoryController {
         model.addAttribute("totalCategories", all.size());
         model.addAttribute("activeCategories", all.size() - archived);
         model.addAttribute("archivedCategories", archived);
-        model.addAttribute("totalCategoryTasks", taskCounts.values().stream().mapToLong(Long::longValue).sum());
         model.addAttribute("filter", status);
         model.addAttribute("query", query);
         model.addAttribute("view", "grid".equals(view) ? "grid" : "list");
         model.addAttribute("page", current);
+        model.addAttribute("sort", descending ? "desc" : "asc");
         model.addAttribute("pageCount", pages);
         model.addAttribute("firstPageLink", Math.max(1, current - 2));
         model.addAttribute("lastPageLink", Math.min(pages, current + 2));
@@ -142,10 +150,11 @@ public class CategoryController {
         model.addAttribute("matchingCategories", matches.size());
     }
 
-    private String redirectToList(String filter, String query, String view, int page, RedirectAttributes redirect) {
+    private String redirectToList(String filter, String query, String view, String sort, int page, RedirectAttributes redirect) {
         if (!"all".equals(filter)) redirect.addAttribute("filter", filter);
         if (!query.isBlank()) redirect.addAttribute("query", query);
         if ("grid".equals(view)) redirect.addAttribute("view", view);
+        if ("desc".equals(sort)) redirect.addAttribute("sort", sort);
         if (page > 1) redirect.addAttribute("page", page);
         return "redirect:/categories";
     }

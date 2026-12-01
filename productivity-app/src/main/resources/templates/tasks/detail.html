@@ -104,99 +104,6 @@
           </div>
         </header>
 
-        <!-- Task Timer Section -->
-        <section class="surface task-detail-timer-card" aria-labelledby="taskTimerTitle"
-                 id="taskDetailTimerSection"
-                 th:data-task-id="${task.id}"
-                 th:data-timer-can-start="${task.status.name() == 'IN_PROGRESS'}"
-                 th:data-timer-status="${task.timerStatus.name()}"
-                 th:data-timer-started="${task.timerStartedAtMillis}"
-                 th:data-timer-accumulated="${task.timerAccumulatedSeconds}"
-                 th:data-total-seconds="${task.totalTimeSpentSeconds}">
-          <div class="surface-header timer-card-header d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-2">
-              <span class="task-detail-icon timer-icon-wrapper" aria-hidden="true">
-                <svg><use th:href="@{/images/icons.svg#clock}"/></svg>
-              </span>
-              <div>
-                <h2 class="section-heading mb-0" id="taskTimerTitle">Task Timer</h2>
-                <p class="section-caption mb-0">Track active time spent working on this task.</p>
-              </div>
-            </div>
-            <div class="timer-status-pill-wrap" role="status">
-              <span id="timerStatusPillRunning" class="timer-status-pill timer-status-running" th:style="${task.timerStatus.name() == 'RUNNING' ? '' : 'display:none;'}">
-                <span class="timer-pulse-indicator"></span> Running
-              </span>
-              <span id="timerStatusPillPaused" class="timer-status-pill timer-status-paused" th:style="${task.timerStatus.name() == 'PAUSED' ? '' : 'display:none;'}">
-                <span class="timer-state-dot" aria-hidden="true"></span> Paused
-              </span>
-              <span id="timerStatusPillStopped" class="timer-status-pill timer-status-stopped" th:style="${task.timerStatus.name() == 'STOPPED' ? '' : 'display:none;'}">
-                <span class="timer-state-dot" aria-hidden="true"></span> Stopped
-              </span>
-            </div>
-          </div>
-          <div class="surface-body timer-card-body">
-            <div class="timer-content-row">
-              <dl class="timer-metrics">
-                <div class="timer-metric">
-                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
-                  <dt>Current Session</dt>
-                  <dd id="timerClockDigits" th:text="${timerCurrentDisplay}">00:00:00</dd>
-                </div>
-                <div class="timer-metric">
-                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>
-                  <dt>Total Time Spent</dt>
-                  <dd id="timerTotalValue" th:text="${timerTotalDisplay}">00:00:00</dd>
-                </div>
-                <div class="timer-metric">
-                  <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8Z"/></svg>
-                  <dt>Sessions</dt>
-                  <dd id="timerSessionsCount" th:text="${timeLogs.size()}">0</dd>
-                </div>
-              </dl>
-
-              <div class="timer-controls-row">
-                <form class="timer-action-form d-inline-block" th:action="@{/tasks/{id}/timer/start(id=${task.id})}" method="post" id="formTimerStart">
-                  <input type="hidden" name="_csrf" th:value="${_csrf}">
-                  <button type="submit" class="btn btn-timer btn-timer-start" id="btnTimerStart"
-                          th:disabled="${task.status.name() != 'IN_PROGRESS' or task.timerStatus.name() == 'RUNNING'}"
-                          th:title="${task.status.name() != 'IN_PROGRESS' ? 'Move the task to In progress to start the timer' : (task.timerStatus.name() == 'PAUSED' ? 'Resume timer' : 'Start timer')}">
-                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <polygon points="6 3 20 12 6 21 6 3"/>
-                    </svg>
-                    <span id="btnTimerStartLabel" class="btn-label" th:text="${task.timerStatus.name() == 'PAUSED' ? 'Resume' : 'Start'}">Start</span>
-                  </button>
-                </form>
-
-                <form class="timer-action-form d-inline-block" th:action="@{/tasks/{id}/timer/pause(id=${task.id})}" method="post" id="formTimerPause">
-                  <input type="hidden" name="_csrf" th:value="${_csrf}">
-                  <button type="submit" class="btn btn-timer btn-timer-pause" id="btnTimerPause"
-                          th:disabled="${task.timerStatus.name() != 'RUNNING'}"
-                          title="Pause timer">
-                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="6" y="4" width="4" height="16" rx="1"/>
-                      <rect x="14" y="4" width="4" height="16" rx="1"/>
-                    </svg>
-                    <span class="btn-label">Pause</span>
-                  </button>
-                </form>
-
-                <div class="timer-action-form">
-                  <button type="button" class="btn btn-timer btn-timer-stop" id="btnTimerStop"
-                          th:disabled="${task.timerStatus.name() == 'STOPPED'}"
-                          data-bs-toggle="modal" data-bs-target="#stopTimerModal" aria-haspopup="dialog">
-                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="5" y="5" width="14" height="14" rx="2"/>
-                    </svg>
-                    <span class="btn-label">Stop</span>
-                  </button>
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </section>
-
         <section class="surface" aria-labelledby="taskNotesTitle"
                  th:with="hasNotes=${!#strings.isEmpty(task.description) or !#strings.isEmpty(task.completionNote)}">
           <div class="surface-header">
@@ -332,119 +239,214 @@
         </section>
       </div>
 
-      <!-- Progress Timeline -->
-      <section class="surface task-detail-timeline-panel">
-        <div class="surface-header task-detail-timeline-header">
-          <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#message-square}"/></svg></span>
-          <div>
-            <h2 class="section-heading">Progress timeline</h2>
-            <p class="section-caption">Task milestones and progress from the current iteration.</p>
+      <div class="detail-stack">
+        <!-- Task Timer Section -->
+        <section class="surface task-detail-timer-card" aria-labelledby="taskTimerTitle"
+                 id="taskDetailTimerSection"
+                 th:data-task-id="${task.id}"
+                 th:data-timer-can-start="${task.status.name() == 'IN_PROGRESS'}"
+                 th:data-timer-status="${task.timerStatus.name()}"
+                 th:data-timer-started="${task.timerStartedAtMillis}"
+                 th:data-timer-accumulated="${task.timerAccumulatedSeconds}"
+                 th:data-total-seconds="${task.totalTimeSpentSeconds}">
+          <div class="surface-header timer-card-header d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+              <span class="task-detail-icon timer-icon-wrapper" aria-hidden="true">
+                <svg><use th:href="@{/images/icons.svg#clock}"/></svg>
+              </span>
+              <div>
+                <h2 class="section-heading mb-0" id="taskTimerTitle">Task Timer</h2>
+                <p class="section-caption mb-0">Track active time spent working on this task.</p>
+              </div>
+            </div>
+            <div class="timer-status-pill-wrap" role="status">
+              <span id="timerStatusPillRunning" class="timer-status-pill timer-status-running" th:style="${task.timerStatus.name() == 'RUNNING' ? '' : 'display:none;'}">
+                <span class="timer-pulse-indicator"></span> Running
+              </span>
+              <span id="timerStatusPillPaused" class="timer-status-pill timer-status-paused" th:style="${task.timerStatus.name() == 'PAUSED' ? '' : 'display:none;'}">
+                <span class="timer-state-dot" aria-hidden="true"></span> Paused
+              </span>
+              <span id="timerStatusPillStopped" class="timer-status-pill timer-status-stopped" th:style="${task.timerStatus.name() == 'STOPPED' ? '' : 'display:none;'}">
+                <span class="timer-state-dot" aria-hidden="true"></span> Stopped
+              </span>
+            </div>
           </div>
-          <span class="task-detail-iteration task-detail-timeline-iteration">Iteration [[${task.iteration}]]</span>
-        </div>
-        <div class="surface-body">
-          <ol class="task-detail-timeline" th:unless="${timeline.isEmpty() and timelineWorkSessions.isEmpty()}">
-            <th:block th:each="entry, item : ${timeline}">
-            <th:block th:if="${timelineWorkSessions.containsKey(item.index)}">
-              <li th:replace="~{:: workSessionCard(${timelineWorkSessions.get(item.index)})}"></li>
-            </th:block>
-            <li th:classappend="${entry.tone}" data-timeline-card
-                th:data-timeline-status="${entry.status?.name()}"
-                th:data-progress-edit-url="@{${entry.editPath}(_csrf=${_csrf})}"
-                th:data-progress-delete-url="${entry.update != null} ? @{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${entry.update.id},_csrf=${_csrf})} : ''"
-                th:data-progress-id="${entry.update?.id}"
-                th:data-progress-milestone="${entry.tone != 'PROGRESS'}"
-                th:data-progress-recorded-at="${#temporals.format(entry.time, 'yyyy-MM-dd''T''HH:mm')}"
-                th:data-progress-description="${entry.update?.description}" th:data-progress-reminder="${entry.update?.reminder}">
-              <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${entry.icon}}"/></svg></span>
-              <div class="task-detail-entry">
-                <button class="timeline-card-title" type="button" data-timeline-open aria-haspopup="dialog"
-                        th:text="${entry.title}">Activity</button>
-                <p th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy" th:text="${entry.description}">Details</p>
-              </div>
-              <time class="timeline-time" th:datetime="${entry.time}">
-                <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-                <span th:text="${#temporals.format(entry.time, 'd MMM yyyy, HH:mm')}">Date</span>
-              </time>
-              <div class="dropdown task-detail-entry-actions" th:if="${entry.update != null}" th:with="update=${entry.update}">
-                <button class="timeline-more" type="button" data-bs-toggle="dropdown" aria-expanded="false"
-                        aria-label="Manage update" title="Manage update">⋯</button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                  <li>
-                    <form method="post" th:action="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${update.id})}" th:data-confirm="${entry.tone == 'PROGRESS'} ? 'Permanently delete this progress update, its attachments, and links?' : 'Remove the note, attachments, and links? The task milestone stays on the timeline.'">
-                      <input type="hidden" name="_csrf" th:value="${_csrf}">
-                      <button class="dropdown-item text-danger" type="submit">
-                        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
-                        <span th:text="${entry.tone == 'PROGRESS'} ? 'Delete update' : 'Remove note'">Delete update</span>
-                      </button>
-                    </form>
-                  </li>
-                </ul>
-              </div>
-              <div class="task-detail-entry-extras"
-                   th:if="${entry.update != null and (!#strings.isEmpty(entry.update.reminder) or !progressFiles[entry.update.id].isEmpty() or !progressLinks[entry.update.id].isEmpty())}"
-                   th:with="update=${entry.update},files=${progressFiles[entry.update.id]},links=${progressLinks[entry.update.id]}">
-                <p class="timeline-copy muted mb-2" th:if="${!#strings.isEmpty(update.reminder)}">
-                  <strong>Remember:</strong> <span th:text="${update.reminder}">Reminder</span>
-                </p>
-                <div th:replace="~{fragments/layout :: timelineMaterials(${task.id}, ${files}, ${links})}"></div>
-              </div>
-            </li>
-            </th:block>
-            <th:block th:if="${timelineWorkSessions.containsKey(timeline.size())}">
-              <li th:replace="~{:: workSessionCard(${timelineWorkSessions.get(timeline.size())})}"></li>
-            </th:block>
-          </ol>
-          <p class="muted mb-0" th:if="${timeline.isEmpty() and timelineWorkSessions.isEmpty()}">No timeline entries yet.</p>
+          <div class="surface-body timer-card-body">
+            <div class="timer-content-row">
+              <dl class="timer-metrics">
+                <div class="timer-metric">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
+                  <dt>Current Session</dt>
+                  <dd id="timerClockDigits" th:text="${timerCurrentDisplay}">00:00:00</dd>
+                </div>
+                <div class="timer-metric">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>
+                  <dt>Total Time Spent</dt>
+                  <dd id="timerTotalValue" th:text="${timerTotalDisplay}">00:00:00</dd>
+                </div>
+                <div class="timer-metric">
+                  <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8Z"/></svg>
+                  <dt>Sessions</dt>
+                  <dd id="timerSessionsCount" th:text="${timeLogs.size()}">0</dd>
+                </div>
+              </dl>
 
-          <div class="mt-4 pt-3 border-top" th:if="${!pastHistory.isEmpty()}">
-            <h3 class="section-heading mb-3">Previous iterations history</h3>
-            <div class="accordion" id="pastIterationsAccordion">
-              <div class="accordion-item border rounded mb-2 overflow-hidden" th:each="past : ${pastHistory}">
-                <h2 class="accordion-header" th:id="${'heading-' + past.iterationNumber}">
-                  <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" th:data-bs-target="${'#collapse-' + past.iterationNumber}" aria-expanded="false" th:aria-controls="${'collapse-' + past.iterationNumber}">
-                    <span class="fw-semibold me-2">Iteration [[${past.iterationNumber}]]</span>
-                    <span class="muted small" th:if="${past.completedAt != null}">— Completed [[${#temporals.format(past.completedAt, 'd MMM yyyy, HH:mm')}]]</span>
+              <div class="timer-controls-row">
+                <form class="timer-action-form d-inline-block" th:action="@{/tasks/{id}/timer/start(id=${task.id})}" method="post" id="formTimerStart">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <button type="submit" class="btn btn-timer btn-timer-start" id="btnTimerStart"
+                          th:disabled="${task.status.name() != 'IN_PROGRESS' or task.timerStatus.name() == 'RUNNING'}"
+                          th:title="${task.status.name() != 'IN_PROGRESS' ? 'Move the task to In progress to start the timer' : (task.timerStatus.name() == 'PAUSED' ? 'Resume timer' : 'Start timer')}">
+                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <polygon points="6 3 20 12 6 21 6 3"/>
+                    </svg>
+                    <span id="btnTimerStartLabel" class="btn-label" th:text="${task.timerStatus.name() == 'PAUSED' ? 'Resume' : 'Start'}">Start</span>
                   </button>
-                </h2>
-                <div th:id="${'collapse-' + past.iterationNumber}" class="accordion-collapse collapse" th:aria-labelledby="${'heading-' + past.iterationNumber}">
-                  <div class="accordion-body pt-3">
-                    <div class="mb-3 p-2 bg-light rounded" th:if="${!#strings.isEmpty(past.completionNote)}">
-                      <strong class="text-success small d-block mb-1">Completion note:</strong>
-                      <p class="mb-0 small" th:text="${past.completionNote}">Note</p>
+                </form>
+
+                <form class="timer-action-form d-inline-block" th:action="@{/tasks/{id}/timer/pause(id=${task.id})}" method="post" id="formTimerPause">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <button type="submit" class="btn btn-timer btn-timer-pause" id="btnTimerPause"
+                          th:disabled="${task.timerStatus.name() != 'RUNNING'}"
+                          title="Pause timer">
+                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="6" y="4" width="4" height="16" rx="1"/>
+                      <rect x="14" y="4" width="4" height="16" rx="1"/>
+                    </svg>
+                    <span class="btn-label">Pause</span>
+                  </button>
+                </form>
+
+                <div class="timer-action-form">
+                  <button type="button" class="btn btn-timer btn-timer-stop" id="btnTimerStop"
+                          th:disabled="${task.timerStatus.name() == 'STOPPED'}"
+                          data-bs-toggle="modal" data-bs-target="#stopTimerModal" aria-haspopup="dialog">
+                    <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="5" y="5" width="14" height="14" rx="2"/>
+                    </svg>
+                    <span class="btn-label">Stop</span>
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+        <!-- Progress Timeline -->
+        <section class="surface task-detail-timeline-panel">
+          <div class="surface-header task-detail-timeline-header">
+            <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#message-square}"/></svg></span>
+            <div>
+              <h2 class="section-heading">Progress timeline</h2>
+              <p class="section-caption">Task milestones and progress from the current iteration.</p>
+            </div>
+            <span class="task-detail-iteration task-detail-timeline-iteration">Iteration [[${task.iteration}]]</span>
+          </div>
+          <div class="surface-body">
+            <ol class="task-detail-timeline" th:unless="${timeline.isEmpty() and timelineWorkSessions.isEmpty()}">
+              <th:block th:each="entry, item : ${timeline}">
+              <th:block th:if="${timelineWorkSessions.containsKey(item.index)}">
+                <li th:replace="~{:: workSessionCard(${timelineWorkSessions.get(item.index)})}"></li>
+              </th:block>
+              <li th:classappend="${entry.tone}" data-timeline-card
+                  th:data-timeline-status="${entry.status?.name()}"
+                  th:data-progress-edit-url="@{${entry.editPath}(_csrf=${_csrf})}"
+                  th:data-progress-delete-url="${entry.update != null} ? @{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${entry.update.id},_csrf=${_csrf})} : ''"
+                  th:data-progress-id="${entry.update?.id}"
+                  th:data-progress-milestone="${entry.tone != 'PROGRESS'}"
+                  th:data-progress-recorded-at="${#temporals.format(entry.time, 'yyyy-MM-dd''T''HH:mm')}"
+                  th:data-progress-description="${entry.update?.description}" th:data-progress-reminder="${entry.update?.reminder}">
+                <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${entry.icon}}"/></svg></span>
+                <div class="task-detail-entry">
+                  <button class="timeline-card-title" type="button" data-timeline-open aria-haspopup="dialog"
+                          th:text="${entry.title}">Activity</button>
+                  <p th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy" th:text="${entry.description}">Details</p>
+                </div>
+                <time class="timeline-time" th:datetime="${entry.time}">
+                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+                  <span th:text="${#temporals.format(entry.time, 'd MMM yyyy, HH:mm')}">Date</span>
+                </time>
+                <div class="dropdown task-detail-entry-actions" th:if="${entry.update != null}" th:with="update=${entry.update}">
+                  <button class="timeline-more" type="button" data-bs-toggle="dropdown" aria-expanded="false"
+                          aria-label="Manage update" title="Manage update">⋯</button>
+                  <ul class="dropdown-menu dropdown-menu-end">
+                    <li>
+                      <form method="post" th:action="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${update.id})}" th:data-confirm="${entry.tone == 'PROGRESS'} ? 'Permanently delete this progress update, its attachments, and links?' : 'Remove the note, attachments, and links? The task milestone stays on the timeline.'">
+                        <input type="hidden" name="_csrf" th:value="${_csrf}">
+                        <button class="dropdown-item text-danger" type="submit">
+                          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+                          <span th:text="${entry.tone == 'PROGRESS'} ? 'Delete update' : 'Remove note'">Delete update</span>
+                        </button>
+                      </form>
+                    </li>
+                  </ul>
+                </div>
+                <div class="task-detail-entry-extras"
+                     th:if="${entry.update != null and (!#strings.isEmpty(entry.update.reminder) or !progressFiles[entry.update.id].isEmpty() or !progressLinks[entry.update.id].isEmpty())}"
+                     th:with="update=${entry.update},files=${progressFiles[entry.update.id]},links=${progressLinks[entry.update.id]}">
+                  <p class="timeline-copy muted mb-2" th:if="${!#strings.isEmpty(update.reminder)}">
+                    <strong>Remember:</strong> <span th:text="${update.reminder}">Reminder</span>
+                  </p>
+                  <div th:replace="~{fragments/layout :: timelineMaterials(${task.id}, ${files}, ${links})}"></div>
+                </div>
+              </li>
+              </th:block>
+              <th:block th:if="${timelineWorkSessions.containsKey(timeline.size())}">
+                <li th:replace="~{:: workSessionCard(${timelineWorkSessions.get(timeline.size())})}"></li>
+              </th:block>
+            </ol>
+            <p class="muted mb-0" th:if="${timeline.isEmpty() and timelineWorkSessions.isEmpty()}">No timeline entries yet.</p>
+
+            <div class="mt-4 pt-3 border-top" th:if="${!pastHistory.isEmpty()}">
+              <h3 class="section-heading mb-3">Previous iterations history</h3>
+              <div class="accordion" id="pastIterationsAccordion">
+                <div class="accordion-item border rounded mb-2 overflow-hidden" th:each="past : ${pastHistory}">
+                  <h2 class="accordion-header" th:id="${'heading-' + past.iterationNumber}">
+                    <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" th:data-bs-target="${'#collapse-' + past.iterationNumber}" aria-expanded="false" th:aria-controls="${'collapse-' + past.iterationNumber}">
+                      <span class="fw-semibold me-2">Iteration [[${past.iterationNumber}]]</span>
+                      <span class="muted small" th:if="${past.completedAt != null}">— Completed [[${#temporals.format(past.completedAt, 'd MMM yyyy, HH:mm')}]]</span>
+                    </button>
+                  </h2>
+                  <div th:id="${'collapse-' + past.iterationNumber}" class="accordion-collapse collapse" th:aria-labelledby="${'heading-' + past.iterationNumber}">
+                    <div class="accordion-body pt-3">
+                      <div class="mb-3 p-2 bg-light rounded" th:if="${!#strings.isEmpty(past.completionNote)}">
+                        <strong class="text-success small d-block mb-1">Completion note:</strong>
+                        <p class="mb-0 small" th:text="${past.completionNote}">Note</p>
+                      </div>
+                      <ol class="timeline mb-0" th:if="${!past.updates.isEmpty()}">
+                        <li class="timeline-item" th:each="u : ${past.updates}" data-timeline-card
+                            th:data-progress-edit-url="@{/tasks/{taskId}/progress/{progressId}/edit(taskId=${task.id},progressId=${u.id},_csrf=${_csrf})}"
+                            th:data-progress-delete-url="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${u.id},_csrf=${_csrf})}"
+                            th:data-progress-id="${u.id}"
+                            th:data-progress-recorded-at="${#temporals.format(u.recordedAt, 'yyyy-MM-dd''T''HH:mm')}"
+                            th:data-progress-description="${u.description}" th:data-progress-reminder="${u.reminder}">
+                          <div class="d-flex justify-content-between align-items-center">
+                            <button class="timeline-card-title" type="button" data-timeline-open aria-haspopup="dialog">Progress update</button>
+                            <form method="post" th:action="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${u.id})}" data-confirm="Permanently delete this progress update, its attachments, and links?">
+                              <input type="hidden" name="_csrf" th:value="${_csrf}">
+                              <button class="btn btn-link text-danger p-0 border-0 text-decoration-none" style="font-size: .8rem;" type="submit" title="Delete progress update" aria-label="Delete progress update">
+                                <svg class="btn-icon" style="width:.85rem;height:.85rem;"><use th:href="@{/images/icons.svg#trash}"/></svg>
+                              </button>
+                            </form>
+                          </div>
+                          <time class="timeline-time" th:text="${#temporals.format(u.recordedAt, 'd MMM yyyy, HH:mm')}">Date</time>
+                          <p class="timeline-copy" th:text="${u.description}">Description</p>
+                          <p class="timeline-copy muted mb-2" th:if="${!#strings.isEmpty(u.reminder)}">
+                            <strong>Remember:</strong> <span th:text="${u.reminder}">Reminder</span>
+                          </p>
+                          <div th:replace="~{fragments/layout :: timelineMaterials(${task.id}, ${progressFiles[u.id]}, ${progressLinks[u.id]})}"></div>
+                        </li>
+                      </ol>
+                      <p class="muted small mb-0" th:if="${past.updates.isEmpty()}">No progress updates recorded for this iteration.</p>
                     </div>
-                    <ol class="timeline mb-0" th:if="${!past.updates.isEmpty()}">
-                      <li class="timeline-item" th:each="u : ${past.updates}" data-timeline-card
-                          th:data-progress-edit-url="@{/tasks/{taskId}/progress/{progressId}/edit(taskId=${task.id},progressId=${u.id},_csrf=${_csrf})}"
-                          th:data-progress-delete-url="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${u.id},_csrf=${_csrf})}"
-                          th:data-progress-id="${u.id}"
-                          th:data-progress-recorded-at="${#temporals.format(u.recordedAt, 'yyyy-MM-dd''T''HH:mm')}"
-                          th:data-progress-description="${u.description}" th:data-progress-reminder="${u.reminder}">
-                        <div class="d-flex justify-content-between align-items-center">
-                          <button class="timeline-card-title" type="button" data-timeline-open aria-haspopup="dialog">Progress update</button>
-                          <form method="post" th:action="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${u.id})}" data-confirm="Permanently delete this progress update, its attachments, and links?">
-                            <input type="hidden" name="_csrf" th:value="${_csrf}">
-                            <button class="btn btn-link text-danger p-0 border-0 text-decoration-none" style="font-size: .8rem;" type="submit" title="Delete progress update" aria-label="Delete progress update">
-                              <svg class="btn-icon" style="width:.85rem;height:.85rem;"><use th:href="@{/images/icons.svg#trash}"/></svg>
-                            </button>
-                          </form>
-                        </div>
-                        <time class="timeline-time" th:text="${#temporals.format(u.recordedAt, 'd MMM yyyy, HH:mm')}">Date</time>
-                        <p class="timeline-copy" th:text="${u.description}">Description</p>
-                        <p class="timeline-copy muted mb-2" th:if="${!#strings.isEmpty(u.reminder)}">
-                          <strong>Remember:</strong> <span th:text="${u.reminder}">Reminder</span>
-                        </p>
-                        <div th:replace="~{fragments/layout :: timelineMaterials(${task.id}, ${progressFiles[u.id]}, ${progressLinks[u.id]})}"></div>
-                      </li>
-                    </ol>
-                    <p class="muted small mb-0" th:if="${past.updates.isEmpty()}">No progress updates recorded for this iteration.</p>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   </div>
 
@@ -464,7 +466,7 @@
         </div>
         <div class="modal-body">
           <input type="hidden" name="_csrf" th:value="${_csrf}">
-          <div th:replace="~{fragments/layout :: progressStatusChoices('progressStatus')}"></div>
+          <div th:replace="~{fragments/layout :: progressStatusChoices('progressStatus', ${task.status.name()})}"></div>
           <label class="form-label" for="progressDescription">Log progress <span class="muted">(optional)</span></label>
           <textarea class="form-control" id="progressDescription" th:field="*{description}" maxlength="3000" rows="3" placeholder="Describe work completed, milestones achieved, or blockers solved"></textarea>
           <div class="progress-dialog-count" data-count-for="progressDescription">0 / 3000</div>

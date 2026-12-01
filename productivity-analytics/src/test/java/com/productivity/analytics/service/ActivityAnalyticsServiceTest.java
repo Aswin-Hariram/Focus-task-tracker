@@ -1,5 +1,6 @@
 package com.productivity.analytics.service;
 
+import com.productivity.category.entity.Category;
 import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskActivity.Action;
@@ -17,6 +18,35 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class ActivityAnalyticsServiceTest {
+    @Test
+    void includesEveryWorkedCategoryInTheSameTrend() {
+        LocalDate day = LocalDate.of(2026, 11, 27);
+        var activity = mock(TaskActivityRepository.class);
+        var logs = mock(TaskTimeLogRepository.class);
+        List<String> names = List.of("Design", "Engineering", "Operations", "Product");
+        var sessions = names.stream().map(name -> {
+            var category = new Category();
+            category.setName(name);
+            var task = new Task();
+            task.setName(name);
+            task.setCategory(category);
+            return new TaskTimeLog(task, day.atTime(9, 0), day.atTime(9, 10), 600, null);
+        }).toList();
+        when(logs.findOverlapping(day.minusDays(2).atStartOfDay(), day.plusDays(2).atStartOfDay()))
+                .thenReturn(sessions);
+
+        var report = new ActivityAnalyticsService(activity, logs)
+                .report(day, day.plusDays(1), day.minusDays(2)).categoryAnalytics();
+
+        assertThat(report.trendSeries()).extracting(ActivityAnalyticsService.CategoryFocus::name)
+                .containsExactlyElementsOf(names);
+        assertThat(report.trend()).hasSize(2);
+        assertThat(report.trend().get(0).values()).hasSize(4)
+                .allSatisfy(value -> assertThat(value.seconds()).isEqualTo(600));
+        assertThat(report.trend().get(1).values()).hasSize(4)
+                .allSatisfy(value -> assertThat(value.seconds()).isZero());
+    }
+
     @Test
     void combinesActivityAndClipsLoggedWorkToTheSelectedDays() {
         LocalDate day = LocalDate.of(2026, 11, 27);

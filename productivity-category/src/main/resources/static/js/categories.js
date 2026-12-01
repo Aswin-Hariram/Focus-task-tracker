@@ -63,7 +63,42 @@
     updateColor();
   }
 
-  const metrics = document.querySelector('.category-metrics');
+  const selectAll = document.getElementById('categorySelectAll');
+  if (selectAll) {
+    const checkboxes = [...document.querySelectorAll('[data-category-select]')];
+    const summary = document.querySelector('.category-selection-summary');
+    const countLabel = document.getElementById('categorySelectedCount');
+    const updateSelection = () => {
+      const count = checkboxes.filter((checkbox) => checkbox.checked).length;
+      selectAll.checked = count === checkboxes.length;
+      selectAll.indeterminate = count > 0 && !selectAll.checked;
+      summary.hidden = count === 0;
+      countLabel.textContent = `${count} selected`;
+    };
+    const selectRows = (checked) => {
+      checkboxes.forEach((checkbox) => { checkbox.checked = checked; });
+      updateSelection();
+    };
+    selectAll.hidden = false;
+    selectAll.addEventListener('change', () => selectRows(selectAll.checked));
+    checkboxes.forEach((checkbox) => {
+      checkbox.hidden = false;
+      checkbox.addEventListener('change', updateSelection);
+    });
+    document.getElementById('clearCategorySelection').addEventListener('click', () => {
+      selectRows(false);
+      selectAll.focus();
+    });
+    updateSelection();
+  }
+
+  document.querySelectorAll('.category-list .category-actions [data-bs-toggle="dropdown"]').forEach((button) => {
+    window.bootstrap.Dropdown.getOrCreateInstance(button, {
+      popperConfig: (config) => ({ ...config, strategy: 'fixed' })
+    });
+  });
+
+  const statusCounts = document.querySelectorAll('[data-category-status-count]:not([data-category-status-count="all"])');
   const setArchiveState = (form, archived) => {
     const item = form.closest('tr, .category-card');
     const status = item.querySelector('.status-pill');
@@ -73,9 +108,10 @@
     status.classList.toggle('status-YET_TO_START', archived);
     status.classList.toggle('status-COMPLETED', !archived);
     status.textContent = archived ? 'Archived' : 'Active';
+    button.textContent = action;
     button.title = action;
     button.setAttribute('aria-label', `${action} ${name}`);
-    metrics.querySelectorAll('[data-category-status-count]').forEach((count) => {
+    statusCounts.forEach((count) => {
       const increment = (count.dataset.categoryStatusCount === 'archived') === archived;
       count.textContent = Number(count.textContent) + (increment ? 1 : -1);
     });

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="table-responsive" th:fragment="taskTable(tasks, redirectUrl, selectedDate, tableKey)">
+  <table class="table data-table align-middle mb-0" role="table" th:attr="data-resizable-columns=${tableKey}">
+    <thead role="rowgroup">
+    <tr role="row">
+      <th scope="col" role="columnheader"><span class="tasks-name-heading">Task</span></th>
+      <th scope="col" role="columnheader">Category</th>
+      <th scope="col" role="columnheader">Status</th>
+      <th scope="col" role="columnheader">Priority</th>
+      <th scope="col" role="columnheader">Progress</th>
+      <th scope="col" role="columnheader">Time spent</th>
+      <th scope="col" role="columnheader">Due date</th>
+      <th scope="col" role="columnheader"><span class="visually-hidden">Actions</span></th>
+    </tr>
+    </thead>
+    <tbody role="rowgroup">
+    <tr role="row" th:each="task : ${tasks}"
+        th:attr="data-task-id=${selectedDate != null ? task.id : null},data-status=${selectedDate != null ? task.status.name() : null},data-planned-for-date=${selectedDate != null ? task.plannedDate == selectedDate : null}"
+        th:with="percent=${task.status.name() == 'COMPLETED' ? 100 : (task.status.name() == 'IN_PROGRESS' ? 50 : 0)}">
+      <td class="tasks-name" role="cell">
+        <div class="tasks-name-content">
+          <form th:action="@{/tasks/{id}/star(id=${task.id})}" method="post" th:data-confirm="${task.starred ? 'Unstar this task?' : null}" data-confirm-variant="unstar" class="d-inline">
+            <input type="hidden" name="_csrf" th:value="${_csrf}">
+            <input type="hidden" name="redirectUrl" th:value="${redirectUrl}">
+            <button type="submit" class="task-star-btn" th:classappend="${task.starred} ? 'is-starred' : ''"
+                    th:attr="aria-label=${task.starred ? 'Unstar ' + task.name : 'Star ' + task.name}"
+                    th:title="${task.starred ? 'Remove from starred' : 'Add to starred'}">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+              </svg>
+            </button>
+          </form>
+          <div class="min-w-0">
+            <a th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task</a>
+            <span class="tasks-description" th:if="${!#strings.isEmpty(task.description)}" th:text="${task.description}"></span>
+          </div>
+        </div>
+      </td>
+      <td role="cell" data-label="Category">
+        <span class="category-mark" th:if="${task.category != null}">
+          <i class="category-dot" th:style="|--category-color:${task.category.color}|"></i>
+          <span th:text="${task.category.name}">Category</span>
+        </span>
+        <span th:unless="${task.category != null}">—</span>
+      </td>
+      <td role="cell" data-label="Status"><span th:class="'status-pill status-' + ${task.status}" th:text="${task.status.label}">Status</span></td>
+      <td role="cell" data-label="Priority"><span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span></td>
+      <td role="cell" data-label="Progress"><div class="tasks-progress" title="Progress estimated from task status">
+        <progress max="100" th:value="${percent}" th:classappend="${percent == 100} ? 'is-completed'" aria-label="Estimated task progress"></progress>
+        <span th:text="|${percent}%|">0%</span>
+      </div></td>
+      <td role="cell" data-label="Time spent">
+        <span class="tasks-time-badge" th:classappend="${task.timerStatus.name() == 'RUNNING'} ? 'is-running' : ''" th:title="'Time spent: ' + ${task.formattedTotalTime}">
+          <svg class="btn-icon" aria-hidden="true" style="width:.85rem;height:.85rem;"><use th:href="@{/images/icons.svg#clock}"/></svg>
+          <span th:text="${task.formattedCompactTime}">0m</span>
+          <span th:if="${task.timerStatus.name() == 'RUNNING'}" class="timer-live-dot" title="Timer is actively running"></span>
+        </span>
+      </td>
+      <td role="cell" data-label="Due date">
+        <span class="tasks-date" th:classappend="${task.overdue} ? 'danger-text'">
+          <svg aria-hidden="true"><use th:attr="href=@{'/images/icons.svg#' + ${task.deadline == null ? 'clock' : 'calendar'}}"/></svg>
+          <span th:text="${task.deadline == null ? 'No due date' : #temporals.format(task.deadline, 'd MMM yyyy')}">No due date</span>
+        </span>
+      </td>
+      <td class="tasks-row-actions text-end" role="cell">
+        <div class="dropdown">
+          <button class="tasks-actions" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport"
+                  aria-expanded="false" th:attr="aria-label=|Actions for ${task.name}|">⋯</button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" th:href="@{/tasks/{id}(id=${task.id})}">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg> View task
+            </a></li>
+            <li><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit task
+            </a></li>
+            <li th:if="${selectedDate != null}">
+              <button class="dropdown-item" type="button" data-dashboard-toggle-status
+                      th:text="${task.status.name() == 'COMPLETED' ? 'Reopen task' : 'Mark completed'}">Mark completed</button>
+            </li>
+            <li class="dropdown-item-text small" th:if="${task.plannedDate != null}" th:text="|Planned ${#temporals.format(task.plannedDate, 'd MMM yyyy')}|"></li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-confirm="Permanently delete this task and all its files? This action cannot be undone.">
+                <input th:if="${selectedDate != null}" type="hidden" name="redirectUrl" th:value="${redirectUrl}">
+                <input type="hidden" name="_csrf" th:value="${_csrf}">
+                <button class="dropdown-item text-danger" type="submit">
+                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg> Delete task
+                </button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      </td>
+    </tr>
+    </tbody>
+  </table>
+</div>
+</body>
+</html>

@@ -131,11 +131,42 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Overdue")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Today’s work")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("work-filter-tabs"))))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("task-check-btn")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-dashboard-toggle-status")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Complete quarterly audit")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Completion rate")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("overdue-empty-illustration")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("overdue-clear-badge")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("No tasks are overdue.")));
+    }
+
+    @Test
+    void dashboardShowsSelectedDateTasksInOneTable() throws Exception {
+        LocalDate today = LocalDate.now();
+        createTask("Waiting to start", TaskStatus.YET_TO_START);
+        createTask("Underway today", TaskStatus.IN_PROGRESS);
+        createTask("Waiting on a dependency", TaskStatus.BLOCKED);
+
+        Task completedToday = createTask("Finished today", TaskStatus.COMPLETED);
+        completedToday.setPlannedDate(today.minusDays(1));
+        completedToday.setCompletedAt(today.atStartOfDay());
+        tasks.save(completedToday);
+
+        Task plannedTomorrow = createTask("Tomorrow only", TaskStatus.YET_TO_START);
+        plannedTomorrow.setPlannedDate(today.plusDays(1));
+        tasks.save(plannedTomorrow);
+
+        String html = mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        int tableStart = html.indexOf("<table", html.indexOf("id=\"dashboardTaskList\""));
+        int tableEnd = html.indexOf("</table>", tableStart);
+        String table = html.substring(tableStart, tableEnd);
+        assertThat(table)
+                .contains("data-resizable-columns=\"dashboard-tasks\"", ">Status</th>", ">Progress</th>",
+                        ">Time spent</th>", ">Due date</th>", "Waiting to start", "Underway today",
+                        "Finished today", "Waiting on a dependency", "status-YET_TO_START",
+                        "status-IN_PROGRESS", "status-COMPLETED", "status-BLOCKED");
+        assertThat(html).doesNotContain("data-status-group", "Tomorrow only");
     }
 
     @Test
@@ -914,6 +945,14 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Showing 7–7 of 7 categories")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Engineering 7")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Engineering 1"))));
+
+        mvc.perform(get("/categories").param("filter", "active").param("query", "engineering")
+                        .param("sort", "desc").param("page", "2"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-sort=\"descending\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Select all categories on this page")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Actions for Engineering 1")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Actions for Engineering 7"))));
 
         mvc.perform(get("/categories").param("create", "true"))
                 .andExpect(status().isOk())
@@ -2056,7 +2095,8 @@ class ProductivityApplicationTest {
         // Verify task detail page displays the Task Timer section
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Task Timer")))
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "id=\"taskNotesTitle\"", "id=\"taskDetailTimerSection\"", "Progress timeline")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"timerTotalValue\">00:00:00")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"timerSessionsCount\">0")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("btn-timer-start")))
@@ -2606,12 +2646,14 @@ class ProductivityApplicationTest {
         todayCompleted.setCompletedAt(today.atTime(10, 30));
         tasks.save(todayCompleted);
 
-        // 3. Create an in-progress task for today
-        createTask("Today active task", TaskStatus.IN_PROGRESS);
+        Task active = createTask("Today active task", TaskStatus.IN_PROGRESS);
+        Task pending = createTask("Today pending task", TaskStatus.YET_TO_START);
+        Task blocked = createTask("Today blocked task", TaskStatus.BLOCKED);
 
         // 4. Create a past task that was finished today
         Task pastCompletedToday = createTask("Past task finished today", TaskStatus.COMPLETED);
         pastCompletedToday.setPlannedDate(today.minusDays(3));
+        pastCompletedToday.setDeadline(today.minusDays(1));
         pastCompletedToday.setCompletedAt(today.atTime(11, 0));
         tasks.save(pastCompletedToday);
 
@@ -2620,14 +2662,34 @@ class ProductivityApplicationTest {
         unrelated.setCompletedAt(today.minusDays(5).atTime(10, 0));
         tasks.save(unrelated);
 
+        Task priorWeek = createTask("Prior week planned task", TaskStatus.YET_TO_START);
+        priorWeek.setPlannedDate(today.minusWeeks(1));
+        tasks.save(priorWeek);
+        Task priorWeekCompleted = createTask("Prior week completed task", TaskStatus.COMPLETED);
+        priorWeekCompleted.setPlannedDate(today.minusWeeks(1));
+        priorWeekCompleted.setCompletedAt(today.minusWeeks(1).atTime(10, 0));
+        tasks.save(priorWeekCompleted);
+        timeLogs.save(new TaskTimeLog(active, today.minusDays(1).atTime(9, 0),
+                today.minusDays(1).atTime(10, 15), 4500, null));
+
         // 5. Verify the planned and completed counts and the tasks displayed for today.
-        mvc.perform(get("/dashboard"))
+        MvcResult dashboard = mvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("todayCompletedCount", 2))
-                .andExpect(model().attribute("todayCount", 2))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"67\"")))
+                .andExpect(model().attribute("todayCount", 4))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"40\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("+60% vs prior week")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("<dd>67%</dd>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("<dd>1h 15m</dd>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("2 of 5 completed (40%)")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Today completed task")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Past task finished today")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Past task finished today")))
+                .andReturn();
+
+        @SuppressWarnings("unchecked")
+        List<Task> dateTasks = (List<Task>) dashboard.getModelAndView().getModel().get("todayTasks");
+        assertThat(dateTasks).extracting(Task::getId).containsExactlyInAnyOrder(
+                pending.getId(), active.getId(), todayCompleted.getId(), pastCompletedToday.getId(), blocked.getId());
 
         mvc.perform(get("/dashboard").param("date", today.minusDays(5).toString()))
                 .andExpect(status().isOk())
@@ -2640,7 +2702,7 @@ class ProductivityApplicationTest {
         related.setDescription("Deployment checklist");
         tasks.save(related);
         Task exact = createTask("Release_100%", TaskStatus.YET_TO_START);
-        createTask("ReleaseX1000", TaskStatus.YET_TO_START);
+        Task newer = createTask("ReleaseX1000", TaskStatus.YET_TO_START);
         Task archived = createTask("Release_100%", TaskStatus.YET_TO_START);
         archived.setArchived(true);
         tasks.save(archived);
@@ -2665,6 +2727,13 @@ class ProductivityApplicationTest {
         updates.save(update);
 
         assertThat(searchTaskIds("release_100%")).containsExactly(exact.getId(), related.getId());
+        var newestFirst = mvc.perform(get("/tasks").param("query", "release"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("sort", "recent"))
+                .andReturn();
+        var matches = (List<?>) newestFirst.getModelAndView().getModel().get("tasks");
+        assertThat(matches.stream().map(Task.class::cast).map(Task::getId).toList())
+                .containsExactly(newer.getId(), exact.getId(), related.getId());
         for (String query : List.of("attachment:RELEASE_100%", "link:runbook", "https://example.com/release",
                 "notes:cutover", "monitoring dashboard", "description:checklist")) {
             assertThat(searchTaskIds(query)).as(query).containsExactly(related.getId());

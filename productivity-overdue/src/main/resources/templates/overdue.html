@@ -289,7 +289,7 @@
 
       <!-- Empty State -->
       <div class="overdue-empty-state py-5 text-center" th:if="${overdueTasks.isEmpty()}" id="emptyOverdueNotice">
-        <img class="workspace-empty-art mb-3" th:src="@{/images/empty-overdue.svg}" alt="" style="max-width:180px;">
+        <div th:replace="~{fragments/layout :: overdueEmptyArt}"></div>
         <h2 class="h5 fw-bold mb-1">No overdue tasks</h2>
         <p class="text-muted small mb-3">All active tasks are currently on schedule.</p>
         <a class="btn btn-primary btn-sm" th:href="@{/tasks}">Browse all tasks</a>

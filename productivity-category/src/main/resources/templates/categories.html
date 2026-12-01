@@ -8,65 +8,85 @@
 
 <main class="page-shell">
   <div class="page-container categories-page">
-    <header class="page-hero-banner hero-banner-cyan">
-      <div class="hero-banner-content">
-        <h1 class="hero-banner-title"><span class="page-title-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#layers}"/></svg></span> Categories</h1>
-        <p class="hero-banner-subtitle">Organize your work and track tasks by category.</p>
-      </div>
-      <div th:replace="~{fragments/layout :: heroIllustration}"></div>
+    <header class="workspace-list-header">
+      <h1 class="page-title">Categories</h1>
+      <p class="page-subtitle">Organize your work and track tasks by category.</p>
     </header>
 
-    <section class="metrics-grid category-metrics" aria-label="Category summary">
-      <article th:replace="~{category-components :: metric('Total categories', ${totalCategories}, 'layers', 'blue')}"></article>
-      <article th:replace="~{category-components :: metric('Active categories', ${activeCategories}, 'check-circle', 'green')}"></article>
-      <article th:replace="~{category-components :: metric('Archived categories', ${archivedCategories}, 'tag', 'amber')}"></article>
-      <article th:replace="~{category-components :: metric('Tasks in categories', ${totalCategoryTasks}, 'check-square', 'purple')}"></article>
-    </section>
-
-    <section class="surface category-list" aria-labelledby="category-list-title">
-      <header class="category-list-header">
-        <div>
-          <h2 id="category-list-title">Category list</h2>
-          <p>Manage your categories and track related tasks.</p>
-        </div>
-        <div class="category-controls">
-          <form class="category-filters" method="get" th:action="@{/categories}">
-            <input type="hidden" name="view" th:value="${view}">
-            <div class="category-search">
-              <input class="form-control" type="search" name="query" th:value="${query}" aria-label="Search categories" placeholder="Search categories…">
-              <button type="submit" aria-label="Search categories"><svg><use th:href="@{/images/icons.svg#search}"/></svg></button>
-            </div>
-            <select class="form-select" name="filter" aria-label="Category status">
-              <option value="all" th:selected="${filter == 'all'}">All status</option>
-              <option value="active" th:selected="${filter == 'active'}">Active</option>
-              <option value="archived" th:selected="${filter == 'archived'}">Archived</option>
-            </select>
-          </form>
-          <nav class="category-view-toggle" aria-label="Category view">
-            <a th:href="@{/categories(query=${query},filter=${filter},view='list',page=${page})}" th:aria-current="${view == 'list' ? 'page' : null}" title="List view" aria-label="List view">
-              <svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
-            </a>
-            <a th:href="@{/categories(query=${query},filter=${filter},view='grid',page=${page})}" th:aria-current="${view == 'grid' ? 'page' : null}" title="Grid view" aria-label="Grid view">
-              <svg><use th:href="@{/images/icons.svg#grid}"/></svg>
-            </a>
-          </nav>
-          <a class="btn btn-primary category-create" th:href="@{/categories(create=true,query=${query},filter=${filter},view=${view},page=${page})}">
-            <svg><use th:href="@{/images/icons.svg#plus}"/></svg> Create Category
+    <div class="workspace-list-toolbar">
+      <nav class="workspace-status-tabs" aria-label="Filter categories by status">
+        <a th:each="status : ${ {'all','active','archived'} }"
+           th:href="@{/categories(query=${query},filter=${status},view=${view},sort=${sort})}"
+           th:aria-current="${filter == status ? 'page' : null}">
+          <span th:text="${#strings.capitalize(status)}">All</span>
+          <span class="workspace-tab-count" th:data-category-status-count="${status}"
+                th:text="${status == 'all' ? totalCategories : (status == 'active' ? activeCategories : archivedCategories)}">0</span>
+        </a>
+      </nav>
+      <div class="category-controls">
+        <form class="category-filters" method="get" th:action="@{/categories}">
+          <input type="hidden" name="view" th:value="${view}">
+          <input type="hidden" name="sort" th:value="${sort}">
+          <div class="workspace-list-search">
+            <input class="form-control" type="search" name="query" th:value="${query}" aria-label="Search categories" placeholder="Search categories…">
+            <button type="submit" aria-label="Search categories"><svg><use th:href="@{/images/icons.svg#search}"/></svg></button>
+          </div>
+          <select class="form-select" name="filter" aria-label="Category status">
+            <option value="all" th:selected="${filter == 'all'}">All status</option>
+            <option value="active" th:selected="${filter == 'active'}">Active</option>
+            <option value="archived" th:selected="${filter == 'archived'}">Archived</option>
+          </select>
+        </form>
+        <nav class="category-view-toggle" aria-label="Category view">
+          <a th:href="@{/categories(query=${query},filter=${filter},view='list',sort=${sort},page=${page})}" th:aria-current="${view == 'list' ? 'page' : null}" title="List view" aria-label="List view">
+            <svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
           </a>
-        </div>
-      </header>
+          <a th:href="@{/categories(query=${query},filter=${filter},view='grid',sort=${sort},page=${page})}" th:aria-current="${view == 'grid' ? 'page' : null}" title="Grid view" aria-label="Grid view">
+            <svg><use th:href="@{/images/icons.svg#grid}"/></svg>
+          </a>
+        </nav>
+        <a class="btn btn-primary category-create" th:href="@{/categories(create=true,query=${query},filter=${filter},view=${view},sort=${sort},page=${page})}">
+          <svg><use th:href="@{/images/icons.svg#plus}"/></svg> Create Category
+        </a>
+      </div>
+    </div>
 
+    <section class="surface category-list" aria-label="Category results">
       <div class="table-responsive" th:if="${view == 'list' and !categories.isEmpty()}">
         <table class="table data-table align-middle mb-0" data-resizable-columns="categories">
           <thead><tr>
-            <th scope="col">Category</th><th scope="col">Icon</th><th scope="col">Color</th><th scope="col">Tasks</th>
-            <th scope="col">Status</th><th scope="col">Created</th><th scope="col" class="text-end">Actions</th>
+            <th scope="col" class="category-selection" data-fixed-column>
+              <input type="checkbox" class="form-check-input" id="categorySelectAll" aria-label="Select all categories on this page" hidden>
+              <span class="visually-hidden">Selection</span>
+            </th>
+            <th scope="col" th:attr="aria-sort=${sort == 'desc' ? 'descending' : 'ascending'}">
+              <a class="category-sort" th:href="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort == 'desc' ? 'asc' : 'desc'})}"
+                 th:aria-label="${sort == 'desc' ? 'Sort categories A to Z' : 'Sort categories Z to A'}">
+                Category <span aria-hidden="true" th:text="${sort == 'desc' ? '↓' : '↕'}">↕</span>
+              </a>
+            </th>
+            <th scope="col">Tasks</th>
+            <th scope="col">Status</th>
+            <th scope="col">Created</th>
+            <th scope="col" data-fixed-column><span class="visually-hidden">Actions</span></th>
           </tr></thead>
           <tbody>
             <tr th:each="item : ${categories}" th:with="count=${categoryTaskCounts[item.id] ?: 0}">
-              <th scope="row"><span class="category-mark"><i class="category-dot" th:style="|--category-color:${item.color}|"></i><strong th:text="${item.name}">Category</strong></span></th>
-              <td><span th:replace="~{category-components :: glyph(${item})}"></span></td>
-              <td><span class="category-mark category-color"><i class="category-dot-preview" th:style="|background-color:${item.color}|"></i><span th:text="${item.color}">#2563EB</span></span></td>
+              <td class="category-selection">
+                <input type="checkbox" class="form-check-input" data-category-select th:aria-label="|Select ${item.name}|" hidden>
+              </td>
+              <th scope="row">
+                <div class="category-identity">
+                  <span th:replace="~{category-components :: glyph(${item})}"></span>
+                  <span class="category-mark">
+                    <i class="category-dot" th:style="|--category-color:${item.color}|"></i>
+                    <span class="category-name">
+                      <strong th:text="${item.name}">Category</strong>
+                      <span class="category-color" th:text="${item.color}">#2563EB</span>
+                    </span>
+                  </span>
+                </div>
+              </th>
               <td th:replace="~{category-components :: taskCount(${item}, ${count})}"></td>
               <td><span th:replace="~{category-components :: status(${item})}"></span></td>
               <td class="category-created" th:text="${item.createdAt == null ? '—' : #temporals.format(item.createdAt, 'd MMM yyyy')}">25 Nov 2026</td>
@@ -94,24 +114,28 @@
       </div>
 
       <footer class="category-pagination" th:unless="${categories.isEmpty()}">
-        <span th:text="|Showing ${firstCategory}–${lastCategory} of ${matchingCategories} categories|">Showing 1–6 of 12 categories</span>
+        <span th:text="|Showing ${firstCategory}–${lastCategory} of ${matchingCategories} ${matchingCategories == 1 ? 'category' : 'categories'}|">Showing categories</span>
+        <div class="category-selection-summary" hidden>
+          <span id="categorySelectedCount" aria-live="polite"></span>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="clearCategorySelection">Clear selection</button>
+        </div>
         <nav aria-label="Category pages" th:if="${pageCount > 1}">
-          <a th:if="${page > 1}" th:href="@{/categories(query=${query},filter=${filter},view=${view},page=${page - 1})}" aria-label="Previous page"><svg><use th:href="@{/images/icons.svg#chevron-left}"/></svg></a>
+          <a th:if="${page > 1}" th:href="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort},page=${page - 1})}" aria-label="Previous page"><svg><use th:href="@{/images/icons.svg#chevron-left}"/></svg></a>
           <a th:each="number : ${#numbers.sequence(firstPageLink, lastPageLink)}"
-             th:href="@{/categories(query=${query},filter=${filter},view=${view},page=${number})}" th:aria-current="${number == page ? 'page' : null}" th:text="${number}">1</a>
-          <a th:if="${page < pageCount}" th:href="@{/categories(query=${query},filter=${filter},view=${view},page=${page + 1})}" aria-label="Next page"><svg><use th:href="@{/images/icons.svg#chevron-right}"/></svg></a>
+             th:href="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort},page=${number})}" th:aria-current="${number == page ? 'page' : null}" th:text="${number}">1</a>
+          <a th:if="${page < pageCount}" th:href="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort},page=${page + 1})}" aria-label="Next page"><svg><use th:href="@{/images/icons.svg#chevron-right}"/></svg></a>
         </nav>
       </footer>
     </section>
   </div>
 
   <dialog class="category-dialog" th:if="${showCategoryDialog}" open aria-labelledby="category-dialog-title"
-          th:data-close-url="@{/categories(query=${query},filter=${filter},view=${view},page=${page})}">
+          th:data-close-url="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort},page=${page})}">
     <header>
       <span class="page-title-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#layers}"/></svg></span>
       <div><h2 id="category-dialog-title" th:text="${categoryForm.id == null ? 'Create Category' : 'Edit Category'}">Create Category</h2>
         <p th:text="${categoryForm.id == null ? 'Add a category to organize and group your tasks.' : 'Update the name, icon, and accent color.'}"></p></div>
-      <a class="category-icon-button" aria-label="Close category dialog" th:href="@{/categories(query=${query},filter=${filter},view=${view},page=${page})}"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></a>
+      <a class="category-icon-button" aria-label="Close category dialog" th:href="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort},page=${page})}"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></a>
     </header>
     <form method="post" th:action="@{/categories}" th:object="${categoryForm}" class="category-dialog-form">
       <th:block th:replace="~{category-components :: listState}"></th:block>
@@ -157,7 +181,7 @@
       </fieldset>
 
       <footer>
-        <a class="btn btn-outline-secondary" th:href="@{/categories(query=${query},filter=${filter},view=${view},page=${page})}">Cancel</a>
+        <a class="btn btn-outline-secondary" th:href="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort},page=${page})}">Cancel</a>
         <button class="btn btn-primary" type="submit" th:text="${categoryForm.id == null ? 'Create category' : 'Save changes'}">Create category</button>
       </footer>
     </form>
@@ -165,6 +189,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/categories.js(v='1.0.2')}"></script>
+<script th:src="@{/js/categories.js(v='1.0.3')}"></script>
 </body>
 </html>

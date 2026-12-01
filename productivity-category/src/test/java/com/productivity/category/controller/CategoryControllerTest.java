@@ -49,7 +49,7 @@ class CategoryControllerTest {
 
         when(categoryService.findAll()).thenReturn(List.of(active, archived));
 
-        String view = controller.list(null, false, "active", "", "list", 1, model);
+        String view = controller.list(null, false, "active", "", "list", "asc", 1, model);
         assertThat(view).isEqualTo("categories");
         @SuppressWarnings("unchecked")
         List<Category> list = (List<Category>) model.getAttribute("categories");
@@ -65,7 +65,7 @@ class CategoryControllerTest {
         BindingResult result = new BeanPropertyBindingResult(newCat, "categoryForm");
         RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
 
-        String view = controller.save(newCat, result, "all", "", "list", 1, model, redirect);
+        String view = controller.save(newCat, result, "all", "", "list", "asc", 1, model, redirect);
         assertThat(view).isEqualTo("redirect:/categories");
         verify(categoryService).save(newCat);
         assertThat(redirect.getFlashAttributes()).containsKey("success");
@@ -74,7 +74,7 @@ class CategoryControllerTest {
     @Test
     void testToggleArchived() {
         RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
-        String view = controller.toggle(5L, "all", "", "list", 1, redirect);
+        String view = controller.toggle(5L, "all", "", "list", "asc", 1, redirect);
         assertThat(view).isEqualTo("redirect:/categories");
         verify(categoryService).toggleArchived(5L);
     }

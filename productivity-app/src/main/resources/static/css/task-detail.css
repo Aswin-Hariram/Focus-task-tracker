@@ -327,7 +327,7 @@
 .timeline-work-list { margin: 0; padding: .2rem .7rem; list-style: none; }
 .timeline-work-list li {
   display: grid;
-  scroll-margin-block-start: calc(var(--topbar-height) + 1rem);
+  scroll-margin-block-start: 1rem;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: .5rem;

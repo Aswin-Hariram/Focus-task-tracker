@@ -331,7 +331,19 @@
 .analytics-category-donut .analytics-donut strong { font-size: clamp(.85rem, 1.55vw, 1.2rem); }
 .analytics-category-donut .analytics-status-list li { grid-template-columns: auto minmax(0, 1fr) auto minmax(3.5rem, auto); overflow-wrap: anywhere; }
 .analytics-category-legend { display: flex; flex-wrap: wrap; gap: .3rem .7rem; margin: 0; padding: 0; list-style: none; color: var(--analytics-muted); font-size: .74rem; }
-.analytics-category-legend li { display: inline-flex; align-items: center; gap: .3rem; }
+.analytics-category-picker { margin: .75rem 0 0; }
+.analytics-category-legend label {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .25rem .45rem;
+  border: 1px solid var(--analytics-border);
+  border-radius: .4rem;
+  cursor: pointer;
+}
+.analytics-category-legend label:hover { background: var(--color-canvas); }
+.analytics-category-legend input { margin: 0; flex: none; }
+.analytics-category-legend label:has(input:not(:checked)) i { opacity: .35; }
 .analytics-category-legend i { flex: none; width: .58rem; height: .58rem; border-radius: 50%; background: var(--analytics-slice); }
 [data-category-trend] .analytics-trend { height: 11.25rem; }
 [data-category-trend] .analytics-chart-tip { white-space: pre-line; }
@@ -385,4 +397,10 @@
 .analytics-comparison .analytics-change { display: table-cell; vertical-align: middle; }
 @media (max-width: 1100px) {
   .analytics-category-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .analytics-heatmap { min-width: 0; }
+  .analytics-heat-row, .analytics-heat-hours { gap: .13rem; font-size: .62rem; }
+  .analytics-status-list li > span { overflow-wrap: anywhere; }
 }

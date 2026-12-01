@@ -552,12 +552,6 @@
                 showToast('Move undone', 'success');
               } : null
             });
-
-            const countEl = cardRef.querySelector('.progress-count-val');
-            if (countEl) {
-              const current = parseInt(countEl.textContent, 10) || 0;
-              countEl.textContent = String(data.updateCount || (current + 1));
-            }
           } catch (err) {
             console.error('Drag progress update failed:', err);
             cancelMove();
@@ -783,13 +777,6 @@
             } else {
             clearActiveTimer(card, data.status);
             showToast('Progress update saved');
-            }
-
-            // Increment progress count badge
-            const countEl = card?.querySelector('.progress-count-val');
-            if (countEl) {
-              const current = parseInt(countEl.textContent, 10) || 0;
-              countEl.textContent = String(data.updateCount || (current + 1));
             }
           } catch (err) {
             console.error('Progress update failed:', err);

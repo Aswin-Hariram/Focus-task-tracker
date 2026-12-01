@@ -661,6 +661,11 @@
   color: var(--color-text);
 }
 
+.history-task-events .history-event-note {
+  grid-column: 2 / -1;
+  margin: 0;
+}
+
 .history-task-events .history-task-event-time {
   display: inline-flex;
   align-items: center;

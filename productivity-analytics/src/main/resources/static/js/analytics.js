@@ -23,7 +23,7 @@
   if (!trend) return;
   const categoryTrend = trend.hasAttribute('data-category-trend');
   const categories = Array.from(trend.querySelectorAll('[data-category-name]'), (item) => ({
-    name: item.dataset.categoryName, color: item.dataset.categoryColor
+    input: item, name: item.dataset.categoryName, color: item.dataset.categoryColor
   }));
   const buttons = Array.from(trend.querySelectorAll('[data-series]'));
   const points = Array.from(trend.querySelectorAll('tbody tr'), (row) => ({
@@ -47,6 +47,12 @@
 
     const activeButton = buttons.find((button) => button.getAttribute('aria-pressed') === 'true');
     let series = categoryTrend ? 'seconds' : fixedSeries || activeButton?.dataset.series || 'activities';
+    const categoryPicker = trend.querySelector('.analytics-category-picker');
+    const emptySelection = trend.querySelector('[data-category-selection-empty]');
+    const visibleCategories = () => categories
+      .map((category, index) => ({ ...category, index }))
+      .filter((category) => category.input.checked);
+    const linePatterns = [[], [7, 3], [3, 3], [9, 3, 2, 3], [12, 4], [2, 4]];
     let geometry;
     const draw = () => {
       const {width, height} = canvas.getBoundingClientRect();
@@ -59,9 +65,16 @@
       const accent = style.getPropertyValue('--analytics-accent').trim() || '#2563eb';
       const inset = {left: 43, right: width - 7, top: 9, bottom: height - 23};
       const lineSeries = categoryTrend
-        ? categories.map((category, index) => ({color: category.color, value: (point) => point.values[index].seconds}))
+        ? visibleCategories().map((category) => ({
+          color: category.color,
+          pattern: linePatterns[category.index % linePatterns.length],
+          value: (point) => point.values[category.index].seconds
+        }))
         : [{color: accent, value: (point) => point[series]}];
-      const rawMax = Math.max(0, ...lineSeries.flatMap((line) => points.map(line.value)));
+      let rawMax = 0;
+      for (const line of lineSeries) {
+        for (const point of points) rawMax = Math.max(rawMax, line.value(point));
+      }
       const unit = series === 'seconds' ? (rawMax > 3600 ? 900 : 60) : 1;
       const step = Math.max(unit, Math.ceil(rawMax / (4 * unit)) * unit);
       const plotWidth = inset.right - inset.left;
@@ -137,7 +150,9 @@
             trace(line.value);
             context.lineWidth = 2;
             context.strokeStyle = line.color;
+            if (line.pattern) context.setLineDash(line.pattern);
             context.stroke();
+            if (line.pattern) context.setLineDash([]);
           }
           if (points.length <= 45) {
             context.fillStyle = line.color;
@@ -157,6 +172,16 @@
       tip.hidden = true;
       draw();
     }));
+    if (categoryPicker) {
+      categoryPicker.hidden = false;
+      categoryPicker.addEventListener('change', () => {
+        const hasSelection = visibleCategories().length > 0;
+        plot.hidden = !hasSelection;
+        emptySelection.hidden = hasSelection;
+        tip.hidden = true;
+        if (hasSelection) draw();
+      });
+    }
     canvas.addEventListener('pointermove', (event) => {
       if (!geometry) return;
       const {inset, xFor, yFor} = geometry;
@@ -166,12 +191,13 @@
       const point = points[index];
       const unit = fixedSeries ? 'sessions' : 'activities';
       const value = series === 'seconds' ? point.duration : `${point.activities} ${unit}`;
+      const selected = categoryTrend ? visibleCategories() : [];
       tip.textContent = categoryTrend
-        ? [point.label, ...categories.map((category, i) => `${category.name}: ${point.values[i].duration}`)].join('\n')
+        ? [point.label, ...selected.map((category) => `${category.name}: ${point.values[category.index].duration}`)].join('\n')
         : `${point.label} · ${value}`;
       tip.hidden = false;
       tip.style.left = `${Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, xFor(index) - tip.offsetWidth / 2))}px`;
-      const seconds = categoryTrend ? Math.max(...point.values.map((entry) => entry.seconds)) : point[series];
+      const seconds = categoryTrend ? selected.reduce((max, category) => Math.max(max, point.values[category.index].seconds), 0) : point[series];
       const y = canvas.offsetTop + yFor(seconds);
       tip.style.top = `${Math.max(0, y - tip.offsetHeight - 6)}px`;
     });

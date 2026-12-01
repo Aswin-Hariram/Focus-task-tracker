@@ -19,12 +19,21 @@
 
     <section class="surface analytics-panel" aria-labelledby="analytics-category-trend" data-analytics-trend data-category-trend>
       <header class="analytics-panel-header">
-        <div><h2 id="analytics-category-trend">Category trend</h2><p>Worked time for your top three categories</p></div>
-        <ul class="analytics-category-legend">
-          <li th:each="item : ${categories.trendSeries}" th:data-category-name="${item.name}" th:data-category-color="${item.color}"
-              th:style="|--analytics-slice:${item.color}|"><i aria-hidden="true"></i><span th:text="${item.name}">Category</span></li>
-        </ul>
+        <div><h2 id="analytics-category-trend">Category trend</h2><p>Compare worked time by category</p></div>
       </header>
+      <fieldset class="analytics-category-picker" hidden th:unless="${categories.trendSeries.isEmpty()}">
+        <legend class="visually-hidden">Categories shown in the trend</legend>
+        <ul class="analytics-category-legend">
+          <li th:each="item : ${categories.trendSeries}">
+            <label th:style="|--analytics-slice:${item.color}|">
+              <input type="checkbox" class="form-check-input" checked
+                     th:data-category-name="${item.name}" th:data-category-color="${item.color}">
+              <i aria-hidden="true"></i><span th:text="${item.name}">Category</span>
+            </label>
+          </li>
+        </ul>
+      </fieldset>
+      <p class="analytics-empty" data-category-selection-empty hidden>Select a category to show its line.</p>
       <p class="analytics-empty" th:if="${categories.trend.isEmpty()}">No worked time to plot.</p>
       <div class="analytics-trend" hidden>
         <canvas aria-hidden="true"></canvas>

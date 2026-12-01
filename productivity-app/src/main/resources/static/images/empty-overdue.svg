@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180" role="img" aria-labelledby="title"><title id="title">All tasks are up to date</title><g fill="#8bd59d" opacity=".85"><ellipse cx="55" cy="124" rx="11" ry="23" transform="rotate(-45 55 124)"/><ellipse cx="42" cy="105" rx="7" ry="16" transform="rotate(-35 42 105)"/><ellipse cx="184" cy="123" rx="11" ry="23" transform="rotate(45 184 123)"/><ellipse cx="199" cy="105" rx="7" ry="16" transform="rotate(35 199 105)"/></g><rect x="77" y="35" width="88" height="110" rx="11" fill="#f7fffb" stroke="#9bd9ca" stroke-width="4"/><rect x="101" y="27" width="40" height="16" rx="7" fill="#9bd9ca"/><circle cx="121" cy="29" r="5" fill="#f7fffb"/><g stroke="#76c5ae" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m94 69 6 6 10-12m10 7h27M94 94l6 6 10-12m10 7h27"/></g><circle cx="158" cy="135" r="22" fill="#22b96b"/><path d="m148 135 7 7 14-16" fill="none" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160"
+     fill="none" role="img" aria-label="No overdue tasks">
+  <circle cx="120" cy="78" r="65" fill="#eff6ff"/>
+  <circle cx="120" cy="78" r="54" stroke="#cbd5e1" stroke-dasharray="3 7"/>
+  <circle cx="120" cy="78" r="43" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+  <path d="M120 43V49 M155 78H149 M120 113V107 M85 78H91"
+        stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M120 54V78L137 89" stroke="#2563eb" stroke-width="3.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="120" cy="78" r="3.5" fill="#2563eb"/>
+  <circle cx="155" cy="111" r="22" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <path d="M145 111L152 118L165 104" stroke="#16a34a" stroke-width="3"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M53 45V57 M47 51H59 M183 37V49 M177 43H189"
+        stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+</svg>

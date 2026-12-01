@@ -261,8 +261,8 @@
             </div>
 
             <!-- Card Footer: Metadata and quick actions -->
-            <div class="task-card-footer d-flex justify-content-between align-items-center mt-3">
-              <div class="d-inline-flex align-items-center gap-2">
+            <div class="task-card-footer mt-3">
+              <div class="task-card-meta">
 
                 <!-- Due Date / Time -->
                 <span class="task-meta-item" th:classappend="${task.overdue} ? 'danger-text fw-semibold'" th:title="${task.deadline == null ? 'No deadline' : 'Due ' + #temporals.format(task.deadline, 'd MMM yyyy')}">
@@ -278,19 +278,9 @@
                   <span th:text="${task.formattedCompactTime}">0m</span>
                 </span>
 
-                <!-- Progress updates count badge -->
-                <span class="task-meta-item" data-board-progress-trigger
-                      th:classappend="${task.status.name() == 'IN_PROGRESS'} ? 'open-progress-modal-btn'"
-                      th:attr="role=${task.status.name() == 'IN_PROGRESS' ? 'button' : null},tabindex=${task.status.name() == 'IN_PROGRESS' ? 0 : null}"
-                      th:data-task-id="${task.id}"
-                      th:data-task-name="${task.name}"
-                      th:title="${task.progressUpdateCount + ' progress update(s)'}">
-                  <svg class="task-meta-icon"><use th:href="@{/images/icons.svg#message-square}"/></svg>
-                  <span class="progress-count-val" th:text="${task.progressUpdateCount}">0</span>
-                </span>
               </div>
 
-              <div class="d-inline-flex align-items-center gap-1">
+              <div class="task-card-actions">
                 <!-- Card Quick Timer Actions -->
                 <div class="card-timer-btn-group"
                      th:hidden="${task.status.name() != 'IN_PROGRESS'}">
@@ -318,7 +308,8 @@
                                                   {'IN_PROGRESS', 'In progress', 'hourglass', 'warning'},
                                                   {'COMPLETED', 'Complete', 'check', 'success'},
                                                   {'BLOCKED', 'Blocked/Closed', 'slash', 'danger'},
-                                                  {'', 'Progress update only', 'message-square', 'info'} } }">
+                                                  {'', 'Progress update only', 'message-square', 'info'} } }"
+                          th:data-board-status-option="${choice[0]}">
                         <button type="button" class="dropdown-item d-flex align-items-center gap-2 open-progress-modal-btn"
                                 th:data-progress-status="${choice[0]}">
                           <svg class="btn-icon progress-action-icon" th:data-progress-tone="${choice[3]}" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
@@ -333,7 +324,8 @@
                       <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock'},
                                                   {'IN_PROGRESS', 'In progress', 'hourglass'},
                                                   {'COMPLETED', 'Complete', 'check'},
-                                                  {'BLOCKED', 'Blocked/Closed', 'slash'} } }">
+                                                  {'BLOCKED', 'Blocked/Closed', 'slash'} } }"
+                          th:data-board-status-option="${choice[0]}">
                         <form method="post" th:action="@{/tasks/{id}/status(id=${task.id})}">
                           <input type="hidden" name="_csrf" th:value="${_csrf}">
                           <input type="hidden" name="status" th:value="${choice[0]}">
@@ -364,6 +356,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.17')}"></script>
+<script th:src="@{/js/board.js(v='1.0.18')}"></script>
 </body>
 </html>

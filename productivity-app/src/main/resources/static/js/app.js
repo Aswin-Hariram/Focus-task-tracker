@@ -121,26 +121,61 @@
       });
     });
   }
-  const toggles = document.querySelectorAll('[data-sidebar-toggle]');
-  const mobileSidebar = window.matchMedia('(max-width: 767.98px)');
-  const sidebarButton = document.querySelector('[data-sidebar-toggle][aria-expanded]');
-  const setOpen = (open) => {
-    if (!open && mobileSidebar.matches && sidebar?.contains(document.activeElement)) {
-      sidebarButton?.focus();
-    }
-    if (sidebar) sidebar.inert = mobileSidebar.matches && !open;
-    document.body.classList.toggle('sidebar-open', open);
-    toggles.forEach((toggle) => {
-      if (toggle.hasAttribute('aria-expanded')) toggle.setAttribute('aria-expanded', String(open));
+  const sidebarButton = document.querySelector('[data-sidebar-toggle]');
+  if (sidebar && sidebarButton) {
+    const root = document.documentElement;
+    const mobileSidebar = window.matchMedia('(max-width: 767.98px)');
+    const sidebarPreference = 'focus-sidebar-collapsed';
+    const isOpen = () => mobileSidebar.matches
+      ? document.body.classList.contains('sidebar-open')
+      : !root.classList.contains('sidebar-collapsed');
+
+    const syncSidebar = () => {
+      const open = isOpen();
+      if (!open && sidebar.contains(document.activeElement)) sidebarButton.focus();
+      sidebar.inert = !open;
+      sidebarButton.setAttribute('aria-expanded', String(open));
+      sidebarButton.setAttribute('aria-label', open ? 'Close sidebar' : 'Open sidebar');
+      sidebarButton.title = open ? 'Close sidebar' : 'Open sidebar';
+    };
+
+    const closeMobileSidebar = () => {
+      document.body.classList.remove('sidebar-open');
+      syncSidebar();
+    };
+
+    sidebarButton.addEventListener('click', () => {
+      if (mobileSidebar.matches) {
+        document.body.classList.toggle('sidebar-open');
+      } else {
+        const collapsed = root.classList.toggle('sidebar-collapsed');
+        try {
+          localStorage.setItem(sidebarPreference, String(collapsed));
+        } catch {
+          // The toggle still works for this page when storage is unavailable.
+        }
+      }
+      syncSidebar();
+      if (mobileSidebar.matches && isOpen()) sidebar.querySelector('[data-sidebar-close]')?.focus();
     });
-  };
-  setOpen(false);
-  mobileSidebar.addEventListener('change', () => setOpen(false));
-  toggles.forEach((toggle) => toggle.addEventListener('click', () => setOpen(!document.body.classList.contains('sidebar-open'))));
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setOpen(false); });
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) setOpen(false);
-  });
+    document.querySelectorAll('[data-sidebar-close]').forEach((button) => {
+      button.addEventListener('click', closeMobileSidebar);
+    });
+    mobileSidebar.addEventListener('change', closeMobileSidebar);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && mobileSidebar.matches && isOpen()) closeMobileSidebar();
+    });
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      try {
+        root.classList.toggle('sidebar-collapsed', localStorage.getItem(sidebarPreference) === 'true');
+      } catch {
+        // Keep the current preference when storage is unavailable.
+      }
+      closeMobileSidebar();
+    });
+    syncSidebar();
+  }
 
   const currentSidebarLink = sidebar?.querySelector('a.active');
   if (currentSidebarLink) {
@@ -564,57 +599,6 @@
     if (openingWeek) monthCalendar.scrollTop = openingWeek.offsetTop;
   };
   scrollDashboardCalendar();
-
-  // Dashboard Calendar Navigation without full page refresh
-  document.addEventListener('click', async (event) => {
-    const link = event.target.closest('.week-strip-card a.week-day-number, .week-strip-card a.week-nav-btn, .week-strip-header a[title="Go to today"], .week-strip-card a.week-month-chip, .week-strip-card a.week-month-today-btn');
-    if (!link) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-
-    const href = link.getAttribute('href');
-    if (!href || (!href.startsWith('/dashboard') && !href.startsWith('/?') && href !== '/')) return;
-
-    // Close month dropdown if open
-    const dropdownToggle = document.getElementById('dashboardMonthPicker');
-    if (dropdownToggle && window.bootstrap?.Dropdown) {
-      bootstrap.Dropdown.getInstance(dropdownToggle)?.hide();
-    }
-
-    event.preventDefault();
-    try {
-      const response = await fetch(href, {
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-      });
-      if (!response.ok) {
-        window.location.href = href;
-        return;
-      }
-      const html = await response.text();
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-
-      const newWeekCard = doc.querySelector('.week-strip-card');
-      const newMetrics = doc.querySelector('.dashboard-metrics-grid');
-      const newTodaysWork = doc.querySelector('.todays-work-card');
-
-      const currentWeekCard = document.querySelector('.week-strip-card');
-      const currentMetrics = document.querySelector('.dashboard-metrics-grid');
-      const currentTodaysWork = document.querySelector('.todays-work-card');
-
-      if (newWeekCard && currentWeekCard) currentWeekCard.outerHTML = newWeekCard.outerHTML;
-      if (newMetrics && currentMetrics) currentMetrics.outerHTML = newMetrics.outerHTML;
-      if (newTodaysWork && currentTodaysWork) currentTodaysWork.outerHTML = newTodaysWork.outerHTML;
-
-      const newPicker = document.querySelector('.week-month-picker');
-      if (newPicker) {
-        renderDashboardYears(newPicker);
-      }
-
-      window.history.pushState({ path: href }, '', href);
-      scrollDashboardCalendar();
-    } catch (err) {
-      window.location.href = href;
-    }
-  });
 
   // Dashboard Calendar Month & Year Picker Functions
   const updateDashboardMonthChips = (picker, year) => {
@@ -1505,7 +1489,7 @@
         form.dataset.confirmed = 'true';
         const action = form.getAttribute('action') || '';
         const row = form.closest('tr');
-        if (action.match(/\/tasks\/\d+\/delete$/) && row) {
+        if (action.match(/\/tasks\/\d+\/delete$/) && row && !row.closest('#dashboardTaskList')) {
           const taskId = action.match(/\/tasks\/(\d+)\/delete$/)[1];
           const taskName = row.querySelector('.tasks-name a, .task-title-link')?.textContent?.trim() || 'Task';
           const csrf = form.querySelector('input[name="_csrf"]')?.value || csrfToken;
@@ -1692,47 +1676,57 @@
     applyTheme(localStorage.getItem(THEME_KEY) || 'auto');
   }
 
-  const eveningPrompt = document.getElementById('eveningThemePrompt');
-  if (eveningPrompt && window.bootstrap?.Modal) {
-    const promptKey = 'focus-evening-theme-prompt';
-    const modal = bootstrap.Modal.getOrCreateInstance(eveningPrompt);
-    let shownDay;
-    let previousFocus;
+  const themePromptChecks = [];
+  if (window.bootstrap?.Modal) {
+    document.querySelectorAll('[data-theme-prompt]').forEach((prompt) => {
+      const period = prompt.dataset.themePrompt;
+      const applyButton = prompt.querySelector('[data-theme-prompt-apply]');
+      const target = applyButton.dataset.themePromptApply;
+      const promptKey = `focus-${period}-theme-prompt`;
+      const modal = bootstrap.Modal.getOrCreateInstance(prompt);
+      let shownDay;
+      let previousFocus;
 
-    const showEveningPrompt = () => {
-      const now = new Date();
-      if (document.hidden || now.getHours() < 18 || document.documentElement.dataset.theme !== 'light'
-          || document.querySelector('.modal.show, dialog[open]')) return;
+      function showPrompt() {
+        const now = new Date();
+        const hour = now.getHours();
+        const inPromptWindow = period === 'morning' ? hour >= 5 && hour < 12 : hour >= 18;
+        if (document.hidden || !inPromptWindow || document.documentElement.dataset.theme === target
+            || document.querySelector('.modal.show, dialog[open]')) return;
 
-      const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-      if (shownDay === today) return;
-      try {
-        if (localStorage.getItem(promptKey) === today) return;
-        localStorage.setItem(promptKey, today);
-      } catch {
-        // Still limit the prompt to once per day while this page is open.
+        const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+        if (shownDay === today) return;
+        try {
+          if (localStorage.getItem(promptKey) === today) return;
+          localStorage.setItem(promptKey, today);
+        } catch {
+          // Still limit the prompt to once per day while this page is open.
+        }
+        shownDay = today;
+        previousFocus = document.activeElement;
+        modal.show();
       }
-      shownDay = today;
-      previousFocus = document.activeElement;
-      modal.show();
-    };
 
-    const checkEveningPrompt = () => {
-      if (navigator.locks) {
-        navigator.locks.request(promptKey, showEveningPrompt).catch(showEveningPrompt);
-      } else {
-        showEveningPrompt();
-      }
-    };
-    eveningPrompt.querySelector('[data-evening-theme-dark]').addEventListener('click', () => setTheme('dark'));
-    eveningPrompt.addEventListener('hidden.bs.modal', () => {
-      const focusTarget = previousFocus === document.body ? document.querySelector('[data-theme-toggle]') : previousFocus;
-      focusTarget?.focus();
+      themePromptChecks.push(() => {
+        if (navigator.locks) {
+          navigator.locks.request(promptKey, showPrompt).catch(showPrompt);
+        } else {
+          showPrompt();
+        }
+      });
+      applyButton.addEventListener('click', () => setTheme(target));
+      prompt.addEventListener('hidden.bs.modal', () => {
+        const focusTarget = previousFocus === document.body ? document.querySelector('[data-theme-toggle]') : previousFocus;
+        focusTarget?.focus();
+      });
     });
-    document.addEventListener('visibilitychange', checkEveningPrompt);
-    window.addEventListener('focus', checkEveningPrompt);
-    window.setInterval(checkEveningPrompt, 30000);
-    checkEveningPrompt();
+  }
+  if (themePromptChecks.length) {
+    const checkThemePrompts = () => themePromptChecks.forEach((check) => check());
+    document.addEventListener('visibilitychange', checkThemePrompts);
+    window.addEventListener('focus', checkThemePrompts);
+    window.setInterval(checkThemePrompts, 30000);
+    checkThemePrompts();
   }
 
   const searchInput = document.querySelector('#topbarSearchInput');
@@ -2477,169 +2471,159 @@
     modal.show();
   };
 
-  // Dashboard Task Checkbox Toggle
-  document.addEventListener('click', async (event) => {
-    const btn = event.target.closest('.todays-task-list .task-check-btn');
-    if (!btn) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const taskId = btn.dataset.taskId;
-    const currentStatus = btn.dataset.status;
-    const isCompleted = currentStatus === 'COMPLETED';
+  const dashboardTaskList = document.getElementById('dashboardTaskList');
+  const dashboardRows = [...(dashboardTaskList?.querySelectorAll('tbody tr') ?? [])];
+  const dashboardPageSize = document.getElementById('dashboardPageSize');
+  const dashboardPrevPage = document.getElementById('dashboardPrevPage');
+  const dashboardNextPage = document.getElementById('dashboardNextPage');
+  let dashboardPage = 0;
 
-      if (!isCompleted) {
-        const row = btn.closest('.task-row');
-        const taskName = row?.querySelector('.task-row-title')?.textContent?.trim() || 'Task';
-        window.promptTaskCompletion({
-          taskId,
-          taskName,
-          onComplete: async (formData) => {
-            btn.classList.add('checked');
-            row?.classList.add('is-completed');
-            btn.dataset.status = 'COMPLETED';
-            if (row) row.dataset.status = 'COMPLETED';
-            const pillCol = row?.querySelector('.task-pill-col');
-            if (pillCol) pillCol.innerHTML = '<span class="status-pill status-COMPLETED">Completed</span>';
-            const completedMetricVal = document.querySelector('.metric-card-green .metric-card-value');
-            if (completedMetricVal) {
-              const currentVal = parseInt(completedMetricVal.textContent.trim() || '0', 10);
-              completedMetricVal.textContent = String(currentVal + 1);
-            }
+  function dashboardVisibleRows() {
+    return dashboardRows.filter((row) => row.dataset.removed !== 'true');
+  }
 
-            try {
-              const resp = await window.sendFocusUpload(`/tasks/${taskId}/status`, formData);
-              if (!resp.ok) {
-                btn.classList.remove('checked');
-                row?.classList.remove('is-completed');
-                btn.dataset.status = currentStatus;
-                if (row) row.dataset.status = currentStatus;
-                if (pillCol) pillCol.innerHTML = '<span class="status-pill status-IN_PROGRESS">In progress</span>';
-                if (window.showToast) window.showToast('Could not complete task', 'error');
-              } else {
-                if (window.showToast) {
-                  window.showToast(`Task "${taskName}" marked as completed`, 'success', {
-                    actionText: 'Undo',
-                    onAction: async () => {
-                      const revertForm = new URLSearchParams();
-                      revertForm.append('status', currentStatus || 'IN_PROGRESS');
-                      if (csrfToken) revertForm.append('_csrf', csrfToken);
+  function renderDashboardPage() {
+    const rows = dashboardVisibleRows();
+    const pageSize = Number(dashboardPageSize.value);
+    const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+    dashboardPage = Math.min(dashboardPage, pageCount - 1);
+    const start = dashboardPage * pageSize;
+    const end = Math.min(start + pageSize, rows.length);
+    const pageRows = new Set(rows.slice(start, end));
 
-                      const revertResp = await fetch(`/board/tasks/${taskId}/move`, {
-                        method: 'POST',
-                        headers: {
-                          'Content-Type': 'application/x-www-form-urlencoded',
-                          'X-CSRF-TOKEN': csrfToken || ''
-                        },
-                        body: revertForm.toString()
-                      });
+    dashboardRows.forEach((row) => { row.hidden = !pageRows.has(row); });
+    dashboardTaskList.querySelector('.table-responsive').hidden = rows.length === 0;
+    dashboardTaskList.querySelector('.tasks-pagination').hidden = rows.length === 0;
+    document.getElementById('dashboardEmptyState').hidden = rows.length > 0;
+    document.getElementById('dashboardTaskRange').textContent =
+      `Showing ${start + 1}–${end} of ${rows.length} tasks`;
+    dashboardPrevPage.hidden = dashboardNextPage.hidden = pageCount === 1;
+    dashboardPrevPage.disabled = dashboardPage === 0;
+    dashboardNextPage.disabled = dashboardPage === pageCount - 1;
+  }
 
-                      if (revertResp.ok) {
-                        btn.classList.remove('checked');
-                        row?.classList.remove('is-completed');
-                        btn.dataset.status = currentStatus || 'IN_PROGRESS';
-                        if (row) row.dataset.status = currentStatus || 'IN_PROGRESS';
-                        if (pillCol) {
-                          const isYetToStart = (currentStatus === 'YET_TO_START');
-                          pillCol.innerHTML = `<span class="status-pill status-${isYetToStart ? 'YET_TO_START' : 'IN_PROGRESS'}">${isYetToStart ? 'Yet to start' : 'In progress'}</span>`;
-                        }
-                        const completedMetricVal = document.querySelector('.metric-card-green .metric-card-value');
-                        if (completedMetricVal) {
-                          const currentVal = parseInt(completedMetricVal.textContent.trim() || '0', 10);
-                          completedMetricVal.textContent = String(Math.max(0, currentVal - 1));
-                        }
-                        window.showToast(`Task "${taskName}" reopened`, 'success');
-                      } else {
-                        window.showToast('Could not undo task completion', 'error');
-                      }
-                    }
-                  });
-                }
-              }
-            } catch (e) {
-              btn.classList.remove('checked');
-              row?.classList.remove('is-completed');
-              btn.dataset.status = currentStatus;
-              if (row) row.dataset.status = currentStatus;
-              if (pillCol) pillCol.innerHTML = '<span class="status-pill status-IN_PROGRESS">In progress</span>';
-              if (window.showToast) window.showToast('Could not complete task', 'error');
-            }
-          }
-        });
-        return;
-      }
-
-      // Reopening task (COMPLETED -> IN_PROGRESS)
-      const row = btn.closest('.task-row');
-      btn.classList.remove('checked');
-      row?.classList.remove('is-completed');
-      btn.dataset.status = 'IN_PROGRESS';
-      if (row) row.dataset.status = 'IN_PROGRESS';
-      const pillCol = row?.querySelector('.task-pill-col');
-      if (pillCol) pillCol.innerHTML = '<span class="status-pill status-IN_PROGRESS">In progress</span>';
-
-      try {
-        const formData = new URLSearchParams();
-        formData.append('status', 'IN_PROGRESS');
-        if (csrfToken) formData.append('_csrf', csrfToken);
-
-        const resp = await fetch(`/board/tasks/${taskId}/move`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'X-CSRF-TOKEN': csrfToken || ''
-          },
-          body: formData.toString()
-        });
-
-        if (!resp.ok) {
-          btn.classList.add('checked');
-          row?.classList.add('is-completed');
-          btn.dataset.status = currentStatus;
-          if (row) row.dataset.status = currentStatus;
-          if (pillCol) pillCol.innerHTML = '<span class="status-pill status-COMPLETED">Completed</span>';
-          if (window.showToast) window.showToast('Could not reopen task', 'error');
-        } else {
-          const taskName = row?.querySelector('.task-row-title')?.textContent?.trim() || 'Task';
-          if (window.showToast) {
-            window.showToast(`Task "${taskName}" reopened`, 'success', {
-              actionText: 'Undo',
-              onAction: async () => {
-                const revertForm = new URLSearchParams();
-                revertForm.append('status', 'COMPLETED');
-                if (csrfToken) revertForm.append('_csrf', csrfToken);
-
-                const revertResp = await fetch(`/board/tasks/${taskId}/move`, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-CSRF-TOKEN': csrfToken || ''
-                  },
-                  body: revertForm.toString()
-                });
-
-                if (revertResp.ok) {
-                  btn.classList.add('checked');
-                  row?.classList.add('is-completed');
-                  btn.dataset.status = 'COMPLETED';
-                  if (row) row.dataset.status = 'COMPLETED';
-                  if (pillCol) pillCol.innerHTML = '<span class="status-pill status-COMPLETED">Completed</span>';
-                  window.showToast(`Task "${taskName}" marked as completed`, 'success');
-                } else {
-                  window.showToast('Could not undo task reopen', 'error');
-                }
-              }
-            });
-          }
-        }
-      } catch (e) {
-        btn.classList.add('checked');
-        row?.classList.add('is-completed');
-        btn.dataset.status = currentStatus;
-        if (row) row.dataset.status = currentStatus;
-        if (pillCol) pillCol.innerHTML = '<span class="status-pill status-COMPLETED">Completed</span>';
-        if (window.showToast) window.showToast('Could not reopen task', 'error');
-      }
+  if (dashboardPageSize) {
+    dashboardTaskList.querySelectorAll('[data-bs-toggle="dropdown"]').forEach((toggle) => {
+      window.bootstrap.Dropdown.getOrCreateInstance(toggle, {
+        popperConfig: (config) => ({ ...config, strategy: 'fixed' })
+      });
     });
+    document.getElementById('dashboardPaginationControls').hidden = false;
+    dashboardPageSize.addEventListener('change', () => {
+      dashboardPage = 0;
+      renderDashboardPage();
+    });
+    dashboardPrevPage.addEventListener('click', () => {
+      dashboardPage -= 1;
+      renderDashboardPage();
+    });
+    dashboardNextPage.addEventListener('click', () => {
+      dashboardPage += 1;
+      renderDashboardPage();
+    });
+    renderDashboardPage();
+  }
+
+  let completionRefresh;
+  async function refreshDashboardCompletion() {
+    completionRefresh?.abort();
+    const controller = new AbortController();
+    completionRefresh = controller;
+    try {
+      const response = await fetch(window.location.href, { signal: controller.signal, cache: 'no-store' });
+      if (!response.ok || controller.signal.aborted) return;
+      const html = await response.text();
+      if (controller.signal.aborted) return;
+      const updated = new DOMParser().parseFromString(html, 'text/html').querySelector('.completion-card');
+      if (updated) document.querySelector('.completion-card')?.replaceWith(updated);
+    } catch {
+      // The row and the completion totals have already been updated locally.
+    }
+  }
+
+  dashboardTaskList?.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-dashboard-toggle-status]');
+    if (!btn || btn.disabled) return;
+
+    const row = btn.closest('tr');
+    const taskId = row.dataset.taskId;
+    const taskName = row.querySelector('.tasks-name a').textContent.trim();
+    const previousStatus = row.dataset.status;
+    const nextStatus = previousStatus === 'COMPLETED' ? 'IN_PROGRESS' : 'COMPLETED';
+    const statusPill = row.querySelector('.status-pill');
+    const previousLabel = statusPill.textContent;
+    const progress = row.querySelector('.tasks-progress progress');
+    const progressLabel = row.querySelector('.tasks-progress span');
+    const previousProgress = progress.value;
+
+    function updateRow(status) {
+      const completed = status === 'COMPLETED';
+      const percent = status === previousStatus ? previousProgress : completed ? 100 : 50;
+      row.dataset.status = status;
+      row.dataset.removed = row.dataset.plannedForDate !== 'true'
+        && !(completed && dashboardTaskList.dataset.isToday === 'true');
+      statusPill.className = `status-pill status-${status}`;
+      statusPill.textContent = status === previousStatus ? previousLabel : completed ? 'Completed' : 'In progress';
+      btn.textContent = completed ? 'Reopen task' : 'Mark completed';
+      progress.value = percent;
+      progress.classList.toggle('is-completed', completed);
+      progressLabel.textContent = `${percent}%`;
+      renderDashboardPage();
+
+      const rows = dashboardVisibleRows();
+      const completedCount = rows.filter((taskRow) => taskRow.dataset.status === 'COMPLETED').length;
+      const activeCount = rows.filter((taskRow) => taskRow.dataset.status === 'IN_PROGRESS').length;
+      const completedMetric = document.querySelector('.metric-card-green .metric-card-value');
+      if (completedMetric) completedMetric.textContent = completedCount;
+
+      const card = document.querySelector('.completion-card');
+      if (!card) return;
+      const rate = rows.length ? Math.round(completedCount * 100 / rows.length) : 0;
+      const activeRate = rows.length ? Math.min(100 - rate, Math.round(activeCount * 100 / rows.length)) : 0;
+      card.querySelector('.completion-rate-value').textContent = `${rate}%`;
+      card.querySelector('.progress-track').setAttribute('aria-valuenow', rate);
+      card.querySelector('.progress-fill-green').style.flexBasis = `${rate}%`;
+      card.querySelector('.completion-fill-active').style.flexBasis = `${activeRate}%`;
+      card.querySelector('[data-completion-count="completed"]').textContent = completedCount;
+      card.querySelector('[data-completion-count="active"]').textContent = activeCount;
+      card.querySelector('[data-completion-count="remaining"]').textContent = rows.length - completedCount - activeCount;
+      refreshDashboardCompletion();
+    }
+
+    async function saveStatus(status, formData = new FormData(), offerUndo = false) {
+      btn.disabled = true;
+      formData.set('status', status);
+      if (csrfToken) formData.set('_csrf', csrfToken);
+      try {
+        const response = await window.sendFocusUpload(`/tasks/${taskId}/status`, formData);
+        if (!response.ok) throw new Error('Task status update failed');
+        updateRow(status);
+        const message = status === 'COMPLETED' ? 'marked as completed' : 'updated';
+        window.showToast?.(`Task "${taskName}" ${message}`, 'success', offerUndo ? {
+          actionText: 'Undo',
+          onAction: () => {
+            if (!btn.disabled && row.dataset.status === status) {
+              return saveStatus(previousStatus);
+            }
+          }
+        } : {});
+      } catch {
+        window.showToast?.('Could not update task status', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    if (nextStatus === 'COMPLETED') {
+      window.promptTaskCompletion({
+        taskId,
+        taskName,
+        onComplete: (formData) => saveStatus(nextStatus, formData, true)
+      });
+    } else {
+      saveStatus(nextStatus, new FormData(), true);
+    }
+  });
 
   // ==========================================================
   // Global Topbar Active Timer Manager

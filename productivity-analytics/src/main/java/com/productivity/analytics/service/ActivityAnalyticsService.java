@@ -176,7 +176,7 @@ public class ActivityAnalyticsService {
             }
         }
 
-        List<CategoryFocus> trendSeries = focus.stream().limit(3).toList();
+        List<CategoryFocus> trendSeries = List.copyOf(focus);
         var trend = new ArrayList<CategoryPoint>();
         long days = ChronoUnit.DAYS.between(start, end) + 1;
         for (LocalDate date = start; !trendSeries.isEmpty() && !date.isAfter(end); ) {

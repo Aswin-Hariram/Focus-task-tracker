@@ -181,12 +181,12 @@
               <p class="history-event-transition" th:if="${item.previousStatus != null}" th:text="${'From ' + item.previousStatus.label}"></p>
               <p class="history-event-transition" th:if="${item.action?.name() == 'SESSION' and item.sessionStartedAt != null}"
                  th:text="${#temporals.format(item.sessionStartedAt, 'hh:mm a') + ' – ' + #temporals.format(item.occurredAt, 'hh:mm a')}"></p>
-              <p class="history-event-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}"></p>
             </div>
             <time class="history-task-event-time" th:datetime="${item.occurredAt}">
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
               <span th:text="${#temporals.format(item.occurredAt, 'd MMM, hh:mm a')}">22 Nov, 10:24 AM</span>
             </time>
+            <p class="history-event-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}"></p>
           </li>
         </ol>
         <dl class="history-details" th:if="${tab == 'details'}">

@@ -39,14 +39,14 @@
       </div>
       <div class="surface-body">
         <div class="mb-4">
-          <div class="d-flex justify-content-between align-items-center mb-1">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <label class="form-label small fw-semibold text-secondary mb-0" for="primaryShareInput">Primary Share URL</label>
-            <div class="btn-group btn-group-sm" role="group" aria-label="URL variant">
+            <div class="btn-group btn-group-sm workspace-button-group" role="group" aria-label="URL variant">
               <button type="button" class="btn btn-outline-secondary btn-sm active" id="btnUrlHost" onclick="setUrlMode('host')">Browser Host</button>
               <button type="button" class="btn btn-outline-secondary btn-sm" id="btnUrlLan" onclick="setUrlMode('lan')" th:if="${lanUrl != null}">Local Network (LAN)</button>
             </div>
           </div>
-          <div class="input-group input-group-lg">
+          <div class="input-group input-group-lg workspace-share-url">
             <span class="input-group-text bg-body-tertiary text-secondary">
               <svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg>
             </span>
