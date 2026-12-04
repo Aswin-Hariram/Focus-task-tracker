@@ -236,7 +236,27 @@
               <span th:text="${task.category.name}">Category</span>
             </span>
           </div>
-          <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span>
+          <div class="d-flex align-items-center gap-1">
+            <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span>
+            <div class="dropdown">
+              <button class="tasks-actions" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport"
+                      aria-expanded="false" th:attr="aria-label=|Actions for ${task.name}|">⋯</button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <li><a class="dropdown-item" th:href="@{/tasks/{id}(id=${task.id})}">
+                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg> View task
+                </a></li>
+                <li><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
+                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit task
+                </a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                  <button type="button" class="dropdown-item text-warning-emphasis js-unstar-action" th:data-task-id="${task.id}">
+                    <svg aria-hidden="true"><use th:href="@{/images/icons.svg#star}"/></svg> Remove star
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
         </div>
         <a class="starred-card-title" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task</a>
         <p class="starred-card-desc" th:if="${!#strings.isEmpty(task.description)}" th:text="${task.description}">Description</p>

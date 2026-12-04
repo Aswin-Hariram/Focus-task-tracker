@@ -847,15 +847,7 @@
     return 'FILE';
   };
 
-  document.querySelectorAll('.timeline-file-chip').forEach((chip) => {
-    const type = getFileBadge({ name: chip.dataset.filename, type: chip.dataset.contentType });
-    chip.dataset.fileType = type;
-    const icon = chip.querySelector('.timeline-file-badge use');
-    const symbol = { XLS: 'grid', CSV: 'grid', IMG: 'image', ZIP: 'inbox' }[type] || 'file-text';
-    icon.setAttribute('href', icon.getAttribute('href').replace(/#.*$/, '#' + symbol));
-  });
-
-  document.querySelectorAll('.task-editor-file-type').forEach((badge) => {
+  const renderStoredFileBadges = (root) => root.querySelectorAll('.task-editor-file-type').forEach((badge) => {
     const filename = badge.dataset.filename || '';
     const contentType = badge.dataset.contentType || '';
     const type = getFileBadge({ name: filename, type: contentType });
@@ -867,6 +859,9 @@
       if (text) text.textContent = type;
     }
   });
+
+  renderStoredFileBadges(document);
+  document.addEventListener('history:panel-updated', (event) => renderStoredFileBadges(event.target));
 
   if (typeof DataTransfer === 'function') {
     document.querySelectorAll('[data-supporting-files]').forEach((picker) => {
@@ -899,7 +894,19 @@
           row.querySelector('.supporting-file-name').textContent = file.name;
           row.querySelector('.supporting-file-size').textContent = formatFileSize(file.size) + (input.id === 'attachmentFile' ? ' · Added just now' : '');
           const remove = row.querySelector('.supporting-file-remove');
-          addSelectedPreview(file, remove);
+          const download = row.querySelector('.board-draft-download');
+          addSelectedPreview(file, download || remove);
+          if (download) {
+            download.setAttribute('aria-label', `Download ${file.name}`);
+            download.addEventListener('click', () => {
+              const link = document.createElement('a');
+              const url = URL.createObjectURL(file);
+              link.href = url;
+              link.download = file.name;
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            });
+          }
           remove.setAttribute('aria-label', `Remove ${file.name}`);
           remove.addEventListener('click', () => {
             setFiles(selected.filter((_, fileIndex) => fileIndex !== index));
@@ -1469,100 +1476,99 @@
     variant: 'unstar'
   });
 
-  document.querySelectorAll('[data-confirm]').forEach((form) => {
-    form.addEventListener('submit', async (event) => {
-      if (form.dataset.confirmed === 'true') return;
-      event.preventDefault();
-      const message = form.dataset.confirm;
-      const lower = message.toLowerCase();
-      const isDel = lower.includes('delete') || lower.includes('permanently') || lower.includes('remove');
-      const isMod = lower.includes('modify') || lower.includes('save') || lower.includes('changes') || lower.includes('update') || lower.includes('edit');
+  document.addEventListener('submit', async (event) => {
+    const form = event.target;
+    if (!form.matches('[data-confirm]') || form.dataset.confirmed === 'true') return;
+    event.preventDefault();
+    const message = form.dataset.confirm;
+    const lower = message.toLowerCase();
+    const isDel = lower.includes('delete') || lower.includes('permanently') || lower.includes('remove');
+    const isMod = lower.includes('modify') || lower.includes('save') || lower.includes('changes') || lower.includes('update') || lower.includes('edit');
 
-      let title = isDel ? 'Confirm Delete' : (isMod ? 'Confirm Modification' : 'Confirm Action');
-      const proceedLabel = isDel ? 'Delete' : (isMod ? 'Save changes' : 'Proceed');
-      let isDestructive = isDel || lower.includes('replace') || lower.includes('restore');
+    let title = isDel ? 'Confirm Delete' : (isMod ? 'Confirm Modification' : 'Confirm Action');
+    const proceedLabel = isDel ? 'Delete' : (isMod ? 'Save changes' : 'Proceed');
+    let isDestructive = isDel || lower.includes('replace') || lower.includes('restore');
 
-      const confirmed = form.dataset.confirmVariant === 'unstar'
-        ? await window.focusConfirmUnstar()
-        : await window.focusConfirm({ title, message, proceedLabel, isDestructive });
-      if (confirmed) {
-        form.dataset.confirmed = 'true';
-        const action = form.getAttribute('action') || '';
-        const row = form.closest('tr');
-        if (action.match(/\/tasks\/\d+\/delete$/) && row && !row.closest('#dashboardTaskList')) {
-          const taskId = action.match(/\/tasks\/(\d+)\/delete$/)[1];
-          const taskName = row.querySelector('.tasks-name a, .task-title-link')?.textContent?.trim() || 'Task';
-          const csrf = form.querySelector('input[name="_csrf"]')?.value || csrfToken;
+    const confirmed = form.dataset.confirmVariant === 'unstar'
+      ? await window.focusConfirmUnstar()
+      : await window.focusConfirm({ title, message, proceedLabel, isDestructive });
+    if (confirmed) {
+      form.dataset.confirmed = 'true';
+      const action = form.getAttribute('action') || '';
+      const row = form.closest('tr');
+      if (action.match(/\/tasks\/\d+\/delete$/) && row && !row.closest('#dashboardTaskList')) {
+        const taskId = action.match(/\/tasks\/(\d+)\/delete$/)[1];
+        const taskName = row.querySelector('.tasks-name a, .task-title-link')?.textContent?.trim() || 'Task';
+        const csrf = form.querySelector('input[name="_csrf"]')?.value || csrfToken;
 
-          try {
-            const formData = new URLSearchParams();
-            if (csrf) formData.append('_csrf', csrf);
+        try {
+          const formData = new URLSearchParams();
+          if (csrf) formData.append('_csrf', csrf);
 
-            const res = await fetch(action, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/x-www-form-urlencoded',
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest',
-                'X-CSRF-TOKEN': csrf || ''
-              },
-              body: formData.toString()
-            });
+          const res = await fetch(action, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+              'X-CSRF-TOKEN': csrf || ''
+            },
+            body: formData.toString()
+          });
 
-            if (!res.ok) throw new Error('Delete failed');
+          if (!res.ok) throw new Error('Delete failed');
 
-            row.style.transition = 'opacity 180ms ease, transform 180ms ease';
-            row.style.opacity = '0';
-            row.style.transform = 'scaleY(0.8)';
-            setTimeout(() => { row.style.display = 'none'; }, 180);
+          row.style.transition = 'opacity 180ms ease, transform 180ms ease';
+          row.style.opacity = '0';
+          row.style.transform = 'scaleY(0.8)';
+          setTimeout(() => { row.style.display = 'none'; }, 180);
 
-            window.showToast(`Task "${taskName}" deleted`, 'success', {
-              actionText: 'Undo',
-              duration: 7000,
-              onAction: async () => {
+          window.showToast(`Task "${taskName}" deleted`, 'success', {
+            actionText: 'Undo',
+            duration: 7000,
+            onAction: async () => {
+              try {
+                const token = csrf || getCsrfToken();
+                const revertRes = await fetch(`/tasks/${taskId}/undo-delete`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': token || ''
+                  },
+                  body: token ? `_csrf=${encodeURIComponent(token)}` : ''
+                });
+
+                let data = null;
                 try {
-                  const token = csrf || getCsrfToken();
-                  const revertRes = await fetch(`/tasks/${taskId}/undo-delete`, {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/x-www-form-urlencoded',
-                      'Accept': 'application/json',
-                      'X-Requested-With': 'XMLHttpRequest',
-                      'X-CSRF-TOKEN': token || ''
-                    },
-                    body: token ? `_csrf=${encodeURIComponent(token)}` : ''
-                  });
+                  data = await revertRes.json();
+                } catch (_) {}
 
-                  let data = null;
-                  try {
-                    data = await revertRes.json();
-                  } catch (_) {}
-
-                  if (revertRes.ok && (data?.success !== false)) {
-                    window.showToast(data?.message || `Task "${taskName}" restored`, 'success');
-                    setTimeout(() => window.location.reload(), 600);
-                  } else {
-                    window.showToast(data?.message || 'Could not restore task', 'error');
-                  }
-                } catch (err) {
-                  console.error('Undo delete failed:', err);
-                  window.showToast('Could not restore task', 'error');
+                if (revertRes.ok && (data?.success !== false)) {
+                  window.showToast(data?.message || `Task "${taskName}" restored`, 'success');
+                  setTimeout(() => window.location.reload(), 600);
+                } else {
+                  window.showToast(data?.message || 'Could not restore task', 'error');
                 }
+              } catch (err) {
+                console.error('Undo delete failed:', err);
+                window.showToast('Could not restore task', 'error');
               }
-            });
-            return;
-          } catch (err) {
-            console.error('Delete task failed:', err);
-          }
-        }
-        if (form.requestSubmit) {
-          form.requestSubmit();
-        } else {
-          showFormUpload(form);
-          form.submit();
+            }
+          });
+          return;
+        } catch (err) {
+          console.error('Delete task failed:', err);
         }
       }
-    });
+      if (form.requestSubmit) {
+        form.requestSubmit();
+      } else {
+        showFormUpload(form);
+        form.submit();
+      }
+    }
   });
 
   // Discard modifications confirmation for edit forms
@@ -2105,7 +2111,7 @@
   });
 
   // Global Task Progress Update Modal Helper
-  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, onComplete, onCancel }) {
+  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardStatus, chooseStatus = false, opener, onComplete, onCancel }) {
     const modalEl = document.getElementById('progressUpdateModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       if (onComplete) onComplete(new FormData());
@@ -2179,6 +2185,13 @@
               csrfInput.name = '_csrf';
               csrfInput.value = csrf;
               deleteForm.appendChild(csrfInput);
+            }
+            if (redirectUrl) {
+              const returnInput = document.createElement('input');
+              returnInput.type = 'hidden';
+              returnInput.name = 'redirectUrl';
+              returnInput.value = redirectUrl;
+              deleteForm.appendChild(returnInput);
             }
             document.body.appendChild(deleteForm);
             deleteForm.submit();
@@ -2329,19 +2342,77 @@
       }
     };
     const logAction = progressActions[''];
-    const action = editUrl
-      ? { ...logAction, title: milestone ? 'Edit milestone' : 'Edit progress update', context: 'Editing timeline for', submit: 'Save changes' }
-      : progressActions[status] || logAction;
-    modalEl.dataset.progressTone = action.tone;
-    document.getElementById('progressModalStatus').value = status;
-    document.getElementById('progressModalTitle').textContent = action.title;
-    document.getElementById('progressModalContext').textContent = action.context;
-    document.getElementById('progressModalDetailsLabel').textContent = action.details;
-    document.getElementById('progressModalSubmitLabel').textContent = action.submit;
-    descInput.placeholder = action.placeholder;
-    const icon = document.getElementById('progressModalIcon');
-    const iconHref = icon.getAttribute('href').split('#')[0] + '#' + action.icon;
-    icon.setAttribute('href', iconHref);
+    const editingMilestone = Boolean(editUrl && milestone);
+    const milestoneAction = {
+      ...logAction,
+      title: 'Edit Milestone',
+      tone: 'primary',
+      context: 'Update progress, next steps, and resources for this task.',
+      placeholder: 'Describe the progress made or the next steps…',
+      submit: 'Save changes'
+    };
+    const editAction = { ...logAction, title: 'Edit progress update', context: 'Editing timeline for', submit: 'Save changes' };
+    const boardLabels = {
+      YET_TO_START: 'Yet to start', IN_PROGRESS: 'In progress',
+      COMPLETED: 'Completed', BLOCKED: 'Blocked/Closed'
+    };
+    modalEl.classList.toggle('board-status-dialog', Boolean(boardStatus));
+    const artwork = document.getElementById('boardStatusArt');
+    const intro = document.getElementById('boardStatusIntro');
+    const summary = document.getElementById('boardStatusSummary');
+    const options = document.getElementById('boardStatusOptions');
+    [artwork, intro, summary, document.getElementById('boardStatusWave'), document.getElementById('boardStatusClose')]
+      .forEach(element => { element.hidden = !boardStatus; });
+    options.hidden = options.disabled = !(boardStatus === 'COMPLETED' && status && status !== boardStatus);
+    const refreshBoardDate = () => {
+      document.getElementById('boardStatusDate').textContent = recordedAtInput.value.replace('T', ' ') || 'Not set';
+    };
+    if (boardStatus) {
+      const illustration = (status || 'progress').toLowerCase().replaceAll('_', '-');
+      artwork.src = new URL(`board-status-${illustration}.svg`, artwork.src);
+      intro.textContent = status === 'COMPLETED' ? 'Mark this task as completed and capture the final details.'
+        : status ? 'Update the task status and capture any details about the change.'
+        : 'Capture progress, next steps, and supporting materials.';
+      document.getElementById('boardStatusTask').textContent = taskName || `Task #${taskId}`;
+      const from = document.getElementById('boardStatusFrom');
+      const to = document.getElementById('boardStatusTo');
+      from.dataset.status = boardStatus;
+      from.textContent = boardLabels[boardStatus];
+      to.dataset.status = status;
+      to.textContent = boardLabels[status] || '';
+      to.hidden = document.getElementById('boardStatusArrow').hidden = !status;
+      refreshBoardDate();
+      recordedAtInput.addEventListener('input', refreshBoardDate);
+      recordedAtInput.addEventListener('change', refreshBoardDate);
+    }
+    const statusChoice = document.getElementById('progressModalStatusChoice');
+    document.getElementById('progressModalStatusPicker').hidden = !chooseStatus;
+    statusChoice.value = status;
+    const renderStatus = (nextStatus) => {
+      const action = editUrl ? (editingMilestone ? milestoneAction : editAction) : progressActions[nextStatus] || logAction;
+      descInput.maxLength = !editUrl && nextStatus === 'COMPLETED' ? 2000 : 3000;
+      modalEl.classList.toggle('progress-dialog-milestone', editingMilestone);
+      modalEl.dataset.progressTone = action.tone;
+      document.getElementById('progressModalStatus').value = nextStatus;
+      document.getElementById('progressModalTitle').textContent = action.title;
+      document.getElementById('progressModalContext').textContent = action.context;
+      document.getElementById('progressModalDetailsLabel').textContent = action.details;
+      document.getElementById('progressModalSubmitLabel').textContent = action.submit;
+      descInput.placeholder = action.placeholder;
+      const icon = document.getElementById('progressModalIcon');
+      const iconHref = icon.getAttribute('href').split('#')[0] + '#' + action.icon;
+      icon.setAttribute('href', iconHref);
+      descInput.setCustomValidity(descInput.value.length > descInput.maxLength
+        ? `Use ${descInput.maxLength.toLocaleString()} characters or fewer.` : '');
+      descInput.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const updateChosenStatus = () => renderStatus(statusChoice.value);
+    renderStatus(status);
+    if (chooseStatus) statusChoice.addEventListener('change', updateChosenStatus);
+    const clearDescriptionValidity = () => {
+      if (descInput.value.length <= descInput.maxLength) descInput.setCustomValidity('');
+    };
+    descInput.addEventListener('input', clearDescriptionValidity);
 
     const linksContainer = document.getElementById('progressModalLinksContainer');
     if (linksContainer) {
@@ -2390,6 +2461,13 @@
     const handleHidden = () => {
       form.removeEventListener('submit', handleSubmit);
       modalEl.removeEventListener('hidden.bs.modal', handleHidden);
+      statusChoice.removeEventListener('change', updateChosenStatus);
+      descInput.removeEventListener('input', clearDescriptionValidity);
+      if (boardStatus) {
+        recordedAtInput.removeEventListener('input', refreshBoardDate);
+        recordedAtInput.removeEventListener('change', refreshBoardDate);
+        opener?.focus();
+      }
       if (!isSubmitted && onCancel) {
         onCancel();
       }
@@ -2398,10 +2476,10 @@
     form.addEventListener('submit', handleSubmit);
     modalEl.addEventListener('hidden.bs.modal', handleHidden, { once: true });
 
-    if (editUrl) {
-      modalEl.addEventListener('shown.bs.modal', () => descInput.focus(), { once: true });
+    if (editUrl || boardStatus) {
+      modalEl.addEventListener('shown.bs.modal', () => (options.hidden ? descInput : options.querySelector('input:checked')).focus(), { once: true });
     }
-    modal.show();
+    modal.show(opener);
   };
 
   // Global Task Completion Modal Helper

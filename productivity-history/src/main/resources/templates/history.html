@@ -163,14 +163,30 @@
             <h2 id="history-task-name" th:text="${selected.taskName}">Task</h2>
             <span class="history-category"><i th:style="'--category-color:' + ${selected.categoryColor}"></i><span th:text="${selected.categoryName}">Work</span></span>
           </div>
-          <a th:unless="${deleted}" class="btn btn-outline-secondary btn-sm" th:href="@{/tasks/{id}(id=${selected.taskId})}">Open task</a>
+          <div th:unless="${deleted}" class="d-flex align-items-center gap-2 ms-auto">
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/tasks/{id}/edit(id=${selected.taskId})}">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit
+            </a>
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/tasks/{id}(id=${selected.taskId})}">Open task</a>
+          </div>
         </header>
         <nav class="history-panel-tabs" aria-label="Task information">
           <a th:each="item : ${ {'activity','details','related'} }"
              th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected.id},tab=${item},view=${view})} + '#history-task'"
              th:aria-current="${item == tab ? 'true' : null}" th:text="${#strings.capitalize(item)}">Activity</a>
         </nav>
-        <ol class="history-task-events" th:if="${tab == 'activity'}">
+        <div class="task-detail history-shared-timeline" data-timeline-root
+             th:if="${tab == 'activity' and taskTimeline != null}"
+             th:attr="data-storage-materials=@{/tasks/{id}/storage-materials(id=${task.id})},data-task-id=${task.id},data-task-name=${task.name},data-completed-at=${task.completedAt?.toString()},data-iteration=${task.iteration}">
+          <div class="history-shared-timeline-heading">
+            <h3>Progress timeline</h3>
+            <button class="btn btn-outline-secondary btn-sm" type="button" data-history-add-progress aria-haspopup="dialog">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Log status or progress
+            </button>
+          </div>
+          <div th:replace="~{fragments/task-timeline :: timelineContent}"></div>
+        </div>
+        <ol class="history-task-events" th:if="${tab == 'activity' and taskTimeline == null}">
           <li th:each="item : ${taskEvents}"
               th:classappend="${item.action}"
               th:data-timeline-status="${item.status?.name()}"
@@ -216,8 +232,11 @@
   </div>
 </main>
 
+<th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/history.js(v='1.1.9')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.18')}"></script>
+<script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
+<script th:src="@{/js/history.js(v='1.1.10')}"></script>
 
 
 </body>

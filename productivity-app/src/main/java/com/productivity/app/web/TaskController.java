@@ -10,8 +10,8 @@ import com.productivity.category.service.CategoryService;
 import com.productivity.core.security.SecurityUtils;
 import com.productivity.progress.entity.ProgressUpdate;
 import com.productivity.progress.service.ProgressService;
+import com.productivity.progress.service.TaskTimelineService;
 import com.productivity.task.entity.Task;
-import com.productivity.task.entity.TaskTimeLog;
 import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskActivity.Action;
 import com.productivity.task.repository.TaskActivityRepository;
@@ -21,17 +21,16 @@ import com.productivity.task.service.TaskService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 import org.springframework.core.io.Resource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
@@ -46,7 +45,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/tasks")
 public class TaskController {
     private static final int DEFAULT_PAGE_SIZE = 25;
-    private static final List<Integer> PAGE_SIZES = List.of(DEFAULT_PAGE_SIZE, 50, 100, 500);
+    private static final List<Integer> PAGE_SIZES = List.of(10, DEFAULT_PAGE_SIZE, 50, 100, 500);
 
     private final TaskService tasks;
     private final TaskSearch taskSearch;
@@ -55,10 +54,11 @@ public class TaskController {
     private final AttachmentService attachments;
     private final TaskActivityRepository activity;
     private final BackupService workspaceData;
+    private final TaskTimelineService taskTimelines;
 
     public TaskController(TaskService tasks, TaskSearch taskSearch, CategoryService categories, ProgressService progress,
                           AttachmentService attachments, TaskActivityRepository activity,
-                          BackupService workspaceData) {
+                          BackupService workspaceData, TaskTimelineService taskTimelines) {
         this.tasks = tasks;
         this.taskSearch = taskSearch;
         this.categories = categories;
@@ -66,6 +66,7 @@ public class TaskController {
         this.attachments = attachments;
         this.activity = activity;
         this.workspaceData = workspaceData;
+        this.taskTimelines = taskTimelines;
     }
 
     @GetMapping
@@ -260,163 +261,34 @@ public class TaskController {
 
     public record TaskLinkInput(String url, String label) {}
 
-    public record PastIterationView(int iterationNumber, java.time.LocalDateTime startedAt, java.time.LocalDateTime completedAt, String completionNote, java.util.List<ProgressUpdate> updates) {}
-
-    public record TimelineEntry(LocalDateTime time, String title, String icon, String tone,
-                                String description, ProgressUpdate update, String editPath, TaskStatus status) {}
-
-    public record TimelineWorkSessions(List<TaskTimeLog> sessions, String total) {}
+    @PostMapping("/{id}/notes")
+    public ResponseEntity<Void> saveNotes(@PathVariable Long id, @RequestParam String description) {
+        try {
+            tasks.updateDescription(id, description);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.noContent().build();
+    }
 
     @GetMapping("/{id}")
     public String detail(@PathVariable Long id, Model model) {
         model.addAttribute("pageTitle", "Task details");
         Task task = tasks.get(id);
         model.addAttribute("task", task);
+        model.addAttribute("maxDescriptionLength", Task.MAX_DESCRIPTION_LENGTH);
 
-        var allUpdates = progress.forTask(id);
-        List<TaskActivity> taskEvents = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id);
-        var linkedUpdates = taskEvents.stream().map(TaskActivity::getProgressUpdateId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, java.util.List<Attachment>> progressFiles = new LinkedHashMap<>();
-        Map<Long, List<ReferenceLink>> progressLinks = new LinkedHashMap<>();
-        allUpdates.forEach(update -> {
-            progressFiles.put(update.getId(), attachments.filesForProgress(update.getId()));
-            progressLinks.put(update.getId(), attachments.linksForProgress(update.getId()));
-        });
-
-        var storedIterations = tasks.iterationsForTask(id);
-        java.util.List<PastIterationView> pastHistory = new java.util.ArrayList<>();
-        for (int i = 1; i < task.getIteration(); i++) {
-            final int iterNum = i;
-            var stored = storedIterations.stream().filter(it -> it.getIterationNumber() == iterNum).findFirst().orElse(null);
-            var iterUpdates = allUpdates.stream()
-                    .filter(update -> update.getIteration() == iterNum && !linkedUpdates.contains(update.getId())).toList();
-            pastHistory.add(new PastIterationView(
-                    iterNum,
-                    stored != null ? stored.getStartedAt() : task.getCreatedAt(),
-                    stored != null ? stored.getCompletedAt() : null,
-                    stored != null ? stored.getCompletionNote() : null,
-                    iterUpdates
-            ));
-        }
-
-        var timelineUpdates = allUpdates.stream()
-                .filter(update -> update.getIteration() == task.getIteration() || linkedUpdates.contains(update.getId())).toList();
-        var timeline = taskTimeline(task, timelineUpdates, taskEvents);
-        var timeLogs = tasks.timeLogsForTask(id);
-        model.addAttribute("timeline", timeline);
-        model.addAttribute("timelineWorkSessions", timelineWorkSessions(timeline, timeLogs));
-        model.addAttribute("pastHistory", pastHistory);
-        model.addAttribute("progressFiles", progressFiles);
-        model.addAttribute("progressLinks", progressLinks);
+        var timeline = taskTimelines.forTask(task);
+        model.addAttribute("taskTimeline", timeline);
         model.addAttribute("progressForm", new ProgressUpdate());
         model.addAttribute("files", attachments.filesForTask(id));
         model.addAttribute("links", attachments.linksForTask(id));
         model.addAttribute("statuses", TaskStatus.values());
-        model.addAttribute("timeLogs", timeLogs);
+        model.addAttribute("timeLogs", timeline.timeLogs());
         long currentSession = task.getActiveSessionSeconds(LocalDateTime.now());
         model.addAttribute("timerCurrentDisplay", Task.formatTimerDigits(currentSession));
         model.addAttribute("timerTotalDisplay", Task.formatTimerDigits(task.getTotalTimeSpentSeconds() + currentSession));
         return "tasks/detail";
-    }
-
-    private Map<Integer, TimelineWorkSessions> timelineWorkSessions(List<TimelineEntry> timeline, List<TaskTimeLog> timeLogs) {
-        Map<Integer, List<TaskTimeLog>> grouped = new LinkedHashMap<>();
-        for (TaskTimeLog session : timeLogs) {
-            int position = 0;
-            for (TimelineEntry entry : timeline) {
-                boolean milestone = entry.status() != null || Action.CREATED.name().equals(entry.tone());
-                boolean completionDuringSession = entry.status() == TaskStatus.COMPLETED
-                        && session.getStartedAt().isBefore(entry.time());
-                if (milestone && !completionDuringSession && !entry.time().isAfter(session.getEndedAt())) break;
-                position++;
-            }
-            grouped.computeIfAbsent(position, unused -> new ArrayList<>()).add(session);
-        }
-        Map<Integer, TimelineWorkSessions> cards = new LinkedHashMap<>();
-        grouped.forEach((position, sessions) -> {
-            sessions.sort(Comparator.comparing(TaskTimeLog::getStartedAt));
-            long total = sessions.stream().mapToLong(TaskTimeLog::getDurationSeconds).sum();
-            cards.put(position, new TimelineWorkSessions(List.copyOf(sessions), Task.formatSeconds(total)));
-        });
-        return cards;
-    }
-
-    private List<TimelineEntry> taskTimeline(Task task, List<ProgressUpdate> updates, List<TaskActivity> events) {
-        List<TaskActivity> taskEvents = deduplicateTaskActivities(
-                events.stream().filter(event -> event.getAction() != Action.DELETED).toList());
-
-        List<TimelineEntry> timeline = new ArrayList<>();
-        Map<Long, ProgressUpdate> standaloneUpdates = new LinkedHashMap<>();
-        updates.forEach(update -> standaloneUpdates.put(update.getId(), update));
-        String progressPath = "/tasks/" + task.getId() + "/progress/";
-
-        for (TaskActivity event : taskEvents) {
-            String description = activityDescription(event);
-            ProgressUpdate update = standaloneUpdates.remove(event.getProgressUpdateId());
-            timeline.add(new TimelineEntry(event.getOccurredAt(), event.getSummary(), event.getAction().getIcon(),
-                    event.getAction().name(), update == null ? description : update.getDescription(), update,
-                    progressPath + "activity/" + event.getId() + "/edit",
-                    event.getAction() == Action.COMPLETED ? TaskStatus.COMPLETED
-                            : event.getAction() == Action.STATUS_CHANGED ? event.getStatus() : null));
-        }
-        if (task.getCreatedAt() != null
-                && taskEvents.stream().noneMatch(event -> event.getAction() == Action.CREATED)) {
-            timeline.add(new TimelineEntry(task.getCreatedAt(), Action.CREATED.getTitle(),
-                    Action.CREATED.getIcon(), Action.CREATED.name(), "Created in " + task.getCategory().getName(), null,
-                    progressPath + "event/CREATED/edit", null));
-        }
-        if (task.getCompletedAt() != null && taskEvents.stream().noneMatch(event ->
-                event.getAction() == Action.COMPLETED && event.getOccurredAt().equals(task.getCompletedAt()))) {
-            timeline.add(new TimelineEntry(task.getCompletedAt(), Action.COMPLETED.getTitle(),
-                    Action.COMPLETED.getIcon(), Action.COMPLETED.name(), task.getCompletionNote(), null,
-                    progressPath + "event/COMPLETED/edit", TaskStatus.COMPLETED));
-        }
-        for (ProgressUpdate update : standaloneUpdates.values()) {
-            timeline.add(new TimelineEntry(update.getRecordedAt(), "Progress update",
-                    "message-square", "PROGRESS", update.getDescription(), update, progressPath + update.getId() + "/edit", null));
-        }
-        timeline.sort(Comparator.comparing(TimelineEntry::time).reversed());
-        return timeline;
-    }
-
-    private String activityDescription(TaskActivity event) {
-        return switch (event.getAction()) {
-            case CREATED -> "Created in " + event.getCategoryName();
-            case COMPLETED -> event.getNote();
-            case STATUS_CHANGED -> event.getPreviousStatus() == null ? null : "From " + event.getPreviousStatus().getLabel();
-            default -> null;
-        };
-    }
-
-    private List<TaskActivity> deduplicateTaskActivities(List<TaskActivity> items) {
-        if (items == null || items.isEmpty()) return List.of();
-        Map<Long, List<LocalDateTime>> createdTimes = new HashMap<>();
-        for (TaskActivity item : items) {
-            if (item.getAction() == Action.CREATED && item.getOccurredAt() != null) {
-                createdTimes.computeIfAbsent(item.getTaskId(), k -> new ArrayList<>()).add(item.getOccurredAt());
-            }
-        }
-        List<TaskActivity> result = new ArrayList<>();
-        for (TaskActivity current : items) {
-            if (current.getAction() == Action.UPDATED && current.getOccurredAt() != null) {
-                List<LocalDateTime> creates = createdTimes.get(current.getTaskId());
-                if (creates != null && creates.stream().anyMatch(t ->
-                        Math.abs(Duration.between(t, current.getOccurredAt()).toSeconds()) <= 3)) {
-                    continue;
-                }
-            }
-            boolean duplicate = result.stream().anyMatch(prev ->
-                    Objects.equals(prev.getTaskId(), current.getTaskId()) &&
-                    prev.getAction() == current.getAction() &&
-                    (prev.getStatus() == current.getStatus() || current.getAction() == Action.CREATED) &&
-                    prev.getOccurredAt() != null && current.getOccurredAt() != null &&
-                    Math.abs(Duration.between(prev.getOccurredAt(), current.getOccurredAt()).toSeconds()) <= 3);
-            if (!duplicate) {
-                result.add(current);
-            }
-        }
-        return result;
     }
 
     @PostMapping("/{id}/duplicate")
@@ -654,12 +526,19 @@ public class TaskController {
         return "redirect:/tasks/" + saved.getId();
     }
 
+    @ExceptionHandler(TaskService.BoardMoveRejectedException.class)
+    public ResponseEntity<Map<String, Object>> boardMoveRejected(TaskService.BoardMoveRejectedException exception) {
+        return ResponseEntity.badRequest().body(Map.of("success", false, "error", exception.getMessage()));
+    }
+
     @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{id}/progress")
     public Object addProgress(@PathVariable Long id,
                               @ModelAttribute("progressForm") ProgressUpdate update,
                               BindingResult result,
                               @RequestParam(required = false) TaskStatus status,
+                              @RequestParam(required = false) TaskStatus expectedStatus,
+                              @RequestParam(required = false) TaskService.CompletionTransition completionTransition,
                               @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
                               @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime recordedAt,
                               @RequestParam(required = false) Long before,
@@ -677,14 +556,20 @@ public class TaskController {
         String requestedWith = request != null ? request.getHeader("X-Requested-With") : null;
         boolean isAjax = "XMLHttpRequest".equalsIgnoreCase(requestedWith) || (accept != null && accept.contains("application/json"));
 
-        if (tasks.lockForTimelineEdit(id).getStatus() != TaskStatus.IN_PROGRESS) {
-            String message = "Progress updates can only be added while the task is In progress.";
-            if (isAjax) return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("success", false, "error", message));
-            redirect.addFlashAttribute("error", message);
-            return "redirect:" + SecurityUtils.sanitizeRedirectUrl(redirectUrl, "/tasks/" + id);
+        Task locked = tasks.lockForTimelineEdit(id);
+        if (expectedStatus != null && (date == null || status == null || locked.getStatus() != expectedStatus)) {
+            throw new TaskService.BoardMoveRejectedException("The task status changed. Refresh the board and try again.");
+        }
+        if (completionTransition != null && (expectedStatus != TaskStatus.COMPLETED || status == TaskStatus.COMPLETED)) {
+            throw new TaskService.BoardMoveRejectedException("Choose a destination and a completion action.");
+        }
+        if (expectedStatus == TaskStatus.COMPLETED && status != expectedStatus && completionTransition == null) {
+            throw new TaskService.BoardMoveRejectedException("Choose how to change the completed task.");
         }
 
-        if (update.getDescription() == null || update.getDescription().isBlank()) {
+        String description = update.getDescription();
+        boolean hasDescription = description != null && !description.isBlank();
+        if (!hasDescription) {
             if (status == TaskStatus.IN_PROGRESS) {
                 update.setDescription("Moved to In Progress");
             } else if (status == TaskStatus.YET_TO_START) {
@@ -700,8 +585,11 @@ public class TaskController {
             }
         }
 
-        if (update.getDescription().length() > 3000) {
-            String errorMsg = "Progress description must be under 3,000 characters";
+        int descriptionLimit = status == TaskStatus.COMPLETED ? 2000 : 3000;
+        if (update.getDescription().length() > descriptionLimit) {
+            String errorMsg = status == TaskStatus.COMPLETED
+                    ? "Use 2,000 characters or fewer when completing a task."
+                    : "Use 3,000 characters or fewer for a progress update.";
             if (isAjax) {
                 return ResponseEntity.badRequest().body(Map.of("success", false, "error", errorMsg));
             }
@@ -709,15 +597,15 @@ public class TaskController {
                 redirect.addFlashAttribute("error", errorMsg);
             }
             if (redirectUrl != null && !redirectUrl.isBlank()) {
-                return "redirect:" + SecurityUtils.sanitizeRedirectUrl(redirectUrl, "/tasks/" + id);
+                return "redirect:" + progressReturnTarget(redirectUrl, "/tasks/" + id);
             }
             return "redirect:/tasks/" + id;
         }
 
         if (status != null) {
-            String note = (status == TaskStatus.COMPLETED) ? update.getDescription() : null;
+            String note = status == TaskStatus.COMPLETED && hasDescription ? description : null;
             if (date != null) {
-                tasks.placeOnBoard(id, date, status, before, after);
+                tasks.placeOnBoard(id, date, status, before, after, completionTransition);
                 if (status == TaskStatus.COMPLETED && note != null && !note.isBlank()) {
                     tasks.changeStatus(id, status, note);
                 }
@@ -726,12 +614,6 @@ public class TaskController {
             }
         }
 
-        update.setId(null);
-        if (recordedAt != null) {
-            update.setRecordedAt(recordedAt);
-        }
-        ProgressUpdate savedUpdate = progress.add(id, update);
-
         List<MultipartFile> allFiles = new java.util.ArrayList<>();
         if (request instanceof org.springframework.web.multipart.MultipartHttpServletRequest multipartRequest) {
             multipartRequest.getMultiFileMap().values().forEach(allFiles::addAll);
@@ -739,6 +621,21 @@ public class TaskController {
             if (files != null) allFiles.addAll(files);
             if (file != null) allFiles.addAll(file);
         }
+
+        boolean hasReminder = update.getReminder() != null && !update.getReminder().isBlank();
+        boolean hasLinks = (linkUrl != null && !linkUrl.isBlank())
+                || (linkUrls != null && linkUrls.stream().anyMatch(url -> url != null && !url.isBlank()));
+        if (expectedStatus != null && !hasDescription && !hasReminder && !hasLinks
+                && allFiles.stream().noneMatch(filePart -> filePart != null && !filePart.isEmpty())) {
+            return ResponseEntity.ok(Map.of(
+                    "success", true, "taskId", id, "status", status.name(), "statusLabel", status.getLabel()));
+        }
+
+        update.setId(null);
+        if (recordedAt != null) {
+            update.setRecordedAt(recordedAt);
+        }
+        ProgressUpdate savedUpdate = progress.add(id, update);
 
         for (MultipartFile f : allFiles) {
             if (f != null && !f.isEmpty()) {
@@ -798,7 +695,7 @@ public class TaskController {
             redirect.addFlashAttribute("success", "Progress update added");
         }
         if (redirectUrl != null && !redirectUrl.isBlank()) {
-            return "redirect:" + SecurityUtils.sanitizeRedirectUrl(redirectUrl, "/tasks/" + id);
+            return "redirect:" + progressReturnTarget(redirectUrl, "/tasks/" + id);
         }
         return "redirect:/tasks/" + id;
     }
@@ -818,7 +715,7 @@ public class TaskController {
                 return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Task activity could not be found."));
             }
             redirect.addFlashAttribute("error", "Task activity could not be found.");
-            return "redirect:/tasks/" + taskId;
+            return timelineRedirect(request, "/tasks/" + taskId);
         }
         return saveProgressEdit(taskId, event.get().getProgressUpdateId(), event.get(), description, reminder, recordedAt, request, redirect);
     }
@@ -842,7 +739,7 @@ public class TaskController {
                 return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Task activity could not be found."));
             }
             redirect.addFlashAttribute("error", "Task activity could not be found.");
-            return "redirect:/tasks/" + taskId;
+            return timelineRedirect(request, "/tasks/" + taskId);
         }
         TaskActivity event = activity.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
                 .filter(item -> item.getAction() == action && occurredAt.equals(item.getOccurredAt()))
@@ -888,10 +785,10 @@ public class TaskController {
             }
             if (reopening != null && !reopening.getCompletedAt().toString().equals(confirmedCompletion)) {
                 String message = "Confirm reopening this task as iteration " + (reopening.getIteration() + 1) + ".";
-                return timelineEditConflict(message, taskId, isAjax, redirect);
+                return timelineEditConflict(message, taskId, isAjax, request, redirect);
             }
             if (reopening == null && confirmedCompletion != null && !confirmedCompletion.isBlank()) {
-                return timelineEditConflict("The task changed. Review its timeline before saving again.", taskId, isAjax, redirect);
+                return timelineEditConflict("The task changed. Review its timeline before saving again.", taskId, isAjax, request, redirect);
             }
             if (reopening != null) progressId = null;
             LocalDateTime progressTime = recordedAt != null || event == null ? recordedAt : event.getOccurredAt();
@@ -933,7 +830,7 @@ public class TaskController {
                 String message = reopening == null ? "Timeline date saved" : successMessage;
                 if (isAjax) return ResponseEntity.ok(Map.of("success", true, "message", message));
                 redirect.addFlashAttribute("success", message);
-                return "redirect:/tasks/" + taskId;
+                return timelineRedirect(request, "/tasks/" + taskId);
             }
 
             if (progressId == null) {
@@ -987,13 +884,13 @@ public class TaskController {
             }
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/tasks/" + taskId;
+        return timelineRedirect(request, "/tasks/" + taskId);
     }
 
-    private Object timelineEditConflict(String message, Long taskId, boolean isAjax, RedirectAttributes redirect) {
+    private Object timelineEditConflict(String message, Long taskId, boolean isAjax, HttpServletRequest request, RedirectAttributes redirect) {
         if (isAjax) return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("success", false, "error", message));
         redirect.addFlashAttribute("error", message);
-        return "redirect:/tasks/" + taskId;
+        return timelineRedirect(request, "/tasks/" + taskId);
     }
 
     private TaskActivity reopenAt(Task task, LocalDateTime startedAt) {
@@ -1033,7 +930,7 @@ public class TaskController {
             return ResponseEntity.ok(Map.of("success", true, "message", "Progress update deleted", "progressId", progressId));
         }
         redirect.addFlashAttribute("success", "Progress update deleted");
-        return "redirect:/tasks/" + taskId;
+        return timelineRedirect(request, "/tasks/" + taskId);
     }
 
     @PostMapping("/{id}/attachments")
@@ -1123,27 +1020,49 @@ public class TaskController {
                 .body(attachments.load(attachment));
     }
 
+    @PostMapping("/{taskId}/attachments/{attachmentId}/rename")
+    public String renameAttachment(@PathVariable Long taskId, @PathVariable Long attachmentId,
+                                   @RequestParam String name, HttpServletRequest request, RedirectAttributes redirect) {
+        try {
+            attachments.renameFile(taskId, attachmentId, name);
+            redirect.addFlashAttribute("success", "File renamed");
+        } catch (IllegalArgumentException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+        }
+        return timelineRedirect(request, "/tasks/" + taskId);
+    }
+
     @PostMapping("/{taskId}/attachments/{attachmentId}/delete")
-    public String deleteAttachment(@PathVariable Long taskId, @PathVariable Long attachmentId, RedirectAttributes redirect) {
+    public String deleteAttachment(@PathVariable Long taskId, @PathVariable Long attachmentId, HttpServletRequest request, RedirectAttributes redirect) {
         try { attachments.deleteFile(taskId, attachmentId); redirect.addFlashAttribute("success", "Attachment deleted"); }
         catch (IOException | IllegalArgumentException ex) { redirect.addFlashAttribute("error", ex.getMessage()); }
-        return "redirect:/tasks/" + taskId;
+        return timelineRedirect(request, "/tasks/" + taskId);
     }
 
     @PostMapping("/{id}/links")
     public String addLink(@PathVariable Long id, @RequestParam String label, @RequestParam String url, RedirectAttributes redirect) {
         try { attachments.addLink(id, label, url); redirect.addFlashAttribute("success", "Reference link added"); }
         catch (IllegalArgumentException ex) { redirect.addFlashAttribute("error", ex.getMessage()); }
-        redirect.addFlashAttribute("resourceLinksActive", true);
-        return "redirect:/tasks/" + id;
+        return "redirect:/tasks/" + id + "#taskResourceLinksTitle";
+    }
+
+    @PostMapping("/{taskId}/links/{linkId}/edit")
+    public String editLink(@PathVariable Long taskId, @PathVariable Long linkId,
+                           @RequestParam String label, @RequestParam String url, RedirectAttributes redirect) {
+        try {
+            attachments.editLink(taskId, linkId, label, url);
+            redirect.addFlashAttribute("success", "Reference link updated");
+        } catch (IllegalArgumentException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+        }
+        return "redirect:/tasks/" + taskId + "#taskResourceLinksTitle";
     }
 
     @PostMapping("/{taskId}/links/{linkId}/delete")
     public String deleteLink(@PathVariable Long taskId, @PathVariable Long linkId, RedirectAttributes redirect) {
         try { attachments.deleteLink(taskId, linkId); redirect.addFlashAttribute("success", "Reference link deleted"); }
         catch (IllegalArgumentException ex) { redirect.addFlashAttribute("error", ex.getMessage()); }
-        redirect.addFlashAttribute("resourceLinksActive", true);
-        return "redirect:/tasks/" + taskId;
+        return "redirect:/tasks/" + taskId + "#taskResourceLinksTitle";
     }
 
     @PostMapping("/{id}/timer/start")
@@ -1197,6 +1116,34 @@ public class TaskController {
         return "redirect:/tasks/" + id + "#work-session-" + sessionId;
     }
 
+    @PostMapping("/{id}/timer/sessions/{sessionId}/edit")
+    public String updateSession(@PathVariable Long id, @PathVariable Long sessionId,
+                                @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime startedAt,
+                                @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime endedAt,
+                                @RequestParam(required = false) String note,
+                                HttpServletRequest request, RedirectAttributes redirect) {
+        try {
+            tasks.updateSession(id, sessionId, startedAt, endedAt, note);
+            redirect.addFlashAttribute("success", "Work session updated.");
+        } catch (IllegalArgumentException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+        }
+        return timelineRedirect(request, "/tasks/" + id + "#work-session-" + sessionId);
+    }
+
+    @PostMapping("/{taskId}/iterations/{iterationNumber}/edit")
+    public String updateIterationCompletionNote(@PathVariable Long taskId, @PathVariable int iterationNumber,
+                                                @RequestParam(required = false) String completionNote,
+                                                HttpServletRequest request, RedirectAttributes redirect) {
+        try {
+            tasks.updateIterationCompletionNote(taskId, iterationNumber, completionNote);
+            redirect.addFlashAttribute("success", "Iteration completion note updated.");
+        } catch (IllegalArgumentException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+        }
+        return timelineRedirect(request, "/tasks/" + taskId + "#pastIterationsAccordion");
+    }
+
     @GetMapping("/{id}/timer/status")
     @ResponseBody
     public ResponseEntity<?> timerStatus(@PathVariable Long id) {
@@ -1233,6 +1180,30 @@ public class TaskController {
         String accept = request.getHeader("Accept");
         String requestedWith = request.getHeader("X-Requested-With");
         return (accept != null && accept.contains(MediaType.APPLICATION_JSON_VALUE)) || "XMLHttpRequest".equalsIgnoreCase(requestedWith);
+    }
+
+    private String timelineRedirect(HttpServletRequest request, String fallback) {
+        String target = historyTimelineTarget(request.getParameter("redirectUrl"));
+        return "redirect:" + (target != null ? target : fallback);
+    }
+
+    private String progressReturnTarget(String redirectUrl, String fallback) {
+        String historyTarget = historyTimelineTarget(redirectUrl);
+        return historyTarget != null ? historyTarget : SecurityUtils.sanitizeRedirectUrl(redirectUrl, fallback);
+    }
+
+    private String historyTimelineTarget(String target) {
+        if (target == null) return null;
+        try {
+            URI uri = URI.create(target);
+            if (!uri.isAbsolute() && uri.getRawAuthority() == null && "/history".equals(uri.getRawPath())
+                    && (uri.getRawFragment() == null || "history-task".equals(uri.getRawFragment()))) {
+                return uri.toASCIIString();
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Invalid return URLs fall back to the task.
+        }
+        return null;
     }
 
     private String refererOrDetail(HttpServletRequest request, Long id) {

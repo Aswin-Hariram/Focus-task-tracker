@@ -66,6 +66,7 @@
         const earlier = nextLink.closest('.history-earlier');
         if (earlier) earlier.open = true;
         panel.replaceChildren(...nextPanel.childNodes);
+        panel.dispatchEvent(new Event('history:panel-updated', { bubbles: true }));
         alignPanel();
 
         if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

@@ -730,9 +730,17 @@ class ProductivityApplicationTest {
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "Resources", "Files (1)", "Links (0)", "brief.txt", "Uploaded")))
+                        "Resources", "Files <span class=\"task-resource-count\">1</span>", "brief.txt", "Uploaded",
+                        "Links <span class=\"task-resource-count\">0</span>")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Preview notes.txt in a new tab")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Preview brief.txt in a new tab")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Preview brief.txt in a new tab")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Remove notes.txt\"")));
+
+        mvc.perform(post("/tasks/{taskId}/attachments/{attachmentId}/delete", task.getId(), saved.getId()))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(update.getId())).isEmpty();
+        assertThat(updates.findById(update.getId())).isPresent();
+        assertThat(attachments.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(task.getId())).hasSize(1);
     }
 
     @Test
@@ -1006,12 +1014,30 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Pagination fixture 26"))))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("sort=due-desc&amp;size=25&amp;page=1")));
 
-        for (int size : List.of(50, 100, 500)) {
+        mvc.perform(get("/tasks")
+                        .param("query", "Pagination fixture")
+                        .param("status", "IN_PROGRESS")
+                        .param("sort", "due-desc")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("pageSize", 10))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Showing 1–10 of 26 tasks")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("sort=due-desc&amp;size=10&amp;page=2")));
+
+        for (int size : List.of(50, 100)) {
             mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", String.valueOf(size)))
                     .andExpect(status().isOk())
                     .andExpect(model().attribute("pageSize", size))
                     .andExpect(model().attribute("lastResult", 26));
         }
+        String paddedTable = mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("pageSize", 500))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(paddedTable).contains("Showing 1–26 of 26 tasks", "500 rows · 474 blank");
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(paddedTable, "class=\"task-placeholder-row\""))
+                .isEqualTo(474);
+
         mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", "1000"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("pageSize", 25))
@@ -1354,14 +1380,21 @@ class ProductivityApplicationTest {
         assertThat(updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 1)).hasSize(1);
         assertThat(updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 2)).hasSize(1);
 
-        // 7. Render task details page
-        mvc.perform(get("/tasks/{id}", taskId))
+        // 7. Render each iteration's timeline with its own milestones and updates.
+        String detail = mvc.perform(get("/tasks/{id}", taskId))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Iteration 2 (Rework)")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Previous iterations history")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Iteration 1")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Mockup sent for client approval")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Refining layout based on client feedback")));
+                .andReturn().getResponse().getContentAsString();
+        assertThat(detail).contains("Iteration 2 (Rework)", "Previous iterations history", "Iteration 1");
+
+        int historyStart = detail.indexOf("id=\"pastIterationsAccordion\"");
+        assertThat(historyStart).isPositive();
+        assertThat(detail.substring(0, historyStart))
+                .contains("Refining layout based on client feedback")
+                .doesNotContain("Completed initial draft mockup", "data-timeline-status=\"COMPLETED\"");
+        assertThat(detail.substring(historyStart))
+                .contains("task-detail-timeline", "Completed initial draft mockup", "Mockup sent for client approval",
+                        "data-timeline-status=\"COMPLETED\"")
+                .doesNotContain("Refining layout based on client feedback");
     }
 
     @Test
@@ -1425,6 +1458,39 @@ class ProductivityApplicationTest {
         Task completed = tasks.findById(task.getId()).orElseThrow();
         assertThat(completed.getStatus()).isEqualTo(TaskStatus.COMPLETED);
         assertThat(completed.getCompletedAt()).isNotNull();
+    }
+
+    @Test
+    void boardStatusPopupSavesDetailsAndRejectsAnOutdatedStatus() throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Complete directly from the daily board", TaskStatus.YET_TO_START);
+        String date = task.getPlannedDate().toString();
+        LocalDateTime recordedAt = task.getPlannedDate().atTime(10, 35);
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .file(new MockMultipartFile("files", "review.txt", "text/plain", "review".getBytes()))
+                        .param("status", "COMPLETED").param("expectedStatus", "YET_TO_START").param("date", date)
+                        .param("description", "Review finished").param("reminder", "Share the result")
+                        .param("recordedAt", recordedAt.toString()).param("linkUrls", "https://example.com/review")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        assertThat(tasks.findById(task.getId()).orElseThrow().getCompletionNote()).isEqualTo("Review finished");
+        var progress = updates.findByTaskIdOrderByRecordedAtDesc(task.getId());
+        assertThat(progress).singleElement().satisfies(update -> {
+            assertThat(update.getReminder()).isEqualTo("Share the result");
+            assertThat(update.getRecordedAt()).isEqualTo(recordedAt);
+        });
+        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(0).getId())).hasSize(1);
+        assertThat(links.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(0).getId())).hasSize(1);
+
+        mvc.perform(post("/tasks/{id}/progress", task.getId())
+                        .param("status", "IN_PROGRESS").param("expectedStatus", "YET_TO_START").param("date", date)
+                        .header("Accept", "application/json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.COMPLETED);
     }
 
     @Test
@@ -1604,6 +1670,7 @@ class ProductivityApplicationTest {
     @Test
     void addProgressUpdateAllowsDetailsFilesAndLinks() throws Exception {
         Task task = createTask("Task for progress update test", TaskStatus.IN_PROGRESS);
+        String reminder = "Review findings on Monday.\nShare the benchmark results.";
 
         MockMultipartFile zipFile = new MockMultipartFile("files", "work-in-progress.zip", "application/zip", "zip-bytes".getBytes());
         MockMultipartFile logFile = new MockMultipartFile("files", "output.log", "text/plain", "log data".getBytes());
@@ -1612,7 +1679,7 @@ class ProductivityApplicationTest {
                         .file(zipFile)
                         .file(logFile)
                         .param("description", "Completed initial architecture draft and benchmarks.")
-                        .param("reminder", "Review findings with tech lead on Monday.")
+                        .param("reminder", reminder)
                         .param("linkUrls", "https://github.com/project/commit/abc1234")
                         .param("linkLabels", "Draft Commit")
                         .param("linkUrls", "https://docs.google.com/benchmark-results")
@@ -1627,7 +1694,7 @@ class ProductivityApplicationTest {
         assertThat(progressList).hasSize(1);
         ProgressUpdate savedProgress = progressList.get(0);
         assertThat(savedProgress.getDescription()).isEqualTo("Completed initial architecture draft and benchmarks.");
-        assertThat(savedProgress.getReminder()).isEqualTo("Review findings with tech lead on Monday.");
+        assertThat(savedProgress.getReminder()).isEqualTo(reminder);
 
         // 3. Files were attached to the progress update (progressUpdateId set)
         var attachedFiles = attachments.findByProgressUpdateIdOrderByCreatedAtDesc(savedProgress.getId());
@@ -1704,7 +1771,8 @@ class ProductivityApplicationTest {
         tasks.save(task);
 
         mvc.perform(post("/board/tasks/{id}/move", task.getId())
-                        .param("status", "YET_TO_START").param("date", task.getPlannedDate().toString()))
+                        .param("status", "YET_TO_START").param("date", task.getPlannedDate().toString())
+                        .param("completionTransition", "REOPEN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("YET_TO_START"));
 
@@ -1721,20 +1789,162 @@ class ProductivityApplicationTest {
     }
 
     @Test
-    void progressUpdatesRequireInProgressStatus() throws Exception {
-        for (TaskStatus inactive : List.of(TaskStatus.YET_TO_START, TaskStatus.COMPLETED, TaskStatus.BLOCKED)) {
-            Task task = createTask("Inactive progress " + inactive, inactive);
+    void boardRollsBackToLatestMatchingStateWhileKeepingProgressAndAttachments() throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Correct a premature completion", TaskStatus.IN_PROGRESS);
+        String date = task.getPlannedDate().toString();
+        String move = "/board/tasks/{id}/move";
+
+        mvc.perform(post(move, task.getId()).param("status", "COMPLETED").param("completionNote", "First delivery"))
+                .andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "IN_PROGRESS").param("date", date)
+                        .param("completionTransition", "REOPEN"))
+                .andExpect(status().isOk());
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .file(new MockMultipartFile("files", "notes.txt", "text/plain", "sample".getBytes()))
+                        .param("description", "Second iteration progress"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post(move, task.getId()).param("status", "BLOCKED")).andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "IN_PROGRESS")).andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "BLOCKED")).andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "COMPLETED").param("completionNote", "Premature delivery"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/board").param("date", date))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "boardStatusSummary", "boardStatusOptions", "Reopen task", "Remove state(s)")));
+
+        mvc.perform(post(move, task.getId()).param("status", "YET_TO_START").param("date", date)
+                        .param("completionTransition", "REMOVE_COMPLETION"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("This task has no recorded history for Yet to start."));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.COMPLETED);
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("status", "IN_PROGRESS").param("expectedStatus", "COMPLETED").param("date", date)
+                        .param("completionTransition", "REMOVE_COMPLETION").header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        assertThat(tasks.findById(task.getId())).hasValueSatisfying(saved -> {
+            assertThat(saved.getIteration()).isEqualTo(2);
+            assertThat(saved.getCompletedAt()).isNull();
+            assertThat(saved.getCompletionNote()).isNull();
+        });
+        assertThat(iterations.findByTaskIdAndIterationNumber(task.getId(), 2)).hasValueSatisfying(current -> {
+            assertThat(current.getCompletedAt()).isNull();
+            assertThat(current.getCompletionNote()).isNull();
+        });
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.COMPLETED)
+                .extracting(TaskActivity::getNote).containsExactly("First delivery");
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED)
+                .extracting(TaskActivity::getStatus)
+                .containsExactly(TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED, TaskStatus.IN_PROGRESS);
+        var progress = updates.findByTaskIdOrderByRecordedAtDesc(task.getId());
+        assertThat(progress).extracting(ProgressUpdate::getDescription).containsExactly("Second iteration progress");
+        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(0).getId()))
+                .extracting(Attachment::getOriginalName).containsExactly("notes.txt");
+
+        mvc.perform(post(move, task.getId()).param("status", "BLOCKED").param("date", date)
+                        .param("completionTransition", "REMOVE_COMPLETION"))
+                .andExpect(status().isBadRequest());
+        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void boardRollbackClearsArchivedCompletionAfterTargetState() throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Roll back through a previous iteration", TaskStatus.YET_TO_START);
+        String date = task.getPlannedDate().toString();
+        String move = "/board/tasks/{id}/move";
+
+        mvc.perform(post(move, task.getId()).param("status", "IN_PROGRESS")).andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "COMPLETED").param("completionNote", "First delivery"))
+                .andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "IN_PROGRESS").param("date", date)
+                        .param("completionTransition", "REOPEN"))
+                .andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "COMPLETED").param("completionNote", "Second delivery"))
+                .andExpect(status().isOk());
+
+        mvc.perform(post(move, task.getId()).param("status", "YET_TO_START").param("date", date)
+                        .param("completionTransition", "REMOVE_COMPLETION"))
+                .andExpect(status().isOk());
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .noneMatch(event -> event.getAction() == TaskActivity.Action.COMPLETED
+                        || event.getAction() == TaskActivity.Action.STATUS_CHANGED);
+        assertThat(iterations.findByTaskIdOrderByIterationNumberAsc(task.getId()))
+                .hasSize(2)
+                .allSatisfy(iteration -> {
+                    assertThat(iteration.getCompletedAt()).isNull();
+                    assertThat(iteration.getCompletionNote()).isNull();
+                });
+    }
+
+    @Test
+    void progressFormValidatesCompletionNoteBeforeSaving() throws Exception {
+        Task task = createTask("Progress form completion limit", TaskStatus.IN_PROGRESS);
+        String progressDescription = "a".repeat(3000);
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("status", "COMPLETED")
+                        .param("description", progressDescription)
+                        .header("Accept", "application/json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Use 2,000 characters or fewer when completing a task."));
+
+        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).isEmpty();
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("description", progressDescription))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+
+        String completionNote = "b".repeat(2000);
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("status", "COMPLETED").param("description", completionNote))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+
+        assertThat(tasks.findById(task.getId()).orElseThrow().getCompletionNote()).isEqualTo(completionNote);
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId()))
+                .extracting(ProgressUpdate::getDescription)
+                .containsExactlyInAnyOrder(progressDescription, completionNote);
+    }
+
+    @Test
+    void completingWithoutDescriptionDoesNotSaveTheTimelineLabelAsACompletionNote() throws Exception {
+        Task task = createTask("Complete without a note", TaskStatus.IN_PROGRESS);
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("status", "COMPLETED").param("description", "  "))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+
+        assertThat(tasks.findById(task.getId()).orElseThrow()).satisfies(saved -> {
+            assertThat(saved.getStatus()).isEqualTo(TaskStatus.COMPLETED);
+            assertThat(saved.getCompletionNote()).isNull();
+        });
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId()))
+                .singleElement().extracting(ProgressUpdate::getDescription).isEqualTo("Completed");
+    }
+
+    @Test
+    void progressAndStatusUpdatesAllowedForAllStatuses() throws Exception {
+        for (TaskStatus initialStatus : List.of(TaskStatus.YET_TO_START, TaskStatus.COMPLETED, TaskStatus.BLOCKED)) {
+            Task task = createTask("Any status progress " + initialStatus, initialStatus);
             mvc.perform(get("/tasks/{id}", task.getId()))
                     .andExpect(status().isOk())
-                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Add progress update"))));
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("Add progress update")));
             mvc.perform(multipart("/tasks/{id}/progress", task.getId())
-                            .param("description", "Attempted update")
+                            .param("description", "Status and progress update")
                             .param("status", "IN_PROGRESS")
                             .header("X-Requested-With", "XMLHttpRequest"))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.success").value(false));
-            assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(inactive);
-            assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).isEmpty();
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true));
+            assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+            assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).hasSize(1);
         }
 
         Task active = createTask("Active progress", TaskStatus.IN_PROGRESS);
@@ -2089,6 +2299,36 @@ class ProductivityApplicationTest {
     }
 
     @Test
+    void taskNotesAutosaveUpdatesOnlyTheDescription() throws Exception {
+        Task task = createTask("Task with notes", TaskStatus.COMPLETED);
+        task.setDescription("Original notes");
+        task.setCompletionNote("Delivered");
+        tasks.save(task);
+
+        String notes = "First line\nSecond line <with markup>";
+        mvc.perform(post("/tasks/{id}/notes", task.getId()).param("description", notes))
+                .andExpect(status().isNoContent());
+        assertThat(tasks.findById(task.getId()).orElseThrow()).satisfies(saved -> {
+            assertThat(saved.getDescription()).isEqualTo(notes);
+            assertThat(saved.getCompletionNote()).isEqualTo("Delivered");
+            assertThat(saved.getStatus()).isEqualTo(TaskStatus.COMPLETED);
+        });
+        mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "id=\"taskNotes\"", "First line\nSecond line &lt;with markup&gt;</textarea>", "Delivered")));
+
+        mvc.perform(post("/tasks/{id}/notes", task.getId())
+                        .param("description", "x".repeat(Task.MAX_DESCRIPTION_LENGTH + 1)))
+                .andExpect(status().isBadRequest());
+        assertThat(tasks.findById(task.getId()).orElseThrow().getDescription()).isEqualTo(notes);
+
+        mvc.perform(post("/tasks/{id}/notes", task.getId()).param("description", ""))
+                .andExpect(status().isNoContent());
+        assertThat(tasks.findById(task.getId()).orElseThrow().getDescription()).isEmpty();
+    }
+
+    @Test
     void taskTimerStartPauseStopLifecycle() throws Exception {
         Task task = createTask("Feature development task", TaskStatus.IN_PROGRESS);
 
@@ -2187,6 +2427,77 @@ class ProductivityApplicationTest {
         mvc.perform(get("/tasks"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Time spent")));
+    }
+
+    @Test
+    void historyRendersTheSharedEditableTaskTimelineAndKeepsItsFiltersAfterEdits() throws Exception {
+        if (!applicationContext.containsBean("historyController")) return;
+        Task task = createTask("History timeline parity", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/status", task.getId())
+                        .param("status", "COMPLETED").param("completionNote", "First iteration shipped"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/status", task.getId()).param("status", "IN_PROGRESS"))
+                .andExpect(status().is3xxRedirection());
+        Long eventId = activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()).get(0).getId();
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .file(new MockMultipartFile("files", "history-note.txt", "text/plain", "example".getBytes()))
+                        .param("description", "Current iteration update").param("reminder", "Follow up tomorrow")
+                        .param("linkUrls", "https://example.com/history"))
+                .andExpect(status().is3xxRedirection());
+        var update = updates.findByTaskIdOrderByRecordedAtDesc(task.getId()).get(0);
+        LocalDateTime start = LocalDateTime.now().minusHours(1).withNano(0);
+        var session = timeLogs.save(new TaskTimeLog(task, start, start.plusMinutes(20), 1200, "Reviewed the changes"));
+
+        mvc.perform(get("/history").param("event", eventId.toString()).param("view", "timeline"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("history-shared-timeline")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Current iteration update")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Follow up tomorrow")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Rename history-note.txt")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("https://example.com/history")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Previous iterations history")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("First iteration shipped")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Edit Session 1")));
+
+        String history = "/history?event=" + eventId + "&view=timeline&query=History%20timeline#history-task";
+        mvc.perform(post("/tasks/{id}/progress/{progressId}/edit", task.getId(), update.getId())
+                        .param("description", "Edited in History").param("redirectUrl", history))
+                .andExpect(redirectedUrl(history));
+        mvc.perform(post("/tasks/{id}/timer/sessions/{sessionId}/edit", task.getId(), session.getId())
+                        .param("startedAt", start.toString()).param("endedAt", start.plusMinutes(20).toString())
+                        .param("note", "Session edited in History").param("redirectUrl", history))
+                .andExpect(redirectedUrl(history));
+    }
+
+    @Test
+    void editingWorkSessionNotePreservesSecondsAndRecordedDuration() throws Exception {
+        Task task = createTask("Edit a short work session", TaskStatus.IN_PROGRESS);
+        task.setTotalTimeSpentSeconds(30);
+        tasks.save(task);
+        LocalDateTime started = LocalDate.now().atTime(14, 10, 5, 500_000_000);
+        LocalDateTime ended = started.plusSeconds(45);
+        var session = timeLogs.save(new TaskTimeLog(task, started, ended, 30, "Original note"));
+
+        mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "data-started-at=\"" + started.withNano(0) + "\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "data-ended-at=\"" + ended.withNano(0) + "\"")));
+
+        mvc.perform(post("/tasks/{id}/timer/sessions/{sessionId}/edit", task.getId(), session.getId())
+                        .param("startedAt", started.withNano(0).toString())
+                        .param("endedAt", ended.withNano(0).toString())
+                        .param("note", "Updated note"))
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "#work-session-" + session.getId()));
+
+        assertThat(timeLogs.findById(session.getId())).hasValueSatisfying(saved -> {
+            assertThat(saved.getStartedAt()).isEqualTo(started);
+            assertThat(saved.getEndedAt()).isEqualTo(ended);
+            assertThat(saved.getNote()).isEqualTo("Updated note");
+            assertThat(saved.getDurationSeconds()).isEqualTo(30);
+        });
+        assertThat(tasks.findById(task.getId()).orElseThrow().getTotalTimeSpentSeconds()).isEqualTo(30);
     }
 
     @Test

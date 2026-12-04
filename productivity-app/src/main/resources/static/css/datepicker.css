@@ -7,7 +7,7 @@
 
 /* Hide native browser date/datetime indicators */
 input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]:not([data-native-datepicker])::-webkit-calendar-picker-indicator,
 input[data-datepicker-enhanced]::-webkit-calendar-picker-indicator {
   display: none !important;
   -webkit-appearance: none;

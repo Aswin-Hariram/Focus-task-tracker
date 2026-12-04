@@ -29,18 +29,18 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
-  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.52')}">
-  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.0')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.12')}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.55')}">
+  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.1')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.14')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.10')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/categories')}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.4')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.21')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.26')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/starred')}" rel="stylesheet" th:href="@{/css/starred.css(v='1.0.3')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.4')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.7')}">
   <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.17')}">
-  <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.10')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/tasks/') and task != null}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.22')}">
+  <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.11')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.35')}">
 </head>
 <body>
 <aside th:fragment="sidebar" class="app-sidebar" id="appSidebar" aria-label="Primary navigation">
@@ -264,13 +264,49 @@
         <div class="modal-header progress-dialog-header">
           <span class="progress-dialog-hero-icon progress-icon-badge" aria-hidden="true">
             <svg><use id="progressModalIcon" th:href="@{/images/icons.svg#message-square}"/></svg>
+            <svg class="progress-dialog-milestone-flag" viewBox="0 0 24 24">
+              <path d="M5 21V4"/>
+              <path d="M5 5c5-4 10 4 15 0v10c-5 4-10-4-15 0Z" fill="currentColor" stroke="none"/>
+            </svg>
           </span>
+          <img class="board-status-art" id="boardStatusArt" th:src="@{/images/board-status-completed.svg}" alt="" hidden>
           <div class="progress-dialog-heading">
             <h2 class="modal-title" id="progressUpdateModalLabel"><span id="progressModalTitle">Log progress update</span></h2>
-            <p><span id="progressModalContext">Add details about the latest progress for</span> <strong id="progressModalTaskName">Task</strong>.</p>
+            <p><span id="progressModalContext">Add details about the latest progress for</span>
+              <strong class="progress-dialog-task">
+                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm-8 4.5 8 4.5 8-4.5M12 12v9"/>
+                </svg>
+                <span id="progressModalTaskName">Task</span>
+              </strong><span class="progress-dialog-context-period">.</span>
+            </p>
           </div>
+          <p class="board-status-intro" id="boardStatusIntro" hidden></p>
+          <dl class="board-status-summary" id="boardStatusSummary" hidden>
+            <div>
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#check}"/></svg>
+              <div><dt>Task</dt><dd id="boardStatusTask"></dd></div>
+            </div>
+            <div>
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>
+              <div><dt>Status</dt><dd class="board-status-route">
+                <span id="boardStatusFrom" class="board-status-badge"></span>
+                <svg class="btn-icon" id="boardStatusArrow" aria-hidden="true"><use th:href="@{/images/icons.svg#arrow}"/></svg>
+                <span id="boardStatusTo" class="board-status-badge"></span>
+              </dd></div>
+            </div>
+            <div>
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+              <div><dt>Progress date &amp; time</dt><dd id="boardStatusDate"></dd></div>
+            </div>
+          </dl>
+          <svg class="board-status-wave" id="boardStatusWave" hidden viewBox="0 0 320 120" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 90c58-39 94-42 146-29s101 20 174-29v88H0Z" fill="currentColor" opacity=".35"/>
+            <path d="M0 110c40-3 66 5 114-15C170 71 200 1 320 1v119H0Z" fill="currentColor" opacity=".45"/>
+          </svg>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
+        <button type="button" class="btn-close board-status-close" id="boardStatusClose" data-bs-dismiss="modal" aria-label="Close" hidden></button>
         <form id="progressUpdateForm" class="d-flex flex-column overflow-hidden" method="post" enctype="multipart/form-data">
           <input type="hidden" name="confirmedCompletion" id="progressModalConfirmedCompletion">
           <input type="hidden" id="progressModalStatus" name="status" value="">
@@ -279,9 +315,36 @@
           <input type="hidden" id="progressModalRedirectUrl" name="redirectUrl" value="">
           <input type="hidden" name="_csrf" th:value="${_csrf}">
           <div class="modal-body">
+            <fieldset class="board-status-options" id="boardStatusOptions" hidden disabled>
+              <legend>How should this completed task move?</legend>
+              <label class="board-status-option">
+                <input class="form-check-input" type="radio" name="completionTransition" value="REOPEN" checked>
+                <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
+                <span><strong>Reopen task</strong><small>Start a new iteration and keep the previous completion and history.</small></span>
+              </label>
+              <label class="board-status-option">
+                <input class="form-check-input" type="radio" name="completionTransition" value="REMOVE_COMPLETION">
+                <svg class="btn-icon board-status-remove-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+                <span><strong>Remove state(s)</strong><small>Return to the last occurrence of the selected state and remove later state changes. Progress notes and attachments are kept.</small></span>
+              </label>
+            </fieldset>
 
+            <div class="progress-dialog-panel" id="progressModalStatusPicker" hidden>
+              <label for="progressModalStatusChoice" class="form-label fw-semibold">Status</label>
+              <select class="form-select" id="progressModalStatusChoice">
+                <option value="">Progress update only</option>
+                <option value="YET_TO_START">Yet to start</option>
+                <option value="IN_PROGRESS">In progress</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="BLOCKED">Blocked/Closed</option>
+              </select>
+            </div>
             <div class="progress-dialog-panel progress-dialog-field">
-              <span class="supporting-files-badge" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#message-square}"/></svg></span>
+              <span class="supporting-files-badge" aria-hidden="true">
+                <svg class="btn-icon" viewBox="0 0 24 24">
+                  <path d="m4 20 1.2-4.7L16.5 4a2.5 2.5 0 0 1 3.5 3.5L8.7 18.8 4 20Zm10-13.5 3.5 3.5M12 20h8"/>
+                </svg>
+              </span>
               <div class="progress-dialog-field-content">
                 <label for="progressModalDescription" class="form-label fw-semibold small"><span id="progressModalDetailsLabel">Progress details</span> <span id="progressModalOptionalDetails" class="text-muted fw-normal">(optional)</span><span id="progressModalRequiredDetails" class="text-danger" hidden>*</span></label>
                 <textarea class="form-control" id="progressModalDescription" name="description" rows="3" maxlength="3000" placeholder="Describe work completed, milestones achieved, or blockers solved..."></textarea>
@@ -290,10 +353,15 @@
             </div>
 
             <div class="progress-dialog-panel progress-dialog-field">
-              <span class="supporting-files-badge" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#menu}"/></svg></span>
+              <span class="supporting-files-badge" aria-hidden="true">
+                <svg class="btn-icon" viewBox="0 0 24 24">
+                  <path d="M9 6h11M9 12h11M9 18h11"/>
+                  <path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/>
+                </svg>
+              </span>
               <div class="progress-dialog-field-content">
                 <label for="progressModalReminder" class="form-label fw-semibold small">Things to remember / next steps <span class="text-muted fw-normal">(optional)</span></label>
-                <input class="form-control" type="text" id="progressModalReminder" name="reminder" maxlength="1500" placeholder="Add notes, next steps or key points…">
+                <textarea class="form-control" id="progressModalReminder" name="reminder" rows="3" maxlength="1500" placeholder="Add notes, next steps or key points…"></textarea>
                 <div class="progress-dialog-count" data-count-for="progressModalReminder">0 / 1500</div>
               </div>
             </div>
@@ -348,7 +416,7 @@
                 </div>
               </div>
             </template>
-            <fieldset>
+            <fieldset class="progress-dialog-resources">
               <div class="progress-dialog-panel">
                 <div th:replace="~{fragments/layout :: supportingFiles('progressModalFiles', 'files')}"></div>
                 <section id="progressModalExistingFiles" hidden>
@@ -364,7 +432,9 @@
                       <div class="supporting-files-hint">Add useful resources, such as documentation or designs.</div>
                     </div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="progressModalAddLinkBtn">+ Add link</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary" id="progressModalAddLinkBtn">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#link}"/></svg> Add link
+                  </button>
                 </div>
                 <section id="progressModalExistingLinks" class="mb-3" hidden>
                   <div data-existing-items></div>
@@ -395,6 +465,7 @@
             <div class="d-flex gap-2">
               <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
               <button type="submit" class="btn btn-primary px-4" id="progressModalSubmitBtn">
+                <svg class="btn-icon progress-dialog-save-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#check}"/></svg>
                 <span id="progressModalSubmitLabel">Save progress update</span>
               </button>
             </div>
@@ -504,8 +575,8 @@
   </div>
 
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
-  <script th:src="@{/js/app.js(v='1.0.58')}"></script>
-  <script th:src="@{/js/datepicker.js(v='1.0.0')}"></script>
+  <script th:src="@{/js/app.js(v='1.0.64')}"></script>
+  <script th:src="@{/js/datepicker.js(v='1.0.1')}"></script>
 </th:block>
 
   <div th:fragment="progressStatusChoices(statusId, currentStatus)" class="mb-3">
@@ -529,7 +600,11 @@
         <div class="supporting-files-hint" th:id="|${inputId}-hint|" th:text="${progressPicker ? 'Add files (PDF, DOC, XLSX, images, and more).' : 'Select one or more files of any type.'}">Select one or more files of any type.</div>
       </div>
     </div>
-    <button th:if="${inputId == 'progressModalFiles'}" type="button" class="btn btn-sm btn-outline-primary" id="progressModalAddFilesBtn">+ Add files</button>
+    <button th:if="${inputId == 'progressModalFiles'}" type="button" class="btn btn-sm btn-outline-primary" id="progressModalAddFilesBtn">
+      <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>
+      </svg> Upload files
+    </button>
     <input class="form-control" type="file" th:id="${inputId}" th:name="${fieldName}" multiple
            th:aria-describedby="|${inputId}-hint|">
     <button type="button" class="file-dropzone supporting-files-upload"
@@ -547,6 +622,9 @@
           <div class="supporting-file-name"></div>
           <div class="supporting-file-size"></div>
         </div>
+        <button th:if="${inputId == 'progressModalFiles'}" type="button" class="icon-button flex-shrink-0 board-draft-download" title="Download file">
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+        </button>
         <button type="button" class="btn supporting-file-remove" aria-label="Remove file" title="Remove file">
           <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
         </button>
@@ -559,25 +637,55 @@
     <rect class="supporting-file-type-background" x="1" y="19" width="25" height="13" rx="2.5"/>
     <text class="supporting-file-type" x="13.5" y="28.5">FILE</text>
   </svg>
+  <div class="attachment-row" th:fragment="taskAttachmentRow(taskId, file, timeline)" th:attr="data-storage-file=${file.id}">
+    <span class="task-editor-file-type" aria-hidden="true"
+          th:data-filename="${file.originalName}" th:data-content-type="${file.contentType}">
+      <svg th:replace="~{fragments/layout :: supportingFileIcon}"></svg>
+    </span>
+
+    <div class="attachment-name">
+      <strong class="attachment-filename" th:title="${file.originalName}" th:text="${file.originalName}">File</strong>
+      <small class="attachment-filesize">
+        <span th:text="${file.sizeBytes >= 1048576 ? #numbers.formatDecimal(file.sizeBytes / 1048576.0, 1, 1) + ' MB' : #numbers.formatDecimal(file.sizeBytes / 1024.0, 1, 1) + ' KB'}">Size</span>
+        <span th:if="${file.createdAt != null}"> · Uploaded <time th:datetime="${file.createdAt}" th:text="${#temporals.format(file.createdAt, 'd MMM yyyy')}">Date</time></span>
+      </small>
+    </div>
+    <div class="inline-actions">
+      <a th:if="${file.previewContentType != null}" class="icon-button"
+         th:href="@{/tasks/{taskId}/attachments/{id}(taskId=${taskId},id=${file.id},preview=true)}"
+         th:aria-label="|Preview ${file.originalName} in a new tab|" title="Preview file" target="_blank" rel="noopener noreferrer">
+        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg>
+      </a>
+      <a class="icon-button download-action" th:href="@{/tasks/{taskId}/attachments/{id}(taskId=${taskId},id=${file.id})}" th:aria-label="|Download ${file.originalName}|" title="Download attachment"
+         th:data-progress-file-id="${timeline ? file.id : null}" th:data-filename="${timeline ? file.originalName : null}"
+         th:data-content-type="${timeline ? file.contentType : null}" th:data-size-bytes="${timeline ? file.sizeBytes : null}"
+         th:data-previewable="${timeline ? (file.previewContentType != null ? 'true' : 'false') : null}">
+        <svg><use th:href="@{/images/icons.svg#download}"/></svg>
+      </a>
+      <button class="icon-button js-rename-attachment" type="button"
+              data-bs-toggle="modal" data-bs-target="#renameAttachmentModal"
+              th:data-action="@{/tasks/{taskId}/attachments/{id}/rename(taskId=${taskId},id=${file.id})}"
+              th:data-filename="${file.originalName}"
+              th:aria-label="|Rename ${file.originalName}|" title="Rename file">
+        <svg><use th:href="@{/images/icons.svg#edit}"/></svg>
+      </button>
+      <form method="post" th:action="@{/tasks/{taskId}/attachments/{id}/delete(taskId=${taskId},id=${file.id})}" data-confirm="Permanently delete this attachment? This action cannot be undone.">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
+        <button class="icon-button delete-action" type="submit" th:aria-label="|Remove ${file.originalName}|" title="Delete attachment">
+          <svg><use th:href="@{/images/icons.svg#trash}"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
   <div th:fragment="timelineMaterials(taskId, files, links)" class="timeline-materials"
        th:if="${!files.isEmpty() or !links.isEmpty()}">
     <section th:unless="${files.isEmpty()}">
       <h3><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#paperclip}"/></svg> Attachments · [[${files.size()}]]</h3>
-      <ul class="timeline-material-list timeline-file-list">
-        <li th:each="file : ${files}" th:attr="data-storage-file=${file.id}">
-          <a class="timeline-material-chip timeline-file-chip" th:href="@{/tasks/{id}/attachments/{fileId}(id=${taskId},fileId=${file.id})}"
-             th:title="${file.originalName}" th:data-progress-file-id="${file.id}" th:data-filename="${file.originalName}" th:data-content-type="${file.contentType}" th:data-size-bytes="${file.sizeBytes}" th:data-previewable="${file.previewContentType != null}">
-            <span class="timeline-file-badge" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
-            <span class="timeline-material-label" th:text="${file.originalName}">Attachment</span>
-            <svg class="btn-icon timeline-download" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
-          </a>
-          <a th:if="${file.previewContentType != null}" class="icon-button"
-             th:href="@{/tasks/{id}/attachments/{fileId}(id=${taskId},fileId=${file.id},preview=true)}"
-             th:aria-label="|Preview ${file.originalName} in a new tab|" title="Preview file" target="_blank" rel="noopener noreferrer">
-            <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg>
-          </a>
-        </li>
-      </ul>
+      <div class="timeline-attachment-list">
+        <th:block th:each="file : ${files}">
+          <div th:replace="~{:: taskAttachmentRow(${taskId}, ${file}, true)}"></div>
+        </th:block>
+      </div>
     </section>
     <section th:unless="${links.isEmpty()}">
       <h3><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#link}"/></svg> Links · [[${links.size()}]]</h3>

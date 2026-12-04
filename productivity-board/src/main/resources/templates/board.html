@@ -220,13 +220,34 @@
                 <span class="drag-handle" title="Drag to move status" aria-hidden="true">
                   <svg style="width:.85rem;height:.85rem;"><use th:href="@{/images/icons.svg#grip}"/></svg>
                 </span>
-                <a th:href="@{/tasks/{id}(id=${task.id})}" class="card-dots-btn" aria-label="Task options">
-                  <svg viewBox="0 0 24 24" style="width:1rem;height:1rem;" fill="currentColor" stroke="none">
-                    <circle cx="12" cy="5" r="1.75"/>
-                    <circle cx="12" cy="12" r="1.75"/>
-                    <circle cx="12" cy="19" r="1.75"/>
-                  </svg>
-                </a>
+                <div class="dropdown">
+                  <button class="card-dots-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport"
+                          aria-expanded="false" th:aria-label="|Options for ${task.name}|" title="Task options">
+                    <svg viewBox="0 0 24 24" style="width:1rem;height:1rem;" fill="currentColor" stroke="none">
+                      <circle cx="12" cy="5" r="1.75"/>
+                      <circle cx="12" cy="12" r="1.75"/>
+                      <circle cx="12" cy="19" r="1.75"/>
+                    </svg>
+                  </button>
+                  <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" th:href="@{/tasks/{id}(id=${task.id})}">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg> View task
+                    </a></li>
+                    <li><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit task
+                    </a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                      <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-confirm="Permanently delete this task and all its files? This action cannot be undone.">
+                        <input type="hidden" name="_csrf" th:value="${_csrf}">
+                        <input type="hidden" name="redirectUrl" th:value="@{/board(date=${selectedDate},category=${selectedCategory})}">
+                        <button class="dropdown-item text-danger" type="submit">
+                          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg> Delete task
+                        </button>
+                      </form>
+                    </li>
+                  </ul>
+                </div>
               </div>
             </div>
 
@@ -240,11 +261,9 @@
 
             <!-- Status & Percentage Progress Row (Clickable to log progress) -->
             <div class="task-card-progress-section mt-2 mb-2" data-board-progress-trigger
-                 th:classappend="${task.status.name() == 'IN_PROGRESS'} ? 'open-progress-modal-btn'"
+                 th:classappend="${task.status.name() == 'IN_PROGRESS'} ? 'open-progress-modal-btn' : ''"
                  th:attr="role=${task.status.name() == 'IN_PROGRESS' ? 'button' : null},tabindex=${task.status.name() == 'IN_PROGRESS' ? 0 : null}"
-                 th:data-task-id="${task.id}"
-                 th:data-task-name="${task.name}"
-                 th:title="${task.status.name() == 'IN_PROGRESS'} ? 'Click to log progress update' : null">
+                 title="Task progress">
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <span class="task-card-status-label">
                   <svg class="btn-icon task-card-blocked-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#slash}"/></svg>
@@ -298,46 +317,37 @@
 
                 </div>
 
-                <!-- Status Action Buttons -->
-                <div class="d-inline-flex gap-1 status-actions">
-                  <div class="dropdown board-progress-actions">
-                    <button type="button" class="btn btn-action btn-action-progress dropdown-toggle"
-                            data-bs-toggle="dropdown" aria-expanded="false">Progress</button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                      <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock', 'primary'},
-                                                  {'IN_PROGRESS', 'In progress', 'hourglass', 'warning'},
-                                                  {'COMPLETED', 'Complete', 'check', 'success'},
-                                                  {'BLOCKED', 'Blocked/Closed', 'slash', 'danger'},
-                                                  {'', 'Progress update only', 'message-square', 'info'} } }"
-                          th:data-board-status-option="${choice[0]}">
-                        <button type="button" class="dropdown-item d-flex align-items-center gap-2 open-progress-modal-btn"
-                                th:data-progress-status="${choice[0]}">
+                <div class="dropdown status-actions">
+                  <button type="button" class="btn btn-action dropdown-toggle" data-board-action-toggle
+                          th:classappend="${task.status.name() == 'IN_PROGRESS'} ? 'btn-action-progress' : ''"
+                          th:text="${task.status.name() == 'IN_PROGRESS'} ? 'Progress' : 'Status'"
+                          data-bs-toggle="dropdown" aria-expanded="false">Status</button>
+                  <ul class="dropdown-menu dropdown-menu-end">
+                    <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock', 'primary'},
+                                                {'IN_PROGRESS', 'In progress', 'hourglass', 'warning'},
+                                                {'COMPLETED', 'Complete', 'check', 'success'},
+                                                {'BLOCKED', 'Blocked/Closed', 'slash', 'danger'},
+                                                {'', 'Progress update only', 'message-square', 'info'} } }"
+                        th:data-board-status-option="${choice[0]}">
+                      <button type="button" class="dropdown-item board-progress-action open-progress-modal-btn"
+                              th:data-progress-status="${choice[0]}">
+                        <span class="d-flex align-items-center gap-2">
                           <svg class="btn-icon progress-action-icon" th:data-progress-tone="${choice[3]}" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
                           <span th:text="${choice[1]}">Progress action</span>
+                        </span>
+                      </button>
+                      <form th:unless="${choice[0].isEmpty()}" class="board-status-action"
+                            method="post" th:action="@{/tasks/{id}/status(id=${task.id})}">
+                        <input type="hidden" name="_csrf" th:value="${_csrf}">
+                        <input type="hidden" name="status" th:value="${choice[0]}">
+                        <input type="hidden" name="redirectUrl" th:value="@{/board(date=${selectedDate},category=${selectedCategory})}">
+                        <button type="submit" class="dropdown-item">
+                          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
+                          <span th:text="${choice[1]}">Status</span>
                         </button>
-                      </li>
-                    </ul>
-                  </div>
-                  <div class="dropdown board-status-actions">
-                    <button type="button" class="btn btn-action dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Status</button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                      <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock'},
-                                                  {'IN_PROGRESS', 'In progress', 'hourglass'},
-                                                  {'COMPLETED', 'Complete', 'check'},
-                                                  {'BLOCKED', 'Blocked/Closed', 'slash'} } }"
-                          th:data-board-status-option="${choice[0]}">
-                        <form method="post" th:action="@{/tasks/{id}/status(id=${task.id})}">
-                          <input type="hidden" name="_csrf" th:value="${_csrf}">
-                          <input type="hidden" name="status" th:value="${choice[0]}">
-                          <input type="hidden" name="redirectUrl" th:value="@{/board(date=${selectedDate},category=${selectedCategory})}">
-                          <button type="submit" class="dropdown-item">
-                            <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
-                            <span th:text="${choice[1]}">Status</span>
-                          </button>
-                        </form>
-                      </li>
-                    </ul>
-                  </div>
+                      </form>
+                    </li>
+                  </ul>
                 </div>
               </div>
             </div>
@@ -356,6 +366,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.18')}"></script>
+<script th:src="@{/js/board.js(v='1.0.21')}"></script>
 </body>
 </html>

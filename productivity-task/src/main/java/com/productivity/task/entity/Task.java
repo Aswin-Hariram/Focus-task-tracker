@@ -24,11 +24,14 @@ import java.util.Map;
         @Index(name = "idx_task_deadline", columnList = "deadline")
 })
 public class Task extends AuditableEntity {
+    public static final int MAX_DESCRIPTION_LENGTH = 3000;
+
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @NotBlank(message = "Enter a task name") @Size(max = 140, message = "Use 140 characters or fewer")
     @Column(nullable = false, length = 140) private String name;
-    @Size(max = 3000, message = "Use 3,000 characters or fewer") @Column(length = 3000) private String description;
+    @Size(max = MAX_DESCRIPTION_LENGTH, message = "Use 3,000 characters or fewer")
+    @Column(length = MAX_DESCRIPTION_LENGTH) private String description;
     @NotNull(message = "Choose a planned date") @Column(nullable = false) private LocalDate plannedDate;
     private LocalDate deadline;
     @NotNull(message = "Choose a status") @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30) private TaskStatus status = TaskStatus.YET_TO_START;

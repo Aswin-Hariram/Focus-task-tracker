@@ -47,7 +47,10 @@
                 </div>
                 <p th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</p>
               </div>
-              <strong class="timeline-work-duration" th:text="${workLog.formattedDuration}">0s</strong>
+              <div class="timeline-work-aside history-timeline-session-actions">
+                <strong class="timeline-work-duration" th:text="${workLog.formattedDuration}">0s</strong>
+                <button th:replace="~{fragments/task-timeline :: editSessionButton(${item.taskId}, ${workLog}, ${sItem.count})}"></button>
+              </div>
             </li>
           </ol>
           <div class="timeline-work-list" th:if="${item.sessions.isEmpty()}">

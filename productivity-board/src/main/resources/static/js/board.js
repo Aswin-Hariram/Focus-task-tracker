@@ -294,6 +294,11 @@
 
   const updateCardStatusDisplay = (card, newStatus) => {
     const canLogProgress = newStatus === 'IN_PROGRESS';
+    const actionToggle = card.querySelector('[data-board-action-toggle]');
+    if (actionToggle) {
+      actionToggle.textContent = canLogProgress ? 'Progress' : 'Status';
+      actionToggle.classList.toggle('btn-action-progress', canLogProgress);
+    }
     card.querySelectorAll('[data-board-progress-trigger]').forEach((trigger) => {
       trigger.classList.toggle('open-progress-modal-btn', canLogProgress);
       if (canLogProgress) {
@@ -373,6 +378,89 @@
     });
   };
 
+  let boardUpdatePending = false;
+
+  const placeCard = (card, status, before, after) => {
+    const list = board.querySelector(`.kanban-column[data-status="${boardColumn(status)}"] .kanban-list`);
+    const anchor = Array.from(list.querySelectorAll('.task-card'))
+      .find(sibling => sibling.dataset.taskId === (before || after));
+    const positions = captureCardPositions(card.parentElement, list);
+    list.insertBefore(card, before ? anchor || null : anchor?.nextElementSibling || null);
+    card.dataset.taskStatus = status;
+    updateCardStatusDisplay(card, status);
+    clearActiveTimer(card, status);
+    updateBoardCounts();
+    animateCardPositions(positions);
+  };
+
+  const addBoardPosition = (body, before, after) => {
+    body.set('date', board.dataset.date);
+    if (before) body.set('before', before);
+    else if (after) body.set('after', after);
+  };
+
+  const promptBoardUpdate = (card, targetStatus, opener, before, after) => {
+    if (boardUpdatePending) return;
+    boardUpdatePending = true;
+    const previousStatus = card.dataset.taskStatus;
+    const originalNext = card.nextElementSibling?.dataset.taskId;
+    const originalPrevious = card.previousElementSibling?.dataset.taskId;
+    window.promptProgressUpdate({
+      taskId: card.dataset.taskId,
+      taskName: card.querySelector('.task-card-title')?.textContent.trim(),
+      boardStatus: previousStatus,
+      moveStatus: targetStatus,
+      opener,
+      onCancel: () => { boardUpdatePending = false; },
+      onComplete: async (body) => {
+        if (targetStatus) {
+          body.set('expectedStatus', previousStatus);
+          addBoardPosition(body, before, after);
+        }
+        if (csrfToken && !body.get('_csrf')) body.set('_csrf', csrfToken);
+        try {
+          const response = await window.sendFocusUpload(`/tasks/${card.dataset.taskId}/progress`, body);
+          const data = await response.json().catch(() => null);
+          if (!response.ok || !data?.success) {
+            showToast(data?.error || 'Could not save the task update. Please try again.', 'error');
+            return;
+          }
+          if (targetStatus) placeCard(card, data.status, before, after);
+          const transition = body.get('completionTransition');
+          const message = transition === 'REOPEN' ? 'Task reopened'
+            : transition === 'REMOVE_COMPLETION' ? 'Task state restored'
+            : targetStatus ? `Task moved to ${data.statusLabel}` : 'Progress update saved';
+          if (targetStatus && !transition) {
+            showToast(message, 'success', {
+              actionText: 'Move back',
+              onAction: () => {
+                if (card.dataset.taskStatus === data.status) {
+                  promptBoardUpdate(card, previousStatus, opener, originalNext, originalPrevious);
+                }
+              }
+            });
+          } else {
+            showToast(message);
+          }
+        } catch (error) {
+          console.error(error);
+          showToast('Could not save the task update. Please try again.', 'error');
+        } finally {
+          boardUpdatePending = false;
+        }
+      }
+    });
+  };
+
+  board.addEventListener('submit', (event) => {
+    const form = event.target.closest('.board-status-action');
+    if (!form) return;
+    event.preventDefault();
+    const menuToggle = form.closest('.dropdown').querySelector('[data-bs-toggle="dropdown"]');
+    bootstrap.Dropdown.getInstance(menuToggle)?.hide();
+    promptBoardUpdate(form.closest('.task-card'), form.elements.namedItem('status').value, menuToggle);
+  });
+
   // Card dragstart via delegation on board container
   board.addEventListener('dragstart', (event) => {
     // Prevent dragging when clicking directly on interactive elements (links, forms, buttons)
@@ -382,6 +470,10 @@
 
     const card = event.target.closest('.task-card');
     if (!card) return;
+    if (boardUpdatePending) {
+      event.preventDefault();
+      return;
+    }
 
     draggedCard = card;
     sourceColumn = card.closest('.kanban-column');
@@ -453,338 +545,61 @@
       event.preventDefault();
       column.classList.remove('is-dragover');
 
-      const cardRef = draggedCard;
-      const moveUrl = cardRef.dataset.moveUrl || `/board/tasks/${cardRef.dataset.taskId}/move`;
-      const prevStatus = sourceStatus;
-      const origCol = sourceColumn;
-      const sameColumn = column === origCol;
-      const targetStatus = sameColumn ? prevStatus : column.dataset.status;
-      const origIdx = sourceIndex;
-
-      const cardPositions = captureCardPositions(cardRef.parentElement, list);
-
-      // Extract sibling anchor ids for position persistence
-      let beforeTaskId = null;
-      let afterTaskId = null;
-
-      if (placeholder && placeholder.parentNode === list) {
-        const next = placeholder.nextElementSibling;
-        const prev = placeholder.previousElementSibling;
-        if (next && next.classList.contains('task-card') && next !== cardRef) {
-          beforeTaskId = next.dataset.taskId;
-        } else if (prev && prev.classList.contains('task-card') && prev !== cardRef) {
-          afterTaskId = prev.dataset.taskId;
-        }
-        // Insert card exactly where the shadow placeholder is positioned
-        list.insertBefore(cardRef, placeholder);
-        placeholder.remove();
-        placeholder = null;
-      } else {
-        list.appendChild(cardRef);
+      const card = draggedCard;
+      const previousStatus = sourceStatus;
+      const sameColumn = column === sourceColumn;
+      const targetStatus = sameColumn ? previousStatus : column.dataset.status;
+      const index = sourceIndex;
+      const siblings = Array.from(list.querySelectorAll('.task-card')).filter(sibling => sibling !== card);
+      let before;
+      if (placeholder?.parentNode === list) {
+        const children = Array.from(list.children);
+        before = children.slice(children.indexOf(placeholder) + 1)
+          .find(sibling => sibling !== card && sibling.classList.contains('task-card'));
       }
-
+      const destinationIndex = before ? siblings.indexOf(before) : siblings.length;
       cleanupDrag();
-      animateCardPositions(cardPositions);
 
-      // Check if task stayed in the exact same spot
-      const currentIdx = Array.from(list.querySelectorAll('.task-card')).indexOf(cardRef);
-      if (sameColumn && currentIdx === origIdx) {
+      if (!sameColumn) {
+        promptBoardUpdate(card, targetStatus, card.querySelector('[data-board-action-toggle]'), before?.dataset.taskId);
         return;
       }
+      if (destinationIndex === index) return;
 
-      // A move can include a progress update when the task is already in progress.
-      if (!sameColumn && prevStatus === 'IN_PROGRESS') {
-        let defaultDesc = `Moved to ${targetStatus}`;
-        if (targetStatus === 'IN_PROGRESS') {
-          defaultDesc = 'Moved to In Progress';
-        } else if (targetStatus === 'YET_TO_START') {
-          defaultDesc = 'Yet to apply';
-        } else if (targetStatus === 'COMPLETED') {
-          defaultDesc = 'Completed';
-        } else if (targetStatus === 'BLOCKED') {
-          defaultDesc = 'Blocked/Closed';
-        }
-
-        const taskTitleEl = cardRef.querySelector('.task-card-title');
-        const taskName = taskTitleEl ? taskTitleEl.textContent.trim() : (`Task #${cardRef.dataset.taskId}`);
-
-        const applyMove = async (formData) => {
-          if (!formData.get('description') || formData.get('description').trim() === '') {
-            formData.set('description', defaultDesc);
-          }
-          formData.set('status', targetStatus);
-          if (board.dataset.date) formData.set('date', board.dataset.date);
-          if (beforeTaskId) formData.set('before', beforeTaskId);
-          else if (afterTaskId) formData.set('after', afterTaskId);
-          if (csrfToken && !formData.has('_csrf')) formData.set('_csrf', csrfToken);
-
-          cardRef.dataset.taskStatus = targetStatus;
-          updateCardStatusDisplay(cardRef, targetStatus);
-          updateBoardCounts();
-
-          try {
-            const res = await window.sendFocusUpload(`/tasks/${cardRef.dataset.taskId}/progress`, formData);
-            if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-            const data = await res.json();
-            clearActiveTimer(cardRef, data.status);
-            const prevStatusValue = prevStatus;
-            const targetStatusValue = targetStatus;
-            const progressDesc = formData.get('description') || defaultDesc;
-            showToast(`Progress update: "${progressDesc}"`, 'success', {
-              actionText: prevStatusValue !== targetStatusValue ? 'Undo' : null,
-              onAction: prevStatusValue !== targetStatusValue ? async () => {
-                cancelMove();
-                const revertBody = new URLSearchParams();
-                revertBody.append('status', prevStatusValue);
-                if (board.dataset.date) revertBody.append('date', board.dataset.date);
-                if (csrfToken) revertBody.append('_csrf', csrfToken);
-
-                await fetch(moveUrl, {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-TOKEN': csrfToken || ''
-                  },
-                  body: revertBody.toString()
-                });
-                showToast('Move undone', 'success');
-              } : null
-            });
-          } catch (err) {
-            console.error('Drag progress update failed:', err);
-            cancelMove();
-            showToast('Could not move task: ' + err.message, 'error');
-          }
-        };
-
-        const cancelMove = () => {
-          if (origCol) {
-            const origList = origCol.querySelector('.kanban-list');
-            if (origList) {
-              const siblings = Array.from(origList.querySelectorAll('.task-card')).filter((c) => c !== cardRef);
-              if (origIdx >= siblings.length) origList.appendChild(cardRef);
-              else origList.insertBefore(cardRef, siblings[origIdx]);
-            }
-          }
-          cardRef.dataset.taskStatus = prevStatus;
-          updateCardStatusDisplay(cardRef, prevStatus);
-          cleanupDrag();
-          updateBoardCounts();
-        };
-
-        if (window.promptProgressUpdate) {
-          window.promptProgressUpdate({
-            taskId: cardRef.dataset.taskId,
-            taskName: taskName,
-            initialDescription: defaultDesc,
-            moveStatus: targetStatus,
-            redirectUrl: window.location.pathname + window.location.search,
-            onComplete: applyMove,
-            onCancel: cancelMove
-          });
-          return;
-        }
-
-        const fallbackData = new FormData();
-        fallbackData.append('description', defaultDesc);
-        applyMove(fallbackData);
-        return;
-      }
-
-      // Immediate in-place visual and numerical updates
-      cardRef.dataset.taskStatus = targetStatus;
-      updateCardStatusDisplay(cardRef, targetStatus);
-      updateBoardCounts();
-
-      // Dispatch persistence request
-      const body = new URLSearchParams();
-      body.append('status', targetStatus);
-      if (board.dataset.date) {
-        body.append('date', board.dataset.date);
-      }
-      if (beforeTaskId) {
-        body.append('before', beforeTaskId);
-      } else if (afterTaskId) {
-        body.append('after', afterTaskId);
-      }
-      if (csrfToken) {
-        body.append('_csrf', csrfToken);
-      }
-
+      const body = new URLSearchParams({ status: previousStatus, expectedStatus: previousStatus });
+      addBoardPosition(body, before?.dataset.taskId);
+      if (csrfToken) body.set('_csrf', csrfToken);
+      boardUpdatePending = true;
       try {
-        const headers = {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest'
-        };
-        if (csrfToken) {
-          headers['X-CSRF-TOKEN'] = csrfToken;
-        }
-
-        const res = await fetch(moveUrl, {
-          method: 'POST',
-          headers,
-          body: body.toString()
+        const response = await fetch(`/tasks/${card.dataset.taskId}/progress`, {
+          method: 'POST', headers: { Accept: 'application/json' }, body
         });
-
-        if (!res.ok) {
-          throw new Error(`HTTP error ${res.status}`);
-        }
-        const data = await res.json();
-        const prevColRef = origCol;
-        const prevStatusValue = prevStatus;
-        const prevIndexValue = origIdx;
-
-        showToast(`Task moved to ${data.statusLabel || targetStatus}`, 'success', {
-          actionText: 'Undo',
-          onAction: async () => {
-            if (prevColRef) {
-              const origList = prevColRef.querySelector('.kanban-list');
-              if (origList) {
-                const siblings = Array.from(origList.querySelectorAll('.task-card')).filter((c) => c !== cardRef);
-                if (prevIndexValue >= siblings.length) {
-                  origList.appendChild(cardRef);
-                } else {
-                  origList.insertBefore(cardRef, siblings[prevIndexValue]);
-                }
-              }
-            }
-            cardRef.dataset.taskStatus = prevStatusValue;
-            updateCardStatusDisplay(cardRef, prevStatusValue);
-            updateBoardCounts();
-
-            const revertBody = new URLSearchParams();
-            revertBody.append('status', prevStatusValue);
-            if (board.dataset.date) {
-              revertBody.append('date', board.dataset.date);
-            }
-            if (csrfToken) {
-              revertBody.append('_csrf', csrfToken);
-            }
-
-            const revertHeaders = {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'Accept': 'application/json',
-              'X-Requested-With': 'XMLHttpRequest'
-            };
-            if (csrfToken) {
-              revertHeaders['X-CSRF-TOKEN'] = csrfToken;
-            }
-
-            const revertRes = await fetch(moveUrl, {
-              method: 'POST',
-              headers: revertHeaders,
-              body: revertBody.toString()
-            });
-
-            if (!revertRes.ok) {
-              throw new Error(`HTTP error ${revertRes.status}`);
-            }
-            showToast('Move undone', 'success');
-          }
-        });
-      } catch (err) {
-        console.error('Task move failed:', err);
-        showToast('Could not update task status. Reverting change…', 'error');
-
-        // Roll back card to previous column and index
-        if (origCol) {
-          const origList = origCol.querySelector('.kanban-list');
-          if (origList) {
-            const siblings = Array.from(origList.querySelectorAll('.task-card')).filter((c) => c !== cardRef);
-            if (origIdx >= siblings.length) {
-              origList.appendChild(cardRef);
-            } else {
-              origList.insertBefore(cardRef, siblings[origIdx]);
-            }
-          }
-        }
-        cardRef.dataset.taskStatus = prevStatus;
-        updateCardStatusDisplay(cardRef, prevStatus);
-        updateBoardCounts();
+        if (!response.ok) throw new Error('Board reorder failed');
+        placeCard(card, previousStatus, before?.dataset.taskId);
+      } catch (error) {
+        console.error(error);
+        showToast('Could not reorder the task. Please try again.', 'error');
+      } finally {
+        boardUpdatePending = false;
       }
     });
   });
 
-  // Handle click on Progress button / badge / progress bar to show progress update modal
   board.addEventListener('click', (event) => {
-    const btn = event.target.closest('.open-progress-modal-btn');
-    if (!btn || btn.closest('.task-card')?.dataset.taskStatus !== 'IN_PROGRESS') return;
+    const trigger = event.target.closest('.open-progress-modal-btn');
+    const card = trigger?.closest('.task-card');
+    if (card?.dataset.taskStatus !== 'IN_PROGRESS') return;
     event.preventDefault();
-    const menuToggle = btn.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
+    const menuToggle = trigger.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
     if (menuToggle) bootstrap.Dropdown.getInstance(menuToggle)?.hide();
-    const card = btn.closest('.task-card');
-    const taskId = btn.dataset.taskId || card?.dataset.taskId;
-    const taskName = btn.dataset.taskName || card?.querySelector('.task-card-title')?.textContent?.trim() || 'Task';
+    promptBoardUpdate(card, trigger.dataset.progressStatus, menuToggle || trigger);
+  });
 
-    if (window.promptProgressUpdate) {
-      window.promptProgressUpdate({
-        taskId,
-        taskName,
-        moveStatus: btn.dataset.progressStatus,
-        redirectUrl: window.location.pathname + window.location.search,
-        onComplete: async (formData) => {
-          try {
-            const status = formData.get('status');
-            if (board.dataset.date && status && status !== card?.dataset.taskStatus) {
-              formData.set('date', board.dataset.date);
-            }
-            const res = await window.sendFocusUpload(`/tasks/${taskId}/progress`, formData);
-            if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-            const data = await res.json();
-            const origStatus = card?.dataset.taskStatus;
-            const hasMoved = card && origStatus && origStatus !== data.status;
-
-            if (hasMoved) {
-              const targetList = board.querySelector(`.kanban-column[data-status="${boardColumn(data.status)}"] .kanban-list`);
-              card.dataset.taskStatus = data.status;
-              updateCardStatusDisplay(card, data.status);
-              if (targetList) targetList.appendChild(card);
-              updateBoardCounts();
-
-              showToast(`Task moved to ${data.statusLabel || data.status}`, 'success', {
-                actionText: 'Undo',
-                onAction: async () => {
-                  const origCol = board.querySelector(`.kanban-column[data-status="${boardColumn(origStatus)}"]`);
-                  const origList = origCol?.querySelector('.kanban-list');
-                  if (origList && card) origList.appendChild(card);
-                  if (card) {
-                    card.dataset.taskStatus = origStatus;
-                    updateCardStatusDisplay(card, origStatus);
-                  }
-                  updateBoardCounts();
-
-                  const revertBody = new URLSearchParams();
-                  revertBody.append('status', origStatus);
-                  if (board.dataset.date) revertBody.append('date', board.dataset.date);
-                  if (csrfToken) revertBody.append('_csrf', csrfToken);
-
-                  await fetch(`/board/tasks/${taskId}/move`, {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/x-www-form-urlencoded',
-                      'Accept': 'application/json',
-                      'X-Requested-With': 'XMLHttpRequest',
-                      'X-CSRF-TOKEN': csrfToken || ''
-                    },
-                    body: revertBody.toString()
-                  });
-                  showToast('Move undone', 'success');
-                }
-              });
-            } else {
-            clearActiveTimer(card, data.status);
-            showToast('Progress update saved');
-            }
-          } catch (err) {
-            console.error('Progress update failed:', err);
-            showToast('Failed to save progress update: ' + err.message, 'error');
-          }
-        }
-      });
-    }
+  board.addEventListener('keydown', (event) => {
+    if (!event.target.matches('[data-board-progress-trigger][role="button"]')
+        || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    event.target.click();
   });
 
   // Handle click on card to navigate to task details page
@@ -811,23 +626,6 @@
     const taskUrl = card.dataset.taskUrl || (card.dataset.taskId ? `/tasks/${card.dataset.taskId}` : null);
     if (taskUrl) {
       window.location.href = taskUrl;
-    }
-  });
-
-  // Intercept "✓ Done" button clicks on cards to show the completion modal
-  board.addEventListener('submit', (event) => {
-    const form = event.target;
-    const statusInput = form.querySelector('input[name="status"]');
-    if (statusInput && statusInput.value === 'COMPLETED' && window.promptTaskCompletion) {
-      event.preventDefault();
-      const card = form.closest('.task-card');
-      const taskId = card ? card.dataset.taskId : form.action.split('/').slice(-2)[0];
-      const taskName = card?.querySelector('.task-card-title')?.textContent?.trim();
-      window.promptTaskCompletion({
-        taskId,
-        taskName,
-        redirectUrl: window.location.pathname + window.location.search
-      });
     }
   });
 

@@ -1,6 +1,8 @@
 package com.productivity.history.controller;
 
 import com.productivity.category.service.CategoryService;
+import com.productivity.core.exception.ResourceNotFoundException;
+import com.productivity.progress.service.TaskTimelineService;
 import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskActivity.Action;
@@ -41,13 +43,15 @@ public class HistoryController {
     private final CategoryService categories;
     private final TaskService tasks;
     private final TaskTimeLogRepository timeLogs;
+    private final TaskTimelineService taskTimelines;
 
     public HistoryController(TaskActivityRepository activity, CategoryService categories, TaskService tasks,
-                             TaskTimeLogRepository timeLogs) {
+                             TaskTimeLogRepository timeLogs, TaskTimelineService taskTimelines) {
         this.activity = activity;
         this.categories = categories;
         this.tasks = tasks;
         this.timeLogs = timeLogs;
+        this.taskTimelines = taskTimelines;
     }
 
     @GetMapping("/history")
@@ -301,38 +305,41 @@ public class HistoryController {
                 events.add(sessionAct);
             }
         }
+        Task selectedTask = null;
         if (tasks != null) {
             try {
-                Task task = tasks.get(selected.getTaskId());
-                if (task != null && task.getStatus() != null && task.getStatus() != com.productivity.task.enums.TaskStatus.YET_TO_START) {
-                    boolean hasStatus = events.stream().anyMatch(e ->
-                            (e.getAction() == Action.STATUS_CHANGED || e.getAction() == Action.COMPLETED) &&
-                            e.getStatus() == task.getStatus());
-                    if (!hasStatus) {
-                        LocalDateTime statusTime = task.getStatus() == com.productivity.task.enums.TaskStatus.COMPLETED && task.getCompletedAt() != null
-                                ? task.getCompletedAt()
-                                : (task.getUpdatedAt() != null ? task.getUpdatedAt() : (task.getCreatedAt() != null ? task.getCreatedAt() : LocalDateTime.now()));
-                        Action actAction = task.getStatus() == com.productivity.task.enums.TaskStatus.COMPLETED ? Action.COMPLETED : Action.STATUS_CHANGED;
-                        Long catId = task.getCategory() != null && task.getCategory().getId() != null ? task.getCategory().getId() : selected.getCategoryId();
-                        String catName = task.getCategory() != null && task.getCategory().getName() != null ? task.getCategory().getName() : selected.getCategoryName();
-                        String catColor = task.getCategory() != null && task.getCategory().getColor() != null ? task.getCategory().getColor() : selected.getCategoryColor();
-                        TaskActivity statusAct = new TaskActivity(
-                                task.getId(),
-                                task.getName(),
-                                catId,
-                                catName,
-                                catColor,
-                                actAction,
-                                task.getStatus(),
-                                com.productivity.task.enums.TaskStatus.YET_TO_START,
-                                statusTime,
-                                task.getCompletionNote()
-                        );
-                        statusAct.setId(-200000L - task.getId());
-                        events.add(statusAct);
-                    }
+                selectedTask = tasks.get(selected.getTaskId());
+            } catch (ResourceNotFoundException ignored) {
+                // Deleted tasks still have a read-only activity history.
+            }
+            Task task = selectedTask;
+            if (task != null && task.getStatus() != null && task.getStatus() != com.productivity.task.enums.TaskStatus.YET_TO_START) {
+                boolean hasStatus = events.stream().anyMatch(e ->
+                        (e.getAction() == Action.STATUS_CHANGED || e.getAction() == Action.COMPLETED) &&
+                        e.getStatus() == task.getStatus());
+                if (!hasStatus) {
+                    LocalDateTime statusTime = task.getStatus() == com.productivity.task.enums.TaskStatus.COMPLETED && task.getCompletedAt() != null
+                            ? task.getCompletedAt()
+                            : (task.getUpdatedAt() != null ? task.getUpdatedAt() : (task.getCreatedAt() != null ? task.getCreatedAt() : LocalDateTime.now()));
+                    Action actAction = task.getStatus() == com.productivity.task.enums.TaskStatus.COMPLETED ? Action.COMPLETED : Action.STATUS_CHANGED;
+                    Long catId = task.getCategory() != null && task.getCategory().getId() != null ? task.getCategory().getId() : selected.getCategoryId();
+                    String catName = task.getCategory() != null && task.getCategory().getName() != null ? task.getCategory().getName() : selected.getCategoryName();
+                    String catColor = task.getCategory() != null && task.getCategory().getColor() != null ? task.getCategory().getColor() : selected.getCategoryColor();
+                    TaskActivity statusAct = new TaskActivity(
+                            task.getId(),
+                            task.getName(),
+                            catId,
+                            catName,
+                            catColor,
+                            actAction,
+                            task.getStatus(),
+                            com.productivity.task.enums.TaskStatus.YET_TO_START,
+                            statusTime,
+                            task.getCompletionNote()
+                    );
+                    statusAct.setId(-200000L - task.getId());
+                    events.add(statusAct);
                 }
-            } catch (Exception ignored) {
             }
         }
         events.sort(Comparator.comparing(TaskActivity::getOccurredAt).reversed()
@@ -349,6 +356,10 @@ public class HistoryController {
             default -> "activity";
         });
         model.addAttribute("taskEvents", events);
+        if (!deleted && selectedTask != null && !"details".equals(tab) && !"related".equals(tab)) {
+            model.addAttribute("task", selectedTask);
+            model.addAttribute("taskTimeline", taskTimelines.forTask(selectedTask));
+        }
         model.addAttribute("deleted", deleted);
         model.addAttribute("created", created);
         model.addAttribute("completed", completed);
@@ -387,7 +398,9 @@ public class HistoryController {
                     current.getAction() != Action.SESSION &&
                     (prev.getStatus() == current.getStatus() || current.getAction() == Action.CREATED) &&
                     prev.getOccurredAt() != null && current.getOccurredAt() != null &&
-                    Math.abs(Duration.between(prev.getOccurredAt(), current.getOccurredAt()).toSeconds()) <= 3);
+                    (current.getAction() == Action.COMPLETED || current.getAction() == Action.STATUS_CHANGED
+                            ? prev.getOccurredAt().equals(current.getOccurredAt())
+                            : Math.abs(Duration.between(prev.getOccurredAt(), current.getOccurredAt()).toSeconds()) <= 3));
             if (!duplicate) {
                 result.add(current);
             }

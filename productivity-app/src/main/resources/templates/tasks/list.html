@@ -99,10 +99,6 @@
       <a class="ms-2" th:href="@{/tasks(category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">Clear search</a>
     </p>
     <section class="surface tasks-results" aria-label="Task results">
-      <th:block th:if="${!tasks.isEmpty()}">
-        <div th:replace="~{fragments/task-table :: taskTable(${tasks}, @{/tasks}, ${null}, 'tasks')}"></div>
-      </th:block>
-
       <div class="empty-state py-5" th:if="${tasks.isEmpty()}">
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
         <h2 th:text="${invalidRange ? 'Check the planned date range' : 'No matching tasks'}">No matching tasks</h2>
@@ -110,8 +106,13 @@
         <a th:unless="${invalidRange}" class="btn btn-primary btn-sm" th:href="@{/tasks/new}">Create task</a>
       </div>
 
+      <th:block th:if="${!tasks.isEmpty() or pageSize == 500}">
+        <div th:replace="~{fragments/task-table :: taskTable(${tasks}, @{/tasks}, ${null}, 'tasks', ${pageSize == 500 ? 500 : 0})}"></div>
+      </th:block>
+
       <footer class="tasks-pagination">
         <span th:unless="${tasks.isEmpty()}" th:text="|Showing ${firstResult}–${lastResult} of ${resultCount} tasks|">Showing tasks</span>
+        <span th:if="${pageSize == 500 and tasks.size() < 500}" th:text="|500 rows · ${500 - tasks.size()} blank|">500 rows</span>
         <form class="d-flex align-items-center gap-2 ms-auto" method="get" th:action="@{/tasks}">
           <input th:if="${query != null}" type="hidden" name="query" th:value="${query}">
           <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">

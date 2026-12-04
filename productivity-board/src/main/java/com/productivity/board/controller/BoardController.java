@@ -6,6 +6,7 @@ import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TimerDailySeconds;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.service.TaskService;
+import com.productivity.task.service.TaskService.CompletionTransition;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -90,7 +91,7 @@ public class BoardController {
         return "board";
     }
 
-    @PostMapping(path = "/board/tasks/{id}/move", params = "!date")
+    @PostMapping(path = "/board/tasks/{id}/move", params = {"!date", "!completionTransition"})
     @ResponseBody
     public ResponseEntity<Map<String, Object>> moveTask(
             @PathVariable Long id,
@@ -107,8 +108,17 @@ public class BoardController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam TaskStatus status,
             @RequestParam(required = false) Long before,
-            @RequestParam(required = false) Long after) {
-        tasks.placeOnBoard(id, date, status, before, after);
+            @RequestParam(required = false) Long after,
+            @RequestParam(required = false) CompletionTransition completionTransition) {
+        if (completionTransition == null) {
+            tasks.placeOnBoard(id, date, status, before, after);
+        } else {
+            try {
+                tasks.placeOnBoard(id, date, status, before, after, completionTransition);
+            } catch (IllegalArgumentException ex) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
+            }
+        }
         return moved(id, status);
     }
 

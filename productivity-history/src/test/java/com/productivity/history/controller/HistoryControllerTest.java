@@ -27,6 +27,7 @@ class HistoryControllerTest {
     @Mock private CategoryService categories;
     @Mock private TaskService tasks;
     @Mock private TaskTimeLogRepository timeLogs;
+    @Mock private com.productivity.progress.service.TaskTimelineService taskTimelines;
     @InjectMocks private HistoryController controller;
 
     @Test

@@ -1,0 +1,246 @@
+<th:block th:fragment="timelineContent"
+          th:with="progressFiles=${taskTimeline.progressFiles},progressLinks=${taskTimeline.progressLinks}">
+  <div th:replace="~{fragments/task-timeline :: iterationTimeline(${taskTimeline.entries}, ${taskTimeline.workSessions})}"></div>
+
+  <div class="mt-4 pt-3 border-top" th:if="${!taskTimeline.pastIterations.isEmpty()}">
+    <h3 class="section-heading mb-3">Previous iterations history</h3>
+    <div class="accordion" id="pastIterationsAccordion">
+      <div class="accordion-item border rounded mb-2" th:each="past : ${taskTimeline.pastIterations}">
+        <h2 class="accordion-header" th:id="${'heading-' + past.iterationNumber}">
+          <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" th:data-bs-target="${'#collapse-' + past.iterationNumber}" aria-expanded="false" th:aria-controls="${'collapse-' + past.iterationNumber}">
+            <span class="fw-semibold me-2">Iteration [[${past.iterationNumber}]]</span>
+            <span class="muted small" th:if="${past.completedAt != null}">— Completed [[${#temporals.format(past.completedAt, 'd MMM yyyy, HH:mm')}]]</span>
+          </button>
+        </h2>
+        <div th:id="${'collapse-' + past.iterationNumber}" class="accordion-collapse collapse" th:aria-labelledby="${'heading-' + past.iterationNumber}">
+          <div class="accordion-body pt-3">
+            <div class="mb-3 p-2 bg-body-tertiary rounded d-flex justify-content-between align-items-start gap-2">
+              <div class="min-w-0 flex-grow-1">
+                <strong class="text-success small d-block mb-1">Completion note:</strong>
+                <p class="mb-0 small" th:if="${!#strings.isEmpty(past.completionNote)}" th:text="${past.completionNote}">Note</p>
+                <p class="mb-0 small muted" th:if="${#strings.isEmpty(past.completionNote)}">No completion note recorded.</p>
+              </div>
+              <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
+                      data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
+                      th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${past.iterationNumber})}"
+                      th:data-iteration="${past.iterationNumber}"
+                      th:data-note="${past.completionNote}"
+                      th:aria-label="|Edit completion note for Iteration ${past.iterationNumber}|">
+                <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+                <span th:text="${#strings.isEmpty(past.completionNote) ? 'Add' : 'Edit'}">Edit</span>
+              </button>
+            </div>
+            <div th:replace="~{fragments/task-timeline :: iterationTimeline(${past.timeline}, ${past.workSessions})}"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</th:block>
+
+<th:block th:remove="all">
+  <th:block th:fragment="iterationTimeline(timeline, timelineWorkSessions)">
+    <ol class="task-detail-timeline" th:unless="${timeline.isEmpty() and timelineWorkSessions.isEmpty()}">
+      <th:block th:each="entry, item : ${timeline}">
+        <th:block th:if="${timelineWorkSessions.containsKey(item.index)}">
+          <li th:replace="~{fragments/task-timeline :: workSessionCard(${timelineWorkSessions.get(item.index)})}"></li>
+        </th:block>
+        <li th:classappend="${entry.tone}" data-timeline-card
+            th:data-timeline-status="${entry.status?.name()}"
+            th:data-progress-edit-url="${entry.editPath != null} ? @{${entry.editPath}(_csrf=${_csrf})} : ''"
+            th:data-progress-delete-url="${entry.update != null} ? @{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${entry.update.id},_csrf=${_csrf})} : ''"
+            th:data-progress-id="${entry.update?.id}"
+            th:data-progress-milestone="${entry.tone != 'PROGRESS'}"
+            th:data-progress-recorded-at="${#temporals.format(entry.time, 'yyyy-MM-dd''T''HH:mm')}"
+            th:data-progress-description="${entry.update?.description}" th:data-progress-reminder="${entry.update?.reminder}">
+          <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${entry.icon}}"/></svg></span>
+          <div class="task-detail-entry">
+            <div class="task-detail-entry-header">
+              <button class="timeline-card-title" type="button" data-timeline-open aria-haspopup="dialog"
+                      th:text="${entry.title}">Activity</button>
+              <span class="timeline-entry-badge" th:if="${entry.status != null}" th:text="${entry.status.label}">Status</span>
+              <span class="timeline-entry-badge timeline-entry-badge-progress" th:if="${entry.status == null and entry.tone == 'PROGRESS'}">Update</span>
+            </div>
+            <p th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy" th:text="${entry.description}">Details</p>
+          </div>
+          <div class="dropdown task-detail-entry-actions" th:if="${entry.editPath != null}" th:with="update=${entry.update}">
+            <button class="timeline-more" type="button" data-bs-toggle="dropdown" aria-expanded="false"
+                    aria-label="Manage timeline entry" title="Manage timeline entry">⋯</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li>
+                <button class="dropdown-item" type="button" data-timeline-open>
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+                  <span th:text="${entry.tone == 'PROGRESS'} ? 'Edit update' : (update != null ? 'Edit note' : 'Add note')">Edit update</span>
+                </button>
+              </li>
+              <li th:if="${update != null}"><hr class="dropdown-divider"></li>
+              <li th:if="${update != null}">
+                <form method="post" th:action="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${update.id})}" th:data-confirm="${entry.tone == 'PROGRESS'} ? 'Permanently delete this progress update, its attachments, and links?' : 'Remove the note, attachments, and links? The task milestone stays on the timeline.'">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <button class="dropdown-item text-danger" type="submit">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+                    <span th:text="${entry.tone == 'PROGRESS'} ? 'Delete update' : 'Remove note'">Delete update</span>
+                  </button>
+                </form>
+              </li>
+            </ul>
+          </div>
+          <div class="task-detail-entry-extras"
+               th:if="${entry.update != null and (!#strings.isEmpty(entry.update.reminder) or !progressFiles[entry.update.id].isEmpty() or !progressLinks[entry.update.id].isEmpty())}"
+               th:with="update=${entry.update},files=${progressFiles[entry.update.id]},links=${progressLinks[entry.update.id]}">
+            <div class="timeline-reminder-box" th:if="${!#strings.isEmpty(update.reminder)}">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#info}"/></svg>
+              <div><strong>Remember:</strong> <span th:text="${update.reminder}">Reminder</span></div>
+            </div>
+            <div th:replace="~{fragments/layout :: timelineMaterials(${task.id}, ${files}, ${links})}"></div>
+          </div>
+          <div class="timeline-card-footer">
+            <time class="timeline-time" th:datetime="${entry.time}">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+              <span th:text="${#temporals.format(entry.time, 'd MMM yyyy, HH:mm')}">Date</span>
+            </time>
+            <span class="timeline-edit-hint" th:if="${entry.editPath != null}" aria-hidden="true">
+              <svg class="btn-icon"><use th:href="@{/images/icons.svg#edit}"/></svg>
+              <span>Edit</span>
+            </span>
+          </div>
+        </li>
+      </th:block>
+      <th:block th:if="${timelineWorkSessions.containsKey(timeline.size())}">
+        <li th:replace="~{fragments/task-timeline :: workSessionCard(${timelineWorkSessions.get(timeline.size())})}"></li>
+      </th:block>
+    </ol>
+    <p class="muted mb-0" th:if="${timeline.isEmpty() and timelineWorkSessions.isEmpty()}">No timeline entries yet.</p>
+  </th:block>
+
+  <li class="timeline-work-sessions" th:fragment="workSessionCard(group)">
+    <div class="timeline-work-header">
+      <span><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>
+        <strong th:text="|Work sessions (${group.sessions.size()})|">Work sessions</strong>
+      </span>
+      <span class="timeline-work-total-badge" th:text="|Total: ${group.total}|">Total: 0s</span>
+    </div>
+    <ol class="timeline-work-list">
+      <li th:each="workLog, item : ${group.sessions}" th:id="|work-session-${workLog.id}|">
+        <span class="timeline-work-icon" aria-hidden="true">
+          <svg class="btn-icon" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z"/></svg>
+        </span>
+        <div class="timeline-work-details">
+          <div class="timeline-work-title-row">
+            <strong th:text="|Session ${item.count}|">Session 1</strong>
+            <span class="timeline-work-dates">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
+              <time th:datetime="${workLog.startedAt}" th:text="${#temporals.format(workLog.startedAt, 'd MMM yyyy, HH:mm')}">Start</time>
+              <span aria-hidden="true">–</span>
+              <time th:datetime="${workLog.endedAt}"
+                    th:text="${#temporals.format(workLog.endedAt, workLog.startedAt.toLocalDate().equals(workLog.endedAt.toLocalDate()) ? 'HH:mm' : 'd MMM yyyy, HH:mm')}">End</time>
+            </span>
+          </div>
+          <p class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</p>
+        </div>
+        <div class="timeline-work-aside">
+          <strong class="timeline-work-duration" th:text="${workLog.formattedDuration}">0s</strong>
+          <button th:replace="~{fragments/task-timeline :: editSessionButton(${task.id}, ${workLog}, ${item.count})}"></button>
+        </div>
+      </li>
+    </ol>
+  </li>
+</th:block>
+
+<button class="icon-button timeline-work-edit js-edit-session" type="button" th:fragment="editSessionButton(taskId, workLog, sessionNumber)"
+        data-bs-toggle="modal" data-bs-target="#editSessionModal"
+        th:data-action="@{/tasks/{id}/timer/sessions/{sessionId}/edit(id=${taskId},sessionId=${workLog.id})}"
+        th:data-session-label="|Session ${sessionNumber}|"
+        th:data-started-at="${#temporals.format(workLog.startedAt, 'yyyy-MM-dd''T''HH:mm:ss')}"
+        th:data-ended-at="${#temporals.format(workLog.endedAt, 'yyyy-MM-dd''T''HH:mm:ss')}"
+        th:data-note="${workLog.note}"
+        th:aria-label="|Edit Session ${sessionNumber}|" title="Edit session">
+  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+</button>
+
+<th:block th:fragment="timelineModals">
+<div class="modal fade" id="timelineEntryModal" tabindex="-1" aria-labelledby="timelineEntryTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="timelineEntryTitle" class="modal-title fs-5"></h2>
+          <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" id="timelineEntryBody"></div>
+      </div>
+    </div>
+  </div>
+
+<div class="modal fade" id="renameAttachmentModal" tabindex="-1" aria-labelledby="renameAttachmentTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="renameAttachmentForm" method="post" action="">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="renameAttachmentTitle">Rename file</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" for="renameAttachmentInput">File name</label>
+        <input class="form-control" id="renameAttachmentInput" name="name" maxlength="255" required placeholder="Enter file name">
+        <p class="form-text mb-0">The original file extension is preserved if omitted.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save name</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="editIterationNoteModal" tabindex="-1" aria-labelledby="editIterationNoteTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="editIterationNoteForm" method="post" action="">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="editIterationNoteTitle">Edit completion note</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" for="editIterationNoteInput">Completion note</label>
+        <textarea class="form-control" id="editIterationNoteInput" name="completionNote" rows="4" maxlength="2000"
+                  placeholder="Summarize what was completed in this iteration"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save note</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="editSessionModal" tabindex="-1" aria-labelledby="editSessionTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="editSessionForm" method="post" action="">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="editSessionTitle">Edit work session</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <label class="form-label" for="editSessionStartedAt">Started at</label>
+            <input class="form-control" id="editSessionStartedAt" name="startedAt" type="datetime-local" step="1" data-native-datepicker required>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label" for="editSessionEndedAt">Ended at</label>
+            <input class="form-control" id="editSessionEndedAt" name="endedAt" type="datetime-local" step="1" data-native-datepicker required>
+          </div>
+        </div>
+        <label class="form-label mt-3" for="editSessionNote">Session note <span class="muted">(optional)</span></label>
+        <textarea class="form-control" id="editSessionNote" name="note" rows="3" maxlength="500"
+                  placeholder="What did you work on?"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save session</button>
+      </div>
+    </form>
+  </div>
+</div>
+</th:block>

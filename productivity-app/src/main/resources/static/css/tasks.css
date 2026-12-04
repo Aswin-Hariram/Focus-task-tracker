@@ -134,6 +134,9 @@
 }
 .tasks-pagination a[aria-current="page"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
 
+.tasks-padded-table { max-height: min(70vh, 44rem); overflow-y: auto; }
+.tasks-padded-table .task-placeholder-row { height: 2.75rem; }
+
 @media (max-width: 72rem) {
   .tasks-results .data-table {
     display: block;

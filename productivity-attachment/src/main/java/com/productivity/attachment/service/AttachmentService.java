@@ -128,6 +128,28 @@ public class AttachmentService {
     }
 
     @Transactional
+    public Attachment renameFile(Long taskId, Long id, String newName) {
+        if (newName == null || newName.isBlank()) {
+            throw new IllegalArgumentException("File name cannot be blank");
+        }
+        Attachment attachment = get(id);
+        if (!taskId.equals(attachment.getTaskId())) {
+            throw new IllegalArgumentException("Attachment does not belong to this task");
+        }
+        String sanitized = SecurityUtils.sanitizeFilename(newName);
+        String existing = attachment.getOriginalName();
+        int dot = existing != null ? existing.lastIndexOf('.') : -1;
+        if (dot > 0 && !sanitized.contains(".")) {
+            sanitized = sanitized + existing.substring(dot);
+        }
+        if (sanitized.length() > 255) {
+            sanitized = sanitized.substring(0, 255);
+        }
+        attachment.setOriginalName(sanitized);
+        return attachments.save(attachment);
+    }
+
+    @Transactional
     public void deleteFile(Long taskId, Long id) throws IOException {
         Attachment attachment = get(id);
         if (!attachment.getTaskId().equals(taskId)) throw new IllegalArgumentException("Attachment does not belong to this task");
@@ -194,6 +216,18 @@ public class AttachmentService {
         ReferenceLink link = validatedLink(label, url);
         link.setTaskId(taskId);
         link.setProgressUpdateId(progressUpdateId);
+        return links.save(link);
+    }
+
+    @Transactional
+    public ReferenceLink editLink(Long taskId, Long linkId, String label, String url) {
+        ReferenceLink link = getLink(linkId);
+        if (!taskId.equals(link.getTaskId()) || link.getProgressUpdateId() != null) {
+            throw new IllegalArgumentException("Reference link does not belong to this task");
+        }
+        ReferenceLink values = validatedLink(label, url);
+        link.setLabel(values.getLabel());
+        link.setUrl(values.getUrl());
         return links.save(link);
     }
 

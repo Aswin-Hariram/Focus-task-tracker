@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 150" fill="none">
+  <defs>
+    <linearGradient id="mountain" x1="270" y1="45" x2="470" y2="150" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D5E2FC"/><stop offset="1" stop-color="#A7C1EF"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 150 Q130 78 240 107 T520 112 V150Z" fill="#DFE7FA"/>
+  <path d="M195 150 L264 80 Q280 62 295 80 L366 150Z" fill="#C4D6F7"/>
+  <path d="M255 150 L351 51 Q360 42 370 53 L470 150Z" fill="url(#mountain)"/>
+  <path d="M255 150 L351 51 Q359 43 359 65 L353 94 Q347 110 318 150Z" fill="#D7E4FC"/>
+  <path d="M261 140 Q270 109 286 104 T318 88 L360 51" stroke="#1655CE" stroke-width="1.8" stroke-dasharray="7 6" stroke-linecap="round"/>
+  <path d="M360 51 V20" stroke="#1457DD" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M362 20 L382 28 Q386 30 382 32 L362 40Z" fill="#6096FF"/>
+  <path d="M210 63 Q210 54 221 55 Q231 39 241 55 Q254 54 256 63Z" fill="#D9E4FB"/>
+  <path d="M418 85 Q420 76 429 77 Q438 61 448 77 Q459 76 461 85Z" fill="#D9E4FB"/>
+</svg>

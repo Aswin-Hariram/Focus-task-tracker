@@ -15,6 +15,7 @@ import com.productivity.task.repository.TaskIterationRepository;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -72,9 +73,27 @@ public class TaskService {
                 .toList();
     }
 
+    public enum CompletionTransition {
+        REOPEN, REMOVE_COMPLETION
+    }
+
+    public static class BoardMoveRejectedException extends IllegalArgumentException {
+        public BoardMoveRejectedException(String message) { super(message); }
+    }
+
     @Transactional
     public void placeOnBoard(Long id, LocalDate date, TaskStatus status, Long before, Long after) {
+        placeOnBoard(id, date, status, before, after, null);
+    }
+
+    @Transactional
+    public void placeOnBoard(Long id, LocalDate date, TaskStatus status, Long before, Long after,
+                             CompletionTransition completionTransition) {
         Task moved = getForUpdate(id);
+        if (completionTransition != null &&
+                (moved.getStatus() != TaskStatus.COMPLETED || status == TaskStatus.COMPLETED)) {
+            throw new BoardMoveRejectedException("This task is no longer eligible for that completion change. Refresh the board and try again.");
+        }
         List<Task> boardTasks = forBoard(date);
         if (boardTasks.stream().noneMatch(task -> task.getId().equals(id))) {
             throw new ResourceNotFoundException("Task is no longer on this board");
@@ -91,12 +110,16 @@ public class TaskService {
                 position++;
             }
             if (position == destination.size()) {
-                throw new IllegalArgumentException("Drop position is no longer available");
+                throw new BoardMoveRejectedException("Drop position is no longer available");
             }
             if (before == null) position++;
         }
 
-        if (moved.getStatus() != status) changeStatus(moved, status, null);
+        if (completionTransition == CompletionTransition.REMOVE_COMPLETION) {
+            rollBackStatus(moved, status);
+        } else if (moved.getStatus() != status) {
+            changeStatus(moved, status, null);
+        }
         destination.add(position, moved);
         for (int i = 0; i < destination.size(); i++) {
             destination.get(i).setBoardPosition(i);
@@ -186,6 +209,14 @@ public class TaskService {
         if (task.getDeadline() != null && task.getDeadline().isBefore(task.getPlannedDate())) {
             throw new IllegalArgumentException("Deadline cannot be earlier than the planned date");
         }
+    }
+
+    @Transactional
+    public void updateDescription(Long id, String description) {
+        if (description.length() > Task.MAX_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException("Use 3,000 characters or fewer");
+        }
+        getForUpdate(id).setDescription(description);
     }
 
     @Transactional
@@ -313,6 +344,42 @@ public class TaskService {
         recordActivity(saved, TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, previous,
                 LocalDateTime.now(), "Started rework");
         return saved;
+    }
+
+    private void rollBackStatus(Task task, TaskStatus status) {
+        List<TaskActivity> removed = new ArrayList<>();
+        LocalDateTime cutoff = null;
+        for (TaskActivity event : activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId())) {
+            var action = event.getAction();
+            if ((action == TaskActivity.Action.CREATED || action == TaskActivity.Action.STATUS_CHANGED)
+                    && event.getStatus() == status) {
+                cutoff = event.getOccurredAt();
+                break;
+            }
+            if (action == TaskActivity.Action.STATUS_CHANGED || action == TaskActivity.Action.COMPLETED) {
+                removed.add(event);
+                // Older task records may only capture the target as the state before a transition.
+                if (event.getPreviousStatus() == status) {
+                    cutoff = event.getOccurredAt();
+                    break;
+                }
+            }
+        }
+        if (cutoff == null) {
+            throw new BoardMoveRejectedException("This task has no recorded history for " + status.getLabel() + ".");
+        }
+
+        activityRepository.deleteAll(removed);
+        for (TaskIteration iteration : iterationsForTask(task.getId())) {
+            if (iteration.getIterationNumber() == task.getIteration()
+                    || (iteration.getCompletedAt() != null && !iteration.getCompletedAt().isBefore(cutoff))) {
+                iteration.setCompletedAt(null);
+                iteration.setCompletionNote(null);
+            }
+        }
+        task.setStatus(status);
+        task.setCompletedAt(null);
+        task.setCompletionNote(null);
     }
 
     private boolean reopenCompletedTask(Task task, TaskStatus status) {
@@ -495,6 +562,62 @@ public class TaskService {
         session.setNote(normalizeSessionNote(note));
     }
 
+    @Transactional
+    public void updateSession(Long taskId, Long sessionId, LocalDateTime startedAt, LocalDateTime endedAt, String note) {
+        if (startedAt == null || endedAt == null) {
+            throw new IllegalArgumentException("Start and end time are required.");
+        }
+        if (endedAt.isBefore(startedAt)) {
+            throw new IllegalArgumentException("End time must be on or after start time.");
+        }
+        Task task = getForUpdate(taskId);
+        TaskTimeLog session = timeLogs.findByIdAndTaskId(sessionId, taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Work session not found"));
+        session.setNote(normalizeSessionNote(note));
+        // The editor displays timestamps to the second. A note-only edit must preserve recorded timer intervals.
+        if (startedAt.equals(session.getStartedAt().truncatedTo(ChronoUnit.SECONDS))
+                && endedAt.equals(session.getEndedAt().truncatedTo(ChronoUnit.SECONDS))) {
+            return;
+        }
+        long oldDuration = session.getDurationSeconds();
+        long newDuration = Math.max(1L, java.time.Duration.between(startedAt, endedAt).getSeconds());
+        session.setStartedAt(startedAt);
+        session.setEndedAt(endedAt);
+        session.setDurationSeconds(newDuration);
+        java.util.Map<LocalDate, Long> daily = new java.util.LinkedHashMap<>();
+        TimerDailySeconds.addInterval(daily, startedAt, endedAt);
+        session.setDailySeconds(daily);
+        session.setTimerIntervals(List.of(new TimerInterval(startedAt, endedAt)));
+        task.setTotalTimeSpentSeconds(Math.max(0L, task.getTotalTimeSpentSeconds() - oldDuration + newDuration));
+        timeLogs.save(session);
+        repository.save(task);
+    }
+
+    @Transactional
+    public void updateIterationCompletionNote(Long taskId, int iterationNumber, String completionNote) {
+        if (taskIterations == null) {
+            throw new ResourceNotFoundException("Iteration not found");
+        }
+        Task task = get(taskId);
+        if (iterationNumber < 1 || iterationNumber > task.getIteration()) {
+            throw new ResourceNotFoundException("Iteration not found");
+        }
+        TaskIteration iteration = taskIterations.findByTaskIdAndIterationNumber(taskId, iterationNumber)
+                .orElseGet(() -> {
+                    TaskIteration iter = new TaskIteration();
+                    iter.setTask(task);
+                    iter.setIterationNumber(iterationNumber);
+                    iter.setStartedAt(task.getCreatedAt() != null ? task.getCreatedAt() : LocalDateTime.now());
+                    return iter;
+                });
+        String normalized = completionNote == null || completionNote.isBlank() ? null : completionNote.trim();
+        if (normalized != null && normalized.length() > 2000) {
+            throw new IllegalArgumentException("Completion note must be 2,000 characters or fewer.");
+        }
+        iteration.setCompletionNote(normalized);
+        taskIterations.save(iteration);
+    }
+
     private String normalizeSessionNote(String note) {
         if (note == null || note.isBlank()) return null;
         String trimmed = note.trim();
@@ -530,7 +653,9 @@ public class TaskService {
                 a.getAction() == action &&
                 (action == TaskActivity.Action.CREATED || a.getStatus() == status) &&
                 a.getOccurredAt() != null &&
-                Math.abs(Duration.between(a.getOccurredAt(), eventTime).toSeconds()) <= 3);
+                ((action == TaskActivity.Action.COMPLETED || action == TaskActivity.Action.STATUS_CHANGED)
+                        ? eventTime.equals(a.getOccurredAt())
+                        : Math.abs(Duration.between(a.getOccurredAt(), eventTime).toSeconds()) <= 3));
         if (alreadyRecorded) {
             return;
         }

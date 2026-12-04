@@ -721,7 +721,7 @@
     }
 
     enhanceInput(input) {
-      if (!input || input.dataset.focusDatepickerEnhanced === 'true') return;
+      if (!input || input.hasAttribute('data-native-datepicker') || input.dataset.focusDatepickerEnhanced === 'true') return;
 
       const origType = input.getAttribute('type') || 'date';
       input.dataset.originalType = origType;
