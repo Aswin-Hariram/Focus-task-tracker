@@ -10,6 +10,7 @@ The fat JAR, DMG, and macOS ZIP are generated locally. Build them using the [pac
 bin/
 ├── focus                         # Universal cross-platform CLI dispatcher (run, start, stop, update, uninstall)
 ├── update                        # Universal cross-platform updater executable
+├── update.bat                    # Windows updater wrapper (clones from builds & hosts via Windows service)
 ├── uninstall                     # Universal cross-platform uninstaller executable
 ├── focus.jar                     # Repackaged executable Spring Boot fat JAR
 ├── README.md                     # Documentation
@@ -19,6 +20,9 @@ bin/
 │   ├── FocusService.xml          # WinSW service configuration definition
 │   ├── focus.bat                 # Windows service commands (start, stop, refresh, status, install, uninstall)
 │   ├── focus.ps1                 # PowerShell service controller with UAC elevation & auto-discovery
+│   ├── update.bat                # Windows updater wrapper (clones builds branch & replaces service)
+│   ├── update.ps1                # PowerShell updater with Git clone, JAR validation, backup/rollback & UAC
+│   ├── service-common.ps1        # Shared WinSW, PostgreSQL, and Windows service helpers
 │   ├── modules.bat               # List, hide, or show optional modules
 │   ├── modules.ps1               # Save module settings for the service
 │   ├── README.md                 # Windows service documentation
@@ -156,6 +160,9 @@ focus.bat stop
 
 :: Restart the service and apply module settings:
 focus.bat refresh
+
+:: Update from the builds branch and replace/restart the Windows Service:
+update.bat
 
 :: Hide or show optional modules, then refresh:
 modules.bat hide board

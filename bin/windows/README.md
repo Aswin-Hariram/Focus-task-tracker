@@ -29,7 +29,7 @@ cd Focus-task-tracker
 dir bin\windows\*.bat
 ```
 
-The checkout should contain `focus.bat` and `modules.bat`. If either is missing,
+The checkout should contain `focus.bat`, `modules.bat`, and `update.bat`. If any are missing,
 check out the branch that contains the Windows service scripts before continuing.
 If GitHub prompts for access, sign in with an account that can read the repository.
 
@@ -58,5 +58,7 @@ If the logs show an access error, check that LocalService can read the JDK,
 JAR, wrapper, and configuration. The installer grants it modify access to
 the logs, storage, and PostgreSQL data directories.
 
-For everyday commands, module settings, and updating the JAR, see the
-[Windows batch command reference](BATCH-COMMANDS.md).
+For everyday commands, module settings, and updating the JAR from `builds`, see the
+[Windows batch command reference](BATCH-COMMANDS.md). You can update and restart the
+service directly from the `builds` branch by running `bin\update.bat` (or
+`bin\windows\update.bat`).

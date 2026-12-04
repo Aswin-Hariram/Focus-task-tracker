@@ -23,6 +23,23 @@ without elevation.
 After pulling changes, run `focus.bat start` to rebuild and replace the service.
 Uninstall the service before moving the checkout to a different path.
 
+## update.bat
+
+`update.bat` (also reachable via `bin\update.bat`) runs `update.ps1` to clone the
+`builds` branch from `https://github.com/Aswin-Hariram/Focus-task-tracker.git`,
+validate the JAR, back up `bin\focus.jar` to `bin\focus.jar.bak`, and replace
+and start the `FocusTracker` Windows service with bundled PostgreSQL.
+
+| Command | What it does |
+| --- | --- |
+| `update.bat` | Clones the `builds` branch, updates `bin\focus.jar`, and replaces and starts the `FocusTracker` service. Double-clicking runs this command. |
+| `update.bat rollback` | Restores `bin\focus.jar` from `bin\focus.jar.bak` and restarts the `FocusTracker` service. |
+| `update.bat status` | Reports the `FocusTracker` service status and whether active/backup JARs exist. |
+| `update.bat --branch <name>` | Clones from a different branch instead of `builds`. |
+| `update.bat --repo <url>` | Clones from a different Git repository URL. |
+| `update.bat --no-restart` | Installs the updated JAR and service registration without starting the service. |
+| `update.bat help` | Prints usage and supported options. |
+
 ## modules.bat
 
 `modules.bat` runs `modules.ps1` to save optional module settings in

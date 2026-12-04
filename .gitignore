@@ -17,6 +17,7 @@ storage/exports/*
 
 # Generated Focus distributions
 /bin/focus.jar
+/bin/focus.jar.bak
 /bin/mac/Focus-*.dmg
 /bin/mac/Focus-*-macOS.zip
 
