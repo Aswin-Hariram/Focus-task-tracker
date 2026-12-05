@@ -351,10 +351,10 @@ class ProductivityApplicationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("board-banner"))))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Daily board")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("board-stats-card")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Total tasks")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-labelledby=\"boardTimerTitle\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Active timers (0)")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Completed")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("donut-chart")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Start a task")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("board-controls-toolbar")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("category-select")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("date-strip-nav")))
@@ -1820,7 +1820,7 @@ class ProductivityApplicationTest {
     }
 
     @Test
-    void boardHeadingAndStatsRender() throws Exception {
+    void boardHeadingAndTimersRender() throws Exception {
         if (!hasBoard()) return;
         createTask("Board summary test", TaskStatus.IN_PROGRESS);
 
@@ -1828,9 +1828,9 @@ class ProductivityApplicationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("board-banner"))))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("board-heading")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("board-stats-card")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Total tasks")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("donut-chart")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-labelledby=\"boardTimerTitle\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Active timers (0)")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Start a task")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("board-controls-toolbar")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-yet-to-start")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-in-progress")))
