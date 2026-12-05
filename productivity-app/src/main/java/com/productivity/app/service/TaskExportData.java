@@ -14,6 +14,7 @@ import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.service.TaskService;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 class TaskExportData {
+    private static final Comparator<Task> EXPORT_ORDER = Comparator
+            .comparing(Task::isArchived)
+            .thenComparing(Task::getPlannedDate, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(Task::getBoardPosition, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Task::getId, Comparator.nullsLast(Comparator.naturalOrder()));
     private final TaskService tasks;
     private final TaskRepository taskRepository;
     private final ProgressService progress;
@@ -44,7 +50,9 @@ class TaskExportData {
     }
 
     public List<Task> allTasks() {
-        return taskRepository.findAll(Sort.by("id"));
+        return taskRepository.findAll(Sort.by("id")).stream()
+                .sorted(EXPORT_ORDER)
+                .toList();
     }
 
     public List<Task> completed(String query, Long category, LocalDate from, LocalDate to) {

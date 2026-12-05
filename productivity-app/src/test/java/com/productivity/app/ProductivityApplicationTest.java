@@ -32,6 +32,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -69,6 +71,9 @@ class ProductivityApplicationTest {
     @Autowired TaskTimeLogRepository timeLogs;
     @Autowired TaskIterationRepository iterations;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.productivity.attachment.service.AttachmentService attachmentService;
+    @Autowired org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Autowired(required = false) org.springframework.context.ApplicationContext applicationContext;
 
     private boolean hasBoard() {
@@ -255,6 +260,22 @@ class ProductivityApplicationTest {
         mvc.perform(get("/dashboard").param("month", "2").param("year", "2028"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/dashboard?date=2028-02-01"));
+    }
+
+    @Test
+    void instructionsRenderPlatformTabs() throws Exception {
+        String html = mvc.perform(get("/instructions"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("instructions"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("href=\"/instructions\"", "aria-current=\"page\"", "href=\"/settings\"");
+        for (String platform : List.of("windows", "mac", "linux")) {
+            assertThat(html)
+                    .contains("data-bs-target=\"#" + platform + "-setup\"")
+                    .contains("aria-labelledby=\"" + platform + "-tab\"");
+        }
+        assertThat(html).contains("instructions.css", "Add progress update");
     }
 
     @Test
@@ -564,10 +585,11 @@ class ProductivityApplicationTest {
             assertThat(sheet.getDataValidations().get(1).getValidationConstraint().getExplicitListValues())
                     .containsExactly("Low", "Medium", "High");
             assertThat(sheet.getPaneInformation().isFreezePane()).isTrue();
-            assertThat(sheet.getSheetConditionalFormatting().getNumConditionalFormattings()).isEqualTo(5);
-            assertThat(sheet.getSheetConditionalFormatting().getConditionalFormattingAt(4).getRule(0).getFormula1())
+            assertThat(sheet.getSheetConditionalFormatting().getNumConditionalFormattings()).isEqualTo(7);
+            assertThat(sheet.getSheetConditionalFormatting().getConditionalFormattingAt(6).getRule(0).getFormula1())
                     .isEqualTo("AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$D4<>\"Blocked/Closed\",$M4<>TRUE)");
-            assertThat(sheet.getCTWorksheet().getAutoFilter().getRef()).isEqualTo("A3:X5");
+            assertThat(sheet.getTables()).hasSize(1);
+            assertThat(sheet.getTables().get(0).getCTTable().getAutoFilter().getRef()).isEqualTo("A3:X5");
             assertThat(book.getSheet("Progress Updates").getRow(3).getCell(5).getStringCellValue()).isEqualTo("Reconciled the ledger");
             assertThat(book.getSheet("Timeline").getRow(3).getCell(7).getStringCellValue()).isEqualTo("Ledger closed");
             assertThat(book.getSheet("Iterations").getRow(3).getCell(5).getStringCellValue()).isEqualTo("First iteration");
@@ -582,7 +604,8 @@ class ProductivityApplicationTest {
         }
         try (var book = excelExport("/analytics/export.xlsx?query=Close%20monthly")) {
             assertThat(book.getSheet("Tasks").getLastRowNum()).isEqualTo(3);
-            assertThat(book.getSheet("Tasks").getRow(3).getCell(1).getStringCellValue()).isEqualTo(task.getName());
+            assertThat(book.getSheet("Tasks").getRow(3).getCell(1).getStringCellValue())
+                    .isEqualTo(task.getName() + " (reopened)");
         }
     }
 
@@ -1012,6 +1035,8 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Showing 26–26 of 26 tasks")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Pagination fixture 1")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Pagination fixture 26"))))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"tasksFiltersForm\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"tasksFiltersQuery\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("sort=due-desc&amp;size=25&amp;page=1")));
 
         mvc.perform(get("/tasks")
@@ -1064,8 +1089,9 @@ class ProductivityApplicationTest {
         assertThat(links.findByTaskIdOrderByCreatedAtDesc(created.getId())).hasSize(1);
     }
 
-    @Test
-    void progressDeletionCleansUpAttachments() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"MOVE, true", "DELETE, false"})
+    void progressDeletionHandlesResources(String disposition, boolean keep) throws Exception {
         Task task = createTask("Task with progress to delete", TaskStatus.IN_PROGRESS);
         ProgressUpdate update = new ProgressUpdate();
         update.setTask(task);
@@ -1076,14 +1102,48 @@ class ProductivityApplicationTest {
         mvc.perform(multipart("/tasks/{taskId}/progress/{progressId}/attachments", task.getId(), update.getId()).file(file))
                 .andExpect(status().is3xxRedirection());
 
-        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(update.getId())).hasSize(1);
-
-        mvc.perform(post("/tasks/{taskId}/progress/{progressId}/delete", task.getId(), update.getId()))
-                .andExpect(status().is3xxRedirection())
+        var attachment = attachments.findByProgressUpdateIdOrderByCreatedAtDesc(update.getId()).get(0);
+        var link = attachmentService.addProgressLink(task.getId(), update.getId(), "Draft", "https://example.org/draft");
+        mvc.perform(post("/tasks/{taskId}/progress/{progressId}/delete", task.getId(), update.getId())
+                        .param("resourceDisposition", disposition))
                 .andExpect(redirectedUrl("/tasks/" + task.getId()));
 
         assertThat(updates.findById(update.getId())).isEmpty();
-        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(update.getId())).isEmpty();
+        assertThat(attachments.existsById(attachment.getId())).isEqualTo(keep);
+        assertThat(links.existsById(link.getId())).isEqualTo(keep);
+        assertThat(Files.exists(Path.of("target/test-storage/progress-attachments", attachment.getStoredName()))).isEqualTo(keep);
+        if (keep) {
+            assertThat(attachmentService.filesForTask(task.getId())).extracting(Attachment::getId).containsExactly(attachment.getId());
+            assertThat(attachmentService.linksForTask(task.getId())).extracting("id").containsExactly(link.getId());
+        }
+    }
+
+    @Test
+    void rollingBackAttachmentReplacementKeepsTheOriginalAndRemovesTheNewFile() throws Exception {
+        Task task = createTask("Attachment rollback", TaskStatus.IN_PROGRESS);
+        Path storage = Path.of("target/test-storage/task-attachments");
+        Attachment original = attachmentService.store(task.getId(),
+                new MockMultipartFile("file", "original.txt", "text/plain", new byte[]{1}));
+        Path replacementPath = transactionTemplate.execute(transaction -> {
+            try {
+                Attachment replacement = attachmentService.store(task.getId(),
+                        new MockMultipartFile("file", "replacement.txt", "text/plain", new byte[]{2}));
+                attachmentService.deleteFile(task.getId(), original.getId());
+                assertThat(storage.resolve(original.getStoredName())).exists();
+                transaction.setRollbackOnly();
+                return storage.resolve(replacement.getStoredName());
+            } catch (java.io.IOException ex) {
+                throw new java.io.UncheckedIOException(ex);
+            }
+        });
+
+        assertThat(attachments.findByTaskIdOrderByCreatedAtDesc(task.getId()))
+                .extracting(Attachment::getId).containsExactly(original.getId());
+        assertThat(storage.resolve(original.getStoredName())).exists();
+        assertThat(replacementPath).doesNotExist();
+
+        attachmentService.deleteFile(task.getId(), original.getId());
+        assertThat(storage.resolve(original.getStoredName())).doesNotExist();
     }
 
     @Test
@@ -1102,6 +1162,73 @@ class ProductivityApplicationTest {
 
         assertThat(tasks.findById(task.getId())).isEmpty();
         assertThat(attachments.findByTaskIdOrderByCreatedAtDesc(task.getId())).isEmpty();
+
+        // PostgreSQL records this through its delete trigger. Supply the equivalent H2 fixture.
+        activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(), category.getName(),
+                category.getColor(), TaskActivity.Action.DELETED, task.getStatus(), null,
+                java.time.LocalDateTime.now(), null));
+        mvc.perform(get("/history").param("action", "DELETED").param("category", "")
+                        .param("from", "").param("to", "").param("view", "list"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("deleted", true))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("history-task-events")));
+    }
+
+    @Test
+    void deletingRunningTaskStopsAndRestoresTimerSession() throws Exception {
+        Task task = createTask("Running task deleted with undo", TaskStatus.IN_PROGRESS);
+
+        mvc.perform(post("/tasks/{id}/timer/start", task.getId())
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.timerStatus").value("RUNNING"));
+
+        mvc.perform(post("/tasks/{id}/delete", task.getId())
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        assertThat(tasks.findById(task.getId())).isEmpty();
+
+        mvc.perform(post("/tasks/{id}/undo-delete", task.getId())
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        Task restored = tasks.findAll().stream()
+                .filter(item -> item.getName().equals("Running task deleted with undo"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(restored.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        assertThat(restored.getTimerStartedAt()).isNull();
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(restored.getId())).hasSize(1);
+    }
+
+    @Test
+    void restoringALegacyRunningTimerStopsItAtTheDeletionTime() throws Exception {
+        Task task = createTask("Previously deleted while timing", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/delete", task.getId())).andExpect(status().is3xxRedirection());
+
+        var deletedAt = java.time.LocalDateTime.now().minusHours(1).withNano(0);
+        var startedAt = deletedAt.minusMinutes(2);
+        String snapshot = jdbc.queryForObject("select snapshot from deleted_tasks where task_id = ?",
+                String.class, task.getId());
+        var snapshotTree = objectMapper.readTree(snapshot);
+        var deleted = (com.fasterxml.jackson.databind.node.ObjectNode) snapshotTree.get("task");
+        deleted.put("timerStatus", "RUNNING");
+        deleted.set("timerStartedAt", objectMapper.valueToTree(startedAt));
+        deleted.set("timerSessionStartedAt", objectMapper.valueToTree(startedAt));
+        jdbc.update("update deleted_tasks set snapshot = ?, deleted_at = ? where task_id = ?",
+                objectMapper.writeValueAsString(snapshotTree), deletedAt, task.getId());
+
+        mvc.perform(post("/tasks/{id}/undo-delete", task.getId()).header("Accept", "application/json"))
+                .andExpect(status().isOk());
+        Task restored = tasks.findAll().stream().filter(item -> item.getName().equals(task.getName()))
+                .findFirst().orElseThrow();
+        assertThat(restored.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        assertThat(restored.getTotalTimeSpentSeconds()).isEqualTo(120);
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(restored.getId()))
+                .singleElement().satisfies(session -> assertThat(session.getEndedAt()).isEqualTo(deletedAt));
     }
 
     @Test
@@ -1133,27 +1260,70 @@ class ProductivityApplicationTest {
 
         assertThat(tasks.findById(taskId)).isEmpty();
 
-        mvc.perform(get("/tasks"))
+        mvc.perform(get("/trash").param("query", " important TASK "))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Deleted tasks (1)")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("/tasks/" + taskId + "/undo-delete")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Important Task To Undo")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("/trash/" + taskId + "/restore")));
 
-        // 2. Undo delete
-        MvcResult result = mvc.perform(post("/tasks/{id}/undo-delete", taskId))
+        mvc.perform(get("/trash").param("category", category.getName()).param("status", "IN_PROGRESS"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("matchCount", 1));
+        mvc.perform(get("/trash").param("status", "COMPLETED"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("matchCount", 0));
+        String trashPanel = mvc.perform(get("/trash/{id}", taskId).param("panel", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("Task deleted"),
+                        org.hamcrest.Matchers.containsString("Work session"),
+                        org.hamcrest.Matchers.containsString("Progress to restore"),
+                        org.hamcrest.Matchers.containsString("progress.txt"),
+                        org.hamcrest.Matchers.containsString("https://example.com/progress"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Edit update"))))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(trashPanel).contains("Progress timeline", "task-detail-timeline", "history-panel-title",
+                        "history-task-summary", "href=\"#trash-related\"", "timeline-work-sessions",
+                        "Previous iterations history", "First iteration", "data-trash-title")
+                .doesNotContain("href=\"#trash-files\"", "href=\"#trash-links\"",
+                        "data-history-add-progress", "js-edit-session", "js-edit-iteration-note");
+        assertThat(trashPanel.split("data-timeline-action="))
+                .anySatisfy(card -> assertThat(card).startsWith("\"CREATED\"").contains("Issue #99"))
+                .anySatisfy(card -> assertThat(card).contains("Progress to restore", "progress.txt",
+                        "https://example.com/progress").doesNotContain("Issue #99"));
+        mvc.perform(get("/trash/{id}", taskId))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("/css/task-detail.css"),
+                        org.hamcrest.Matchers.containsString("/css/task-panel.css"),
+                        org.hamcrest.Matchers.containsString("Progress timeline"))));
+
+        // 2. Restore from Trash
+        MvcResult result = mvc.perform(post("/trash/{id}/restore", taskId))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(flash().attribute("info", "Task \"Important Task To Undo\" restored."))
+                .andExpect(flash().attribute("success", "Task restored: Important Task To Undo"))
                 .andReturn();
 
         String redirectTarget = result.getResponse().getRedirectedUrl();
         Long restoredId = Long.valueOf(redirectTarget.substring(redirectTarget.lastIndexOf('/') + 1));
 
+        assertThat(restoredId).isEqualTo(taskId);
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(taskId))
+                .anyMatch(event -> event.getAction() == TaskActivity.Action.RESTORED);
         // 3. Verify task is restored with properties intact
         Task restored = tasks.findById(restoredId).orElseThrow();
         assertThat(restored.getName()).isEqualTo("Important Task To Undo");
         assertThat(restored.getDescription()).isEqualTo("Must not be lost accidentally");
         assertThat(restored.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
 
-        assertTimerAndIterationHistory(restored);
+        assertThat(restored.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        assertThat(restored.getTimerStartedAt()).isNull();
+        assertThat(restored.getTimerAccumulatedSeconds()).isZero();
+        assertThat(restored.getTotalTimeSpentSeconds()).isEqualTo(3660);
+        assertThat(restored.isStarred()).isTrue();
+        assertThat(iterations.findByTaskIdOrderByIterationNumberAsc(restored.getId())).singleElement()
+                .satisfies(item -> assertThat(item.getCompletionNote()).isEqualTo("First iteration"));
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(restored.getId())).hasSize(2);
         var restoredLinks = links.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(restoredId);
         assertThat(restoredLinks).singleElement().satisfies(item -> {
             assertThat(item.getUrl()).isEqualTo("https://github.com/example/issue/99");
@@ -1168,6 +1338,57 @@ class ProductivityApplicationTest {
                 .andExpect(status().isOk()).andExpect(content().bytes("retained progress".getBytes()));
         mvc.perform(post("/tasks/{id}/undo-delete", taskId).header("X-Requested-With", "XMLHttpRequest"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(post("/tasks/{id}/delete", taskId)).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/trash/{id}", taskId).param("panel", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Task restored")));
+    }
+
+    @Test
+    void trashRestoreOffersUndoForOnlyTheTasksRestoredByThatAction() throws Exception {
+        Task first = createTask("Restore with attachment", TaskStatus.IN_PROGRESS);
+        Task second = createTask("Restore from selection", TaskStatus.YET_TO_START);
+        Task live = createTask("Already active", TaskStatus.YET_TO_START);
+        var file = attachmentService.store(first.getId(),
+                new MockMultipartFile("files", "undo-restore.txt", "text/plain", "keep this file".getBytes()));
+        mvc.perform(post("/tasks/{id}/delete", first.getId())).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/delete", second.getId())).andExpect(status().is3xxRedirection());
+
+        MvcResult restored = mvc.perform(post("/trash/restore")
+                        .param("ids", first.getId().toString(), second.getId().toString(), live.getId().toString())
+                        .param("query", "Restore"))
+                .andExpect(redirectedUrl("/trash?query=Restore"))
+                .andExpect(flash().attributeExists("restoreUndoIds"))
+                .andReturn();
+        var undoIds = (List<?>) restored.getFlashMap().get("restoreUndoIds");
+        assertThat(undoIds).hasSize(2);
+        mvc.perform(get("/trash").flashAttrs(restored.getFlashMap()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("action=\"/trash/undo-restore\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">Undo</button>")));
+
+        String[] activityIds = undoIds.stream().map(Object::toString).toArray(String[]::new);
+        mvc.perform(post("/trash/undo-restore").param("activityIds", activityIds).param("query", "Restore"))
+                .andExpect(redirectedUrl("/trash?query=Restore"))
+                .andExpect(flash().attribute("success", "2 tasks returned to Trash."));
+        assertThat(tasks.findById(first.getId())).isEmpty();
+        assertThat(tasks.findById(second.getId())).isEmpty();
+        assertThat(tasks.findById(live.getId())).isPresent();
+        var retainedFile = attachments.findByTaskIdOrderByCreatedAtDesc(first.getId());
+        assertThat(retainedFile).isEmpty();
+        String preview = mvc.perform(get("/trash/{id}", first.getId()).param("panel", "true"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(preview).contains(file.getOriginalName(), "Task restored");
+
+        mvc.perform(post("/trash/{id}/restore", first.getId()).param("workspace", "true"))
+                .andExpect(redirectedUrl("/trash"))
+                .andExpect(flash().attributeExists("restoreUndoIds"));
+        mvc.perform(post("/trash/undo-restore").param("activityIds", activityIds))
+                .andExpect(redirectedUrl("/trash"))
+                .andExpect(flash().attribute("error", "This restore can no longer be undone."));
+        assertThat(tasks.findById(first.getId())).isPresent();
+        assertThat(attachments.findByTaskIdOrderByCreatedAtDesc(first.getId())).singleElement()
+                .satisfies(attachment -> assertThat(attachment.getOriginalName()).isEqualTo(file.getOriginalName()));
     }
 
     private void addTimerAndIterationHistory(Task task) {
@@ -1218,6 +1439,193 @@ class ProductivityApplicationTest {
             assertThat(item.secondsOn(day)).isEqualTo(2400);
             assertThat(item.secondsOn(day.plusDays(1))).isEqualTo(1200);
         });
+    }
+
+    @Test
+    void trashPurgesOneTaskThenEmptiesWithoutTouchingLiveTasks() throws Exception {
+        var initialTrash = mvc.perform(get("/trash")).andExpect(status().isOk()).andReturn();
+        int restoredBefore = (int) initialTrash.getModelAndView().getModel().get("restoredLast30Days");
+        int purgedBefore = (int) initialTrash.getModelAndView().getModel().get("permanentlyDeletedCount");
+
+        Task first = createTask("Delete permanently", TaskStatus.IN_PROGRESS);
+        Task second = createTask("Empty Trash example", TaskStatus.YET_TO_START);
+        Task active = createTask("Keep active", TaskStatus.IN_PROGRESS);
+        var file = new MockMultipartFile("file", "keep-until-purge.txt", "text/plain", new byte[]{1});
+        Path storage = Path.of("target/test-storage/task-attachments");
+        var retainedFile = attachmentService.store(first.getId(), file);
+        Path firstFile = storage.resolve(retainedFile.getStoredName());
+        Path activeFile = storage.resolve(attachmentService.store(active.getId(), file).getStoredName());
+
+        mvc.perform(post("/tasks/{id}/delete", first.getId())).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/delete", second.getId())).andExpect(status().is3xxRedirection());
+        assertThat(firstFile).exists();
+        mvc.perform(get("/trash/{id}/files/{fileId}", first.getId(), retainedFile.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(file.getBytes()));
+        mvc.perform(get("/trash/{id}/files/{fileId}", second.getId(), retainedFile.getId()))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/trash/{id}", first.getId())).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("keep-until-purge.txt"),
+                        org.hamcrest.Matchers.containsString("id=\"trashDeleteModal\""),
+                        org.hamcrest.Matchers.containsString("id=\"trashDeleteForm\""))));
+        activity.save(new TaskActivity(first.getId(), first.getName(), category.getId(), category.getName(),
+                category.getColor(), TaskActivity.Action.DELETED, first.getStatus(), null,
+                java.time.LocalDateTime.now(), null));
+
+        mvc.perform(post("/trash/purge").param("confirmed", "true"))
+                .andExpect(redirectedUrl("/trash"))
+                .andExpect(flash().attribute("error", "Review and confirm the tasks before permanently deleting them."));
+        var review = mvc.perform(post("/trash/review").param("ids", first.getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("data-trash-review-entries"),
+                        org.hamcrest.Matchers.containsString("data-trash-review-entry"),
+                        org.hamcrest.Matchers.containsString("data-status=\"IN_PROGRESS\""),
+                        org.hamcrest.Matchers.containsString("data-status-label=\"In progress\""))))
+                .andReturn();
+        var reviewSession = (org.springframework.mock.web.MockHttpSession) review.getRequest().getSession(false);
+        var token = (String) review.getModelAndView().getModel().get("token");
+        mvc.perform(post("/trash/purge").session(reviewSession).param("token", token).param("confirmed", "true"))
+                .andExpect(redirectedUrl("/trash")).andExpect(flash().attribute("success", "1 task permanently deleted."));
+        assertThat(firstFile).doesNotExist();
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(first.getId())).isEmpty();
+        mvc.perform(get("/trash/{id}", first.getId()).param("panel", "true"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/trash/{id}/restore", first.getId())).andExpect(redirectedUrl("/trash"))
+                .andExpect(flash().attribute("error", "This task is no longer in Trash."));
+        mvc.perform(get("/trash")).andExpect(status().isOk())
+                .andExpect(model().attribute("trashCount", 1))
+                .andExpect(model().attribute("restoredLast30Days", restoredBefore))
+                .andExpect(model().attribute("permanentlyDeletedCount", purgedBefore + 1))
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("/images/trash-banner.svg"),
+                        org.hamcrest.Matchers.containsString("/images/trash-banner-wave.svg"),
+                        org.hamcrest.Matchers.containsString("Restored (last 30 days)"),
+                        org.hamcrest.Matchers.containsString("Permanently deleted"),
+                        org.hamcrest.Matchers.containsString("id=\"trashDeleteModal\""),
+                        org.hamcrest.Matchers.containsString("id=\"trashDeleteItemTemplate\""))));
+
+        var emptyReview = mvc.perform(post("/trash/review").param("all", "true"))
+                .andExpect(status().isOk()).andReturn();
+        var emptySession = (org.springframework.mock.web.MockHttpSession) emptyReview.getRequest().getSession(false);
+        var emptyToken = (String) emptyReview.getModelAndView().getModel().get("token");
+
+        Task newEntry = createTask("Deleted after review", TaskStatus.YET_TO_START);
+        mvc.perform(post("/tasks/{id}/delete", newEntry.getId())).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/trash/purge").session(emptySession).param("token", emptyToken).param("confirmed", "true"))
+                .andExpect(redirectedUrl("/trash")).andExpect(flash().attribute("success", "1 task permanently deleted."));
+        mvc.perform(post("/trash/restore").param("ids", newEntry.getId().toString(), second.getId().toString()))
+                .andExpect(redirectedUrl("/trash")).andExpect(flash().attribute("success", "1 task restored. 1 already removed from Trash."));
+        mvc.perform(get("/trash")).andExpect(status().isOk())
+                .andExpect(model().attribute("trashCount", 0))
+                .andExpect(model().attribute("restoredLast30Days", restoredBefore + 1))
+                .andExpect(model().attribute("permanentlyDeletedCount", purgedBefore + 2))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Trash is empty")));
+        mvc.perform(get("/trash/activity")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("1 permanently deleted")));
+        assertThat(tasks.findById(active.getId())).isPresent();
+        assertThat(activeFile).exists();
+        attachmentService.deleteFile(active.getId(), attachments.findByTaskIdOrderByCreatedAtDesc(active.getId()).get(0).getId());
+    }
+
+    @Test
+    void bulkTrashRestoreRollsBackIfAnAttachmentIsMissing() throws Exception {
+        Task first = createTask("Bulk restore ready", TaskStatus.YET_TO_START);
+        Task second = createTask("Bulk restore missing file", TaskStatus.IN_PROGRESS);
+        var file = new MockMultipartFile("file", "missing.txt", "text/plain", new byte[]{1});
+        var attachment = attachmentService.store(second.getId(), file);
+        Path missing = Path.of("target/test-storage/task-attachments").resolve(attachment.getStoredName());
+        mvc.perform(post("/tasks/{id}/delete", first.getId())).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/delete", second.getId())).andExpect(status().is3xxRedirection());
+        java.nio.file.Files.delete(missing);
+
+        mvc.perform(post("/trash/restore").param("ids", first.getId().toString(), second.getId().toString()))
+                .andExpect(redirectedUrl("/trash"))
+                .andExpect(flash().attribute("error", "The selected tasks could not be restored. Check that their attachments are available."));
+        mvc.perform(get("/trash")).andExpect(status().isOk()).andExpect(model().attribute("trashCount", 2));
+        assertThat(tasks.findAll()).extracting(Task::getName)
+                .doesNotContain(first.getName(), second.getName());
+    }
+
+    @Test
+    void trashRetriesAttachmentCleanupAfterAnObstructedPurge() throws Exception {
+        Task task = createTask("Retry Trash cleanup", TaskStatus.IN_PROGRESS);
+        var file = new MockMultipartFile("file", "retry.txt", "text/plain", new byte[]{1});
+        String storedName = attachmentService.store(task.getId(), file).getStoredName();
+        Path path = Path.of("target/test-storage/task-attachments").resolve(storedName);
+        mvc.perform(post("/tasks/{id}/delete", task.getId())).andExpect(status().is3xxRedirection());
+        java.nio.file.Files.delete(path);
+        java.nio.file.Files.createDirectory(path);
+        try {
+            var review = mvc.perform(post("/trash/review").param("ids", task.getId().toString()))
+                    .andExpect(status().isOk()).andReturn();
+            var session = (org.springframework.mock.web.MockHttpSession) review.getRequest().getSession(false);
+            var token = (String) review.getModelAndView().getModel().get("token");
+            mvc.perform(post("/trash/purge").session(session).param("token", token).param("confirmed", "true"))
+                    .andExpect(redirectedUrl("/trash"))
+                    .andExpect(flash().attribute("error", "Some attachment files are queued for cleanup. Retry in Trash activity."));
+            mvc.perform(get("/trash/activity")).andExpect(status().isOk())
+                    .andExpect(model().attribute("pendingFiles", 1));
+        } finally {
+            java.nio.file.Files.deleteIfExists(path);
+        }
+        java.nio.file.Files.writeString(path, "Attachment left after the obstruction clears");
+        mvc.perform(post("/trash/retry-cleanup")).andExpect(redirectedUrl("/trash/activity"))
+                .andExpect(flash().attribute("success", "Trash attachment cleanup is complete."));
+        assertThat(path).doesNotExist();
+        mvc.perform(get("/trash/activity")).andExpect(model().attribute("pendingFiles", 0));
+    }
+
+    @Test
+    void trashResetsPermanentlyDeletedMetricWithoutRemovingActivityHistory() throws Exception {
+        Task first = createTask("Purge before reset", TaskStatus.YET_TO_START);
+        Task second = createTask("Purge after reset", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/delete", first.getId())).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/delete", second.getId())).andExpect(status().is3xxRedirection());
+
+        var firstReview = mvc.perform(post("/trash/review").param("ids", first.getId().toString()))
+                .andExpect(status().isOk()).andReturn();
+        var firstSession = (org.springframework.mock.web.MockHttpSession) firstReview.getRequest().getSession(false);
+        var firstToken = (String) firstReview.getModelAndView().getModel().get("token");
+        mvc.perform(post("/trash/purge").session(firstSession).param("token", firstToken).param("confirmed", "true"))
+                .andExpect(redirectedUrl("/trash"))
+                .andExpect(flash().attribute("success", "1 task permanently deleted."));
+
+        var beforeReset = mvc.perform(get("/trash")).andExpect(status().isOk()).andReturn();
+        int purgedBeforeReset = (int) beforeReset.getModelAndView().getModel().get("permanentlyDeletedCount");
+        assertThat(purgedBeforeReset).isGreaterThanOrEqualTo(1);
+        String htmlBeforeReset = beforeReset.getResponse().getContentAsString();
+        assertThat(htmlBeforeReset).contains("data-trash-reset-purged");
+        assertThat(htmlBeforeReset).contains("/trash/reset-permanently-deleted");
+
+        mvc.perform(post("/trash/reset-permanently-deleted").param("query", "after"))
+                .andExpect(redirectedUrl("/trash?query=after"))
+                .andExpect(flash().attribute("success", "Permanently deleted count reset."));
+
+        mvc.perform(get("/trash"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("permanentlyDeletedCount", 0))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("disabled=\"disabled\"")));
+
+        mvc.perform(get("/trash/activity"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("1 permanently deleted")));
+
+        mvc.perform(post("/trash/reset-permanently-deleted"))
+                .andExpect(redirectedUrl("/trash"))
+                .andExpect(flash().attribute("success", "Permanently deleted count is already 0."));
+
+        var secondReview = mvc.perform(post("/trash/review").param("ids", second.getId().toString()))
+                .andExpect(status().isOk()).andReturn();
+        var secondSession = (org.springframework.mock.web.MockHttpSession) secondReview.getRequest().getSession(false);
+        var secondToken = (String) secondReview.getModelAndView().getModel().get("token");
+        mvc.perform(post("/trash/purge").session(secondSession).param("token", secondToken).param("confirmed", "true"))
+                .andExpect(redirectedUrl("/trash"));
+
+        mvc.perform(get("/trash"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("permanentlyDeletedCount", 1));
     }
 
     @Test
@@ -1484,6 +1892,16 @@ class ProductivityApplicationTest {
         });
         assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(0).getId())).hasSize(1);
         assertThat(links.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(0).getId())).hasSize(1);
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.COMPLETED)
+                .singleElement()
+                .satisfies(event -> assertThat(event.getProgressUpdateId()).isEqualTo(progress.get(0).getId()));
+        String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<p class=\"timeline-copy\">Review finished</p>")).isEqualTo(1);
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(2); // Task created + Marked as completed
+        assertThat(detailHtml).doesNotContain(">Progress update<");
 
         mvc.perform(post("/tasks/{id}/progress", task.getId())
                         .param("status", "IN_PROGRESS").param("expectedStatus", "YET_TO_START").param("date", date)
@@ -1714,8 +2132,8 @@ class ProductivityApplicationTest {
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "data-timeline-card", "Attachments · 2", "Links · 2", "progressComposerTitle",
-                        "Progress status", "id=\"progressStatus\"", "timelineEntryModal")))
+                        "data-detail-progress-trigger", "data-timeline-card", "Attachments · 2",
+                        "Links · 2", "timelineEntryModal", "progressUpdateModal")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("progress-upload"))));
 
         var replacedFile = attachedFiles.get(0);
@@ -1813,7 +2231,8 @@ class ProductivityApplicationTest {
         mvc.perform(get("/board").param("date", date))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "boardStatusSummary", "boardStatusOptions", "Reopen task", "Remove state(s)")));
+                        "progressUpdateModal", "boardStatusOptions", "Start a new iteration", "Move back")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("boardReverseMoveModal"))));
 
         mvc.perform(post(move, task.getId()).param("status", "YET_TO_START").param("date", date)
                         .param("completionTransition", "REMOVE_COMPLETION"))
@@ -1823,9 +2242,13 @@ class ProductivityApplicationTest {
 
         mvc.perform(multipart("/tasks/{id}/progress", task.getId())
                         .param("status", "IN_PROGRESS").param("expectedStatus", "COMPLETED").param("date", date)
-                        .param("completionTransition", "REMOVE_COMPLETION").header("Accept", "application/json"))
+                        .param("completionTransition", "REMOVE_COMPLETION")
+                        .param("description", "Restored task for follow-up")
+                        .param("linkUrls", "https://example.com/follow-up")
+                        .header("Accept", "application/json"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.description").value("Restored task for follow-up"));
 
         assertThat(tasks.findById(task.getId())).hasValueSatisfying(saved -> {
             assertThat(saved.getIteration()).isEqualTo(2);
@@ -1844,14 +2267,81 @@ class ProductivityApplicationTest {
                 .extracting(TaskActivity::getStatus)
                 .containsExactly(TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED, TaskStatus.IN_PROGRESS);
         var progress = updates.findByTaskIdOrderByRecordedAtDesc(task.getId());
-        assertThat(progress).extracting(ProgressUpdate::getDescription).containsExactly("Second iteration progress");
-        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(0).getId()))
+        assertThat(progress).extracting(ProgressUpdate::getDescription)
+                .containsExactly("Restored task for follow-up", "Second iteration progress");
+        assertThat(progress.get(0).getIteration()).isEqualTo(2);
+        assertThat(links.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(0).getId()))
+                .singleElement().satisfies(link -> assertThat(link.getUrl()).isEqualTo("https://example.com/follow-up"));
+        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(progress.get(1).getId()))
                 .extracting(Attachment::getOriginalName).containsExactly("notes.txt");
 
         mvc.perform(post(move, task.getId()).param("status", "BLOCKED").param("date", date)
                         .param("completionTransition", "REMOVE_COMPLETION"))
                 .andExpect(status().isBadRequest());
         assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"IN_PROGRESS, false", "IN_PROGRESS, true", "YET_TO_START, false", "YET_TO_START, true"})
+    void boardCanConfirmBackwardMoveFromBlockedColumn(TaskStatus target, boolean useDropAnchor) throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Move blocked task to " + target, TaskStatus.BLOCKED);
+        String date = task.getPlannedDate().toString();
+        Task anchor = createTask("Existing destination card", target);
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("status", target.name())
+                        .param("expectedStatus", "BLOCKED")
+                        .param("date", date)
+                        .param("completionTransition", "REOPEN")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isBadRequest());
+
+        var move = multipart("/tasks/{id}/progress", task.getId())
+                .file(new MockMultipartFile("files", "notes.txt", "text/plain", "sample".getBytes()))
+                .param("status", target.name())
+                .param("expectedStatus", "BLOCKED")
+                .param("date", date)
+                .param("description", "Dependency resolved")
+                .param("reminder", "Check with the team")
+                .param("recordedAt", date + "T09:30")
+                .header("Accept", "application/json");
+        // Dropdown appends to the column. Drag and drop also sends a placement anchor.
+        if (useDropAnchor) {
+            move.param("before", anchor.getId().toString());
+        }
+        mvc.perform(move)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(target.name()));
+
+        assertThat(tasks.findById(task.getId())).hasValueSatisfying(saved -> {
+            assertThat(saved.getIteration()).isEqualTo(1);
+            assertThat(saved.getBoardPosition()).isEqualTo(useDropAnchor ? 0 : 1);
+        });
+        var savedUpdates = updates.findByTaskIdOrderByRecordedAtDesc(task.getId());
+        assertThat(savedUpdates).singleElement().satisfies(update -> {
+            assertThat(update.getDescription()).isEqualTo("Dependency resolved");
+            assertThat(update.getReminder()).isEqualTo("Check with the team");
+            assertThat(update.getRecordedAt()).isEqualTo(LocalDateTime.parse(date + "T09:30"));
+            assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                    .filteredOn(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED)
+                    .singleElement().satisfies(event -> {
+                        assertThat(event.getPreviousStatus()).isEqualTo(TaskStatus.BLOCKED);
+                        assertThat(event.getStatus()).isEqualTo(target);
+                        assertThat(event.getProgressUpdateId()).isEqualTo(update.getId());
+                    });
+            assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(update.getId()))
+                    .extracting(Attachment::getOriginalName).containsExactly("notes.txt");
+        });
+        MvcResult boardResult = mvc.perform(get("/board").param("date", date))
+                .andExpect(status().isOk()).andReturn();
+        var board = (java.util.Map<?, ?>) boardResult.getModelAndView().getModel().get("board");
+        assertThat((List<?>) board.get(target)).extracting(Task.class::cast)
+                .filteredOn(card -> card.getId().equals(task.getId()))
+                .singleElement().satisfies(card -> {
+                    assertThat(card.getAttachmentCount()).isEqualTo(1);
+                    assertThat(card.getProgressUpdateCount()).isEqualTo(1);
+                });
     }
 
     @Test
@@ -2165,6 +2655,69 @@ class ProductivityApplicationTest {
     }
 
     @Test
+    void rolledOverTaskBlockedTodayRemainsOnTodayBoardAndStopsTimer() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate yesterday = LocalDate.now().minusDays(1);
+        Task rolledOver = new Task();
+        rolledOver.setName("Rolled over task blocked today");
+        rolledOver.setCategory(category);
+        rolledOver.setPlannedDate(yesterday);
+        rolledOver.setPriority(Priority.HIGH);
+        rolledOver.setStatus(TaskStatus.IN_PROGRESS);
+        rolledOver = tasks.save(rolledOver);
+
+        mvc.perform(post("/tasks/{id}/timer/start", rolledOver.getId())
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.timerStatus").value("RUNNING"));
+
+        mvc.perform(post("/tasks/{id}/progress", rolledOver.getId())
+                        .param("status", "BLOCKED")
+                        .param("expectedStatus", "IN_PROGRESS")
+                        .param("date", LocalDate.now().toString())
+                        .param("description", "Blocked by external team")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("BLOCKED"))
+                .andExpect(jsonPath("$.timerStatus").value("STOPPED"));
+
+        mvc.perform(get("/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "column-completed", "Rolled over task blocked today")));
+    }
+
+    @Test
+    void boardCompletionHonorsRecordedAtAndExposesRollbackTargets() throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Backdated completion on board", TaskStatus.IN_PROGRESS);
+        String date = task.getPlannedDate().toString();
+        LocalDateTime recordedAt = task.getPlannedDate().atTime(9, 15);
+
+        mvc.perform(post("/tasks/{id}/progress", task.getId())
+                        .param("status", "COMPLETED")
+                        .param("expectedStatus", "IN_PROGRESS")
+                        .param("date", date)
+                        .param("description", "Finished in the morning")
+                        .param("recordedAt", recordedAt.toString())
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.rollbackStatuses").value(org.hamcrest.Matchers.containsString("IN_PROGRESS")));
+
+        Task completed = tasks.findById(task.getId()).orElseThrow();
+        assertThat(completed.getCompletedAt()).isEqualTo(recordedAt);
+        assertThat(completed.getCompletionNote()).isEqualTo("Finished in the morning");
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.COMPLETED)
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getOccurredAt()).isEqualTo(recordedAt);
+                    assertThat(event.getNote()).isEqualTo("Finished in the morning");
+                });
+    }
+
+    @Test
     void taskCreationAndMovementUseTheProgressEditor() throws Exception {
         Task task = createTask("Progress activity task", TaskStatus.IN_PROGRESS);
         TaskActivity move = activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(),
@@ -2451,6 +3004,12 @@ class ProductivityApplicationTest {
         mvc.perform(get("/history").param("event", eventId.toString()).param("view", "timeline"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("history-shared-timeline")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("history-panel-title")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("history-panel-actions")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"historyQuery\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("history-panel-goto")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("title=\"Go to task\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Go to task\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Current iteration update")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Follow up tomorrow")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Rename history-note.txt")))
@@ -3100,6 +3659,183 @@ class ProductivityApplicationTest {
         assertThat(searchTaskIds("name:")).isEmpty();
         assertThat(searchTaskIds("category:work")).contains(exact.getId(), related.getId())
                 .doesNotContain(archived.getId());
+    }
+
+    @Test
+    void taskDetailUnifiesLinkAndWorkSessionModalsWithPreFilledTimerNote() throws Exception {
+        Task task = createTask("Modal Unification Task", TaskStatus.IN_PROGRESS);
+        task.setTimerStatus(TaskTimerStatus.RUNNING);
+        task.setTimerStartedAt(LocalDateTime.now().minusMinutes(5));
+        task.setTimerSessionNote("Drafting test scenarios");
+        task = tasks.save(task);
+
+        ReferenceLink link = attachmentService.addLink(task.getId(), "Design Spec", "https://example.com/spec");
+        TaskTimeLog log = new TaskTimeLog(task, LocalDateTime.now().minusHours(2), LocalDateTime.now().minusHours(1), 3600L, "Deep work");
+        timeLogs.save(log);
+
+        String html = mvc.perform(get("/tasks/" + task.getId()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).contains("id=\"taskLinkModal\"")
+                .contains("class=\"supporting-files-badge progress-badge-details\"")
+                .contains("class=\"supporting-files-badge progress-badge-reminder\"")
+                .contains("class=\"supporting-files-badge progress-badge-date\"")
+                .contains("class=\"supporting-files-badge progress-badge-files\"")
+                .contains("class=\"supporting-files-badge progress-badge-links\"")
+                .contains("id=\"taskResourceAddLink\"")
+                .contains("data-bs-target=\"#taskLinkModal\"")
+                .contains("data-mode=\"create\"")
+                .contains("data-mode=\"edit\"")
+                .contains("data-label=\"Design Spec\"")
+                .contains("data-url=\"https://example.com/spec\"")
+                .contains("data-session-note=\"Drafting test scenarios\"")
+                .contains("data-bs-target=\"#workSessionModal\"")
+                .contains("data-note=\"Deep work\"")
+                .doesNotContain("id=\"taskLinkComposer\"")
+                .doesNotContain("id=\"editLinkModal\"")
+                .doesNotContain("id=\"stopTimerModal\"")
+                .doesNotContain("id=\"editSessionModal\"");
+    }
+
+    @Test
+    void taskEditPreFillsArchivedCategoryAndEditsSavedLinks() throws Exception {
+        Category archivedCat = new Category();
+        archivedCat.setName("Legacy Work");
+        archivedCat.setColor("#64748B");
+        archivedCat.setArchived(true);
+        archivedCat = categories.save(archivedCat);
+
+        Task task = new Task();
+        task.setName("Maintain legacy flow");
+        task.setDescription("Existing description");
+        task.setCategory(archivedCat);
+        task.setPlannedDate(LocalDate.now());
+        task.setDeadline(LocalDate.now().plusDays(2));
+        task.setPriority(Priority.HIGH);
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        task = tasks.save(task);
+
+        ReferenceLink savedLink = attachmentService.addLink(task.getId(), "Old Label", "https://example.com/old");
+
+        String editHtml = mvc.perform(get("/tasks/" + task.getId() + "/edit"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(editHtml).contains("Legacy Work (archived)")
+                .contains("name=\"existingLinkUrl." + savedLink.getId() + "\"")
+                .contains("value=\"https://example.com/old\"")
+                .contains("name=\"existingLinkLabel." + savedLink.getId() + "\"")
+                .contains("value=\"Old Label\"")
+                .contains("id=\"createCategoryModal\"")
+                .contains("class=\"category-icon-picker\"")
+                .contains("class=\"category-swatches\"");
+
+        mvc.perform(post("/tasks/save")
+                        .param("id", task.getId().toString())
+                        .param("name", "Maintain legacy flow")
+                        .param("description", "Updated description")
+                        .param("categoryId", archivedCat.getId().toString())
+                        .param("plannedDate", task.getPlannedDate().toString())
+                        .param("deadline", task.getDeadline().toString())
+                        .param("priority", Priority.HIGH.name())
+                        .param("status", TaskStatus.IN_PROGRESS.name())
+                        .param("existingLinkUrl." + savedLink.getId(), "https://example.com/updated")
+                        .param("existingLinkLabel." + savedLink.getId(), "Updated Label"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+
+        ReferenceLink updatedLink = links.findById(savedLink.getId()).orElseThrow();
+        assertThat(updatedLink.getUrl()).isEqualTo("https://example.com/updated");
+        assertThat(updatedLink.getLabel()).isEqualTo("Updated Label");
+    }
+
+    @Test
+    void editingCompletedTaskSyncsCompletionNoteToTimeline() throws Exception {
+        Task task = createTask("Release Notes", TaskStatus.COMPLETED);
+        task.setCompletionNote("Initial sign-off");
+        task = tasks.save(task);
+
+        mvc.perform(post("/tasks/save")
+                        .param("id", task.getId().toString())
+                        .param("name", "Release Notes")
+                        .param("description", "Test task")
+                        .param("categoryId", category.getId().toString())
+                        .param("plannedDate", task.getPlannedDate().toString())
+                        .param("deadline", task.getDeadline().toString())
+                        .param("priority", Priority.MEDIUM.name())
+                        .param("status", TaskStatus.COMPLETED.name())
+                        .param("completionNote", "Updated completion summary"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+
+        String detailHtml = mvc.perform(get("/tasks/" + task.getId()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(detailHtml).contains("Updated completion summary");
+    }
+
+    @Test
+    void taskDetailShowsCategoryIconNearTitle() throws Exception {
+        category.setIcon("development");
+        category.setColor("#7C3AED");
+        category = categories.save(category);
+        Task task = createTask("Implement API endpoint", TaskStatus.IN_PROGRESS);
+
+        String detailHtml = mvc.perform(get("/tasks/" + task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "class=\"task-detail-hero-icon\"",
+                        "--category-color:#7C3AED",
+                        "category-icons.svg#development",
+                        "Implement API endpoint")))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(detailHtml).contains("title=\"" + category.getName() + "\"");
+    }
+
+    @Test
+    void taskFormAndProgressModalRenderOneByOneLinkComposerWithTickButton() throws Exception {
+        String formHtml = mvc.perform(get("/tasks/new"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "id=\"taskEditorLinkRows\"",
+                        "class=\"btn btn-outline-success confirm-link-btn\"",
+                        "icons.svg#check",
+                        "id=\"taskEditorAddLink\"",
+                        "id=\"taskEditorLinkCards\"",
+                        "id=\"taskEditorDraftLinkCard\"",
+                        "id=\"progressModalDraftLinks\"",
+                        "id=\"progressModalDraftLinkRow\"",
+                        "id=\"progressModalLinksContainer\"",
+                        "class=\"btn btn-outline-success btn-sm confirm-link-btn\"")))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(formHtml).contains("progress-draft-link");
+    }
+
+    @Test
+    void shareAppRoutesAndNavigationAreRemoved() throws Exception {
+        String dashboardHtml = mvc.perform(get("/dashboard"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(dashboardHtml).doesNotContain("sidebar-share");
+        assertThat(dashboardHtml).doesNotContain("Share app");
+        assertThat(dashboardHtml).doesNotContain("href=\"/share\"");
+
+        String settingsHtml = mvc.perform(get("/settings"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(settingsHtml).doesNotContain("Share Focus app");
+        assertThat(settingsHtml).doesNotContain("settingsSharing");
+        assertThat(settingsHtml).doesNotContain("settingsShareLinkInput");
+        assertThat(settingsHtml).doesNotContain("\"/share\"");
+        assertThat(settingsHtml).doesNotContain("\"/download\"");
+
+        mvc.perform(get("/share")).andExpect(status().isNotFound());
+        mvc.perform(get("/download")).andExpect(status().isNotFound());
+        mvc.perform(get("/download/file/jar")).andExpect(status().isNotFound());
     }
 
     private List<Long> searchTaskIds(String query) throws Exception {

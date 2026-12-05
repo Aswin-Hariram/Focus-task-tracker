@@ -13,8 +13,8 @@
     });
   }
 
-  const picker = document.querySelector('.category-icon-picker');
-  if (picker) {
+  for (const picker of document.querySelectorAll('.category-icon-picker')) {
+    const form = picker.closest('form');
     const controls = picker.querySelector('.category-icon-controls');
     const search = picker.querySelector('.category-icon-search');
     const empty = picker.querySelector('.category-icon-empty');
@@ -44,22 +44,35 @@
       if (event.key === 'Enter') event.preventDefault();
     });
 
-    const colorInput = document.querySelector('#categoryColor');
-    const swatches = document.querySelector('.category-swatches');
-    const colors = Array.from(swatches.querySelectorAll('[data-color]'));
-    swatches.hidden = false;
+    const colorInput = form?.querySelector('.category-color-field input[type="color"]');
+    const swatches = form?.querySelector('.category-swatches');
+    const colors = swatches ? Array.from(swatches.querySelectorAll('[data-color]')) : [];
+    if (swatches) {
+      swatches.hidden = false;
+    }
     const updateColor = () => {
+      if (!colorInput) return;
       const color = colorInput.value.toLowerCase();
       picker.style.setProperty('--category-glyph-color', color);
-      colors.forEach((button) => button.setAttribute('aria-pressed', button.dataset.color.toLowerCase() === color));
+      colors.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.color.toLowerCase() === color)));
     };
     for (const button of colors) {
       button.addEventListener('click', () => {
+        if (!colorInput) return;
         colorInput.value = button.dataset.color;
         updateColor();
       });
     }
-    colorInput.addEventListener('input', updateColor);
+    colorInput?.addEventListener('input', updateColor);
+    form?.addEventListener('reset', () => {
+      queueMicrotask(() => {
+        group = 'All';
+        if (search) search.value = '';
+        groups.forEach((item) => item.setAttribute('aria-pressed', String(item.dataset.iconGroup === 'All')));
+        filterIcons();
+        updateColor();
+      });
+    });
     updateColor();
   }
 

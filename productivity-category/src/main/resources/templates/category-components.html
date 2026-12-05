@@ -36,4 +36,39 @@
     <input type="hidden" name="sort" th:value="${sort}">
     <input type="hidden" name="page" th:value="${page}">
   </th:block>
+
+  <fieldset class="category-icon-picker" th:fragment="iconField(selectedIcon, glyphColor)"
+            th:style="${glyphColor == null ? null : '--category-glyph-color:' + glyphColor}">
+    <legend>Icon</legend>
+    <div class="category-icon-controls" hidden>
+      <div class="category-icon-groups" role="group" aria-label="Icon groups">
+        <button th:each="group : ${ {'All','Work','Development','Learning','Personal','Other'} }"
+                type="button" th:data-icon-group="${group}" th:aria-pressed="${group == 'All'}"
+                th:text="${group == 'All' ? 'All (' + #arrays.length(categoryIcons) + ')' : group}">All (50)</button>
+      </div>
+      <input class="form-control form-control-sm category-icon-search" type="search" aria-label="Search category icons" placeholder="Search icons…">
+    </div>
+    <div class="category-icon-grid">
+      <label class="category-icon-option" th:each="option : ${categoryIcons}" th:data-option-group="${option.group}" th:title="${option.label}">
+        <input type="radio" class="visually-hidden" name="icon" th:value="${option.key}" th:checked="${option.key == selectedIcon}">
+        <span class="category-icon-tile">
+          <svg class="category-glyph" aria-hidden="true"><use th:href="@{/images/category-icons.svg} + '#' + ${option.key}"/></svg>
+          <span class="visually-hidden" th:text="${option.label}">Development</span>
+        </span>
+      </label>
+    </div>
+    <p class="category-icon-empty text-secondary small mb-0" hidden>No icons match your search.</p>
+  </fieldset>
+
+  <fieldset class="category-color-field" th:fragment="colorField(selectedColor, colorInputId)">
+    <legend>Color accent</legend>
+    <div class="category-swatches" role="group" aria-label="Color presets" hidden>
+      <button type="button" th:each="hex : ${ {'#2563EB','#7C3AED','#A855F7','#EC4899','#F97316','#EAB308','#65A30D','#059669','#0891B2','#4F46E5','#64748B'} }"
+              th:data-color="${hex}" th:style="|--category-swatch:${hex}|" th:aria-label="|Use ${hex}|" th:aria-pressed="${#strings.equalsIgnoreCase(hex, selectedColor)}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg>
+      </button>
+    </div>
+    <label th:for="${colorInputId}" class="category-custom-color">Custom color</label>
+    <input class="form-control form-control-color" th:id="${colorInputId}" name="color" type="color" th:value="${selectedColor}">
+  </fieldset>
 </th:block>

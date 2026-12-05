@@ -32,3 +32,6 @@ storage/exports/*
 /bin/windows/FocusService.exe.bootstrap.lock
 /bin/windows/FocusService.exe.*.tmp
 /bin/focus.jar.*.tmp
+
+/bin/linux/focus-modules.env*
+/bin/linux/focus-service.jar*

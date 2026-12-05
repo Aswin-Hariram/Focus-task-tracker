@@ -91,10 +91,12 @@
 
     <section class="history-toolbar surface" aria-label="History filters and view">
       <form class="history-filters" method="get" th:action="@{/history}">
-        <input type="hidden" name="query" th:value="${query}">
         <input type="hidden" name="view" th:value="${view}">
         <input type="hidden" name="action" th:if="${action != null}" th:value="${action}">
         <input type="hidden" name="status" th:if="${selectedStatus != null}" th:value="${selectedStatus}">
+        <label class="history-filter-field history-filter-search" for="historyQuery">Search
+          <input class="form-control form-control-sm" id="historyQuery" name="query" type="search" th:value="${query}" placeholder="Search tasks or notes…">
+        </label>
         <div class="history-dates">
           <label for="historyFrom">From<input class="form-control form-control-sm" id="historyFrom" name="from" type="date" th:value="${from}"></label>
           <label for="historyTo">To<input class="form-control form-control-sm" id="historyTo" name="to" type="date" th:value="${to}"></label>
@@ -137,7 +139,8 @@
       <section class="history-feed" aria-label="Activity feed">
         <div class="surface empty-state history-empty" th:if="${groups.isEmpty()}">
           <span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#history}"/></svg></span>
-          <h2 th:text="${hasFilters ? 'No activity matches your filters' : 'No activity yet'}">No activity yet</h2>
+          <h2 th:text="${invalidRange ? 'Check the date range' : (hasFilters ? 'No activity matches your filters' : 'No activity yet')}">No activity yet</h2>
+          <p th:if="${invalidRange}" th:text="${error}">End date cannot be before the start date</p>
           <a th:if="${hasFilters}" th:href="@{/history(sort=${historySort},view=${view},clear='true')}"
              class="btn btn-outline-secondary btn-sm" data-clear-filter="history">Clear filters</a>
           <p th:unless="${hasFilters}">Task activity will appear here as you create and update tasks.</p>
@@ -154,20 +157,28 @@
             </th:block>
           </details>
         </div>
+        <div class="history-feed-more surface" th:if="${hasMoreActivities}">
+          <span th:text="|Showing ${visibleCount} of ${totalVisibleCount} activities|">Showing 50 of 120 activities</span>
+          <a class="btn btn-outline-secondary btn-sm"
+             th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected?.id},tab=${tab},view=${view},limit=${nextLimit})}">
+            Show more
+          </a>
+        </div>
       </section>
 
       <aside class="history-panel surface" id="history-task" th:if="${selected != null}" aria-labelledby="history-task-name">
         <header>
-          <span class="history-icon" th:classappend="${selected.action}" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${selected.action.icon}}"/></svg></span>
-          <div>
-            <h2 id="history-task-name" th:text="${selected.taskName}">Task</h2>
-            <span class="history-category"><i th:style="'--category-color:' + ${selected.categoryColor}"></i><span th:text="${selected.categoryName}">Work</span></span>
-          </div>
-          <div th:unless="${deleted}" class="d-flex align-items-center gap-2 ms-auto">
+          <th:block th:replace="~{fragments/task-panel :: heading('history-task-name', ${selected.taskName}, ${selected.action}, ${selected.action.icon}, ${selected.categoryName}, ${selected.categoryColor}, false)}"></th:block>
+          <div th:unless="${deleted}" class="history-panel-actions">
             <a class="btn btn-outline-secondary btn-sm" th:href="@{/tasks/{id}/edit(id=${selected.taskId})}">
               <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit
             </a>
-            <a class="btn btn-outline-secondary btn-sm" th:href="@{/tasks/{id}(id=${selected.taskId})}">Open task</a>
+            <a class="btn btn-outline-secondary btn-sm history-panel-goto"
+               th:href="@{/tasks/{id}(id=${selected.taskId})}"
+               aria-label="Go to task"
+               title="Go to task">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>
+            </a>
           </div>
         </header>
         <nav class="history-panel-tabs" aria-label="Task information">
@@ -215,18 +226,10 @@
             <dd class="history-event-note" th:text="${selected.note}">Note</dd>
           </th:block>
         </dl>
-        <div class="history-related" th:if="${tab == 'related'}">
-          <h3>Tasks in <span th:text="${selected.categoryName}">Work</span></h3>
-          <p th:if="${relatedTasks.isEmpty()}">No other tasks in this category.</p>
-          <ul th:unless="${relatedTasks.isEmpty()}">
-            <li th:each="item : ${relatedTasks}"><a th:href="@{/tasks/{id}(id=${item.id})}" th:text="${item.name}">Task</a></li>
-          </ul>
-        </div>
-        <dl class="history-task-summary">
-          <div><dt><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg> Created</dt><dd th:text="${created != null ? #temporals.format(created, 'd MMM yyyy, hh:mm a') : '—'}">—</dd></div>
-          <div><dt><svg aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg> Last completed</dt><dd th:text="${completed != null ? #temporals.format(completed, 'd MMM yyyy, hh:mm a') : '—'}">—</dd></div>
-          <div><dt><svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg> Time to completion</dt><dd th:text="${duration ?: '—'}">—</dd></div>
-        </dl>
+        <th:block th:if="${tab == 'related'}">
+          <div th:replace="~{fragments/task-panel :: related(${selected.categoryName})}"></div>
+        </th:block>
+        <dl th:replace="~{fragments/task-panel :: summary(${created}, ${completed}, ${duration})}"></dl>
       </aside>
     </div>
   </div>
@@ -234,7 +237,7 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.18')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.20')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 <script th:src="@{/js/history.js(v='1.1.10')}"></script>
 

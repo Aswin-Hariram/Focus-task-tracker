@@ -7,7 +7,7 @@
 <div th:replace="~{fragments/layout :: flash}"></div>
 
 <main class="page-shell">
-  <div class="page-container task-detail" data-timeline-root th:attr="data-storage-materials=@{/tasks/{id}/storage-materials(id=${task.id})},
+  <div class="page-container task-detail" data-timeline-root th:attr="data-task-id=${task.id},data-storage-materials=@{/tasks/{id}/storage-materials(id=${task.id})},
                  data-completed-at=${task.completedAt?.toString()},data-iteration=${task.iteration},data-task-name=${task.name}">
     <div class="task-detail-toolbar">
       <nav aria-label="Breadcrumb" class="task-detail-breadcrumb">
@@ -16,15 +16,19 @@
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
         <span aria-current="page">View task</span>
       </nav>
-      <button class="btn btn-primary btn-sm task-detail-toolbar-add" type="button" data-bs-toggle="modal"
-              data-bs-target="#progressComposer" aria-haspopup="dialog">
+      <button class="btn btn-primary btn-sm task-detail-toolbar-add" type="button" data-detail-progress-trigger aria-haspopup="dialog">
         <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>Add progress update
       </button>
     </div>
 
     <div class="detail-grid">
-      <div class="detail-stack">
-        <header class="task-detail-hero">
+      <header class="task-detail-hero">
+        <div class="task-detail-hero-top">
+          <span class="task-detail-hero-icon" aria-hidden="true"
+                th:style="${task.category != null ? '--category-color:' + task.category.color : null}"
+                th:title="${task.category != null ? task.category.name : null}">
+            <svg><use th:href="@{/images/category-icons.svg} + '#' + ${task.category != null ? task.category.iconKey : 'tag'}"/></svg>
+          </span>
           <div class="task-detail-hero-content">
             <div class="task-detail-hero-badges">
               <span th:class="'status-pill status-' + ${task.status}">
@@ -35,26 +39,6 @@
               <span class="task-detail-iteration" th:text="${'Iteration ' + task.iteration + (task.iteration > 1 ? ' (Rework)' : '')}">Iteration 1</span>
             </div>
             <h1 th:text="${task.name}">Task</h1>
-            <div class="task-detail-hero-meta">
-              <span class="meta-chip">
-                <i class="category-dot" th:style="'--category-color:' + ${task.category.color}"></i>
-                <span th:text="${task.category.name}">Category</span>
-              </span>
-              <span class="meta-chip">
-                <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-                <span>Planned for [[${#temporals.format(task.plannedDate, 'd MMM yyyy')}]]</span>
-              </span>
-              <div class="task-detail-deadline">
-                <span class="meta-chip" th:if="${task.deadline != null}" th:classappend="${task.overdue} ? 'is-overdue' : ''">
-                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-                  <span>Due [[${#temporals.format(task.deadline, 'd MMM yyyy')}]]</span>
-                </span>
-                <span class="meta-chip" th:if="${task.deadline == null}">
-                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-                  <span>No deadline</span>
-                </span>
-              </div>
-            </div>
           </div>
           <div class="task-detail-hero-actions">
             <form th:action="@{/tasks/{id}/star(id=${task.id})}" method="post" th:data-confirm="${task.starred ? 'Unstar this task?' : null}" data-confirm-variant="unstar">
@@ -81,10 +65,10 @@
                   <svg class="btn-icon"><use th:href="@{/images/icons.svg#edit}"/></svg>Edit
                 </a>
 
-                <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-confirm="Permanently delete this task and all its files? This action cannot be undone.">
+                <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-trash-task data-confirm="Move this task to Trash? You can restore it from Trash.">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
                   <button class="dropdown-item task-detail-delete-action" type="submit">
-                    <svg class="btn-icon"><use th:href="@{/images/icons.svg#trash}"/></svg>Delete
+                    <svg class="btn-icon"><use th:href="@{/images/icons.svg#trash}"/></svg>Move to Trash
                   </button>
                 </form>
                 <hr class="dropdown-divider">
@@ -101,8 +85,43 @@
               </div>
             </div>
           </div>
-        </header>
+        </div>
+        <div class="task-detail-hero-meta">
+          <div class="task-detail-meta-item">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/>
+            </svg>
+            <div class="task-detail-meta-text">
+              <span class="task-detail-meta-label">Category</span>
+              <span class="task-detail-meta-value">
+                <i class="category-dot" th:style="'--category-color:' + ${task.category.color}"></i>
+                <span th:text="${task.category.name}">Category</span>
+              </span>
+            </div>
+          </div>
+          <div class="task-detail-meta-item">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+            <div class="task-detail-meta-text">
+              <span class="task-detail-meta-label">Planned date</span>
+              <span class="task-detail-meta-value" th:text="${#temporals.format(task.plannedDate, 'd MMM yyyy')}">3 Dec 2026</span>
+            </div>
+          </div>
+          <div class="task-detail-deadline">
+            <div class="task-detail-meta-item" th:classappend="${task.deadline != null and task.overdue} ? 'is-overdue' : ''">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+              <div class="task-detail-meta-text">
+                <span class="task-detail-meta-label">Deadline</span>
+                <span class="task-detail-meta-value" th:if="${task.deadline != null}"
+                      th:classappend="${task.overdue} ? 'is-overdue' : ''"
+                      th:text="${#temporals.format(task.deadline, 'd MMM yyyy')}">3 Dec 2026</span>
+                <span class="task-detail-meta-value is-empty" th:if="${task.deadline == null}">No deadline</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
 
+      <div class="detail-stack">
         <section class="surface" aria-labelledby="taskNotesTitle">
           <div class="surface-header">
             <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
@@ -160,24 +179,11 @@
                   <p data-resource-empty th:hidden="${!links.isEmpty()}">No links added yet.</p>
                 </div>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="taskResourceAddLink"
-                        aria-controls="taskLinkComposer" aria-expanded="false">
+                        data-bs-toggle="modal" data-bs-target="#taskLinkModal"
+                        th:data-action="@{/tasks/{id}/links(id=${task.id})}"
+                        data-mode="create">
                   <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Add link
                 </button>
-              </div>
-              <div class="collapse" id="taskLinkComposer">
-                <form method="post" th:action="@{/tasks/{id}/links(id=${task.id})}">
-                  <input type="hidden" name="_csrf" th:value="${_csrf}">
-                  <label class="form-label" for="linkLabel">Label</label>
-                  <input class="form-control" id="linkLabel" name="label" maxlength="120" placeholder="e.g. Design Spec, Figma, Jira">
-                  <label class="form-label mt-2" for="linkUrl">URL</label>
-                  <div class="input-group" data-draft-url>
-                    <input class="form-control" id="linkUrl" name="url" type="url" aria-label="Reference link URL" required placeholder="https://example.com">
-                    <a th:replace="~{fragments/layout :: draftLinkOpen}"></a>
-                  </div>
-                  <div class="d-flex justify-content-end mt-3">
-                    <button class="btn btn-primary btn-sm" type="submit">Save link</button>
-                  </div>
-                </form>
               </div>
               <div class="task-resource-items" th:unless="${links.isEmpty()}">
                 <div class="attachment-row task-detail-reference" th:each="link : ${links}" th:attr="data-storage-link=${link.id}">
@@ -192,8 +198,9 @@
                       <svg aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>
                     </a>
                     <button class="icon-button js-edit-link" type="button"
-                            data-bs-toggle="modal" data-bs-target="#editLinkModal"
+                            data-bs-toggle="modal" data-bs-target="#taskLinkModal"
                             th:data-action="@{/tasks/{taskId}/links/{id}/edit(taskId=${task.id},id=${link.id})}"
+                            data-mode="edit"
                             th:data-label="${link.label}"
                             th:data-url="${link.url}"
                             th:aria-label="|Edit reference link ${link.label}|" title="Edit link">
@@ -292,16 +299,18 @@
                   </button>
                 </form>
 
-                <div class="timer-action-form">
-                  <button type="button" class="btn btn-timer btn-timer-stop" id="btnTimerStop"
+                <form class="timer-action-form d-inline-block" th:action="@{/tasks/{id}/timer/stop(id=${task.id})}" method="post" id="formTimerStop"
+                      th:data-session-note="${task.timerSessionNote}">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <button type="submit" class="btn btn-timer btn-timer-stop" id="btnTimerStop"
                           th:disabled="${task.timerStatus.name() == 'STOPPED'}"
-                          data-bs-toggle="modal" data-bs-target="#stopTimerModal" aria-haspopup="dialog">
+                          aria-haspopup="dialog">
                     <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
                       <rect x="5" y="5" width="14" height="14" rx="2"/>
                     </svg>
                     <span class="btn-label">Stop</span>
                   </button>
-                </div>
+                </form>
               </div>
 
             </div>
@@ -327,67 +336,6 @@
   </div>
 
 </main>
-
-  <div class="modal fade progress-dialog" id="progressComposer" data-progress-tone="info" tabindex="-1" aria-labelledby="progressComposerTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-      <form class="modal-content" method="post" enctype="multipart/form-data" th:action="@{/tasks/{id}/progress(id=${task.id},_csrf=${_csrf})}" th:object="${progressForm}">
-        <div class="modal-header progress-dialog-header">
-          <span class="progress-dialog-hero-icon progress-icon-badge" aria-hidden="true">
-            <svg><use th:href="@{/images/icons.svg#message-square}"/></svg>
-          </span>
-          <div class="progress-dialog-heading">
-            <h2 class="modal-title" id="progressComposerTitle">Log status or progress update</h2>
-            <p>Change the task status or add details about the latest progress.</p>
-          </div>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-          <input type="hidden" name="_csrf" th:value="${_csrf}">
-          <div th:replace="~{fragments/layout :: progressStatusChoices('progressStatus', ${task.status.name()})}"></div>
-          <label class="form-label" for="progressDescription">Log progress <span class="muted">(optional)</span></label>
-          <textarea class="form-control" id="progressDescription" th:field="*{description}" maxlength="3000" rows="3" placeholder="Describe work completed, milestones achieved, or blockers solved"></textarea>
-          <div class="progress-dialog-count" data-count-for="progressDescription">0 / 3000</div>
-          <label class="form-label mt-2" for="reminder">Things to remember <span class="muted">(optional)</span></label>
-          <textarea class="form-control" id="reminder" th:field="*{reminder}" rows="3" maxlength="1500" placeholder="Add notes, next steps or key points…"></textarea>
-          <div class="progress-dialog-count" data-count-for="reminder">0 / 1500</div>
-
-          <div class="mb-3 mt-2">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <label class="form-label small fw-semibold mb-0" for="progressComposerRecordedAt">Progress date &amp; time <span class="muted fw-normal">(optional)</span></label>
-              <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small text-muted" id="progressComposerSetNow">Set to now</button>
-            </div>
-            <input class="form-control form-control-sm" type="datetime-local" id="progressComposerRecordedAt" name="recordedAt" th:value="${#temporals.format(#temporals.createNow(), 'yyyy-MM-dd''T''HH:mm')}">
-            <div class="form-text small muted">Defaults to current time. Choose another date to backdate or adjust.</div>
-          </div>
-
-          <div class="mt-3"><div th:replace="~{fragments/layout :: supportingFiles('progressComposerFiles', 'files')}"></div></div>
-
-          <div class="d-flex justify-content-between align-items-center mt-3 mb-1">
-            <div th:replace="~{fragments/layout :: progressLinksHeading}"></div>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="detailProgressAddLinkBtn">+ Add link</button>
-          </div>
-          <div id="detailProgressLinksContainer">
-            <div class="row g-2 mx-0 mb-2 link-row progress-dialog-material-row progress-dialog-link-row">
-              <div class="col-sm-7">
-                <div class="input-group" data-draft-url>
-                  <input class="form-control" type="url" aria-label="Reference link URL" name="linkUrls" placeholder="https://github.com/... or document URL">
-                  <a th:replace="~{fragments/layout :: draftLinkOpen}"></a>
-                </div>
-              </div>
-              <div class="col-sm-5 d-flex gap-1">
-                <input class="form-control" type="text" name="linkLabels" aria-label="Reference link label" placeholder="Label (e.g. PR, Spec)">
-                <button type="button" class="btn btn-outline-danger btn-sm px-2 remove-link-btn" title="Remove link" style="display:none;">&times;</button>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button>
-          <button class="btn btn-primary" type="submit"><svg class="btn-icon me-1" aria-hidden="true"><use th:href="@{/images/icons.svg#save}"/></svg>Save progress update</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <div class="modal fade" id="shareTaskModal" tabindex="-1" aria-labelledby="shareTaskTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -419,7 +367,7 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <div class="alert alert-info py-2 mb-3" style="font-size: .88rem;">
+            <div class="alert alert-info py-2 mb-3" style="font-size: var(--text-sm);">
               Starting rework advances this task to <strong>Iteration [[${task.iteration + 1}]]</strong> with a fresh progress log. Earlier milestones remain on the timeline.
             </div>
             <div class="mb-3">
@@ -439,49 +387,26 @@
       </div>
     </div>
   </div>
-<div class="modal fade" id="stopTimerModal" tabindex="-1" aria-labelledby="stopTimerTitle" aria-hidden="true">
+<div class="modal fade" id="taskLinkModal" tabindex="-1" aria-labelledby="taskLinkTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <form class="modal-content" th:action="@{/tasks/{id}/timer/stop(id=${task.id})}" method="post">
+    <form class="modal-content" id="taskLinkForm" method="post" action="">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
       <div class="modal-header">
-        <h2 class="modal-title fs-5" id="stopTimerTitle">Stop work session</h2>
+        <h2 class="modal-title fs-5" id="taskLinkTitle">Add reference link</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-        <label class="form-label" for="stopTimerNote">Session note <span class="muted">(optional)</span></label>
-        <textarea class="form-control" id="stopTimerNote" name="note" rows="3" maxlength="500"
-                  placeholder="What did you work on?"></textarea>
-        <p class="form-text mb-0">Leave this blank to keep the note you entered when starting. The timer stops when you select Stop and save.</p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button type="submit" class="btn btn-primary">Stop and save</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-
-<div class="modal fade" id="editLinkModal" tabindex="-1" aria-labelledby="editLinkTitle" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
-    <form class="modal-content" id="editLinkForm" method="post" action="">
-      <input type="hidden" name="_csrf" th:value="${_csrf}">
-      <div class="modal-header">
-        <h2 class="modal-title fs-5" id="editLinkTitle">Edit reference link</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
-        <label class="form-label" for="editLinkLabelInput">Label</label>
-        <input class="form-control" id="editLinkLabelInput" name="label" maxlength="120" placeholder="e.g. Design Spec, Figma, Jira">
-        <label class="form-label mt-3" for="editLinkUrlInput">URL</label>
+        <label class="form-label" for="taskLinkLabelInput">Label <span class="muted">(optional)</span></label>
+        <input class="form-control" id="taskLinkLabelInput" name="label" maxlength="120" placeholder="e.g. Design Spec, Figma, Jira">
+        <label class="form-label mt-3" for="taskLinkUrlInput">URL <span class="text-danger" aria-hidden="true">*</span></label>
         <div class="input-group" data-draft-url>
-          <input class="form-control" id="editLinkUrlInput" name="url" type="url" maxlength="1000" required placeholder="https://example.com">
+          <input class="form-control" id="taskLinkUrlInput" name="url" type="url" maxlength="1000" required placeholder="https://example.com">
           <a th:replace="~{fragments/layout :: draftLinkOpen}"></a>
         </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save link</button>
+        <button type="submit" class="btn btn-primary" id="taskLinkSubmitBtn">Save link</button>
       </div>
     </form>
   </div>
@@ -490,7 +415,7 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.18')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.20')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 </body>
 </html>

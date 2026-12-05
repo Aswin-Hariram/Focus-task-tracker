@@ -2,13 +2,17 @@ package com.productivity.category.controller;
 
 import com.productivity.category.entity.Category;
 import com.productivity.category.entity.CategoryIcon;
+import com.productivity.category.dto.request.CategoryRequest;
+import com.productivity.category.dto.response.CategoryResponse;
 import com.productivity.category.service.CategoryService;
 import com.productivity.core.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -76,6 +80,36 @@ public class CategoryController {
         model.addAttribute("showCategoryDialog", true);
         populateList(model, filter, query, view, sort, page);
         return "categories";
+    }
+
+    @PostMapping("/quick-create")
+    @ResponseBody
+    public ResponseEntity<?> quickCreate(@Valid @RequestBody CategoryRequest request, BindingResult result) {
+        if (result.hasErrors()) {
+            String message = result.getFieldErrors().stream()
+                    .findFirst()
+                    .map(error -> error.getDefaultMessage())
+                    .orElse("Check the category details and try again.");
+            return ResponseEntity.badRequest().body(Map.of("error", message));
+        }
+
+        if (request.icon() != null && !request.icon().isBlank() && !CategoryIcon.isKnown(request.icon())) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Choose an icon from the category icon pack"));
+        }
+
+        Category category = new Category();
+        category.setName(request.name());
+        category.setColor(request.color());
+        if (request.icon() != null && !request.icon().isBlank()) {
+            category.setIcon(request.icon());
+        }
+        try {
+            return ResponseEntity.ok(CategoryResponse.from(categories.save(category)));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (DataIntegrityViolationException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", "A category with this name already exists"));
+        }
     }
 
     @PostMapping("/{id}/toggle")

@@ -18,18 +18,19 @@
         <a th:aria-current="${selectedStatus == null ? 'page' : null}"
            th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
           <span>All</span>
-          <span class="workspace-tab-count" th:text="${totalTasks}">0</span>
+          <span class="workspace-tab-count" data-task-count="ALL" th:text="${totalTasks}">0</span>
         </a>
         <a th:each="status : ${statuses}" th:aria-current="${status == selectedStatus ? 'page' : null}"
            th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${status},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
           <span th:text="${status.label}">Status</span>
-          <span class="workspace-tab-count" th:text="${taskCounts[status.name()]}">0</span>
+          <span class="workspace-tab-count" th:data-task-count="${status.name()}" th:text="${taskCounts[status.name()]}">0</span>
         </a>
       </nav>
 
       <form class="workspace-list-search tasks-list-search" role="search" method="get" th:action="@{/tasks}">
         <input type="hidden" name="size" th:value="${pageSize}">
         <input type="hidden" name="sort" th:value="${sort}">
+        <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
         <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
         <input th:if="${selectedCategory != null}" type="hidden" name="category" th:value="${selectedCategory}">
         <input th:if="${selectedPriority != null}" type="hidden" name="priority" th:value="${selectedPriority}">
@@ -40,23 +41,9 @@
       </form>
     </div>
 
-    <details class="surface p-3 mb-3" th:if="${!deletedTasks.isEmpty()}">
-      <summary th:text="|Deleted tasks (${deletedTasks.size()})|">Deleted tasks</summary>
-      <ul class="list-unstyled mb-0 mt-2">
-        <li th:each="deleted : ${deletedTasks}" class="d-flex align-items-center justify-content-between gap-3 py-1">
-          <span th:text="${deleted.name}">Task name</span>
-          <form method="post" th:action="@{/tasks/{id}/undo-delete(id=${deleted.id})}">
-            <input type="hidden" name="_csrf" th:value="${_csrf}">
-            <button type="submit" class="btn btn-outline-secondary btn-sm"
-                    th:attr="aria-label=|Restore ${deleted.name}|">Restore</button>
-          </form>
-        </li>
-      </ul>
-    </details>
-
-    <form class="tasks-filters" method="get" th:action="@{/tasks}" aria-label="Task filters">
+    <form class="tasks-filters" id="tasksFiltersForm" method="get" th:action="@{/tasks}" aria-label="Task filters">
       <input type="hidden" name="size" th:value="${pageSize}">
-      <input th:if="${query != null}" type="hidden" name="query" th:value="${query}">
+      <input type="hidden" name="query" id="tasksFiltersQuery" th:value="${query}">
       <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
       <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
       <label class="tasks-filter-field tasks-filter-select">Category

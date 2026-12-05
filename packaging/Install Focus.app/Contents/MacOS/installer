@@ -3,9 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-PARENT_DIR="$(cd "${APP_DIR}/.." && pwd)"
 
-SOURCE_APP="${PARENT_DIR}/Focus.app"
+SOURCE_APP="${APP_DIR}/Contents/Resources/Focus.app"
 TARGET_APP="/Applications/Focus.app"
 LAUNCHAGENT_DIR="${HOME}/Library/LaunchAgents"
 PLIST_FILE="${LAUNCHAGENT_DIR}/com.productivity.focus.plist"
@@ -29,12 +28,8 @@ APPLESCRIPT
 
 # Verify source app exists
 if [[ ! -d "${SOURCE_APP}" ]]; then
-    if [[ -d "/Applications/Focus.app" ]]; then
-        SOURCE_APP="/Applications/Focus.app"
-    else
-        osascript -e 'tell application "System Events" to display dialog "Error: Focus.app not found in the installer image." with title "Focus Setup" buttons {"OK"} default button "OK" with icon stop' 2>/dev/null || true
-        exit 1
-    fi
+    osascript -e 'display alert "Focus setup" message "The installer is incomplete. Download a fresh copy of the disk image."' || true
+    exit 1
 fi
 
 # 1. Check for Existing Installation

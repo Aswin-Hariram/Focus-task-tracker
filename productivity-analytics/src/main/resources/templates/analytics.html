@@ -33,9 +33,9 @@
             <input type="hidden" name="period" value="custom">
             <input type="hidden" name="view" th:value="${view}">
             <label for="analytics-from">Start date</label>
-            <input id="analytics-from" class="form-control form-control-sm mb-2" type="date" name="from" th:value="${from}" required>
+            <input id="analytics-from" data-datepicker-side class="form-control form-control-sm mb-2" type="date" name="from" th:value="${from}" required>
             <label for="analytics-to">End date</label>
-            <input id="analytics-to" class="form-control form-control-sm mb-2" type="date" name="to" th:value="${to}" required>
+            <input id="analytics-to" data-datepicker-side class="form-control form-control-sm mb-2" type="date" name="to" th:value="${to}" required>
             <p class="danger-text small" role="alert" th:if="${!rangeError.isEmpty()}" th:text="${rangeError}"></p>
             <button type="submit" class="btn btn-primary btn-sm w-100">Apply dates</button>
           </form>
@@ -209,6 +209,6 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/analytics.js(v='1.0.6')}"></script>
+<script th:src="@{/js/analytics.js(v='1.0.7')}"></script>
 </body>
 </html>

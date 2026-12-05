@@ -84,6 +84,7 @@
       if (this.popover) return;
       const el = document.createElement('div');
       el.className = 'focus-datepicker-popover';
+      el.inert = true;
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-modal', 'true');
       el.setAttribute('aria-label', 'Calendar date picker');
@@ -114,7 +115,7 @@
         <div class="fdp-years-view" style="display: none;">
           <div class="fdp-year-stepper">
             <button type="button" class="fdp-year-nav fdp-prev-decade" aria-label="Previous years">«</button>
-            <span class="fdp-decade-label font-monospace"></span>
+            <span class="fdp-decade-label tabular-nums"></span>
             <button type="button" class="fdp-year-nav fdp-next-decade" aria-label="Next years">»</button>
           </div>
           <div class="fdp-years-grid"></div>
@@ -346,7 +347,6 @@
         if (e.key === 'Escape') {
           e.preventDefault();
           this.close();
-          this.activeInput?.focus();
         }
       });
 
@@ -668,6 +668,7 @@
 
       this.renderCalendar();
 
+      this.popover.inert = false;
       this.popover.classList.add('fdp-open');
       this.reposition();
       this.activeInput.setAttribute('aria-expanded', 'true');
@@ -675,6 +676,8 @@
 
     close() {
       if (!this.isOpen()) return;
+      if (this.popover.contains(document.activeElement)) this.activeTrigger?.focus();
+      this.popover.inert = true;
       this.popover.classList.remove('fdp-open');
       if (this.activeInput) {
         this.activeInput.setAttribute('aria-expanded', 'false');
@@ -704,6 +707,10 @@
 
       // Horizontal placement
       let left = targetRect.left;
+      if (this.activeInput.hasAttribute('data-datepicker-side') && targetRect.left - popoverWidth >= 18) {
+        left = targetRect.left - popoverWidth - 6;
+        top = Math.max(8, Math.min(targetRect.top, window.innerHeight - popoverHeight - 8));
+      }
       if (left + popoverWidth > window.innerWidth - 12) {
         left = window.innerWidth - popoverWidth - 12;
       }

@@ -144,41 +144,11 @@
       <input class="form-control" id="categoryName" th:field="*{name}" maxlength="60" required autofocus placeholder="e.g. Work, Development, Learning" th:classappend="${#fields.hasErrors('name')} ? 'is-invalid'">
       <p class="invalid-feedback" th:errors="*{name}"></p>
 
-      <fieldset class="category-icon-picker" th:style="${#fields.hasErrors('color')} ? null : |--category-glyph-color:*{color}|">
-        <legend>Icon</legend>
-        <div class="category-icon-controls" hidden>
-          <div class="category-icon-groups" role="group" aria-label="Icon groups">
-            <button th:each="group : ${ {'All','Work','Development','Learning','Personal','Other'} }"
-                    type="button" th:data-icon-group="${group}" th:aria-pressed="${group == 'All'}"
-                    th:text="${group == 'All' ? 'All (' + #arrays.length(categoryIcons) + ')' : group}">All (50)</button>
-          </div>
-          <input class="form-control form-control-sm category-icon-search" type="search" aria-label="Search category icons" placeholder="Search icons…">
-        </div>
-        <div class="category-icon-grid">
-          <label class="category-icon-option" th:each="option : ${categoryIcons}" th:data-option-group="${option.group}" th:title="${option.label}">
-            <input type="radio" class="visually-hidden" name="icon" th:value="${option.key}" th:checked="${option.key == categoryForm.iconKey}">
-            <span class="category-icon-tile">
-              <svg class="category-glyph" aria-hidden="true"><use th:href="@{/images/category-icons.svg} + '#' + ${option.key}"/></svg>
-              <span class="visually-hidden" th:text="${option.label}">Development</span>
-            </span>
-          </label>
-        </div>
-        <p class="category-icon-empty text-secondary small mb-0" hidden>No icons match your search.</p>
-        <p class="text-danger small mt-1 mb-0" th:if="${#fields.hasErrors('icon')}" th:errors="*{icon}"></p>
-      </fieldset>
+      <th:block th:replace="~{category-components :: iconField(*{iconKey}, *{#fields.hasErrors('color') ? null : color})}"></th:block>
+      <p class="text-danger small mt-1 mb-0" th:if="${#fields.hasErrors('icon')}" th:errors="*{icon}"></p>
 
-      <fieldset class="category-color-field">
-        <legend>Color accent</legend>
-        <div class="category-swatches" role="group" aria-label="Color presets" hidden>
-          <button type="button" th:each="hex : ${ {'#2563EB','#7C3AED','#A855F7','#EC4899','#F97316','#EAB308','#65A30D','#059669','#0891B2','#4F46E5','#64748B'} }"
-                  th:data-color="${hex}" th:style="|--category-swatch:${hex}|" th:aria-label="|Use ${hex}|" th:aria-pressed="${#strings.equalsIgnoreCase(hex, categoryForm.color)}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg>
-          </button>
-        </div>
-        <label for="categoryColor" class="category-custom-color">Custom color</label>
-        <input class="form-control form-control-color" id="categoryColor" type="color" th:field="*{color}">
-        <p class="text-danger small" th:errors="*{color}"></p>
-      </fieldset>
+      <th:block th:replace="~{category-components :: colorField(*{color}, 'categoryColor')}"></th:block>
+      <p class="text-danger small" th:if="${#fields.hasErrors('color')}" th:errors="*{color}"></p>
 
       <footer>
         <a class="btn btn-outline-secondary" th:href="@{/categories(query=${query},filter=${filter},view=${view},sort=${sort},page=${page})}">Cancel</a>

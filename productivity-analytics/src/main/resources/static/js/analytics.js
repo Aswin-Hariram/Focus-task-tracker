@@ -85,10 +85,10 @@
       geometry = {inset, xFor, yFor};
 
       context.lineWidth = 1;
-      context.font = '11px system-ui';
+      context.font = `500 ${style.fontSize} ${style.fontFamily}`;
       context.textBaseline = 'middle';
-      context.strokeStyle = style.getPropertyValue('--analytics-border').trim() || '#dbe3ee';
-      context.fillStyle = style.getPropertyValue('--analytics-muted').trim() || '#475569';
+      context.strokeStyle = style.getPropertyValue('--analytics-border').trim() || '#e2e8f0';
+      context.fillStyle = style.getPropertyValue('--analytics-muted').trim() || '#64748b';
       for (let tick = 0; tick <= 4; tick++) {
         const value = tick * step;
         const y = yFor(value);
@@ -206,5 +206,6 @@
     new ResizeObserver(draw).observe(plot);
     new MutationObserver(draw).observe(document.documentElement, {attributeFilter: ['data-theme']});
     draw();
+    document.fonts.ready.then(draw);
   }
 })();

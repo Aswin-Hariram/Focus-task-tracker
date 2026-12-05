@@ -10,6 +10,7 @@ import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -362,5 +363,129 @@ class TaskServiceTest {
         serviceWithActivity.save(task, TaskStatus.YET_TO_START, null);
 
         verify(activityRepo, never()).save(any());
+    }
+
+    @Test
+    void testChangeStatusLeavingInProgressPausesOrStopsRunningTimer() {
+        Task pendingTask = new Task();
+        pendingTask.setId(11L);
+        pendingTask.setStatus(TaskStatus.IN_PROGRESS);
+        pendingTask.setBoardPosition(2);
+        pendingTask.setTimerStatus(TaskTimerStatus.RUNNING);
+        pendingTask.setTimerStartedAt(java.time.LocalDateTime.now().minusSeconds(20));
+        when(repository.findByIdForUpdate(11L)).thenReturn(Optional.of(pendingTask));
+
+        service.changeStatus(11L, TaskStatus.YET_TO_START, null);
+        assertThat(pendingTask.getStatus()).isEqualTo(TaskStatus.YET_TO_START);
+        assertThat(pendingTask.getTimerStatus()).isEqualTo(TaskTimerStatus.PAUSED);
+        assertThat(pendingTask.getTimerStartedAt()).isNull();
+        assertThat(pendingTask.getBoardPosition()).isNull();
+
+        Task blockedTask = new Task();
+        blockedTask.setId(12L);
+        blockedTask.setStatus(TaskStatus.IN_PROGRESS);
+        blockedTask.setBoardPosition(1);
+        blockedTask.setTimerStatus(TaskTimerStatus.RUNNING);
+        blockedTask.setTimerStartedAt(java.time.LocalDateTime.now().minusSeconds(15));
+        when(repository.findByIdForUpdate(12L)).thenReturn(Optional.of(blockedTask));
+        when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.changeStatus(12L, TaskStatus.BLOCKED, "Waiting on dependency");
+        assertThat(blockedTask.getStatus()).isEqualTo(TaskStatus.BLOCKED);
+        assertThat(blockedTask.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        assertThat(blockedTask.getTotalTimeSpentSeconds()).isGreaterThanOrEqualTo(15L);
+        assertThat(blockedTask.getBoardPosition()).isNull();
+    }
+
+    @Test
+    void testRollbackTargetsInspectsActivityHistory() {
+        var activityRepo = mock(com.productivity.task.repository.TaskActivityRepository.class);
+        var serviceWithActivity = new TaskService(repository, taskIterations, timeLogs, activityRepo);
+        var now = java.time.LocalDateTime.now();
+
+        when(activityRepo.findByTaskIdOrderByOccurredAtDescIdDesc(20L)).thenReturn(List.of(
+                new com.productivity.task.entity.TaskActivity(20L, "Task", 1L, "Work", "#2563EB",
+                        com.productivity.task.entity.TaskActivity.Action.COMPLETED, TaskStatus.COMPLETED, TaskStatus.IN_PROGRESS, now, null),
+                new com.productivity.task.entity.TaskActivity(20L, "Task", 1L, "Work", "#2563EB",
+                        com.productivity.task.entity.TaskActivity.Action.CREATED, TaskStatus.YET_TO_START, null, now.minusHours(1), null)
+        ));
+
+        assertThat(serviceWithActivity.rollbackTargets(20L))
+                .containsExactlyInAnyOrder(TaskStatus.IN_PROGRESS, TaskStatus.YET_TO_START);
+    }
+
+    @Test
+    void testUpdateDescriptionAllowsClearAndRejectsTooLongValue() {
+        Task task = new Task();
+        task.setId(21L);
+        task.setDescription("Old description");
+        when(repository.findByIdForUpdate(21L)).thenReturn(Optional.of(task));
+
+        service.updateDescription(21L, null);
+        assertThat(task.getDescription()).isNull();
+
+        assertThatThrownBy(() -> service.updateDescription(21L, "x".repeat(Task.MAX_DESCRIPTION_LENGTH + 1)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("3,000 characters");
+    }
+
+    @Test
+    void testPauseTimerWithClockMovedBackwardCreatesNoNegativeInterval() {
+        Task task = new Task();
+        task.setId(22L);
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        task.setTimerStatus(TaskTimerStatus.RUNNING);
+        task.setTimerStartedAt(java.time.LocalDateTime.now().plusHours(1));
+        task.setTimerSessionStartedAt(task.getTimerStartedAt());
+        when(repository.findByIdForUpdate(22L)).thenReturn(Optional.of(task));
+
+        service.pauseTimer(22L);
+
+        assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.PAUSED);
+        assertThat(task.recordedTimerIntervals()).hasSize(1);
+        assertThat(task.recordedTimerIntervals().get(0).end())
+                .isAfterOrEqualTo(task.recordedTimerIntervals().get(0).start());
+        assertThat(task.getTotalTimeSpentSeconds()).isZero();
+    }
+
+    @Test
+    void testStopTimerWithClockMovedBackwardCreatesValidSession() {
+        Task task = new Task();
+        task.setId(23L);
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        task.setTimerStatus(TaskTimerStatus.RUNNING);
+        LocalDateTime futureStart = java.time.LocalDateTime.now().plusHours(2);
+        task.setTimerStartedAt(futureStart);
+        task.setTimerSessionStartedAt(futureStart);
+        when(repository.findByIdForUpdate(23L)).thenReturn(Optional.of(task));
+        when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.stopTimer(23L, "Stopped during clock rollback");
+
+        assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        verify(timeLogs).save(argThat(log ->
+                !log.getEndedAt().isBefore(log.getStartedAt())
+                        && log.getDurationSeconds() >= 1));
+    }
+
+    @Test
+    void testDeleteStopsRunningTimerBeforeRemovingTask() {
+        Task task = new Task();
+        task.setId(24L);
+        task.setName("Running task");
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        task.setTimerStatus(TaskTimerStatus.RUNNING);
+        task.setTimerStartedAt(java.time.LocalDateTime.now().minusSeconds(30));
+        task.setTimerSessionStartedAt(task.getTimerStartedAt());
+        when(repository.findById(24L)).thenReturn(Optional.of(task));
+        when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.delete(24L);
+
+        assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        assertThat(task.getTimerStartedAt()).isNull();
+        verify(timeLogs).save(any(TaskTimeLog.class));
+        verify(timeLogs).deleteByTaskId(24L);
+        verify(repository).delete(task);
     }
 }

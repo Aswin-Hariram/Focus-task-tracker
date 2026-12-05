@@ -1,5 +1,6 @@
 package com.productivity.category.controller;
 
+import com.productivity.category.dto.request.CategoryRequest;
 import com.productivity.category.entity.Category;
 import com.productivity.category.service.CategoryService;
 import java.util.List;
@@ -13,11 +14,13 @@ import org.springframework.ui.ConcurrentModel;
 import org.springframework.ui.Model;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 @ExtendWith(MockitoExtension.class)
 class CategoryControllerTest {
@@ -69,6 +72,43 @@ class CategoryControllerTest {
         assertThat(view).isEqualTo("redirect:/categories");
         verify(categoryService).save(newCat);
         assertThat(redirect.getFlashAttributes()).containsKey("success");
+    }
+
+    @Test
+    void quickCreateReturnsSavedCategoryForTaskForm() {
+        Category saved = new Category();
+        saved.setId(7L);
+        saved.setName("Research");
+        saved.setColor("#2563EB");
+        when(categoryService.save(any(Category.class))).thenReturn(saved);
+
+        CategoryRequest request = new CategoryRequest("Research", "#2563EB");
+        BindingResult result = new BeanPropertyBindingResult(request, "request");
+        ResponseEntity<?> response = controller.quickCreate(request, result);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).usingRecursiveComparison().isEqualTo(
+                new com.productivity.category.dto.response.CategoryResponse(7L, "Research", "#2563EB", false, null, null));
+    }
+
+    @Test
+    void quickCreateAcceptsKnownIconAndRejectsUnknownIcon() {
+        when(categoryService.save(any(Category.class))).thenAnswer(inv -> {
+            Category c = inv.getArgument(0);
+            c.setId(9L);
+            return c;
+        });
+
+        CategoryRequest valid = new CategoryRequest("Architecture", "#7C3AED", "architecture");
+        ResponseEntity<?> ok = controller.quickCreate(valid, new BeanPropertyBindingResult(valid, "request"));
+        assertThat(ok.getStatusCode().value()).isEqualTo(200);
+        org.mockito.ArgumentCaptor<Category> captor = org.mockito.ArgumentCaptor.forClass(Category.class);
+        verify(categoryService).save(captor.capture());
+        assertThat(captor.getValue().getIcon()).isEqualTo("architecture");
+
+        CategoryRequest invalid = new CategoryRequest("Architecture", "#7C3AED", "not-an-icon");
+        ResponseEntity<?> bad = controller.quickCreate(invalid, new BeanPropertyBindingResult(invalid, "request"));
+        assertThat(bad.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test

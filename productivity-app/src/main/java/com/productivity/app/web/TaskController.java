@@ -6,6 +6,7 @@ import com.productivity.attachment.entity.Attachment;
 import com.productivity.attachment.entity.ReferenceLink;
 import com.productivity.attachment.service.AttachmentService;
 import com.productivity.category.entity.Category;
+import com.productivity.category.entity.CategoryIcon;
 import com.productivity.category.service.CategoryService;
 import com.productivity.core.security.SecurityUtils;
 import com.productivity.progress.entity.ProgressUpdate;
@@ -82,34 +83,28 @@ public class TaskController {
                        @RequestParam(required = false) Integer size,
                        Model model) {
         boolean invalidRange = from != null && to != null && to.isBefore(from);
-        var matches = invalidRange ? List.<Task>of() : taskSearch.find(query, field, category, priority, "relevance".equals(sort), 0).stream()
-                .filter(task -> (from == null || !task.getPlannedDate().isBefore(from))
-                        && (to == null || !task.getPlannedDate().isAfter(to)))
-                .toList();
-        Map<String, Long> counts = new LinkedHashMap<>();
-        for (var value : TaskStatus.values()) {
-            counts.put(value.name(), 0L);
-        }
-        matches.forEach(task -> counts.merge(task.getStatus().name(), 1L, Long::sum));
-        Comparator<LocalDate> dateOrder = "due-desc".equals(sort) ? Comparator.reverseOrder() : Comparator.naturalOrder();
-        var selectedTasks = matches.stream()
-                .filter(task -> status == null || task.getStatus() == status);
-        if ("due".equals(sort) || "due-desc".equals(sort)) {
-            selectedTasks = selectedTasks.sorted(Comparator.comparing(Task::getDeadline, Comparator.nullsLast(dateOrder)));
-        }
-        var filtered = selectedTasks.toList();
+        Map<String, Long> counts = invalidRange
+                ? emptyStatusCounts()
+                : taskSearch.countByStatus(query, field, category, priority, from, to);
+        long totalTasks = counts.values().stream().mapToLong(Long::longValue).sum();
+        int filteredSize = status == null
+                ? Math.toIntExact(totalTasks)
+                : Math.toIntExact(counts.getOrDefault(status.name(), 0L));
 
         int pageSize = size != null && PAGE_SIZES.contains(size) ? size : DEFAULT_PAGE_SIZE;
-        int pageCount = Math.max(1, (filtered.size() + pageSize - 1) / pageSize);
+        int pageCount = Math.max(1, (filteredSize + pageSize - 1) / pageSize);
         int currentPage = Math.max(1, Math.min(page, pageCount));
         int start = (currentPage - 1) * pageSize;
-        int end = Math.min(start + pageSize, filtered.size());
+        int end = Math.min(start + pageSize, filteredSize);
+        List<Task> pageTasks = invalidRange || filteredSize == 0
+                ? List.of()
+                : taskSearch.findPage(query, field, category, status, priority, from, to, sort, start, pageSize);
 
         model.addAttribute("pageTitle", "Tasks");
-        model.addAttribute("tasks", filtered.subList(start, end));
+        model.addAttribute("tasks", pageTasks);
         model.addAttribute("taskCounts", counts);
-        model.addAttribute("totalTasks", matches.size());
-        model.addAttribute("resultCount", filtered.size());
+        model.addAttribute("totalTasks", totalTasks);
+        model.addAttribute("resultCount", filteredSize);
         model.addAttribute("currentPage", currentPage);
         model.addAttribute("pageCount", pageCount);
         model.addAttribute("pageSizes", PAGE_SIZES);
@@ -130,8 +125,15 @@ public class TaskController {
         model.addAttribute("categories", categories.findActive());
         model.addAttribute("statuses", TaskStatus.values());
         model.addAttribute("priorities", Priority.values());
-        model.addAttribute("deletedTasks", workspaceData.deletedTasks());
         return "tasks/list";
+    }
+
+    private static Map<String, Long> emptyStatusCounts() {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (var value : TaskStatus.values()) {
+            counts.put(value.name(), 0L);
+        }
+        return counts;
     }
 
     public record SearchHit(String name, String category, String url, TaskSearch.Evidence evidence,
@@ -221,6 +223,28 @@ public class TaskController {
                 !attachments.linksForTask(taskId).stream().map(link -> link.getId()).toList().containsAll(linksToRemove))) {
             result.reject("task.links.invalid", "One or more links could not be removed from this task.");
         }
+        Map<Long, TaskLinkInput> editedLinks = new LinkedHashMap<>();
+        if (taskId != null) {
+            for (ReferenceLink savedLink : attachments.linksForTask(taskId)) {
+                if (linksToRemove.contains(savedLink.getId())) {
+                    continue;
+                }
+                String urlParam = request.getParameter("existingLinkUrl." + savedLink.getId());
+                String labelParam = request.getParameter("existingLinkLabel." + savedLink.getId());
+                if (urlParam != null || labelParam != null) {
+                    TaskLinkInput edited = new TaskLinkInput(
+                            urlParam != null ? urlParam : savedLink.getUrl(),
+                            labelParam != null ? labelParam : (savedLink.getLabel() == null ? "" : savedLink.getLabel()));
+                    editedLinks.put(savedLink.getId(), edited);
+                    try {
+                        attachments.validateLink(edited.label(), edited.url());
+                    } catch (IllegalArgumentException ex) {
+                        result.reject("task.link.invalid", ex.getMessage());
+                    }
+                }
+            }
+        }
+        model.addAttribute("editedTaskLinks", editedLinks);
         if (result.hasErrors()) { prepareForm(model, taskForm.getId() == null ? "Create task" : "Edit task"); return "tasks/form"; }
         Task task = new Task();
         task.setId(taskForm.getId());
@@ -240,6 +264,9 @@ public class TaskController {
                 if (f != null && !f.isEmpty()) {
                     attachments.store(task.getId(), f);
                 }
+            }
+            for (Map.Entry<Long, TaskLinkInput> entry : editedLinks.entrySet()) {
+                attachments.editLink(task.getId(), entry.getKey(), entry.getValue().label(), entry.getValue().url());
             }
             for (TaskLinkInput link : linksToSave) {
                 attachments.addLink(task.getId(), link.label(), link.url());
@@ -499,11 +526,11 @@ public class TaskController {
             if (isAjax) {
                 return ResponseEntity.badRequest().body(Map.of(
                         "success", false,
-                        "message", "Cannot undo deletion. Task is no longer in the recycle bin."
+                        "message", "Cannot undo deletion. Task is no longer in Trash."
                 ));
             }
             if (redirect != null) {
-                redirect.addFlashAttribute("error", "Cannot undo deletion. Task is no longer in the recycle bin.");
+                redirect.addFlashAttribute("error", "Cannot undo deletion. Task is no longer in Trash.");
             }
             return "redirect:/tasks";
         }
@@ -560,7 +587,11 @@ public class TaskController {
         if (expectedStatus != null && (date == null || status == null || locked.getStatus() != expectedStatus)) {
             throw new TaskService.BoardMoveRejectedException("The task status changed. Refresh the board and try again.");
         }
-        if (completionTransition != null && (expectedStatus != TaskStatus.COMPLETED || status == TaskStatus.COMPLETED)) {
+        if (completionTransition != null && (expectedStatus == null || status == null
+                || (completionTransition == TaskService.CompletionTransition.REOPEN
+                    ? expectedStatus != TaskStatus.COMPLETED || status == TaskStatus.COMPLETED
+                    : expectedStatus.getBoardColumn() != TaskStatus.COMPLETED
+                            || status.getBoardColumn() == TaskStatus.COMPLETED))) {
             throw new TaskService.BoardMoveRejectedException("Choose a destination and a completion action.");
         }
         if (expectedStatus == TaskStatus.COMPLETED && status != expectedStatus && completionTransition == null) {
@@ -602,15 +633,13 @@ public class TaskController {
             return "redirect:/tasks/" + id;
         }
 
+        TaskActivity statusActivity = null;
         if (status != null) {
             String note = status == TaskStatus.COMPLETED && hasDescription ? description : null;
             if (date != null) {
-                tasks.placeOnBoard(id, date, status, before, after, completionTransition);
-                if (status == TaskStatus.COMPLETED && note != null && !note.isBlank()) {
-                    tasks.changeStatus(id, status, note);
-                }
+                statusActivity = tasks.placeOnBoard(id, date, status, before, after, completionTransition, note, recordedAt);
             } else {
-                tasks.changeStatus(id, status, note);
+                statusActivity = tasks.updateStatus(id, status, note, recordedAt);
             }
         }
 
@@ -627,8 +656,7 @@ public class TaskController {
                 || (linkUrls != null && linkUrls.stream().anyMatch(url -> url != null && !url.isBlank()));
         if (expectedStatus != null && !hasDescription && !hasReminder && !hasLinks
                 && allFiles.stream().noneMatch(filePart -> filePart != null && !filePart.isEmpty())) {
-            return ResponseEntity.ok(Map.of(
-                    "success", true, "taskId", id, "status", status.name(), "statusLabel", status.getLabel()));
+            return ResponseEntity.ok(boardProgressPayload(id, tasks.get(id), null));
         }
 
         update.setId(null);
@@ -636,6 +664,10 @@ public class TaskController {
             update.setRecordedAt(recordedAt);
         }
         ProgressUpdate savedUpdate = progress.add(id, update);
+        if (statusActivity != null) {
+            statusActivity.setProgressUpdateId(savedUpdate.getId());
+            activity.save(statusActivity);
+        }
 
         for (MultipartFile f : allFiles) {
             if (f != null && !f.isEmpty()) {
@@ -679,16 +711,7 @@ public class TaskController {
         }
 
         if (isAjax) {
-            Task currentTask = tasks.get(id);
-            return ResponseEntity.ok(Map.of(
-                    "success", true,
-                    "taskId", id,
-                    "status", currentTask.getStatus().name(),
-                    "statusLabel", currentTask.getStatus().getLabel(),
-                    "progressId", savedUpdate.getId(),
-                    "description", savedUpdate.getDescription(),
-                    "updateCount", progress.forTask(id).size()
-            ));
+            return ResponseEntity.ok(boardProgressPayload(id, tasks.get(id), savedUpdate));
         }
 
         if (redirect != null) {
@@ -700,6 +723,28 @@ public class TaskController {
         return "redirect:/tasks/" + id;
     }
 
+    private Map<String, Object> boardProgressPayload(Long id, Task currentTask, ProgressUpdate savedUpdate) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("success", true);
+        payload.put("taskId", id);
+        payload.put("status", currentTask.getStatus().name());
+        payload.put("statusLabel", currentTask.getStatus().getLabel());
+        payload.put("timerStatus", currentTask.getTimerStatus().name());
+        payload.put("timerStartedAtMillis", currentTask.getTimerStartedAtMillis());
+        payload.put("timerAccumulatedSeconds", currentTask.getTimerAccumulatedSeconds());
+        payload.put("totalTimeSpentSeconds", currentTask.getTotalTimeSpentSeconds());
+        payload.put("formattedCompactTime", currentTask.getFormattedCompactTime());
+        payload.put("rollbackStatuses", tasks.rollbackTargets(id).stream()
+                .map(TaskStatus::name)
+                .collect(java.util.stream.Collectors.joining(",")));
+        if (savedUpdate != null) {
+            payload.put("progressId", savedUpdate.getId());
+            payload.put("description", savedUpdate.getDescription());
+            payload.put("updateCount", progress.forTask(id).size());
+        }
+        return payload;
+    }
+
     @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{taskId}/progress/activity/{activityId}/edit")
     public Object editActivityProgress(@PathVariable Long taskId, @PathVariable Long activityId,
@@ -707,7 +752,8 @@ public class TaskController {
                                        @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) LocalDateTime recordedAt,
                                        HttpServletRequest request, RedirectAttributes redirect) {
         var event = activity.findById(activityId)
-                .filter(item -> taskId.equals(item.getTaskId()) && item.getAction() != Action.DELETED);
+                .filter(item -> taskId.equals(item.getTaskId())
+                        && item.getAction() != Action.DELETED && item.getAction() != Action.RESTORED);
         if (event.isEmpty()) {
             boolean isAjax = request != null && ("XMLHttpRequest".equalsIgnoreCase(request.getHeader("X-Requested-With"))
                     || (request.getHeader("Accept") != null && request.getHeader("Accept").contains("application/json")));
@@ -916,14 +962,22 @@ public class TaskController {
         return activity.save(reopened);
     }
 
+    public enum ResourceDisposition { MOVE, DELETE }
+
     @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{taskId}/progress/{progressId}/delete")
+
     public Object deleteProgress(@PathVariable Long taskId, @PathVariable Long progressId,
+                                 @RequestParam(defaultValue = "DELETE") ResourceDisposition resourceDisposition,
                                  HttpServletRequest request, RedirectAttributes redirect) {
         boolean isAjax = request != null && ("XMLHttpRequest".equalsIgnoreCase(request.getHeader("X-Requested-With"))
                 || (request.getHeader("Accept") != null && request.getHeader("Accept").contains("application/json")));
         progress.requireBelongsToTask(progressId, taskId);
-        attachments.deleteAllForProgress(progressId);
+        if (resourceDisposition == ResourceDisposition.MOVE) {
+            attachments.moveProgressResourcesToTask(progressId);
+        } else {
+            attachments.deleteAllForProgress(progressId);
+        }
         // The foreign key clears the note reference and keeps the milestone.
         progress.delete(taskId, progressId);
         if (isAjax) {
@@ -1221,10 +1275,16 @@ public class TaskController {
         map.put("success", true);
         map.put("taskId", task.getId());
         map.put("taskName", task.getName());
+        map.put("categoryName", task.getCategory() != null ? task.getCategory().getName() : "");
+        map.put("priority", task.getPriority() != null ? task.getPriority().name() : "");
+        map.put("priorityLabel", task.getPriority() != null ? task.getPriority().getLabel() : "");
         map.put("timerStatus", task.getTimerStatus().name());
         map.put("timerStartedAt", task.getTimerStartedAt() != null ? task.getTimerStartedAt().toString() : null);
+        map.put("startedTimeLabel", task.getTimerStartedAt() != null
+                ? task.getTimerStartedAt().format(java.time.format.DateTimeFormatter.ofPattern("h:mm a")) : null);
         map.put("timerStartedAtMillis", task.getTimerStartedAtMillis());
         map.put("timerAccumulatedSeconds", task.getTimerAccumulatedSeconds());
+        map.put("timerSessionNote", task.getTimerSessionNote());
         map.put("activeSessionSeconds", activeSession);
         map.put("totalTimeSpentSeconds", task.getTotalTimeSpentSeconds());
         map.put("effectiveTotalSeconds", task.getEffectiveTotalSeconds(now));
@@ -1235,14 +1295,27 @@ public class TaskController {
     }
 
     private void prepareForm(Model model, String title) {
-        model.addAttribute("pageTitle", title); model.addAttribute("categories", categories.findActive());
-        model.addAttribute("statuses", TaskStatus.values()); model.addAttribute("priorities", Priority.values());
+        model.addAttribute("pageTitle", title);
+        List<Category> formCategories = new ArrayList<>(categories.findActive());
         TaskForm form = (TaskForm) model.getAttribute("taskForm");
-        Long id = form.getId();
+        if (form != null && form.getCategoryId() != null
+                && formCategories.stream().noneMatch(category -> category.getId().equals(form.getCategoryId()))) {
+            try {
+                formCategories.add(0, categories.get(form.getCategoryId()));
+            } catch (RuntimeException ignored) {
+                // Keep active categories only if the referenced category no longer exists.
+            }
+        }
+        model.addAttribute("categories", formCategories);
+        model.addAttribute("categoryIcons", CategoryIcon.values());
+        model.addAttribute("statuses", TaskStatus.values());
+        model.addAttribute("priorities", Priority.values());
+        Long id = form != null ? form.getId() : null;
         model.addAttribute("savedFiles", id == null ? List.of() : attachments.filesForTask(id));
         model.addAttribute("savedLinks", id == null ? List.of() : attachments.linksForTask(id));
         if (!model.containsAttribute("removeFileIds")) model.addAttribute("removeFileIds", List.of());
         if (!model.containsAttribute("removeLinkIds")) model.addAttribute("removeLinkIds", List.of());
+        if (!model.containsAttribute("editedTaskLinks")) model.addAttribute("editedTaskLinks", Map.of());
         if (!model.containsAttribute("taskLinkInputs")) {
             model.addAttribute("taskLinkInputs", List.of(new TaskLinkInput("", "")));
         }

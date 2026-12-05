@@ -2,8 +2,13 @@ package com.productivity.task.entity;
 
 import com.productivity.task.enums.TaskStatus;
 import jakarta.persistence.*;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Entity
 @Table(name = "task_activity")
@@ -14,6 +19,7 @@ public class TaskActivity {
         STATUS_CHANGED("Status changed", "Status changed", "arrow"),
         UPDATED("Updated", "Task updated", "edit"),
         DELETED("Deleted", "Task deleted", "trash"),
+        RESTORED("Restored", "Task restored", "history"),
         SESSION("Work session", "Work session", "layers");
 
         private final String label;
@@ -77,6 +83,7 @@ public class TaskActivity {
     public LocalDateTime getOccurredAt() { return occurredAt; }
     public void setOccurredAt(LocalDateTime occurredAt) { this.occurredAt = occurredAt; }
     public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
     public Long getProgressUpdateId() { return progressUpdateId; }
     public void setProgressUpdateId(Long progressUpdateId) { this.progressUpdateId = progressUpdateId; }
     public String getSessionDuration() { return sessionDuration; }
@@ -104,5 +111,77 @@ public class TaskActivity {
             return sessionDuration != null ? "Work session (" + sessionDuration + ")" : "Work session";
         }
         return action.getTitle();
+    }
+
+    /**
+     * Removes duplicate activity rows (for example, trigger-recorded and app-recorded rows for the same transition)
+     * while preserving distinct rapid round-trip state changes.
+     */
+    public static List<TaskActivity> deduplicate(List<TaskActivity> items) {
+        if (items == null || items.isEmpty()) return List.of();
+        Map<Long, List<LocalDateTime>> createdTimes = new HashMap<>();
+        for (TaskActivity item : items) {
+            if (item.getAction() == Action.CREATED && item.getOccurredAt() != null) {
+                createdTimes.computeIfAbsent(item.getTaskId(), k -> new ArrayList<>()).add(item.getOccurredAt());
+            }
+        }
+        List<TaskActivity> result = new ArrayList<>();
+        Map<Long, Integer> lastStateEventIndex = new HashMap<>();
+        for (TaskActivity current : items) {
+            if (current.getAction() == Action.UPDATED && current.getOccurredAt() != null) {
+                List<LocalDateTime> creates = createdTimes.get(current.getTaskId());
+                if (creates != null && creates.stream().anyMatch(t ->
+                        Math.abs(Duration.between(t, current.getOccurredAt()).toSeconds()) <= 3)) {
+                    continue;
+                }
+            }
+            if (current.getAction() == Action.STATUS_CHANGED || current.getAction() == Action.COMPLETED) {
+                Integer prevIdx = lastStateEventIndex.get(current.getTaskId());
+                if (prevIdx != null) {
+                    TaskActivity prev = result.get(prevIdx);
+                    if (prev.getAction() == current.getAction()
+                            && prev.getStatus() == current.getStatus()
+                            && (prev.getPreviousStatus() == current.getPreviousStatus()
+                                || prev.getPreviousStatus() == null
+                                || current.getPreviousStatus() == null)
+                            && prev.getOccurredAt() != null && current.getOccurredAt() != null
+                            && Math.abs(Duration.between(prev.getOccurredAt(), current.getOccurredAt()).toSeconds()) <= 3) {
+                        if (shouldPreferCurrent(prev, current)) {
+                            result.set(prevIdx, current);
+                        }
+                        continue;
+                    }
+                }
+                lastStateEventIndex.put(current.getTaskId(), result.size());
+                result.add(current);
+                continue;
+            }
+            boolean duplicate = result.stream().anyMatch(prev ->
+                    Objects.equals(prev.getTaskId(), current.getTaskId()) &&
+                    prev.getAction() == current.getAction() &&
+                    current.getAction() != Action.SESSION &&
+                    (prev.getStatus() == current.getStatus() || current.getAction() == Action.CREATED) &&
+                    prev.getOccurredAt() != null && current.getOccurredAt() != null &&
+                    Math.abs(Duration.between(prev.getOccurredAt(), current.getOccurredAt()).toSeconds()) <= 3);
+            if (!duplicate) {
+                if (current.getAction() == Action.CREATED) {
+                    lastStateEventIndex.put(current.getTaskId(), result.size());
+                }
+                result.add(current);
+            }
+        }
+        return result;
+    }
+
+    private static boolean shouldPreferCurrent(TaskActivity prev, TaskActivity current) {
+        if (prev.getProgressUpdateId() == null && current.getProgressUpdateId() != null) {
+            return true;
+        }
+        if (prev.getProgressUpdateId() != null && current.getProgressUpdateId() == null) {
+            return false;
+        }
+        boolean prevHasNote = prev.getNote() != null && !prev.getNote().isBlank();
+        boolean currentHasNote = current.getNote() != null && !current.getNote().isBlank();
+        return !prevHasNote && currentHasNote;
     }
 }

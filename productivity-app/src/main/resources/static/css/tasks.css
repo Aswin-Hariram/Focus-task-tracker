@@ -11,14 +11,15 @@
 .tasks-page .tasks-results .data-table thead th {
   background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
   text-transform: uppercase;
-  font-size: .7rem;
+  font-size: var(--text-xs);
 }
 .tasks-page .tasks-results .data-table td { padding-block: .68rem; }
 .tasks-page .tasks-results .data-table tr:last-child td { border-bottom: 0; }
 .tasks-page .tasks-pagination { padding: .75rem 1.2rem; }
-.tasks-filter-field { display: grid; min-width: 0; gap: .2rem; font-size: .75rem; font-weight: 650; color: var(--color-muted); }
+.tasks-filter-field { display: grid; min-width: 0; gap: .2rem; font-size: var(--text-xs); font-weight: 600; color: var(--color-muted); }
 .tasks-filter-select { flex: 1 1 7.5rem; }
-.tasks-filters :is(.form-select, .form-control, .btn) { min-height: 2.25rem; font-size: .82rem; }
+.tasks-filters .form-select { appearance: none; min-width: 0; }
+.tasks-filters :is(.form-select, .form-control, .btn) { min-height: 2.25rem; font-size: var(--text-caption); }
 .tasks-filter-dates, .tasks-filter-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
 .tasks-filter-dates .form-control,
 .tasks-filter-dates .focus-datepicker-wrap { width: 9.3rem; max-width: 100%; }
@@ -47,7 +48,7 @@
   min-width: 52rem;
 }
 .tasks-results .data-table th {
-  font-size: .8rem;
+  font-size: var(--text-caption);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -60,7 +61,7 @@
 .tasks-name-content { display: flex; align-items: flex-start; gap: var(--task-name-gap); }
 .tasks-name-content form { flex: 0 0 var(--task-star-width); }
 .tasks-name .min-w-0 { min-width: 0; }
-.tasks-name a { font-size: .94rem; overflow-wrap: anywhere; }
+.tasks-name a { font-size: var(--text-base); overflow-wrap: anywhere; }
 .task-star-btn {
   inline-size: var(--task-star-width);
   border: 0;
@@ -93,7 +94,10 @@
   transform: scale(1.1);
 }
 .tasks-description {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   color: var(--color-muted);
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -119,7 +123,7 @@
   padding: .9rem 1rem;
   border-top: 1px solid var(--color-border);
   color: var(--color-muted);
-  font-size: .82rem;
+  font-size: var(--text-caption);
 }
 .tasks-pagination nav { gap: .35rem; }
 .tasks-pagination a {
@@ -184,8 +188,8 @@
     display: block;
     margin-bottom: .2rem;
     color: var(--color-muted);
-    font-size: .72rem;
-    font-weight: 650;
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
   .tasks-results .category-mark { overflow-wrap: anywhere; }
   .tasks-results .category-dot { flex: none; }

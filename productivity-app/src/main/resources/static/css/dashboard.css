@@ -8,6 +8,11 @@
   align-items: center;
 }
 
+.dashboard-container .dashboard-hero > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 @container (min-width: 42rem) {
   .dashboard-container .dashboard-hero {
     grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
@@ -28,7 +33,11 @@
 .greeting-artwork {
   position: relative;
   container-type: inline-size;
+  display: block;
+  width: 100%;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
 }
 
 /* Cover the original lettering only. Both banner images retain their original art. */
@@ -47,11 +56,13 @@
   position: absolute;
   z-index: 1;
   inset: 14.5% auto auto 4%;
-  color: #0f172a;
-  font-size: 4.25cqw;
+  max-width: 92%;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: clamp(var(--text-xs), 4.25cqw, var(--text-5xl));
   font-weight: 800;
   line-height: 1.15;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 :root[data-theme="dark"] .greeting-artwork::after {
@@ -66,6 +77,9 @@
 
 .dashboard-container .greeting-artwork .landscape-svg {
   position: static;
+  display: block;
+  width: 100%;
+  max-width: 100%;
   height: auto;
 }
 
@@ -111,7 +125,7 @@
 }
 .dashboard-container .week-nav-btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 
-.dashboard-container .week-month-label { font-size: 1rem; }
+.dashboard-container .week-month-label { font-size: var(--text-base); }
 .dashboard-container .week-month-picker {
   min-width: 280px;
   width: 280px;
@@ -137,7 +151,7 @@
   border: none;
   background: transparent;
   color: var(--color-muted, #64748b);
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   padding: 0.3rem 0.5rem;
   border-radius: calc(var(--radius-sm, 0.375rem) - 2px);
@@ -176,7 +190,7 @@
   cursor: pointer;
   color: var(--color-text, #0f172a);
   font-weight: 700;
-  font-size: 1.05rem;
+  font-size: var(--text-base);
   transition: all 0.15s ease;
 }
 
@@ -194,13 +208,13 @@
 }
 
 .week-year-display {
-  font-size: 1.05rem;
+  font-size: var(--text-base);
   font-weight: 700;
   color: var(--color-text, #0f172a);
 }
 
 .week-decade-display {
-  font-size: 0.95rem;
+  font-size: var(--text-base);
   font-weight: 700;
   color: var(--color-text, #0f172a);
   letter-spacing: 0.02em;
@@ -254,7 +268,7 @@
   background: var(--color-surface, #ffffff);
   color: var(--color-text, #0f172a);
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   text-decoration: none;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -285,7 +299,7 @@
 }
 
 .week-month-today-btn {
-  font-size: 0.8rem;
+  font-size: var(--text-caption);
   font-weight: 600;
 }
 
@@ -319,7 +333,7 @@
 [data-bs-theme="dark"] .week-decade-display,
 :root[data-theme="dark"] .week-year-toggle-btn,
 [data-bs-theme="dark"] .week-year-toggle-btn {
-  color: #f4f4f5;
+  color: var(--color-text);
 }
 
 :root[data-theme="dark"] .week-year-toggle-btn:hover,
@@ -336,7 +350,7 @@
 [data-bs-theme="dark"] .week-year-chip {
   background: #18181b;
   border-color: #27272a;
-  color: #f4f4f5;
+  color: var(--color-text);
 }
 
 :root[data-theme="dark"] .week-year-nav:hover,
@@ -357,7 +371,7 @@
   background: #2563eb !important;
   color: #ffffff !important;
 }
-.dashboard-container .week-day-number { max-width: 100%; border-radius: .7rem; font-size: .95rem; cursor: pointer; }
+.dashboard-container .week-day-number { max-width: 100%; border-radius: .7rem; font-size: var(--text-base); cursor: pointer; }
 .dashboard-container .week-day-number.is-today { background: #087d51; color: #ffffff !important; box-shadow: none; }
 .dashboard-container .week-day-number.is-selected:not(.is-today) {
   background: var(--color-primary, #2563eb);
@@ -406,7 +420,7 @@
 .dashboard-container .todays-work-header,
 .dashboard-container .completion-card-header,
 .dashboard-container .overdue-card-header { border-bottom: 0; }
-.dashboard-container .card-heading { font-size: 1.15rem; }
+.dashboard-container .card-heading { font-size: var(--text-lg); }
 .dashboard-container .completion-card {
   --completion-green: #50af80;
   --completion-amber: #efbb43;
@@ -416,14 +430,14 @@
 .completion-heading-link { color: inherit; text-decoration: none; }
 .completion-heading-link:hover { text-decoration: underline; }
 .completion-rate-heading { display: grid; justify-items: end; gap: .35rem; flex: none; }
-.dashboard-container .completion-rate-value { font-size: clamp(1.6rem, 2.7vw, 2.5rem); line-height: 1; }
+.dashboard-container .completion-rate-value { font-size: var(--stat-value-size); line-height: 1; }
 .completion-change, .overdue-clear-badge {
   padding: .22rem .55rem;
   border-radius: 999px;
   background: color-mix(in srgb, #43bc89 12%, var(--color-surface));
   color: var(--color-text);
-  font-size: .75rem;
-  font-weight: 650;
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .completion-change.is-lower { background: color-mix(in srgb, #efbb43 18%, var(--color-surface)); }
 .dashboard-container .completion-card-body { padding: .2rem 1.25rem 1.25rem; }
@@ -444,14 +458,14 @@
   padding: 0;
   list-style: none;
   color: var(--color-muted);
-  font-size: .82rem;
+  font-size: var(--text-caption);
 }
 .completion-breakdown li { display: flex; align-items: center; gap: .35rem; }
 .completion-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--completion-remaining); }
 .completion-dot.is-completed { background: var(--completion-green); }
 .completion-dot.is-active { background: var(--completion-amber); }
 .completion-trend { padding-block: 1rem .85rem; border-block: 1px solid var(--color-border); }
-.completion-trend h3 { margin: 0 0 .9rem; font-size: .88rem; font-weight: 700; }
+.completion-trend h3 { margin: 0 0 .9rem; font-size: var(--text-sm); font-weight: 700; }
 .completion-trend-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -467,7 +481,7 @@
   justify-items: center;
   gap: .42rem;
   color: var(--color-muted);
-  font-size: .75rem;
+  font-size: var(--text-xs);
 }
 .completion-trend-bar {
   align-self: end;
@@ -500,8 +514,8 @@
   gap: .5rem;
   margin: .95rem 0 0;
 }
-.completion-week-metrics dt { color: var(--color-muted); font-size: .75rem; font-weight: 500; }
-.completion-week-metrics dd { margin: .25rem 0 0; font-size: 1rem; font-weight: 750; }
+.completion-week-metrics dt { color: var(--color-muted); font-size: var(--text-xs); font-weight: 500; }
+.completion-week-metrics dd { margin: .25rem 0 0; font-size: var(--text-base); font-weight: 700; }
 .dashboard-container .overdue-card-body { padding: .2rem 1.25rem 1.25rem; }
 .dashboard-container .overdue-empty-container {
   min-height: 10rem;
@@ -570,7 +584,7 @@
   margin: 0 auto .5rem;
 }
 
-.theme-prompt-card h2 { margin: 0 0 .45rem; font-size: 1.25rem; font-weight: 750; }
+.theme-prompt-card h2 { margin: 0 0 .45rem; font-size: var(--text-xl); font-weight: 700; }
 .theme-prompt-card p { margin: 0 auto 1.25rem; max-width: 24rem; color: var(--color-muted); }
 .theme-prompt-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .theme-prompt-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; }

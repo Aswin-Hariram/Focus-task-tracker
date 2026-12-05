@@ -75,7 +75,7 @@
                   <button type="button" class="week-year-nav week-decade-prev" aria-label="Previous years" title="Previous years">
                     <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
                   </button>
-                  <div class="week-decade-display fw-bold font-monospace"></div>
+                  <div class="week-decade-display fw-bold tabular-nums"></div>
                   <button type="button" class="week-year-nav week-decade-next" aria-label="Next years" title="Next years">
                     <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
                   </button>
@@ -93,7 +93,7 @@
               </div>
             </div>
           </div>
-          <a th:if="${!isToday}" th:href="@{/dashboard}" class="badge bg-light text-dark border text-decoration-none px-2 py-1" style="font-size:0.75rem;" title="Go to today">Today</a>
+          <a th:if="${!isToday}" th:href="@{/dashboard}" class="badge bg-light text-dark border text-decoration-none px-2 py-1" style="font-size:var(--text-xs);" title="Go to today">Today</a>
         </div>
         <a class="week-nav-btn" th:href="@{/dashboard(date=${nextMonthDate})}" aria-label="Next month" title="Next month">
           <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
@@ -313,7 +313,7 @@
                 <a th:href="@{/tasks/{id}(id=${item.task.id})}" class="text-reset text-decoration-none">
                   <strong th:text="${item.task.name}">Task</strong>
                 </a>
-                <small class="text-danger" th:text="${item.daysOverdue + ' days overdue'}">1 day overdue</small>
+                <small class="text-danger" th:text="${item.daysOverdue + (item.daysOverdue == 1 ? ' day overdue' : ' days overdue')}">1 day overdue</small>
               </div>
               <a th:href="@{/tasks/{id}(id=${item.task.id})}" aria-label="View task">
                 <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>

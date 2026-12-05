@@ -103,6 +103,10 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 # Universal CLI & Service controller (macOS, Linux, Windows):
 ./bin/focus {run|start|stop|restart|status|logs|update|uninstall}
 
+# Linux user service (systemd, from the repository root):
+./focus.sh {install|start|stop|refresh|status|logs|update|uninstall}
+./focus.sh modules {list|hide <module>|show <module>}
+
 # Windows Service (Command Prompt or PowerShell):
 .\bin\windows\focus.bat {install|start|stop|refresh|status|uninstall}
 .\bin\windows\modules.bat {list|hide <module>|show <module>}

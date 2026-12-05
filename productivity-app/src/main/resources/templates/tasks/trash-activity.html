@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div th:replace="~{fragments/layout :: flash}"></div>
+<main class="page-shell">
+  <div class="page-container">
+    <header class="workspace-list-header">
+      <a th:href="@{/trash}">Back to Trash</a>
+      <h1 class="page-title mt-2">Trash activity</h1>
+      <p class="page-subtitle">The 100 most recent Trash operations.</p>
+    </header>
+    <form class="surface p-3 mb-3 d-flex align-items-center justify-content-between gap-2 flex-wrap"
+          method="post" th:action="@{/trash/retry-cleanup}" th:if="${pendingFiles > 0}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <span th:text="|${pendingFiles} attachment paths awaiting cleanup|"></span>
+      <button class="btn btn-outline-secondary btn-sm" type="submit">Retry cleanup</button>
+    </form>
+    <section class="surface empty-state" th:if="${operations.isEmpty()}">
+      <h2>No Trash activity yet</h2>
+    </section>
+    <ul class="surface list-group list-group-flush" th:unless="${operations.isEmpty()}" aria-label="Trash operations">
+      <li class="list-group-item bg-transparent d-flex justify-content-between flex-wrap gap-2 p-3"
+          th:each="operation : ${operations}">
+        <span th:switch="${operation.action}">
+          <strong th:case="'TRASHED'" th:text="|${operation.count} moved to Trash|"></strong>
+          <strong th:case="'RESTORED'" th:text="|${operation.count} restored|"></strong>
+          <strong th:case="'PURGED'" th:text="|${operation.count} permanently deleted|"></strong>
+        </span>
+        <time class="text-body-secondary" th:datetime="${operation.occurredAt}"
+              th:text="${#temporals.format(operation.occurredAt, 'd MMM yyyy, h:mm a')}"></time>
+      </li>
+    </ul>
+  </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

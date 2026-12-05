@@ -1,6 +1,7 @@
 package com.productivity.task.repository;
 
 import com.productivity.task.entity.Task;
+import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.enums.TaskTimerStatus;
 import jakarta.persistence.LockModeType;
@@ -38,6 +39,10 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Task t where t.id = :id")
     Optional<Task> findByIdForUpdate(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Task t where t.id in :ids order by t.id asc")
+    List<Task> findAllByIdForUpdate(@Param("ids") java.util.Collection<Long> ids);
 
     @Modifying
     @Query("update Task t set t.createdAt = :correctedAt where t.id = :id and t.createdAt = :previousAt")
@@ -82,13 +87,26 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     @Query("select t from Task t where t.archived = false and (" +
            "t.plannedDate = :today or " +
            "(t.plannedDate < :today and t.status <> :completedStatus and t.status <> :blockedStatus) or " +
-           "(t.plannedDate < :today and t.status = :completedStatus and t.completedAt >= :todayStart and t.completedAt < :todayEnd)" +
+           "(t.plannedDate < :today and t.status = :completedStatus and t.completedAt >= :todayStart and t.completedAt < :todayEnd) or " +
+           "(t.plannedDate < :today and t.status = :blockedStatus and exists (" +
+           "select 1 from TaskActivity a where a.taskId = t.id and a.action = :statusChangedAction " +
+           "and a.status = :blockedStatus and a.occurredAt >= :todayStart and a.occurredAt < :todayEnd))" +
            ") order by t.priority desc, t.plannedDate asc, t.createdAt asc")
     List<Task> findForBoardWithRollover(@Param("today") LocalDate today,
                                        @Param("completedStatus") TaskStatus completedStatus,
                                        @Param("blockedStatus") TaskStatus blockedStatus,
+                                       @Param("statusChangedAction") TaskActivity.Action statusChangedAction,
                                        @Param("todayStart") LocalDateTime todayStart,
                                        @Param("todayEnd") LocalDateTime todayEnd);
+
+    default List<Task> findForBoardWithRollover(LocalDate today,
+                                               TaskStatus completedStatus,
+                                               TaskStatus blockedStatus,
+                                               LocalDateTime todayStart,
+                                               LocalDateTime todayEnd) {
+        return findForBoardWithRollover(today, completedStatus, blockedStatus,
+                TaskActivity.Action.STATUS_CHANGED, todayStart, todayEnd);
+    }
 
     default List<Task> findForBoardWithRollover(LocalDate today,
                                                TaskStatus completedStatus,

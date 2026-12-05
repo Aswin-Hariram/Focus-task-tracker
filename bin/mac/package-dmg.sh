@@ -28,6 +28,10 @@ INPUT_DIR="${BUILD_DIR}/input"
 OUTPUT_DIR="${BUILD_DIR}/output"
 mkdir -p "${INPUT_DIR}" "${OUTPUT_DIR}"
 cp "${JAR_FILE}" "${INPUT_DIR}/focus.jar"
+# Keep previous installers out of the app inside the new disk image.
+if unzip -Z1 "${INPUT_DIR}/focus.jar" "BOOT-INF/classes/installers/*.dmg" >/dev/null 2>&1; then
+    zip -qd "${INPUT_DIR}/focus.jar" "BOOT-INF/classes/installers/*.dmg"
+fi
 
 # Generate high-resolution visual artwork if missing
 if [[ ! -f "${PROJECT_DIR}/packaging/dmg-background.png" ]]; then
@@ -70,29 +74,9 @@ cp "${JAR_FILE}" "${BUILD_DIR}/focus.jar"
 mv -f "${BUILD_DIR}/focus.jar" "${BIN_DIR}/focus.jar"
 mv -f "${BUILD_DIR}/Focus-1.0.0-macOS.zip" "${BIN_DIR}/mac/Focus-1.0.0-macOS.zip"
 
-# 2. Build DMG
-echo "Creating enhanced macOS DMG installer..."
-jpackage \
-  --type dmg \
-  --app-image "${OUTPUT_DIR}" \
-  --name Focus \
-  --app-version 1.0.0 \
-  --vendor "Focus Productivity" \
-  --description "Personal productivity tracker" \
-  --mac-package-identifier com.productivity.focus \
-  --mac-package-name Focus \
-  --mac-app-category public.app-category.productivity \
-  --icon "${PROJECT_DIR}/packaging/icon.icns" \
-  --resource-dir "${RESOURCE_DIR}" \
-  --dest "${BUILD_DIR}"
-
-if [[ -f "${BUILD_DIR}/Focus-1.0.0.dmg" ]]; then
-    mv -f "${BUILD_DIR}/Focus-1.0.0.dmg" "${BIN_DIR}/mac/Focus-1.0.0.dmg"
-elif [[ -f "${BUILD_DIR}/Focus.dmg" ]]; then
-    mv -f "${BUILD_DIR}/Focus.dmg" "${BIN_DIR}/mac/Focus-1.0.0.dmg"
-else
-    echo "Error: jpackage did not produce a DMG." >&2
-    exit 1
-fi
-
-echo "macOS Installer DMG created successfully at: ${BIN_DIR}/mac/Focus-1.0.0.dmg"
+# Only the installer is visible when Finder opens the disk image.
+mv "${OUTPUT_DIR}/Focus.app" "${OUTPUT_DIR}/Install Focus.app/Contents/Resources/Focus.app"
+hdiutil create -fs HFS+ -volname "Install Focus" -srcfolder "${OUTPUT_DIR}" \
+  -format UDZO "${BUILD_DIR}/Focus-1.0.0.dmg"
+hdiutil verify "${BUILD_DIR}/Focus-1.0.0.dmg"
+mv -f "${BUILD_DIR}/Focus-1.0.0.dmg" "${BIN_DIR}/mac/Focus-1.0.0.dmg"

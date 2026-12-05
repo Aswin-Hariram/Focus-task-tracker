@@ -2,9 +2,13 @@ package com.productivity.app.service;
 
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.Priority;
+import com.productivity.task.enums.TaskStatus;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -98,7 +102,44 @@ public class TaskSearch {
 
     @Transactional(readOnly = true)
     public List<Task> find(String input, String selectedField, Long category, Priority priority, boolean relevance, int limit) {
-        return find(SearchTerm.parse(input, selectedField), category, priority, relevance, limit);
+        SearchTerm term = SearchTerm.parse(input, selectedField);
+        if (term.text().isEmpty() && limit > 0) {
+            return List.of();
+        }
+        return find(term, category, priority, null, null, null, relevance ? "relevance" : "recent", 0, limit);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Task> findPage(String input, String selectedField, Long category, TaskStatus status,
+                               Priority priority, LocalDate from, LocalDate to, String sort, int offset, int limit) {
+        return find(SearchTerm.parse(input, selectedField), category, priority, status, from, to, sort, offset, limit);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> countByStatus(String input, String selectedField, Long category,
+                                           Priority priority, LocalDate from, LocalDate to) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (TaskStatus value : TaskStatus.values()) {
+            counts.put(value.name(), 0L);
+        }
+        SearchTerm term = SearchTerm.parse(input, selectedField);
+        boolean hasText = !term.text().isEmpty();
+        if (!hasText && term.field() != null) {
+            return counts;
+        }
+        StringBuilder jpql = new StringBuilder("select t.status, count(t) from Task t where t.archived = false");
+        appendFilters(jpql, term, hasText, category, priority, null, from, to);
+        jpql.append(" group by t.status");
+        TypedQuery<Object[]> query = entityManager.createQuery(jpql.toString(), Object[].class);
+        bindFilterParameters(query, term, hasText, category, priority, null, from, to);
+        for (Object[] row : query.getResultList()) {
+            TaskStatus rowStatus = (TaskStatus) row[0];
+            Long count = (Long) row[1];
+            if (rowStatus != null && count != null) {
+                counts.put(rowStatus.name(), count);
+            }
+        }
+        return counts;
     }
 
     @Transactional(readOnly = true)
@@ -132,7 +173,7 @@ public class TaskSearch {
         if (term.text().isEmpty()) {
             return List.of();
         }
-        var tasks = find(term, null, null, true, 6);
+        var tasks = find(term, null, null, null, null, null, "relevance", 0, 6);
         var pending = tasks.stream().map(Task::getId).collect(Collectors.toCollection(LinkedHashSet::new));
         Map<Long, Evidence> evidence = new HashMap<>();
         Pattern literal = Pattern.compile(term.text(), Pattern.LITERAL | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -165,25 +206,23 @@ public class TaskSearch {
                 match.group(), value.substring(match.end(), end) + (end < value.length() ? "…" : ""));
     }
 
-    private List<Task> find(SearchTerm term, Long category, Priority priority, boolean relevance, int limit) {
+    private List<Task> find(SearchTerm term, Long category, Priority priority, TaskStatus status,
+                            LocalDate from, LocalDate to, String sort, int offset, int limit) {
         boolean hasText = !term.text().isEmpty();
-        if (!hasText && (term.field() != null || limit > 0)) {
+        if (!hasText && term.field() != null) {
             return List.of();
         }
 
-        StringBuilder jpql = new StringBuilder("select t from Task t where t.archived = false");
-        if (category != null) {
-            jpql.append(" and t.category.id = :category");
-        }
-        if (priority != null) {
-            jpql.append(" and t.priority = :priority");
-        }
-        if (hasText) {
-            jpql.append(" and (").append(term.predicate()).append(")");
-        }
+        StringBuilder jpql = new StringBuilder("select t from Task t left join fetch t.category where t.archived = false");
+        appendFilters(jpql, term, hasText, category, priority, status, from, to);
+        boolean relevance = "relevance".equals(sort);
         boolean rankNames = relevance && hasText && (term.field() == null || term.field() == Field.NAME || term.field() == Field.TASKS);
         jpql.append(" order by ");
-        if (rankNames) {
+        if ("due".equals(sort)) {
+            jpql.append("case when t.deadline is null then 1 else 0 end, t.deadline asc, ");
+        } else if ("due-desc".equals(sort)) {
+            jpql.append("case when t.deadline is null then 1 else 0 end, t.deadline desc, ");
+        } else if (rankNames) {
             jpql.append("""
                     case when lower(t.name) = :exact then 0
                          when lower(t.name) like :prefix escape '!' then 1
@@ -194,22 +233,61 @@ public class TaskSearch {
         jpql.append(" t.createdAt desc, t.id desc");
 
         var query = entityManager.createQuery(jpql.toString(), Task.class);
+        bindFilterParameters(query, term, hasText, category, priority, status, from, to);
+        if (hasText && !"due".equals(sort) && !"due-desc".equals(sort) && rankNames) {
+            query.setParameter("exact", term.text().toLowerCase(Locale.ROOT));
+            query.setParameter("prefix", term.escaped() + "%");
+        }
+        if (offset > 0) {
+            query.setFirstResult(offset);
+        }
+        if (limit > 0) {
+            query.setMaxResults(limit);
+        }
+        return query.getResultList();
+    }
+
+    private void appendFilters(StringBuilder jpql, SearchTerm term, boolean hasText, Long category,
+                               Priority priority, TaskStatus status, LocalDate from, LocalDate to) {
+        if (category != null) {
+            jpql.append(" and t.category.id = :category");
+        }
+        if (priority != null) {
+            jpql.append(" and t.priority = :priority");
+        }
+        if (status != null) {
+            jpql.append(" and t.status = :status");
+        }
+        if (from != null) {
+            jpql.append(" and t.plannedDate >= :fromDate");
+        }
+        if (to != null) {
+            jpql.append(" and t.plannedDate <= :toDate");
+        }
+        if (hasText) {
+            jpql.append(" and (").append(term.predicate()).append(")");
+        }
+    }
+
+    private void bindFilterParameters(TypedQuery<?> query, SearchTerm term, boolean hasText, Long category,
+                                      Priority priority, TaskStatus status, LocalDate from, LocalDate to) {
         if (category != null) {
             query.setParameter("category", category);
         }
         if (priority != null) {
             query.setParameter("priority", priority);
         }
+        if (status != null) {
+            query.setParameter("status", status);
+        }
+        if (from != null) {
+            query.setParameter("fromDate", from);
+        }
+        if (to != null) {
+            query.setParameter("toDate", to);
+        }
         if (hasText) {
             query.setParameter("pattern", term.pattern());
-            if (rankNames) {
-                query.setParameter("exact", term.text().toLowerCase(Locale.ROOT));
-                query.setParameter("prefix", term.escaped() + "%");
-            }
         }
-        if (limit > 0) {
-            query.setMaxResults(limit);
-        }
-        return query.getResultList();
     }
 }

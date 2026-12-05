@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+
+<main class="page-shell instructions-page">
+  <div class="page-container">
+    <header class="instructions-header">
+      <span class="instructions-mark"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#book-open'"></use></svg></span>
+      <div>
+        <h1 class="page-title">Instructions</h1>
+        <p class="page-subtitle">Set up Focus on your computer and start tracking your work.</p>
+      </div>
+    </header>
+
+    <section class="instructions-card" aria-labelledby="setup-heading">
+      <h2 class="section-heading" id="setup-heading">Set up and update Focus</h2>
+      <p class="section-caption">Choose your operating system.</p>
+      <div class="nav nav-pills instructions-tabs" role="tablist" aria-label="Operating system">
+        <button class="nav-link active" id="windows-tab" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#windows-setup" aria-controls="windows-setup" aria-selected="true">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#platform-windows'"></use></svg>Windows
+        </button>
+        <button class="nav-link" id="mac-tab" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#mac-setup" aria-controls="mac-setup" aria-selected="false" tabindex="-1">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#platform-mac'"></use></svg>Mac
+        </button>
+        <button class="nav-link" id="linux-tab" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#linux-setup" aria-controls="linux-setup" aria-selected="false" tabindex="-1">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#terminal}"></use></svg>Linux
+        </button>
+      </div>
+
+      <div class="tab-content">
+        <div class="tab-pane active" id="windows-setup" role="tabpanel" aria-labelledby="windows-tab" tabindex="0">
+          <ol class="instructions-steps">
+            <li><h3>Install the prerequisites</h3>
+              <p>Install Git, a 64-bit Java 17 JDK, Maven 3.8 or later, and the Microsoft Visual C++ Redistributable (x64). Set <code>JAVA_HOME</code> to your JDK directory and make Git, Java, and Maven available on <code>PATH</code>.</p>
+            </li>
+            <li><h3>Start the Windows service</h3>
+              <p>Open Command Prompt in your Focus repository folder. Run these commands and accept the administrator prompt. The first start needs internet access to build Focus and fetch the service wrapper if it is missing.</p>
+              <pre><code>bin\windows\focus.bat start
+bin\windows\focus.bat status</code></pre>
+              <p>When <code>FocusTracker</code> reports <code>Running</code>, open <code>http://localhost:8484</code> in your browser.</p>
+            </li>
+            <li><h3>Update Focus</h3>
+              <p>From Command Prompt in the Focus repository, run the updater and accept the administrator prompt. It builds the latest source and restarts the service.</p>
+              <pre><code>bin\windows\update.bat
+bin\windows\focus.bat status</code></pre>
+              <p>When the status is <code>Running</code>, refresh the dashboard.</p>
+            </li>
+          </ol>
+        </div>
+        <div class="tab-pane" id="mac-setup" role="tabpanel" aria-labelledby="mac-tab" tabindex="0">
+          <ol class="instructions-steps">
+            <li><h3>Download Focus for Mac</h3>
+              <th:block th:if="${macDmgAvailable}">
+                <p>Download the Focus disk image for macOS.</p>
+                <a class="btn btn-primary btn-sm mt-2" th:href="@{/instructions/mac/download}" download><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"></use></svg>Download for Mac (.dmg)</a>
+              </th:block>
+              <th:block th:unless="${macDmgAvailable}">
+                <p>The Mac disk image is unavailable on this server.</p>
+              </th:block>
+            </li>
+            <li><h3>Install from a disk image</h3><p>Open the Focus DMG in Finder and launch <strong>Install Focus.app</strong>. Follow the prompts, then visit <code>http://localhost:8484</code>.</p></li>
+            <li><h3>Run from source</h3><p>If you have the source folder, install a Java 17 JDK and Maven 3.8 or later. Open Terminal in that folder and run:</p>
+              <pre><code>mvn package
+java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar</code></pre>
+              <p>Open <code>http://localhost:8484</code>. Keep Terminal open while using Focus. Press <kbd>Control+C</kbd> to stop it.</p></li>
+            <li><h3>Update Focus</h3>
+              <p>For a disk image installation, open the newer Focus DMG, run <strong>Install Focus.app</strong>, and choose <strong>Upgrade</strong> to keep your settings.</p>
+              <p>For a source installation, stop Focus with <kbd>Ctrl+C</kbd>. In the same Git checkout, fetch the latest changes, rebuild, and start the updated JAR.</p>
+              <pre><code>git pull --ff-only &amp;&amp; mvn clean package &amp;&amp; java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar</code></pre>
+              <p>Refresh the dashboard once Focus has started.</p>
+            </li>
+          </ol>
+        </div>
+        <div class="tab-pane" id="linux-setup" role="tabpanel" aria-labelledby="linux-tab" tabindex="0">
+          <ol class="instructions-steps">
+            <li><h3>Install and start the Linux service</h3>
+              <p>Use a Linux system with systemd, Git, a Java 17 JDK, and Maven 3.8 or later. From your Focus Git checkout, run these commands as your regular user.</p>
+              <pre><code>./focus.sh start
+./focus.sh status</code></pre>
+              <p>The first start builds Focus and enables your user service. Open <code>http://localhost:8484</code>.</p>
+            </li>
+            <li><h3>Manage Focus</h3>
+              <p>Use <code>./focus.sh stop</code> to stop the service and <code>./focus.sh logs</code> to follow its logs. List optional modules with <code>./focus.sh modules list</code>. For example, run <code>./focus.sh modules hide board</code> or <code>./focus.sh modules show board</code>, then <code>./focus.sh refresh</code> to apply the change.</p>
+            </li>
+            <li><h3>Update Focus</h3>
+              <p>From the same checkout, run <code>./focus.sh update</code> to fetch changes, rebuild, and restart the service. Check <code>./focus.sh status</code> before refreshing the dashboard. To remove the service and keep your data, run <code>./focus.sh uninstall</code>.</p>
+            </li>
+          </ol>
+        </div>
+      </div>
+      <p class="instructions-note">Focus starts its bundled PostgreSQL database automatically. The default ports are <code>8484</code> for Focus and <code>5436</code> for PostgreSQL.</p>
+    </section>
+
+    <section class="instructions-card" aria-labelledby="usage-heading">
+      <h2 class="section-heading" id="usage-heading">Use Focus</h2>
+      <ol class="instructions-steps">
+        <li><h3>Plan your work</h3>
+          <p>Choose <a th:href="@{/tasks/new}">New task</a> and give it a name, category, priority, and dates. Use the dashboard to see what is planned and the daily board, when available, to move tasks between statuses.</p>
+        </li>
+        <li><h3>Record progress and finish tasks</h3>
+          <p>Open a task and choose <strong>Add progress update</strong> to record what changed and attach files or reference links. Mark the task completed when the work is done.</p>
+        </li>
+        <li><h3>Review and back up your work</h3>
+          <p>Use the dashboard to review completion and overdue work. In <a th:href="@{/settings} + '#data-backup'">Settings → Data &amp; Backup</a>, download a backup or export your tasks.</p>
+        </li>
+      </ol>
+    </section>
+  </div>
+</main>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

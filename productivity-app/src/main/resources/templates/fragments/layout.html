@@ -13,11 +13,6 @@
         document.documentElement.setAttribute('data-bs-theme', theme);
       } catch (e) {}
     })();
-    window.addEventListener('pagereveal', (event) => {
-      const root = document.documentElement;
-      root.classList.toggle('native-page-transition', Boolean(event.viewTransition));
-      event.viewTransition?.ready.catch(() => root.classList.remove('native-page-transition'));
-    });
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
@@ -27,20 +22,24 @@
   <link rel="icon" type="image/svg+xml" th:href="@{/images/focus-logo.svg}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
-  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.55')}">
-  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.1')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.14')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.10')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/categories')}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.4')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.26')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/starred')}" rel="stylesheet" th:href="@{/css/starred.css(v='1.0.3')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.4')}">
-  <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.7')}">
-  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.17')}">
-  <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.11')}">
-  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.35')}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.65')}">
+  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.4')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.24')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.12')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.8')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.32')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/starred')}" rel="stylesheet" th:href="@{/css/starred.css(v='1.0.7')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.7')}">
+  <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.11')}">
+  <link th:if="${currentPath == '/instructions'}" rel="stylesheet" th:href="@{/css/instructions.css}">
+  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.1')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='12')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='1')}">
+  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.21')}">
+  <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.14')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.44')}">
 </head>
 <body>
 <aside th:fragment="sidebar" class="app-sidebar" id="appSidebar" aria-label="Primary navigation">
@@ -56,12 +55,17 @@
     <a th:if="${hasStarredModule == null or hasStarredModule}" th:href="@{/starred}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/starred')} ? ' active' : ''"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Starred</span></a>
     <a th:if="${hasOverdueModule == null or hasOverdueModule}" th:href="@{/overdue}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/overdue')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#clock}"/></svg><span>Overdue</span></a>
     <a th:if="${hasHistoryModule == null or hasHistoryModule}" th:href="@{/history}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/history')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#history}"/></svg><span>History</span></a>
+    <a th:href="@{/trash}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/trash')} ? ' active' : ''"
+       th:aria-current="${currentPath != null and #strings.startsWith(currentPath, '/trash')} ? 'page' : null"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg><span>Trash</span></a>
     <p class="nav-label">Insights</p>
     <a th:if="${hasAnalyticsModule == null or hasAnalyticsModule}" th:href="@{/analytics}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/analytics')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#chart}"/></svg><span>Analytics</span></a>
     <a th:href="@{/categories}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/categories')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#tag}"/></svg><span>Categories</span></a>
   </nav>
-  <a class="sidebar-share" th:href="@{/share}" th:classappend="${currentPath != null and (currentPath == '/share' or currentPath == '/download')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#share}"/></svg><span>Share app</span></a>
-  <a class="sidebar-settings" th:href="@{/settings}" th:classappend="${currentPath != null and currentPath == '/settings'} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#settings}"/></svg><span>Settings</span></a>
+  <nav class="sidebar-footer" aria-label="Help and settings">
+    <a class="sidebar-settings" th:href="@{/instructions}" th:classappend="${currentPath == '/instructions'} ? ' active' : ''"
+       th:aria-current="${currentPath == '/instructions'} ? 'page' : null"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#book-open'"/></svg><span>Instructions</span></a>
+    <a class="sidebar-settings" th:href="@{/settings}" th:classappend="${currentPath != null and currentPath == '/settings'} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#settings}"/></svg><span>Settings</span></a>
+  </nav>
 </aside>
 <header th:fragment="topbar" class="app-topbar">
   <button class="icon-button sidebar-toggle" type="button" data-sidebar-toggle aria-controls="appSidebar" aria-expanded="false" aria-label="Open sidebar"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#menu}"/></svg></button>
@@ -108,7 +112,7 @@
          th:data-timer-accumulated="${activeTimerTask != null ? activeTimerTask.timerAccumulatedSeconds : 0}"
          th:style="${activeRunningCount != null and activeRunningCount > 0 ? '' : 'display:none;'}">
       <span class="active-timer-pulse-dot" aria-hidden="true"></span>
-      <div id="topbarSingleTimer" class="d-inline-flex align-items-center" th:style="${activeRunningCount == 1 ? '' : 'display:none;'}">
+      <div id="topbarSingleTimer" th:style="${activeRunningCount == 1 ? '' : 'display:none;'}">
         <a th:href="@{/tasks/{id}(id=${activeTimerTask != null ? activeTimerTask.id : 0})}" class="topbar-timer-task" id="topbarTimerTaskName" th:text="${activeTimerTask != null ? activeTimerTask.name : ''}">Task</a>
         <span class="topbar-timer-clock ms-1" id="topbarTimerClock">00:00:00</span>
         <div class="topbar-timer-actions ms-1">
@@ -118,7 +122,8 @@
               <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
             </button>
           </form>
-          <form th:action="@{/tasks/{id}/timer/stop(id=${activeTimerTask != null ? activeTimerTask.id : 0})}" method="post" class="d-inline" id="topbarStopForm">
+          <form th:action="@{/tasks/{id}/timer/stop(id=${activeTimerTask != null ? activeTimerTask.id : 0})}" method="post" class="d-inline" id="topbarStopForm"
+                th:data-session-note="${activeTimerTask != null ? activeTimerTask.timerSessionNote : ''}">
             <input type="hidden" name="_csrf" th:value="${_csrf}">
             <button type="submit" class="icon-button topbar-timer-btn topbar-timer-btn-stop" title="Stop timer" aria-label="Stop timer">
               <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
@@ -126,7 +131,7 @@
           </form>
         </div>
       </div>
-      <div id="topbarMultiTimer" class="dropdown d-inline-flex align-items-center" th:style="${activeRunningCount != null and activeRunningCount > 1 ? '' : 'display:none;'}">
+      <div id="topbarMultiTimer" th:style="${activeRunningCount != null and activeRunningCount > 1 ? '' : 'display:none;'}">
         <button type="button" class="btn btn-sm py-0 px-1 dropdown-toggle fw-semibold text-reset border-0 d-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false">
           <span id="topbarActiveCount" th:text="${(activeRunningCount != null ? activeRunningCount : 0) + ' active timers'}">2 active timers</span>
         </button>
@@ -141,7 +146,8 @@
                     <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
                   </button>
                 </form>
-                <form th:action="@{/tasks/{id}/timer/stop(id=${task.id})}" method="post" class="d-inline">
+                <form th:action="@{/tasks/{id}/timer/stop(id=${task.id})}" method="post" class="d-inline"
+                      th:data-session-note="${task.timerSessionNote}">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
                   <button type="submit" class="icon-button topbar-timer-btn topbar-timer-btn-stop" title="Stop">
                     <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
@@ -169,7 +175,17 @@
 </header>
 <div th:fragment="flash" class="flash-stack" aria-live="polite">
   <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="status"
-       th:attr="data-deleted-task-id=${deletedTaskId},data-deleted-task-name=${deletedTaskName}"><span th:text="${success}">Saved</span><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button></div>
+       th:attr="data-deleted-task-id=${deletedTaskId},data-deleted-task-name=${deletedTaskName}">
+    <span th:text="${success}">Saved</span>
+    <form th:if="${restoreUndoIds != null}" method="post" class="d-inline-block ms-2"
+          data-trash-undo-restore th:action="@{/trash/undo-restore}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" name="query" th:value="${restoreUndoQuery}">
+      <input th:each="id : ${restoreUndoIds}" type="hidden" name="activityIds" th:value="${id}">
+      <button type="submit" class="btn btn-outline-success btn-sm py-0">Undo</button>
+    </form>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button>
+  </div>
   <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert"><span th:text="${error}">Error</span><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button></div>
 </div>
 <div class="overdue-empty-art" th:fragment="overdueEmptyArt">
@@ -193,69 +209,6 @@
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg>
     </button>
   </template>
-
-  <!-- Global Task Completion Modal -->
-  <div class="modal fade" id="taskCompletionModal" tabindex="-1" aria-labelledby="taskCompletionModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content shadow-lg border-0">
-        <div class="modal-header border-bottom-0 pb-0">
-          <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="taskCompletionModalLabel">
-            <span class="d-inline-flex align-items-center justify-content-center bg-success-subtle text-success rounded-circle p-2" style="width: 36px; height: 36px;">
-              <svg width="20" height="20"><use th:href="@{/images/icons.svg#check}"/></svg>
-            </span>
-            Complete Task
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <form id="taskCompletionForm" method="post" enctype="multipart/form-data">
-          <input type="hidden" name="status" value="COMPLETED">
-          <input type="hidden" id="modalTaskId" name="taskId" value="">
-          <input type="hidden" id="modalRedirectUrl" name="redirectUrl" value="">
-          <input type="hidden" name="_csrf" th:value="${_csrf}">
-          <div class="modal-body py-3">
-            <p class="text-muted small mb-3">Marking <strong id="modalTaskName" class="text-body">Task</strong> as completed. Record what was achieved and attach any supporting materials below.</p>
-
-            <div class="mb-3">
-              <label for="modalCompletionNote" class="form-label fw-semibold small">Completion details / note</label>
-              <textarea class="form-control" id="modalCompletionNote" name="completionNote" rows="3" placeholder="Summary of what was achieved, decided, or delivered..."></textarea>
-            </div>
-
-            <div class="mb-3">
-              <div th:replace="~{fragments/layout :: supportingFiles('modalCompletionFiles', 'files')}"></div>
-            </div>
-
-            <div class="mb-2">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <label class="form-label fw-semibold small mb-0">Reference links <span class="text-muted fw-normal">(optional)</span></label>
-                <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" id="modalAddLinkBtn">+ Add another link</button>
-              </div>
-              <div id="modalLinksContainer">
-                <div class="row g-2 mb-2 link-row">
-                  <div class="col-sm-7">
-                    <div class="input-group" data-draft-url>
-                      <input class="form-control" type="url" aria-label="Reference link URL" name="linkUrls" placeholder="https://github.com/... or Google Doc">
-                      <a th:replace="~{fragments/layout :: draftLinkOpen}"></a>
-                    </div>
-                  </div>
-                  <div class="col-sm-5 d-flex gap-1">
-                    <input class="form-control" type="text" name="linkLabels" placeholder="Label (e.g. PR, Deliverable)">
-                    <button type="button" class="btn btn-outline-danger btn-sm px-2 remove-link-btn" title="Remove link" style="display:none;">&times;</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="modal-footer border-top-0 pt-0">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-success px-4" id="modalSubmitBtn">
-              <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#check}"/></svg>
-              Mark Completed
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
 
   <!-- Global Task Progress Update Modal -->
   <div class="modal fade progress-dialog" id="progressUpdateModal" data-progress-tone="info" tabindex="-1" aria-labelledby="progressUpdateModalLabel" aria-hidden="true">
@@ -316,16 +269,16 @@
           <input type="hidden" name="_csrf" th:value="${_csrf}">
           <div class="modal-body">
             <fieldset class="board-status-options" id="boardStatusOptions" hidden disabled>
-              <legend>How should this completed task move?</legend>
+              <legend>Choose how to move this completed task</legend>
               <label class="board-status-option">
-                <input class="form-check-input" type="radio" name="completionTransition" value="REOPEN" checked>
+                <input class="form-check-input" type="radio" name="completionTransition" value="REOPEN" required>
                 <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
-                <span><strong>Reopen task</strong><small>Start a new iteration and keep the previous completion and history.</small></span>
+                <span><strong>Start a new iteration</strong><small>Keep the previous completion and history, and continue the task as a new iteration.</small></span>
               </label>
               <label class="board-status-option">
                 <input class="form-check-input" type="radio" name="completionTransition" value="REMOVE_COMPLETION">
                 <svg class="btn-icon board-status-remove-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
-                <span><strong>Remove state(s)</strong><small>Return to the last occurrence of the selected state and remove later state changes. Progress notes and attachments are kept.</small></span>
+                <span><strong>Move back</strong><small>Restore the selected status from its last occurrence and remove later status changes. Progress notes and attachments are kept.</small></span>
               </label>
             </fieldset>
 
@@ -340,7 +293,7 @@
               </select>
             </div>
             <div class="progress-dialog-panel progress-dialog-field">
-              <span class="supporting-files-badge" aria-hidden="true">
+              <span class="supporting-files-badge progress-badge-details" aria-hidden="true">
                 <svg class="btn-icon" viewBox="0 0 24 24">
                   <path d="m4 20 1.2-4.7L16.5 4a2.5 2.5 0 0 1 3.5 3.5L8.7 18.8 4 20Zm10-13.5 3.5 3.5M12 20h8"/>
                 </svg>
@@ -353,7 +306,7 @@
             </div>
 
             <div class="progress-dialog-panel progress-dialog-field">
-              <span class="supporting-files-badge" aria-hidden="true">
+              <span class="supporting-files-badge progress-badge-reminder" aria-hidden="true">
                 <svg class="btn-icon" viewBox="0 0 24 24">
                   <path d="M9 6h11M9 12h11M9 18h11"/>
                   <path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/>
@@ -367,7 +320,7 @@
             </div>
 
             <div class="progress-dialog-panel progress-dialog-field" id="progressModalRecordedAtContainer">
-              <span class="supporting-files-badge" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
+              <span class="supporting-files-badge progress-badge-date" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
               <div class="progress-dialog-date">
                 <div>
                   <label for="progressModalRecordedAt" class="form-label fw-semibold mb-0">Progress date &amp; time</label>
@@ -398,7 +351,7 @@
             <template id="progressModalLinkRow">
               <div class="progress-dialog-material-row progress-dialog-link-row mb-2">
                 <div class="progress-material-card">
-                  <span class="supporting-files-badge"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#link}"/></svg></span>
+                  <span class="supporting-files-badge progress-badge-links"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#link}"/></svg></span>
                   <button type="button" class="progress-material-copy progress-material-edit" data-edit aria-expanded="false">
                     <strong></strong><small></small>
                   </button>
@@ -426,7 +379,7 @@
               <div class="progress-dialog-panel">
                 <div class="progress-dialog-material-heading">
                   <div class="progress-dialog-section-heading">
-                    <span class="supporting-files-badge" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg></span>
+                    <span class="supporting-files-badge progress-badge-links" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg></span>
                     <div>
                       <strong>Reference links<span id="progressModalLinkCount"></span></strong>
                       <div class="supporting-files-hint">Add useful resources, such as documentation or designs.</div>
@@ -439,17 +392,38 @@
                 <section id="progressModalExistingLinks" class="mb-3" hidden>
                   <div data-existing-items></div>
                 </section>
-                <div id="progressModalLinksContainer">
-                  <div class="row g-2 mx-0 mb-2 link-row progress-dialog-material-row progress-dialog-link-row">
-                    <div class="col-sm-7">
-                      <div class="input-group" data-draft-url>
-                        <input class="form-control" type="url" aria-label="Reference link URL" name="linkUrls" placeholder="https://github.com/... or document URL">
-                        <a th:replace="~{fragments/layout :: draftLinkOpen}"></a>
-                      </div>
+                <ul id="progressModalDraftLinks" class="supporting-files-list progress-draft-links" aria-label="Added reference links" aria-live="polite" hidden></ul>
+                <template id="progressModalDraftLinkRow">
+                  <li class="supporting-file progress-draft-link" data-draft-link>
+                    <span class="supporting-files-badge progress-badge-links" aria-hidden="true">
+                      <svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg>
+                    </span>
+                    <div class="supporting-file-info">
+                      <strong class="supporting-file-name d-block"></strong>
+                      <small class="supporting-file-size d-block text-truncate"></small>
                     </div>
-                    <div class="col-sm-5 d-flex gap-1">
-                      <input class="form-control" type="text" name="linkLabels" placeholder="Label (e.g. PR, Spec, Output)">
-                      <button type="button" class="btn btn-outline-danger btn-sm px-2 remove-link-btn" title="Remove link" style="display:none;">&times;</button>
+                    <a class="progress-material-action" data-open target="_blank" rel="noopener noreferrer" title="Open link in a new tab">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>
+                    </a>
+                    <button type="button" class="btn supporting-file-remove" title="Remove link">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+                    </button>
+                  </li>
+                </template>
+                <div id="progressModalLinksContainer" hidden>
+                  <div class="link-row progress-dialog-material-row progress-dialog-link-composer">
+                    <div class="input-group" data-draft-url>
+                      <input class="form-control" type="url" aria-label="Reference link URL" name="linkUrls" maxlength="1000" placeholder="https://github.com/... or document URL">
+                      <a th:replace="~{fragments/layout :: draftLinkOpen}"></a>
+                    </div>
+                    <input class="form-control" type="text" name="linkLabels" maxlength="120" aria-label="Link label (optional)" placeholder="Label (e.g. PR, Spec, Output)">
+                    <div class="progress-link-composer-actions">
+                      <button type="button" class="btn btn-outline-success btn-sm confirm-link-btn" aria-label="Add link" title="Add link">
+                        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#check}"/></svg>
+                      </button>
+                      <button type="button" class="btn btn-outline-danger btn-sm remove-link-btn" aria-label="Cancel link" title="Cancel link">
+                        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -476,6 +450,17 @@
   </div>
 
   <!-- Global Confirmation Modal for Irreversible Actions -->
+  <dialog id="timelineDeleteDialog" class="rounded border p-4 bg-body text-body" aria-labelledby="timelineDeleteTitle">
+    <form method="dialog">
+      <h2 class="h5" id="timelineDeleteTitle">Delete update?</h2>
+      <p>Choose what happens to its links and attachments.</p>
+      <div class="d-grid gap-2">
+        <button class="btn btn-primary" value="MOVE" autofocus>Move to task resources</button>
+        <button class="btn btn-outline-danger" value="DELETE">Also delete links and attachments</button>
+        <button class="btn btn-outline-secondary" value="">Cancel</button>
+      </div>
+    </form>
+  </dialog>
   <div class="modal fade focus-confirm-modal" id="focusConfirmModal" tabindex="-1" aria-labelledby="focusConfirmModalTitle" aria-describedby="focusConfirmModalMessage" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
       <div class="modal-content shadow-lg border-0">
@@ -499,20 +484,32 @@
     </div>
   </div>
 
-  <div class="modal fade" id="timerNoteModal" tabindex="-1" aria-labelledby="timerNoteTitle" aria-hidden="true">
+  <div class="modal fade" id="workSessionModal" tabindex="-1" aria-labelledby="workSessionTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-      <form class="modal-content">
+      <form class="modal-content" id="workSessionForm" method="post" action="">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
         <div class="modal-header">
-          <h2 class="modal-title fs-5" id="timerNoteTitle"></h2>
+          <h2 class="modal-title fs-5" id="workSessionTitle">Work session</h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
-          <label class="form-label" for="timerNoteInput">Session note <span class="text-muted">(optional)</span></label>
-          <textarea class="form-control" id="timerNoteInput" rows="3" maxlength="500"></textarea>
+          <div class="row g-3 mb-3" id="workSessionTimes" hidden>
+            <div class="col-sm-6">
+              <label class="form-label" for="workSessionStartedAt">Started at</label>
+              <input class="form-control" id="workSessionStartedAt" name="startedAt" type="datetime-local" step="1" data-native-datepicker disabled>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="workSessionEndedAt">Ended at</label>
+              <input class="form-control" id="workSessionEndedAt" name="endedAt" type="datetime-local" step="1" data-native-datepicker disabled>
+            </div>
+          </div>
+          <label class="form-label" for="workSessionNote">Session note <span class="muted">(optional)</span></label>
+          <textarea class="form-control" id="workSessionNote" name="note" rows="3" maxlength="500"></textarea>
+          <p class="form-text mb-0" id="workSessionStopHint" hidden>Leave this blank to keep the note you entered when starting. The timer stops when you select Stop and save.</p>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="timerNoteSubmit"></button>
+          <button type="submit" class="btn btn-primary" id="workSessionSubmit"></button>
         </div>
       </form>
     </div>
@@ -535,7 +532,7 @@
           <div id="fileUploadSelectedSection">
             <div class="d-flex justify-content-between align-items-center mb-2">
               <span class="small fw-semibold text-secondary" id="fileUploadCount">0 files selected</span>
-              <span class="small text-muted font-monospace" id="fileUploadTotalSize">0 KB</span>
+              <span class="small text-muted tabular-nums" id="fileUploadTotalSize">0 KB</span>
             </div>
             <ul class="list-group list-group-flush border rounded mb-3 overflow-auto" id="fileUploadList" style="max-height: 180px;">
               <!-- Selected file items populated dynamically -->
@@ -546,7 +543,7 @@
           <div id="fileUploadProgressSection" class="mt-2" style="display: none;">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <span class="small fw-semibold" id="fileUploadStatusText" role="status">Uploading files…</span>
-              <span class="small fw-bold text-primary font-monospace" id="fileUploadPercent">0%</span>
+              <span class="small fw-bold text-primary tabular-nums" id="fileUploadPercent">0%</span>
             </div>
             <div class="progress" style="height: 10px;" role="progressbar" aria-label="File upload progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
               <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="fileUploadProgressBar" style="width: 0%;"></div>
@@ -575,8 +572,8 @@
   </div>
 
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
-  <script th:src="@{/js/app.js(v='1.0.64')}"></script>
-  <script th:src="@{/js/datepicker.js(v='1.0.1')}"></script>
+  <script th:src="@{/js/app.js(v='1.0.76')}"></script>
+  <script th:src="@{/js/datepicker.js(v='1.0.4')}"></script>
 </th:block>
 
   <div th:fragment="progressStatusChoices(statusId, currentStatus)" class="mb-3">
@@ -590,9 +587,9 @@
     </select>
   </div>
   <div th:fragment="supportingFiles(inputId, fieldName)" class="supporting-files" data-supporting-files
-       th:with="progressPicker=${inputId == 'progressModalFiles' or inputId == 'progressComposerFiles'}">
+       th:with="progressPicker=${inputId == 'progressModalFiles'}">
     <div class="supporting-files-header">
-      <span class="supporting-files-badge" aria-hidden="true">
+      <span class="supporting-files-badge progress-badge-files" aria-hidden="true">
         <svg class="btn-icon"><use th:href="@{/images/icons.svg#paperclip}"/></svg>
       </span>
       <div>
@@ -683,7 +680,17 @@
       <h3><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#paperclip}"/></svg> Attachments · [[${files.size()}]]</h3>
       <div class="timeline-attachment-list">
         <th:block th:each="file : ${files}">
-          <div th:replace="~{:: taskAttachmentRow(${taskId}, ${file}, true)}"></div>
+          <th:block th:if="${retainedMaterials == true}">
+            <a class="timeline-material-chip" th:href="@{/trash/{id}/files/{fileId}(id=${taskId},fileId=${file.id})}"
+               th:title="${file.originalName}">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#paperclip}"/></svg>
+              <span class="timeline-material-label" th:text="${file.originalName}">Attachment</span>
+              <svg class="btn-icon ms-auto" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+            </a>
+          </th:block>
+          <th:block th:unless="${retainedMaterials == true}">
+            <div th:replace="~{:: taskAttachmentRow(${taskId}, ${file}, true)}"></div>
+          </th:block>
         </th:block>
       </div>
     </section>
@@ -706,7 +713,7 @@
     <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>
   </a>
   <div th:fragment="progressLinksHeading" class="progress-dialog-section-heading">
-    <span class="supporting-files-badge" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg></span>
+    <span class="supporting-files-badge progress-badge-links" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg></span>
     <div>
       <strong>Reference links</strong> <span class="muted">(optional)</span>
       <div class="supporting-files-hint">Add useful resources, such as documentation or designs.</div>

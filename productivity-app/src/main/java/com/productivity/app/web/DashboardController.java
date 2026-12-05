@@ -6,6 +6,14 @@ import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.service.TaskService;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -28,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 public class DashboardController {
+    private static final Path MAC_DMG = Path.of("bin", "mac", "Focus-1.0.0.dmg");
     private final TaskService tasks;
     private final TaskRepository taskRepository;
     private final TaskTimeLogRepository timeLogs;
@@ -136,6 +145,31 @@ public class DashboardController {
         model.addAttribute("todayCompletedCount", (int) selectedDay.completed());
         model.addAttribute("overduePreview", buildOverduePreview(today));
         return "dashboard";
+    }
+
+    @GetMapping("/instructions")
+    public String instructions(Model model) {
+        model.addAttribute("pageTitle", "Instructions");
+        model.addAttribute("macDmgAvailable", macInstaller().isReadable());
+        return "instructions";
+    }
+
+    private Resource macInstaller() {
+        for (Path base : List.of(Path.of(""), Path.of(".."))) {
+            Path file = base.resolve(MAC_DMG);
+            if (Files.isRegularFile(file) && Files.isReadable(file)) return new FileSystemResource(file);
+        }
+        return new ClassPathResource("installers/" + MAC_DMG.getFileName());
+    }
+
+    @GetMapping("/instructions/mac/download")
+    public ResponseEntity<Resource> downloadMacDmg() {
+        Resource app = macInstaller();
+        if (!app.isReadable()) return ResponseEntity.notFound().build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/x-apple-diskimage"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + MAC_DMG.getFileName() + "\"")
+                .body(app);
     }
 
     @GetMapping("/settings")

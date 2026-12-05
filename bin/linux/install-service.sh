@@ -14,7 +14,7 @@ if [[ -z "${JAVA_PATH}" ]]; then
     exit 1
 fi
 
-JAR_PATH="${BIN_DIR}/focus.jar"
+JAR_PATH="${FOCUS_SERVICE_JAR:-${BIN_DIR}/focus.jar}"
 if [[ ! -f "${JAR_PATH}" ]]; then
     JAR_PATH="${PROJECT_DIR}/productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar"
 fi
@@ -67,7 +67,7 @@ sed \
     -e "s|{{EMBEDDED_POSTGRES_PORT}}|${EMBEDDED_POSTGRES_PORT}|g" \
     -e "s|{{STORAGE_ROOT}}|${STORAGE_ROOT}|g" \
     -e "s|{{POSTGRES_DATA_DIR}}|${POSTGRES_DATA_DIR}|g" \
-    "${SERVICE_TEMPLATE}" > "${TARGET_FILE}"
+    "${SERVICE_TEMPLATE}" | { if [[ "$USER_MODE" == true ]]; then sed -e '/^User=/d' -e '/^Group=/d'; else cat; fi; } > "${TARGET_FILE}"
 
 echo "Wrote service unit to: ${TARGET_FILE}"
 

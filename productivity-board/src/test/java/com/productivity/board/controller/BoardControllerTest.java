@@ -117,4 +117,17 @@ class BoardControllerTest {
         List<?> views = (List<?>) model.getAttribute("boardActiveTimerViews");
         assertThat(views).hasSize(2);
     }
+
+    @Test
+    void testPlaceTaskReturnsBadRequestWhenMoveRejectedWithoutCompletionTransition() {
+        LocalDate date = LocalDate.now();
+        org.mockito.Mockito.doThrow(new TaskService.BoardMoveRejectedException("Drop position is no longer available"))
+                .when(taskService).placeOnBoard(42L, date, TaskStatus.IN_PROGRESS, 99L, null);
+
+        ResponseEntity<Map<String, Object>> response = controller.placeTask(42L, date, TaskStatus.IN_PROGRESS, 99L, null, null);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).containsEntry("success", false);
+        assertThat(response.getBody()).containsEntry("error", "Drop position is no longer available");
+    }
 }

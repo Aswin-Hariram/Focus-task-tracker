@@ -58,55 +58,23 @@
     });
   }
 
-  document.getElementById('progressComposerSetNow')?.addEventListener('click', () => {
-    const now = new Date();
-    const recordedAt = document.getElementById('progressComposerRecordedAt');
-    recordedAt.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    recordedAt.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-
-  const progressStatus = document.getElementById('progressStatus');
-  const progressDescription = document.getElementById('progressDescription');
-  const progressCount = document.querySelector('[data-count-for="progressDescription"]');
-  if (progressStatus && progressDescription && progressCount) {
-    const progressLimit = progressDescription.maxLength;
-    const updateDescriptionLimit = () => {
-      const completing = progressStatus.value === 'COMPLETED';
-      const limit = completing ? 2000 : progressLimit;
-      progressDescription.maxLength = limit;
-      progressDescription.setCustomValidity(completing && progressDescription.value.length > limit
-        ? 'Use 2,000 characters or fewer when completing a task.'
-        : '');
-      progressCount.textContent = `${progressDescription.value.length} / ${limit}`;
-    };
-    progressStatus.addEventListener('change', updateDescriptionLimit);
-    progressDescription.addEventListener('input', updateDescriptionLimit);
-    progressStatus.closest('.modal').addEventListener('show.bs.modal', updateDescriptionLimit);
-    window.addEventListener('pageshow', updateDescriptionLimit);
-    updateDescriptionLimit();
-  }
-
-  const resourceLinkComposer = document.getElementById('taskLinkComposer');
-  const resourceAddLink = document.getElementById('taskResourceAddLink');
-  if (resourceLinkComposer && resourceAddLink && typeof bootstrap !== 'undefined') {
-    const composer = bootstrap.Collapse.getOrCreateInstance(resourceLinkComposer, { toggle: false });
-    resourceAddLink.addEventListener('click', () => {
-      composer.toggle();
-    });
-    resourceLinkComposer.addEventListener('shown.bs.collapse', () => {
-      resourceAddLink.setAttribute('aria-expanded', 'true');
-      document.getElementById('linkLabel')?.focus();
-    });
-    resourceLinkComposer.addEventListener('hidden.bs.collapse', () => {
-      resourceAddLink.setAttribute('aria-expanded', 'false');
-    });
-  }
-
   const historyTimelineReturnUrl = () => document.getElementById('history-task')
     ? window.location.pathname + window.location.search + '#history-task'
     : undefined;
 
   document.addEventListener('click', (event) => {
+    const detailTrigger = event.target.closest('[data-detail-progress-trigger]');
+    if (detailTrigger) {
+      const task = detailTrigger.closest('[data-timeline-root]');
+      window.promptProgressUpdate?.({
+        taskId: task.dataset.taskId,
+        taskName: task.dataset.taskName,
+        chooseStatus: true,
+        opener: detailTrigger
+      });
+      return;
+    }
+
     const trigger = event.target.closest('[data-history-add-progress]');
     if (!trigger) return;
     const timeline = trigger.closest('[data-timeline-root]');
@@ -122,7 +90,7 @@
   document.addEventListener('submit', (event) => {
     const url = historyTimelineReturnUrl();
     const form = event.target;
-    if (!url || !form.matches('#renameAttachmentForm, #editSessionForm, #editIterationNoteForm, [data-timeline-root] form')) return;
+    if (!url || !form.matches('#renameAttachmentForm, #workSessionForm[action]:not([action=""]), #editIterationNoteForm, [data-timeline-root] form')) return;
     let field = form.elements.namedItem('redirectUrl');
     if (!field) {
       field = document.createElement('input');
@@ -148,6 +116,7 @@
       if (card.dataset.progressEditUrl) {
         const trigger = opener;
         window.promptProgressUpdate?.({
+          taskId: timeline.dataset.taskId,
           taskName: timeline.dataset.taskName,
           redirectUrl: historyTimelineReturnUrl(),
           editUrl: card.dataset.progressEditUrl,
@@ -238,6 +207,7 @@
     const btnStartLabel = document.getElementById('btnTimerStartLabel');
     const formStart = document.getElementById('formTimerStart');
     const formPause = document.getElementById('formTimerPause');
+    const formStop = document.getElementById('formTimerStop');
 
     const formatTimerDigits = (secs) => {
       const s = Math.max(0, Math.floor(secs));
@@ -324,12 +294,21 @@
         timerStarted = data.timerStartedAtMillis ?? Date.now();
         timerAccumulated = data.timerAccumulatedSeconds || 0;
         totalSeconds = data.totalTimeSpentSeconds || 0;
+        if (formStop) {
+          formStop.dataset.sessionNote = data.timerSessionNote ?? (formStart.querySelector('input[name="note"]')?.value || '');
+        }
         updateUIState('RUNNING');
         if (window.showToast) window.showToast('Timer started', 'success');
         if (window.syncGlobalTimer) window.syncGlobalTimer();
       } catch (err) {
         window.showToast?.(err.message, 'error');
       }
+    });
+
+    formStop?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!(await window.captureTimerNote(formStop, false))) return;
+      formStop.submit();
     });
 
     formPause?.addEventListener('submit', async (e) => {
@@ -362,6 +341,14 @@
     modalEl.addEventListener('shown.bs.modal', () => {
       modalEl.querySelector('input:not([type="hidden"]), textarea')?.focus();
     });
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      formEl.reset();
+      formEl.removeAttribute('action');
+      formEl.querySelectorAll('[data-draft-url] a').forEach((link) => {
+        link.hidden = true;
+        link.removeAttribute('href');
+      });
+    });
   };
 
   bindEditModal('renameAttachmentModal', 'renameAttachmentForm', (trigger) => {
@@ -369,12 +356,17 @@
     if (input) input.value = trigger.dataset.filename || '';
   });
 
-  bindEditModal('editLinkModal', 'editLinkForm', (trigger) => {
-    const label = document.getElementById('editLinkLabelInput');
-    const url = document.getElementById('editLinkUrlInput');
-    if (label) label.value = trigger.dataset.label || '';
+  bindEditModal('taskLinkModal', 'taskLinkForm', (trigger) => {
+    const isEdit = trigger.dataset.mode === 'edit';
+    const title = document.getElementById('taskLinkTitle');
+    const submit = document.getElementById('taskLinkSubmitBtn');
+    const label = document.getElementById('taskLinkLabelInput');
+    const url = document.getElementById('taskLinkUrlInput');
+    if (title) title.textContent = isEdit ? 'Edit reference link' : 'Add reference link';
+    if (submit) submit.textContent = isEdit ? 'Save changes' : 'Save link';
+    if (label) label.value = isEdit ? (trigger.dataset.label || '') : '';
     if (url) {
-      url.value = trigger.dataset.url || '';
+      url.value = isEdit ? (trigger.dataset.url || '') : '';
       url.dispatchEvent(new Event('input', { bubbles: true }));
     }
   });
@@ -386,22 +378,37 @@
     if (input) input.value = trigger.dataset.note || '';
   });
 
-  bindEditModal('editSessionModal', 'editSessionForm', (trigger) => {
-    const title = document.getElementById('editSessionTitle');
-    const started = document.getElementById('editSessionStartedAt');
-    const ended = document.getElementById('editSessionEndedAt');
-    const note = document.getElementById('editSessionNote');
+  bindEditModal('workSessionModal', 'workSessionForm', (trigger) => {
+    const title = document.getElementById('workSessionTitle');
+    const times = document.getElementById('workSessionTimes');
+    const started = document.getElementById('workSessionStartedAt');
+    const ended = document.getElementById('workSessionEndedAt');
+    const note = document.getElementById('workSessionNote');
+    const hint = document.getElementById('workSessionStopHint');
+    const submit = document.getElementById('workSessionSubmit');
     if (title) title.textContent = trigger.dataset.sessionLabel ? `Edit ${trigger.dataset.sessionLabel}` : 'Edit work session';
-    if (started) started.value = trigger.dataset.startedAt || '';
+    if (times) times.hidden = false;
+    if (hint) hint.hidden = true;
+    if (submit) submit.textContent = 'Save session';
+    if (started) {
+      started.disabled = false;
+      started.required = true;
+      started.value = trigger.dataset.startedAt || '';
+    }
     if (ended) {
+      ended.disabled = false;
+      ended.required = true;
       ended.value = trigger.dataset.endedAt || '';
       ended.min = trigger.dataset.startedAt || '';
     }
-    if (note) note.value = trigger.dataset.note || '';
+    if (note) {
+      note.placeholder = 'What did you work on?';
+      note.value = trigger.dataset.note || '';
+    }
   });
 
-  const sessionStartInput = document.getElementById('editSessionStartedAt');
-  const sessionEndInput = document.getElementById('editSessionEndedAt');
+  const sessionStartInput = document.getElementById('workSessionStartedAt');
+  const sessionEndInput = document.getElementById('workSessionEndedAt');
   sessionStartInput?.addEventListener('change', () => {
     if (sessionEndInput) sessionEndInput.min = sessionStartInput.value;
   });

@@ -9,6 +9,8 @@ import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -37,20 +39,26 @@ public class BoardService {
                 .filter(task -> categoryId == null || (task.getCategory() != null && task.getCategory().getId().equals(categoryId)))
                 .toList();
 
-        for (Task task : dayTasks) {
-            if (attachmentRepository != null) {
-                task.setAttachmentCount((int) attachmentRepository.countByTaskId(task.getId()));
-            }
-            if (progressUpdateRepository != null) {
-                task.setProgressUpdateCount((int) progressUpdateRepository.countByTaskId(task.getId()));
-            }
+        if (!dayTasks.isEmpty()) {
+            populateCounts(dayTasks);
         }
-
         Map<TaskStatus, List<Task>> board = new EnumMap<>(TaskStatus.class);
         for (TaskStatus status : TaskStatus.values()) {
             if (status.getBoardColumn() != status) continue;
             board.put(status, dayTasks.stream().filter(task -> task.getStatus().getBoardColumn() == status).toList());
         }
         return board;
+    }
+
+    private void populateCounts(List<Task> dayTasks) {
+        Map<Long, Task> byId = dayTasks.stream().collect(Collectors.toMap(Task::getId, Function.identity()));
+        if (attachmentRepository != null) {
+            attachmentRepository.countByTaskIds(byId.keySet()).forEach(count ->
+                    byId.get(count.getTaskId()).setAttachmentCount(Math.toIntExact(count.getTotal())));
+        }
+        if (progressUpdateRepository != null) {
+            progressUpdateRepository.countByTaskIds(byId.keySet()).forEach(count ->
+                    byId.get(count.getTaskId()).setProgressUpdateCount(Math.toIntExact(count.getTotal())));
+        }
     }
 }

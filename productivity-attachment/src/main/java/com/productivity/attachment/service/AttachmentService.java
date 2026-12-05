@@ -98,7 +98,21 @@ public class AttachmentService {
         String extension = original.contains(".") ? original.substring(original.lastIndexOf('.')) : "";
         String stored = UUID.randomUUID() + extension.toLowerCase();
         Path targetPath = SecurityUtils.validatePathWithinRoot(targetDir.resolve(stored), targetDir);
-        file.transferTo(targetPath);
+        boolean transactional = TransactionSynchronizationManager.isSynchronizationActive();
+        if (transactional) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) removeStoredFile(targetPath);
+                }
+            });
+        }
+        try {
+            file.transferTo(targetPath);
+        } catch (IOException | RuntimeException ex) {
+            removeStoredFile(targetPath);
+            throw ex;
+        }
 
         Attachment attachment = new Attachment();
         attachment.setTaskId(taskId);
@@ -155,9 +169,8 @@ public class AttachmentService {
         if (!attachment.getTaskId().equals(taskId)) throw new IllegalArgumentException("Attachment does not belong to this task");
         Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot.resolve(attachment.getStoredName()), taskStorageRoot);
         Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot.resolve(attachment.getStoredName()), progressStorageRoot);
-        Files.deleteIfExists(taskPath);
-        Files.deleteIfExists(progressPath);
         attachments.delete(attachment);
+        removeAfterCommit(List.of(taskPath, progressPath));
     }
 
     @Transactional
@@ -166,12 +179,19 @@ public class AttachmentService {
         for (Attachment att : taskFiles) {
             Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot.resolve(att.getStoredName()), taskStorageRoot);
             Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot.resolve(att.getStoredName()), progressStorageRoot);
-            Files.deleteIfExists(taskPath);
-            Files.deleteIfExists(progressPath);
             attachments.delete(att);
+            removeAfterCommit(List.of(taskPath, progressPath));
         }
         List<ReferenceLink> taskLinks = links.findByTaskIdOrderByCreatedAtDesc(taskId);
         links.deleteAll(taskLinks);
+    }
+
+    @Transactional
+    public void moveProgressResourcesToTask(Long progressUpdateId) {
+        filesForProgress(progressUpdateId).forEach(file -> file.setProgressUpdateId(null));
+        linksForProgress(progressUpdateId).forEach(link -> link.setProgressUpdateId(null));
+        attachments.flush();
+        links.flush();
     }
 
     @Transactional
@@ -184,18 +204,29 @@ public class AttachmentService {
         }
         attachments.deleteAll(progressFiles);
         links.deleteAll(linksForProgress(progressUpdateId));
+        removeAfterCommit(paths);
+    }
+
+    private void removeAfterCommit(List<Path> paths) {
+        if (paths.isEmpty()) return;
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            paths.forEach(this::removeStoredFile);
+            return;
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                for (Path path : paths) {
-                    try {
-                        Files.deleteIfExists(path);
-                    } catch (IOException ex) {
-                        LOG.warn("Could not remove a deleted progress attachment", ex);
-                    }
-                }
+                paths.forEach(AttachmentService.this::removeStoredFile);
             }
         });
+    }
+
+    private void removeStoredFile(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ex) {
+            LOG.warn("Could not remove attachment file {}", path, ex);
+        }
     }
 
     public Path saveExportFile(String filename, byte[] content) throws IOException {

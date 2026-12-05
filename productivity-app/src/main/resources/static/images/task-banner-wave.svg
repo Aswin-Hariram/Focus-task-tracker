@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 500 150"
+     preserveAspectRatio="xMaxYMax meet"
+     fill="none">
+
+  <path d="M190 150
+           C300 95 380 35 500 10
+           V150 Z"
+        fill="#EAF0FC"/>
+
+  <path d="M320 150
+           C390 110 445 85 500 65
+           V150 Z"
+        fill="#DCE6FA"/>
+</svg>

@@ -11,11 +11,9 @@ import com.productivity.task.entity.TaskTimeLog;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.service.TaskService;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -131,7 +129,7 @@ public class TaskTimelineService {
     }
 
     private List<TimelineEntry> taskTimeline(Task task, List<ProgressUpdate> updates, List<TaskActivity> events) {
-        List<TaskActivity> taskEvents = deduplicateTaskActivities(
+        List<TaskActivity> taskEvents = TaskActivity.deduplicate(
                 events.stream().filter(event -> event.getAction() != Action.DELETED).toList());
 
         List<TimelineEntry> timeline = new ArrayList<>();
@@ -141,10 +139,14 @@ public class TaskTimelineService {
 
         for (TaskActivity event : taskEvents) {
             String description = activityDescription(event);
+            if (event.getAction() == Action.COMPLETED && (description == null || description.isBlank())
+                    && Objects.equals(event.getOccurredAt(), task.getCompletedAt())) {
+                description = task.getCompletionNote();
+            }
             ProgressUpdate update = standaloneUpdates.remove(event.getProgressUpdateId());
             timeline.add(new TimelineEntry(event.getOccurredAt(), event.getSummary(), event.getAction().getIcon(),
                     event.getAction().name(), update == null ? description : update.getDescription(), update,
-                    progressPath + "activity/" + event.getId() + "/edit",
+                    event.getAction() == Action.RESTORED ? null : progressPath + "activity/" + event.getId() + "/edit",
                     event.getAction() == Action.COMPLETED ? TaskStatus.COMPLETED
                             : event.getAction() == Action.STATUS_CHANGED ? event.getStatus() : null));
         }
@@ -175,38 +177,6 @@ public class TaskTimelineService {
             case STATUS_CHANGED -> event.getPreviousStatus() == null ? null : "From " + event.getPreviousStatus().getLabel();
             default -> null;
         };
-    }
-
-    private List<TaskActivity> deduplicateTaskActivities(List<TaskActivity> items) {
-        if (items == null || items.isEmpty()) return List.of();
-        Map<Long, List<LocalDateTime>> createdTimes = new HashMap<>();
-        for (TaskActivity item : items) {
-            if (item.getAction() == Action.CREATED && item.getOccurredAt() != null) {
-                createdTimes.computeIfAbsent(item.getTaskId(), k -> new ArrayList<>()).add(item.getOccurredAt());
-            }
-        }
-        List<TaskActivity> result = new ArrayList<>();
-        for (TaskActivity current : items) {
-            if (current.getAction() == Action.UPDATED && current.getOccurredAt() != null) {
-                List<LocalDateTime> creates = createdTimes.get(current.getTaskId());
-                if (creates != null && creates.stream().anyMatch(t ->
-                        Math.abs(Duration.between(t, current.getOccurredAt()).toSeconds()) <= 3)) {
-                    continue;
-                }
-            }
-            boolean duplicate = result.stream().anyMatch(prev ->
-                    Objects.equals(prev.getTaskId(), current.getTaskId()) &&
-                    prev.getAction() == current.getAction() &&
-                    (prev.getStatus() == current.getStatus() || current.getAction() == Action.CREATED) &&
-                    prev.getOccurredAt() != null && current.getOccurredAt() != null &&
-                    (current.getAction() == Action.COMPLETED || current.getAction() == Action.STATUS_CHANGED
-                            ? prev.getOccurredAt().equals(current.getOccurredAt())
-                            : Math.abs(Duration.between(prev.getOccurredAt(), current.getOccurredAt()).toSeconds()) <= 3));
-            if (!duplicate) {
-                result.add(current);
-            }
-        }
-        return result;
     }
 
 }

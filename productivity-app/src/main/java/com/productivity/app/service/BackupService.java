@@ -18,6 +18,7 @@ import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskIteration;
 import com.productivity.task.entity.TaskTimeLog;
+import com.productivity.task.entity.TimerDailySeconds;
 import com.productivity.task.entity.TimerInterval;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
@@ -26,22 +27,28 @@ import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.repository.TaskIterationRepository;
+import com.productivity.task.service.TaskService;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -51,6 +58,7 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -78,11 +86,24 @@ public class BackupService {
     private final Path progressRoot;
     private final JdbcTemplate jdbc;
     private final TaskIterationRepository iterations;
+    private final TaskService taskService;
+    private final TrashFileCleanup trashFiles;
 
     public BackupService(CategoryRepository categories, TaskRepository tasks, TaskActivityRepository activity,
                          ProgressUpdateRepository updates, AttachmentRepository attachments,
                          ReferenceLinkRepository links, TaskTimeLogRepository timeLogs,
                          TaskIterationRepository iterations, ObjectMapper objectMapper, JdbcTemplate jdbc,
+                         @Value("${app.storage.root:./storage}") String storageRoot) {
+        this(categories, tasks, activity, updates, attachments, links, timeLogs, iterations,
+                null, null, objectMapper, jdbc, storageRoot);
+    }
+
+    @Autowired
+    public BackupService(CategoryRepository categories, TaskRepository tasks, TaskActivityRepository activity,
+                         ProgressUpdateRepository updates, AttachmentRepository attachments,
+                         ReferenceLinkRepository links, TaskTimeLogRepository timeLogs,
+                         TaskIterationRepository iterations, TaskService taskService, TrashFileCleanup trashFiles,
+                         ObjectMapper objectMapper, JdbcTemplate jdbc,
                          @Value("${app.storage.root:./storage}") String storageRoot) {
         this.categories = categories;
         this.tasks = tasks;
@@ -94,6 +115,8 @@ public class BackupService {
         this.objectMapper = objectMapper;
         this.jdbc = jdbc;
         this.iterations = iterations;
+        this.taskService = taskService;
+        this.trashFiles = trashFiles;
         Path base = Path.of(storageRoot).toAbsolutePath().normalize();
         this.attachmentRoot = base.resolve("task-attachments");
         this.progressRoot = base.resolve("progress-attachments");
@@ -217,7 +240,18 @@ public class BackupService {
     @Transactional(rollbackFor = IOException.class)
     public String deleteTask(Long id) throws IOException {
         lockWorkspace();
+        String name = moveTaskToTrash(id);
+        recordTrashOperation("TRASHED", 1);
+        return name;
+    }
+
+    private String moveTaskToTrash(Long id) throws IOException {
         jdbc.queryForList("select id from tasks where id = ? for update", Long.class, id);
+        Task timerTask = tasks.findById(id).orElseThrow(() ->
+                new ResourceNotFoundException("Task not found"));
+        if (timerTask.getTimerStatus() != TaskTimerStatus.STOPPED && taskService != null) {
+            taskService.stopTimer(id, "Task deleted");
+        }
         Task task = tasks.findById(id).orElseThrow(() ->
                 new ResourceNotFoundException("Task not found"));
         var taskAttachments = attachments.findByTaskIdOrderByCreatedAtDesc(id);
@@ -248,17 +282,69 @@ public class BackupService {
 
     @Transactional(rollbackFor = IOException.class)
     public Task undoTaskDeletion(Long id) throws IOException {
+        RestoredTask restored = restoreTaskFromTrash(id);
+        return restored == null ? null : restored.task();
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public RestoredTask restoreTaskFromTrash(Long id) throws IOException {
         lockWorkspace();
-        List<String> snapshots = jdbc.queryForList("select snapshot from deleted_tasks where task_id = ?", String.class, id);
+        RestoredTask restored = restoreDeletedTask(id);
+        if (restored != null) recordTrashOperation("RESTORED", 1);
+        return restored;
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public List<RestoredTask> restoreDeletedTasks(Set<Long> ids) throws IOException {
+        lockWorkspace();
+        var restored = new ArrayList<RestoredTask>();
+        for (Long id : ids) {
+            RestoredTask task = restoreDeletedTask(id);
+            if (task != null) restored.add(task);
+        }
+        if (!restored.isEmpty()) recordTrashOperation("RESTORED", restored.size());
+        return restored;
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public int undoTaskRestores(Set<Long> restoreActivityIds) throws IOException {
+        lockWorkspace();
+        int count = 0;
+        for (Long activityId : restoreActivityIds) {
+            var taskIds = jdbc.queryForList("""
+                    select restored.task_id
+                    from task_activity restored
+                    join tasks on tasks.id = restored.task_id
+                    where restored.id = ? and restored.action = 'RESTORED'
+                      and restored.id = (select max(latest.id) from task_activity latest
+                                         where latest.task_id = restored.task_id and latest.action = 'RESTORED')
+                    """, Long.class, activityId);
+            if (!taskIds.isEmpty()) {
+                moveTaskToTrash(taskIds.get(0));
+                count++;
+            }
+        }
+        if (count > 0) recordTrashOperation("TRASHED", count);
+        return count;
+    }
+
+    private RestoredTask restoreDeletedTask(Long id) throws IOException {
+        var snapshots = jdbc.query("select snapshot, deleted_at from deleted_tasks where task_id = ?",
+                (row, index) -> new DeletedSnapshot(row.getString("snapshot"),
+                        row.getObject("deleted_at", LocalDateTime.class)), id);
         if (snapshots.isEmpty()) return null;
-        DeletedTask deleted = objectMapper.readValue(snapshots.get(0), DeletedTask.class);
+        DeletedSnapshot snapshot = snapshots.get(0);
+        DeletedTask deleted = objectMapper.readValue(snapshot.json(), DeletedTask.class);
         CategoryData original = deleted.category();
         Category category = categories.findById(original.id()).orElseGet(() ->
                 categories.findByNameIgnoreCase(original.name()).orElseGet(() -> restoreCategory(original)));
-        Task task = restoreTask(deleted.task(), category);
+        Task task = restoreTaskAtOriginalId(id, deleted.task(), category);
         Map<Long, Task> taskMap = Map.of(id, task);
         Map<Long, ProgressUpdate> updateMap = restoreProgress(deleted.progress(), taskMap);
         restoreTaskHistory(deleted.iterations(), deleted.timeLogs(), taskMap);
+        if (task.getTimerStatus() != TaskTimerStatus.STOPPED && taskService != null) {
+            taskService.stopTimerAt(task.getId(), "Task deleted", snapshot.deletedAt());
+        }
         restoreLinks(deleted.links(), taskMap, updateMap);
         for (RetainedAttachment retained : deleted.attachments()) {
             if (!Files.isRegularFile(safeAttachmentPath(retained.storedName()))) {
@@ -267,15 +353,258 @@ public class BackupService {
             restoreAttachment(retained.data(), retained.storedName(), taskMap, updateMap);
         }
 
-        jdbc.update("delete from task_activity where task_id in (?, ?)", id, task.getId());
+        jdbc.update("delete from task_activity where task_id = ?", id);
         restoreActivity(deleted.activity(), taskMap, Map.of(original.id(), category), updateMap);
+        activity.save(new TaskActivity(id, task.getName(), category.getId(), category.getName(), category.getColor(),
+                TaskActivity.Action.DELETED, task.getStatus(), null, snapshot.deletedAt(), null));
+        var restored = activity.save(new TaskActivity(id, task.getName(), category.getId(), category.getName(), category.getColor(),
+                TaskActivity.Action.RESTORED, task.getStatus(), null, LocalDateTime.now(), null));
         jdbc.update("delete from deleted_tasks where task_id = ?", id);
-        return task;
+        return new RestoredTask(task, restored.getId());
     }
 
+    public record RestoredTask(Task task, Long activityId) {}
+
+    private record DeletedSnapshot(String json, LocalDateTime deletedAt) {}
+
     public List<DeletedTaskSummary> deletedTasks() {
-        return jdbc.query("select task_id, task_name from deleted_tasks order by deleted_at desc, task_id desc",
-                (row, index) -> new DeletedTaskSummary(row.getLong("task_id"), row.getString("task_name")));
+        return jdbc.query("select task_id, task_name, deleted_at, snapshot from deleted_tasks order by deleted_at desc, task_id desc",
+                (row, index) -> {
+                    String category = "";
+                    String status = "";
+                    try {
+                        var snapshot = objectMapper.readTree(row.getString("snapshot"));
+                        category = snapshot.path("category").path("name").asText("");
+                        status = snapshot.path("task").path("status").asText("");
+                    } catch (IOException ex) {
+                        LOG.warn("Unreadable Trash snapshot for task {}", row.getLong("task_id"));
+                    }
+                    return new DeletedTaskSummary(row.getLong("task_id"), row.getString("task_name"),
+                            row.getObject("deleted_at", LocalDateTime.class), category, status);
+                });
+    }
+
+    private DeletedSnapshot deletedSnapshot(Long id) {
+        return jdbc.query("select snapshot, deleted_at from deleted_tasks where task_id = ?",
+                (row, index) -> new DeletedSnapshot(row.getString("snapshot"),
+                        row.getObject("deleted_at", LocalDateTime.class)), id).stream().findFirst().orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public DeletedTaskPreview previewDeletedTask(Long id) throws IOException {
+        var row = deletedSnapshot(id);
+        if (row == null) return null;
+        var deleted = objectMapper.readValue(row.json(), DeletedTask.class);
+        var files = deleted.attachments().stream().map(RetainedAttachment::data).toList();
+        var retainedLinks = deleted.links().stream().filter(link -> isWebLink(link.url())).toList();
+        var events = deletedTimeline(deleted, row.deletedAt(), files, retainedLinks);
+        int current = deleted.task().iteration() == null ? 1 : Math.max(1, deleted.task().iteration());
+        var pastIterations = new ArrayList<RetainedIteration>();
+        for (int number = 1; number < current; number++) {
+            pastIterations.add(retainedIteration(deleted, events, number, current));
+        }
+        var lastCompleted = events.stream().filter(event -> "COMPLETED".equals(event.tone()))
+                .map(DeletedEvent::time).findFirst().orElse(deleted.task().completedAt());
+        return new DeletedTaskPreview(deleted.task(), deleted.category().name(), deleted.category().color(), row.deletedAt(),
+                lastCompleted, retainedIteration(deleted, events, current, current), pastIterations);
+    }
+
+    @Transactional(readOnly = true)
+    public TrashDownload deletedAttachment(Long taskId, Long fileId) throws IOException {
+        var row = deletedSnapshot(taskId);
+        if (row == null) return null;
+        var deleted = objectMapper.readValue(row.json(), DeletedTask.class);
+        for (var file : deleted.attachments()) {
+            if (!Objects.equals(fileId, file.data().id())) continue;
+            Path path = targetAttachmentPath(file.storedName(), file.data().progressUpdateId() != null);
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null;
+            var stream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS);
+            return new TrashDownload(SecurityUtils.sanitizeFilename(file.data().originalName()), stream);
+        }
+        return null;
+    }
+
+    private static boolean isWebLink(String url) {
+        if (url == null) return false;
+        try {
+            var uri = URI.create(url);
+            return uri.getHost() != null && ("http".equalsIgnoreCase(uri.getScheme())
+                    || "https".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+    private List<DeletedEvent> deletedTimeline(DeletedTask deleted, LocalDateTime deletedAt,
+                                               List<AttachmentData> files, List<LinkData> retainedLinks) {
+        var entries = new ArrayList<DeletedEvent>();
+        var updatesById = new LinkedHashMap<Long, ProgressData>();
+        deleted.progress().forEach(update -> updatesById.put(update.id(), update));
+        var taskFiles = files.stream().filter(file -> !updatesById.containsKey(file.progressUpdateId())).toList();
+        var taskLinks = retainedLinks.stream().filter(link -> !updatesById.containsKey(link.progressUpdateId())).toList();
+        entries.add(new DeletedEvent(deletedAt, "Task deleted", "trash", "DELETED", "Moved to Trash.",
+                null, null, deleted.task().status(), null, List.of(), List.of()));
+        for (var event : deleted.activity()) {
+            if (event.action() == TaskActivity.Action.SESSION && deleted.timeLogs().stream().anyMatch(session ->
+                    event.occurredAt().equals(session.startedAt()) || event.occurredAt().equals(session.endedAt()))) continue;
+            var update = updatesById.remove(event.progressUpdateId());
+            String detail = event.previousStatus() == null ? null : "From " + event.previousStatus().getLabel();
+            if (event.action() == TaskActivity.Action.DELETED) detail = "Moved to Trash.";
+            boolean reopened = event.action() == TaskActivity.Action.STATUS_CHANGED
+                    && event.previousStatus() == TaskStatus.COMPLETED && event.status() != TaskStatus.COMPLETED;
+            String title = event.action() == TaskActivity.Action.STATUS_CHANGED && event.status() != null
+                    ? "Moved to " + event.status().getLabel() : event.action().getTitle();
+            entries.add(deletedEvent(event.occurredAt(), title,
+                    event.action().getIcon(), reopened ? "REOPENED" : event.action().name(), detail,
+                    event.note(), event.status(), update, iterationAt(deleted, event.occurredAt()), files, retainedLinks));
+        }
+        for (var update : updatesById.values()) {
+            entries.add(deletedEvent(update.recordedAt(), "Progress updated", "chart", "PROGRESS",
+                    null, null, null, update, update.iteration(), files, retainedLinks));
+        }
+        for (var iteration : deleted.iterations()) {
+            if (iteration.completedAt() == null || entries.stream().anyMatch(entry ->
+                    "COMPLETED".equals(entry.tone()) && iteration.completedAt().equals(entry.time()))) continue;
+            entries.add(new DeletedEvent(iteration.completedAt(), "Task completed", "check-circle", "COMPLETED",
+                    null, iteration.completionNote(), null, TaskStatus.COMPLETED, iteration.number(), List.of(), List.of()));
+        }
+        if (deleted.task().createdAt() != null && entries.stream().noneMatch(entry -> "CREATED".equals(entry.tone()))) {
+            entries.add(new DeletedEvent(deleted.task().createdAt(), "Task created", "plus", "CREATED",
+                    null, null, null, null, 1, List.of(), List.of()));
+        }
+        if (!taskFiles.isEmpty() || !taskLinks.isEmpty()) {
+            var entry = entries.stream().filter(event -> "CREATED".equals(event.tone())).findFirst()
+                    .orElse(entries.get(0));
+            var entryFiles = new ArrayList<>(entry.files());
+            entryFiles.addAll(taskFiles);
+            var entryLinks = new ArrayList<>(entry.links());
+            entryLinks.addAll(taskLinks);
+            entries.set(entries.indexOf(entry), new DeletedEvent(entry.time(), entry.title(), entry.icon(), entry.tone(),
+                    entry.detail(), entry.notes(), entry.reminder(), entry.status(), entry.iteration(), entryFiles, entryLinks));
+        }
+        entries.sort(Comparator.comparing(DeletedEvent::time).reversed());
+        return List.copyOf(entries);
+    }
+
+    private Integer iterationAt(DeletedTask deleted, LocalDateTime time) {
+        return deleted.iterations().stream()
+                .filter(iteration -> iteration.startedAt() != null && !iteration.startedAt().isAfter(time))
+                .map(IterationData::number).max(Integer::compareTo).orElse(null);
+    }
+
+    private RetainedIteration retainedIteration(DeletedTask deleted, List<DeletedEvent> events, int number, int current) {
+        var iteration = deleted.iterations().stream().filter(item -> item.number() == number).findFirst().orElse(null);
+        var entries = events.stream().filter(event -> event.iteration() == null
+                ? ("DELETED".equals(event.tone()) ? number == current : number == 1)
+                : event.iteration() == number || (number == current && event.iteration() > current)).toList();
+        var groups = new LinkedHashMap<Integer, List<TimeLogData>>();
+        for (var session : deleted.timeLogs()) {
+            if (!Objects.equals(Objects.requireNonNullElse(iterationAt(deleted, session.startedAt()), 1), number)) continue;
+            int position = 0;
+            for (var entry : entries) {
+                boolean milestone = switch (entry.tone()) {
+                    case "CREATED", "COMPLETED", "STATUS_CHANGED", "REOPENED", "DELETED" -> true;
+                    default -> false;
+                };
+                boolean completionDuringSession = "COMPLETED".equals(entry.tone()) && session.startedAt().isBefore(entry.time());
+                if (milestone && !completionDuringSession && !entry.time().isAfter(session.endedAt())) break;
+                position++;
+            }
+            groups.computeIfAbsent(position, unused -> new ArrayList<>()).add(session);
+        }
+        var workSessions = new LinkedHashMap<Integer, RetainedWorkSessions>();
+        groups.forEach((position, sessions) -> {
+            sessions.sort(Comparator.comparing(TimeLogData::startedAt));
+            long total = sessions.stream().mapToLong(TimeLogData::durationSeconds).sum();
+            workSessions.put(position, new RetainedWorkSessions(sessions, Task.formatSeconds(total)));
+        });
+        return new RetainedIteration(number, iteration == null ? null : iteration.completedAt(),
+                iteration == null ? null : iteration.completionNote(), entries, workSessions);
+    }
+
+    private DeletedEvent deletedEvent(LocalDateTime time, String title, String icon, String tone, String detail,
+                                      String note, TaskStatus status, ProgressData update, Integer iteration, List<AttachmentData> files,
+                                      List<LinkData> retainedLinks) {
+        if (update == null) return new DeletedEvent(time, title, icon, tone, detail, note, null, status,
+                iteration, List.of(), List.of());
+        String notes = note == null || note.isBlank() || Objects.equals(note, update.description())
+                ? update.description() : note + "\n" + Objects.toString(update.description(), "");
+        return new DeletedEvent(time, title, icon, tone, detail, notes, update.reminder(), status, update.iteration(),
+                files.stream().filter(file -> Objects.equals(update.id(), file.progressUpdateId())).toList(),
+                retainedLinks.stream().filter(link -> Objects.equals(update.id(), link.progressUpdateId())).toList());
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public int purgeSelectedDeletedTasks(Set<Long> ids) throws IOException {
+        lockWorkspace();
+        return purgeDeletedTaskRows(ids);
+    }
+
+    private int purgeDeletedTaskRows(Set<Long> ids) throws IOException {
+        Set<Path> files = new LinkedHashSet<>();
+        if (ids.isEmpty()) return 0;
+        var entries = new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc)
+                .queryForList("select task_id, snapshot from deleted_tasks where task_id in (:ids)", Map.of("ids", ids));
+        for (var entry : entries) {
+            addRecycledAttachmentPaths(files, (String) entry.get("snapshot"));
+            jdbc.update("delete from task_activity where task_id = ?", entry.get("task_id"));
+            jdbc.update("delete from deleted_tasks where task_id = ?", entry.get("task_id"));
+        }
+        if (!files.isEmpty()) {
+            trashFiles.enqueue(files);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        trashFiles.retry();
+                    } catch (RuntimeException ex) {
+                        LOG.warn("Trash attachment cleanup remains queued", ex);
+                    }
+                }
+            });
+        }
+        if (!entries.isEmpty()) recordTrashOperation("PURGED", entries.size());
+        return entries.size();
+    }
+
+    private void recordTrashOperation(String action, int count) {
+        jdbc.update("insert into trash_operations (action, task_count) values (?, ?)", action, count);
+    }
+
+    public List<TrashOperation> trashOperations() {
+        return jdbc.query("select action, task_count, occurred_at from trash_operations order by id desc limit 100",
+                (row, index) -> new TrashOperation(row.getString("action"), row.getInt("task_count"),
+                        row.getObject("occurred_at", LocalDateTime.class)));
+    }
+
+    public TrashMetrics trashMetrics() {
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(30);
+        Integer restored = jdbc.queryForObject(
+                "select coalesce(sum(task_count), 0) from trash_operations where action = 'RESTORED' and occurred_at >= ?",
+                Integer.class, cutoff);
+        return new TrashMetrics(restored != null ? restored : 0, queryPermanentlyDeletedCount());
+    }
+
+    @Transactional
+    public int resetPermanentlyDeletedCount() {
+        lockWorkspace();
+        int previous = queryPermanentlyDeletedCount();
+        Long currentResetId = jdbc.queryForObject(
+                "select purged_reset_after_id from workspace_settings where id = 1", Long.class);
+        Long maxId = jdbc.queryForObject("select coalesce(max(id), 0) from trash_operations", Long.class);
+        long nextResetId = Math.max(currentResetId != null ? currentResetId : 0L, maxId != null ? maxId : 0L);
+        jdbc.update("update workspace_settings set purged_reset_after_id = ? where id = 1", nextResetId);
+        return previous;
+    }
+
+    private int queryPermanentlyDeletedCount() {
+        Integer purged = jdbc.queryForObject("""
+                select coalesce(sum(task_count), 0)
+                from trash_operations
+                where action = 'PURGED'
+                  and id > (select purged_reset_after_id from workspace_settings where id = 1)
+                """, Integer.class);
+        return purged != null ? purged : 0;
     }
 
     private void lockWorkspace() {
@@ -285,12 +614,17 @@ public class BackupService {
     private List<Path> recycledAttachmentPaths() throws IOException {
         List<Path> files = new ArrayList<>();
         for (String snapshot : jdbc.queryForList("select snapshot from deleted_tasks", String.class)) {
-            DeletedTask deleted = objectMapper.readValue(snapshot, DeletedTask.class);
-            for (RetainedAttachment retained : deleted.attachments()) {
-                files.add(safeAttachmentPath(retained.storedName()));
-            }
+            addRecycledAttachmentPaths(files, snapshot);
         }
         return files;
+    }
+
+    private void addRecycledAttachmentPaths(Collection<Path> files, String snapshot) throws IOException {
+        DeletedTask deleted = objectMapper.readValue(snapshot, DeletedTask.class);
+        for (RetainedAttachment retained : deleted.attachments()) {
+            files.add(targetAttachmentPath(retained.storedName(), false));
+            files.add(targetAttachmentPath(retained.storedName(), true));
+        }
     }
 
     private Category restoreCategory(CategoryData item) {
@@ -303,7 +637,34 @@ public class BackupService {
         return categories.save(category);
     }
 
+    private Task restoreTaskAtOriginalId(Long id, TaskData item, Category category) {
+        // The snapshot was written from an existing task. Insert its reserved identity explicitly.
+        Task task = taskFromSnapshot(item, category);
+        categories.flush();
+        jdbc.update("""
+                insert into tasks (id, name, description, planned_date, deadline, status, priority, category_id,
+                  completed_at, completion_note, iteration, archived, starred, starred_at, board_position,
+                  total_time_spent_seconds, timer_status, timer_started_at, timer_session_started_at,
+                  timer_session_note, timer_accumulated_seconds, timer_daily_seconds, timer_intervals,
+                  created_at, updated_at)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, task.getName(), task.getDescription(), task.getPlannedDate(), task.getDeadline(),
+                task.getStatus().name(), task.getPriority().name(), category.getId(), task.getCompletedAt(),
+                task.getCompletionNote(), task.getIteration(), task.isArchived(), task.isStarred(),
+                task.getStarredAt(), task.getBoardPosition(), task.getTotalTimeSpentSeconds(),
+                task.getTimerStatus().name(), task.getTimerStartedAt(), task.getTimerSessionStartedAt(),
+                task.getTimerSessionNote(), task.getTimerAccumulatedSeconds(),
+                new TimerDailySeconds().convertToDatabaseColumn(item.timerDailySeconds()),
+                new TimerInterval.Converter().convertToDatabaseColumn(task.getTimerIntervals()),
+                task.getCreatedAt(), task.getUpdatedAt());
+        return tasks.findById(id).orElseThrow();
+    }
+
     private Task restoreTask(TaskData item, Category category) {
+        return tasks.save(taskFromSnapshot(item, category));
+    }
+
+    private Task taskFromSnapshot(TaskData item, Category category) {
         Task task = new Task();
         task.setName(item.name());
         task.setDescription(item.description());
@@ -328,7 +689,7 @@ public class BackupService {
         task.setTimerDailySeconds(item.timerDailySeconds());
         task.setTimerIntervals(item.timerIntervals());
         task.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
-        return tasks.save(task);
+        return task;
     }
 
     private Map<Long, ProgressUpdate> restoreProgress(List<ProgressData> records, Map<Long, Task> taskMap) {
@@ -430,9 +791,9 @@ public class BackupService {
             files.add(SecurityUtils.validatePathWithinRoot(progressRoot.resolve(item.getStoredName()), progressRoot));
         }
         for (Path directory : List.of(attachmentRoot, progressRoot)) {
-            if (!Files.isDirectory(directory, java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
             try (var entries = Files.list(directory)) {
-                entries.filter(path -> Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
                         .filter(path -> path.getFileName().toString().matches(
                                 "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:[.].+)?"))
                         .forEach(files::add);
@@ -441,7 +802,12 @@ public class BackupService {
 
         clearWorkspaceRecords();
         jdbc.update("delete from deleted_tasks");
-        jdbc.update("update workspace_settings set demo_seed_disabled = true where id = 1");
+        jdbc.update("delete from trash_operations");
+        jdbc.update("update workspace_settings set demo_seed_disabled = true, purged_reset_after_id = 0 where id = 1");
+        removeFilesAfterCommit(files);
+    }
+
+    private void removeFilesAfterCommit(Set<Path> files) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -594,10 +960,35 @@ public class BackupService {
     public record BackupData(int version, Instant exportedAt, List<CategoryData> categories, List<TaskData> tasks,
                              List<ProgressData> progressUpdates, List<AttachmentData> attachments, List<LinkData> links,
                              List<ActivityData> activity, List<IterationData> iterations, List<TimeLogData> timeLogs) {}
-    public record DeletedTaskSummary(Long id, String name) {}
+    public record DeletedTaskSummary(Long id, String name, LocalDateTime deletedAt, String category, String status) {
+        public String statusLabel() {
+            return status.isEmpty() ? "" : TaskStatus.valueOf(status).getLabel();
+        }
+    }
+    public record TrashOperation(String action, int count, LocalDateTime occurredAt) {}
+    public record TrashMetrics(int restoredLast30Days, int permanentlyDeleted) {}
+    public record DeletedTaskPreview(TaskData task, String category, String categoryColor, LocalDateTime deletedAt,
+                                     LocalDateTime lastCompleted, RetainedIteration currentIteration,
+                                     List<RetainedIteration> pastIterations) {}
+    public record RetainedIteration(int iterationNumber, LocalDateTime completedAt, String completionNote,
+                                    List<DeletedEvent> timeline, Map<Integer, RetainedWorkSessions> workSessions) {}
+    public record RetainedWorkSessions(List<TimeLogData> sessions, String total) {}
+    public record DeletedEvent(LocalDateTime time, String title, String icon, String tone, String detail,
+                               String notes, String reminder, TaskStatus status, Integer iteration,
+                               List<AttachmentData> files, List<LinkData> links) {}
+    public record TrashDownload(String name, InputStream stream) {}
     private record DeletedTask(TaskData task, CategoryData category, List<ProgressData> progress,
                                List<RetainedAttachment> attachments, List<LinkData> links, List<ActivityData> activity,
-                               List<IterationData> iterations, List<TimeLogData> timeLogs) {}
+                               List<IterationData> iterations, List<TimeLogData> timeLogs) {
+        private DeletedTask {
+            progress = progress == null ? List.of() : progress;
+            attachments = attachments == null ? List.of() : attachments;
+            links = links == null ? List.of() : links;
+            activity = activity == null ? List.of() : activity;
+            iterations = iterations == null ? List.of() : iterations;
+            timeLogs = timeLogs == null ? List.of() : timeLogs;
+        }
+    }
     private record RetainedAttachment(AttachmentData data, String storedName) {}
     public record IterationData(Long taskId, int number, LocalDateTime startedAt, LocalDateTime completedAt,
                                 String completionNote, LocalDateTime createdAt, LocalDateTime updatedAt) {
@@ -610,6 +1001,10 @@ public class BackupService {
                               String note, Map<LocalDate, Long> dailySeconds,
                               LocalDateTime createdAt, LocalDateTime updatedAt,
                               List<TimerInterval> timerIntervals) {
+        public String getFormattedDuration() {
+            return Task.formatSeconds(durationSeconds);
+        }
+
         static TimeLogData from(TaskTimeLog item) {
             return new TimeLogData(item.getTask().getId(), item.getStartedAt(), item.getEndedAt(), item.getDurationSeconds(),
                     item.getNote(), item.getDailySeconds(), item.getCreatedAt(), item.getUpdatedAt(), item.getTimerIntervals());

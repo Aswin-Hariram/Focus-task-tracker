@@ -9,14 +9,14 @@
   <div class="page-container" style="max-width: 48rem; margin: 3rem auto;">
     <section class="surface text-center p-5 shadow-sm rounded-3">
       <div class="d-inline-flex align-items-center justify-content-center bg-light rounded-circle mb-4" style="width: 5rem; height: 5rem;">
-        <svg style="width: 2.5rem; height: 2.5rem; color: #64748B;"><use th:href="@{/images/icons.svg#search}"/></svg>
+        <svg style="width: 2.5rem; height: 2.5rem; color: var(--color-muted);"><use th:href="@{/images/icons.svg#search}"/></svg>
       </div>
 
-      <div class="badge bg-light text-secondary border px-3 py-1 mb-3 fs-6 font-monospace">404 · Not Found</div>
+      <div class="badge bg-light text-secondary border px-3 py-1 mb-3 fs-6 tabular-nums">404 · Not Found</div>
 
-      <h1 class="page-title mb-2 fs-2">Page or Record Not Found</h1>
+      <h1 class="page-title mb-2">Page or Record Not Found</h1>
       
-      <p class="text-secondary mx-auto mb-4" style="max-width: 32rem; font-size: 0.95rem; line-height: 1.6;"
+      <p class="text-secondary mx-auto mb-4" style="max-width: 32rem; font-size: var(--text-base); line-height: 1.6;"
          th:text="${message != null and !message.isBlank() ? message : 'The page you requested could not be found. It may have been moved, renamed, or deleted.'}">
         The page you requested could not be found. It may have been moved, renamed, or deleted.
       </p>

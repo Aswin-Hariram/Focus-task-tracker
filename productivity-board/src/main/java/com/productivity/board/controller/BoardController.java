@@ -84,6 +84,15 @@ public class BoardController {
         model.addAttribute("selectedCategory", category);
         model.addAttribute("categories", categories.findActive());
         model.addAttribute("board", dayBoard);
+        Map<Long, String> rollbackStatusesByTask = new java.util.HashMap<>();
+        for (Task task : dayBoard.getOrDefault(TaskStatus.COMPLETED, List.of())) {
+            if (task.getId() != null && task.getStatus() == TaskStatus.COMPLETED) {
+                rollbackStatusesByTask.put(task.getId(), tasks.rollbackTargets(task.getId()).stream()
+                        .map(TaskStatus::name)
+                        .collect(java.util.stream.Collectors.joining(",")));
+            }
+        }
+        model.addAttribute("rollbackStatusesByTask", rollbackStatusesByTask);
         model.addAttribute("statuses", java.util.List.of(TaskStatus.YET_TO_START, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED));
         model.addAttribute("totalTasks", totalTasks);
         model.addAttribute("completedTasks", completedTasks);
@@ -110,14 +119,14 @@ public class BoardController {
             @RequestParam(required = false) Long before,
             @RequestParam(required = false) Long after,
             @RequestParam(required = false) CompletionTransition completionTransition) {
-        if (completionTransition == null) {
-            tasks.placeOnBoard(id, date, status, before, after);
-        } else {
-            try {
+        try {
+            if (completionTransition == null) {
+                tasks.placeOnBoard(id, date, status, before, after);
+            } else {
                 tasks.placeOnBoard(id, date, status, before, after, completionTransition);
-            } catch (IllegalArgumentException ex) {
-                return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
             }
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
         }
         return moved(id, status);
     }

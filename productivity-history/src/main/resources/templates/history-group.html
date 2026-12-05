@@ -45,12 +45,12 @@
                   <time th:datetime="${workLog.endedAt}"
                         th:text="${#temporals.format(workLog.endedAt, workLog.startedAt.toLocalDate().equals(workLog.endedAt.toLocalDate()) ? 'hh:mm a' : 'd MMM, hh:mm a')}">End</time>
                 </div>
-                <p th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</p>
               </div>
               <div class="timeline-work-aside history-timeline-session-actions">
                 <strong class="timeline-work-duration" th:text="${workLog.formattedDuration}">0s</strong>
                 <button th:replace="~{fragments/task-timeline :: editSessionButton(${item.taskId}, ${workLog}, ${sItem.count})}"></button>
               </div>
+              <p class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</p>
             </li>
           </ol>
           <div class="timeline-work-list" th:if="${item.sessions.isEmpty()}">
@@ -66,9 +66,9 @@
                   <span th:if="${item.sessionStartedAt != null}" aria-hidden="true">–</span>
                   <time th:datetime="${item.occurredAt}" th:text="${#temporals.format(item.occurredAt, 'hh:mm a')}">End</time>
                 </div>
-                <p th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}">Session note</p>
               </div>
               <strong class="timeline-work-duration" th:text="${item.sessionDuration != null ? item.sessionDuration : item.label}">0s</strong>
+              <p class="timeline-work-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}">Session note</p>
             </div>
           </div>
           <div class="history-timeline-footer">

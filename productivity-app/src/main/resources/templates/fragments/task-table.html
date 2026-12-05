@@ -17,7 +17,7 @@
     </tr>
     </thead>
     <tbody role="rowgroup">
-    <tr role="row" th:each="task : ${tasks}"
+    <tr role="row" th:each="task : ${tasks}" th:data-task-status="${task.status.name()}"
         th:attr="data-task-id=${selectedDate != null ? task.id : null},data-status=${selectedDate != null ? task.status.name() : null},data-planned-for-date=${selectedDate != null ? task.plannedDate == selectedDate : null}"
         th:with="percent=${task.status.name() == 'COMPLETED' ? 100 : (task.status.name() == 'IN_PROGRESS' ? 50 : 0)}">
       <td class="tasks-name" role="cell">
@@ -83,11 +83,11 @@
             <li class="dropdown-item-text small" th:if="${task.plannedDate != null}" th:text="|Planned ${#temporals.format(task.plannedDate, 'd MMM yyyy')}|"></li>
             <li><hr class="dropdown-divider"></li>
             <li>
-              <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-confirm="Permanently delete this task and all its files? This action cannot be undone.">
+              <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-trash-task data-confirm="Move this task to Trash? You can restore it from Trash.">
                 <input th:if="${selectedDate != null}" type="hidden" name="redirectUrl" th:value="${redirectUrl}">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">
                 <button class="dropdown-item text-danger" type="submit">
-                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg> Delete task
+                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg> Move to Trash
                 </button>
               </form>
             </li>

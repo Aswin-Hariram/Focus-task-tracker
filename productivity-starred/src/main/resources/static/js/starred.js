@@ -52,25 +52,13 @@
     applyFiltersAndSort();
   };
 
-  const updatePillCounts = () => {
-    const rows = getRows();
-    const counts = {
-      ALL: rows.length,
-      IN_PROGRESS: rows.filter(r => r.dataset.status === 'IN_PROGRESS').length,
-      COMPLETED: rows.filter(r => r.dataset.status === 'COMPLETED').length,
-      YET_TO_START: rows.filter(r => r.dataset.status === 'YET_TO_START').length,
-      BLOCKED: rows.filter(r => r.dataset.status === 'BLOCKED').length
-    };
-    const setCount = (id, count) => {
+  const decrementPillCount = (id) => {
       const el = document.getElementById(id);
-      if (el) el.textContent = `(${count})`;
-    };
-    setCount('pillCountAll', counts.ALL);
-    setCount('pillCountInProgress', counts.IN_PROGRESS);
-    setCount('pillCountCompleted', counts.COMPLETED);
-    setCount('pillCountYetToStart', counts.YET_TO_START);
-    setCount('pillCountBlocked', counts.BLOCKED);
+      if (!el) return;
+      const count = Number(el.textContent.replace(/[^\d]/g, ''));
+      el.textContent = `(${Math.max(0, count - 1)})`;
   };
+  const pendingUnstars = new Set();
 
   const compareItems = (a, b, mode) => {
     switch (mode) {
@@ -166,10 +154,12 @@
   };
 
   const handleUnstar = async (taskId) => {
-    if (!(await window.focusConfirmUnstar())) return;
-
-    const csrf = getCsrf();
+    if (pendingUnstars.has(taskId)) return;
+    pendingUnstars.add(taskId);
     try {
+      if (!(await window.focusConfirmUnstar())) return;
+
+      const csrf = getCsrf();
       const response = await fetch(`/starred/${taskId}/unstar`, {
         method: 'POST',
         headers: {
@@ -178,16 +168,34 @@
           [csrf.header]: csrf.token
         }
       });
-      if (!response.ok) return;
+      if (!response.ok) throw new Error(`Unstar request failed (${response.status})`);
+      const result = await response.json();
+      if (result.starred !== false) throw new Error('Unstar request did not update the task');
+
+      const taskRow = getRows().find((row) => row.dataset.taskId === String(taskId));
+      const removedStatus = taskRow?.dataset.status
+        || getCards().find((card) => card.dataset.taskId === String(taskId))?.dataset.status;
       document.querySelectorAll(`[data-task-id="${taskId}"]`).forEach((el) => {
         if (el.tagName === 'TR' || el.classList.contains('starred-card')) {
           el.remove();
         }
       });
-      updatePillCounts();
+      decrementPillCount('pillCountAll');
+      if (removedStatus) {
+        const statusCountId = {
+          IN_PROGRESS: 'pillCountInProgress',
+          COMPLETED: 'pillCountCompleted',
+          YET_TO_START: 'pillCountYetToStart',
+          BLOCKED: 'pillCountBlocked'
+        }[removedStatus];
+        if (statusCountId) decrementPillCount(statusCountId);
+      }
       applyFiltersAndSort();
     } catch (err) {
       console.error('Failed to unstar task:', err);
+      window.showToast?.('Could not remove this task from Starred. Please try again.', 'error');
+    } finally {
+      pendingUnstars.delete(taskId);
     }
   };
 

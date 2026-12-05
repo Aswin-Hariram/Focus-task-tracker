@@ -18,19 +18,32 @@
   }
 
   window.captureTimerNote = (timerForm, starting) => new Promise((resolve) => {
-    const dialog = document.getElementById('timerNoteModal');
-    const form = dialog?.querySelector('form');
-    const input = document.getElementById('timerNoteInput');
-    if (!form || !input || !window.bootstrap?.Modal) {
+    const dialog = document.getElementById('workSessionModal');
+    const form = document.getElementById('workSessionForm');
+    const times = document.getElementById('workSessionTimes');
+    const startedAt = document.getElementById('workSessionStartedAt');
+    const endedAt = document.getElementById('workSessionEndedAt');
+    const input = document.getElementById('workSessionNote');
+    const hint = document.getElementById('workSessionStopHint');
+    if (!dialog || !form || !input || !window.bootstrap?.Modal) {
       resolve(true);
       return;
     }
     const modal = bootstrap.Modal.getOrCreateInstance(dialog);
     const trigger = document.activeElement;
-    document.getElementById('timerNoteTitle').textContent = starting ? 'Start work session' : 'Stop work session';
-    document.getElementById('timerNoteSubmit').textContent = starting ? 'Start session' : 'Stop and save';
+    form.setAttribute('action', '');
+    if (times) times.hidden = true;
+    [startedAt, endedAt].forEach((field) => {
+      if (!field) return;
+      field.disabled = true;
+      field.required = false;
+      field.value = '';
+    });
+    if (hint) hint.hidden = starting;
+    document.getElementById('workSessionTitle').textContent = starting ? 'Start work session' : 'Stop work session';
+    document.getElementById('workSessionSubmit').textContent = starting ? 'Start session' : 'Stop and save';
     input.placeholder = starting ? 'What will you work on?' : 'What did you work on?';
-    input.value = '';
+    input.value = starting ? '' : (timerForm.dataset.sessionNote || '');
     let confirmed = false;
     const save = (event) => {
       event.preventDefault();
@@ -124,7 +137,7 @@
   const sidebarButton = document.querySelector('[data-sidebar-toggle]');
   if (sidebar && sidebarButton) {
     const root = document.documentElement;
-    const mobileSidebar = window.matchMedia('(max-width: 767.98px)');
+    const mobileSidebar = window.matchMedia('(max-width: 991.98px)');
     const sidebarPreference = 'focus-sidebar-collapsed';
     const isOpen = () => mobileSidebar.matches
       ? document.body.classList.contains('sidebar-open')
@@ -177,14 +190,7 @@
     syncSidebar();
   }
 
-  const currentSidebarLink = sidebar?.querySelector('a.active');
-  if (currentSidebarLink) {
-    currentSidebarLink.setAttribute('aria-current', 'page');
-    const indicator = document.createElement('span');
-    indicator.className = 'sidebar-active-indicator';
-    indicator.setAttribute('aria-hidden', 'true');
-    currentSidebarLink.append(indicator);
-  }
+  sidebar?.querySelector('a.active')?.setAttribute('aria-current', 'page');
 
   const csrfMeta = document.querySelector('meta[name="_csrf"]');
   const csrfToken = csrfMeta?.content;
@@ -388,6 +394,15 @@
         FilterMemory.remove('board_category');
       } else if (params.has('category')) {
         const cat = params.get('category');
+        const categorySelect = document.querySelector('.category-select');
+        const hasOption = !cat || !categorySelect || Array.from(categorySelect.options).some(opt => opt.value === cat.trim());
+        if (!hasOption) {
+          FilterMemory.remove('board_category');
+          params.delete('category');
+          const clean = params.toString();
+          window.location.replace('/board' + (clean ? '?' + clean : ''));
+          return;
+        }
         if (cat && cat.trim() !== '') {
           FilterMemory.set('board_category', cat.trim());
         } else {
@@ -396,6 +411,12 @@
       } else {
         const savedCat = FilterMemory.get('board_category');
         if (savedCat && savedCat.trim() !== '') {
+          const categorySelect = document.querySelector('.category-select');
+          const hasOption = !categorySelect || Array.from(categorySelect.options).some(opt => opt.value === savedCat.trim());
+          if (!hasOption) {
+            FilterMemory.remove('board_category');
+            return;
+          }
           params.set('category', savedCat.trim());
           window.location.replace('/board?' + params.toString());
           return;
@@ -569,6 +590,25 @@
   document.getElementById('taskPageSize')?.addEventListener('change', (event) => {
     event.target.form.requestSubmit();
   });
+
+  const tasksSearchForm = document.querySelector('.tasks-list-search');
+  const tasksSearchInput = tasksSearchForm?.querySelector('input[name="query"]');
+  const tasksFiltersForm = document.getElementById('tasksFiltersForm');
+  const tasksFiltersQuery = document.getElementById('tasksFiltersQuery');
+  if (tasksSearchForm && tasksSearchInput && tasksFiltersForm && tasksFiltersQuery) {
+    const syncTaskSearch = () => {
+      tasksFiltersQuery.value = tasksSearchInput.value;
+      tasksFiltersQuery.disabled = tasksSearchInput.value.trim() === '';
+    };
+    tasksSearchInput.addEventListener('input', syncTaskSearch);
+    tasksFiltersForm.addEventListener('submit', syncTaskSearch);
+    tasksSearchForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      syncTaskSearch();
+      tasksFiltersForm.requestSubmit();
+    });
+    syncTaskSearch();
+  }
 
   initTasksFilterMemory();
   initBoardFilterMemory();
@@ -781,6 +821,65 @@
     plannedDate.addEventListener('change', () => {
       deadline.min = plannedDate.value;
     });
+
+    const categorySelect = taskEditor.querySelector('#categoryId');
+    const categoryModal = document.getElementById('createCategoryModal');
+    const categoryForm = document.getElementById('createCategoryForm');
+    if (categorySelect && categoryModal && categoryForm && window.bootstrap?.Modal) {
+      const categoryName = categoryForm.querySelector('#quickCategoryName');
+      const categoryColor = categoryForm.querySelector('#quickCategoryColor');
+      const categoryError = categoryForm.querySelector('#quickCategoryError');
+      const categorySubmit = categoryForm.querySelector('#quickCategorySubmit');
+      const modal = bootstrap.Modal.getOrCreateInstance(categoryModal);
+
+      categoryModal.addEventListener('shown.bs.modal', () => categoryName.focus());
+      categoryModal.addEventListener('hidden.bs.modal', () => {
+        categoryForm.reset();
+        categoryColor.value = '#2563EB';
+        categoryColor.dispatchEvent(new Event('input', { bubbles: true }));
+        categoryError.hidden = true;
+        categoryError.textContent = '';
+        categoryName.classList.remove('is-invalid');
+      });
+      categoryForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        categoryError.hidden = true;
+        categoryName.classList.remove('is-invalid');
+        categorySubmit.disabled = true;
+
+        try {
+          const selectedIcon = categoryForm.querySelector('input[name="icon"]:checked')?.value || null;
+          const response = await fetch(categorySelect.dataset.quickCreateUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+              'X-CSRF-TOKEN': getCsrfToken()
+            },
+            body: JSON.stringify({ name: categoryName.value, color: categoryColor.value, icon: selectedIcon })
+          });
+          const data = await response.json().catch(() => null);
+          if (!response.ok || !data?.id) {
+            throw new Error(data?.error || 'Could not create the category. Please try again.');
+          }
+
+          const option = new Option(data.name, data.id, true, true);
+          categorySelect.add(option);
+          categorySelect.value = String(data.id);
+          categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+          modal.hide();
+          window.showToast?.(`Category "${data.name}" created`, 'success');
+        } catch (error) {
+          categoryError.textContent = error.message || 'Could not create the category. Please try again.';
+          categoryError.hidden = false;
+          categoryName.classList.add('is-invalid');
+          categoryName.focus();
+        } finally {
+          categorySubmit.disabled = false;
+        }
+      });
+    }
   }
 
 
@@ -1019,7 +1118,7 @@
             <svg class="btn-icon me-2 text-primary" style="width:1rem;height:1rem;flex-shrink:0;"><use href="/images/icons.svg#file-text"/></svg>
             <span class="text-truncate fw-medium text-body"></span>
           </div>
-          <span class="badge bg-light text-secondary border font-monospace ms-auto" style="flex-shrink:0;">${formatFileSize(file.size)}</span>
+          <span class="badge bg-light text-secondary border tabular-nums ms-auto" style="flex-shrink:0;">${formatFileSize(file.size)}</span>
         `;
         li.querySelector('.text-truncate.fw-medium').textContent = file.name;
         addSelectedPreview(file, li.lastElementChild);
@@ -1336,6 +1435,7 @@
 
   // Automatically convert any server-rendered flash messages into sleek popups
   document.querySelectorAll('.flash-stack .alert').forEach((alert) => {
+    if (alert.querySelector('[data-trash-undo-restore]')) return;
     const text = alert.querySelector('span')?.textContent?.trim() || alert.textContent.trim();
     const isError = alert.classList.contains('alert-danger');
     const deletedTaskId = alert.dataset.deletedTaskId;
@@ -1345,7 +1445,7 @@
     if (text) {
       if (deletedTaskId) {
         const taskLabel = deletedTaskName ? `Task "${deletedTaskName}"` : 'Task';
-        window.showToast(`${taskLabel} deleted`, 'success', {
+        window.showToast(`${taskLabel} moved to Trash`, 'success', {
           actionText: 'Undo',
           duration: 7000,
           onAction: async () => {
@@ -1389,6 +1489,7 @@
   });
 
   // Enterprise Accessible Confirmation Dialog (Delete & Modify)
+  let confirmationOpen = false;
   window.focusConfirm = function({ title, message, proceedLabel = 'Proceed', isDestructive = true, variant }) {
     return new Promise((resolve) => {
       const modalEl = document.getElementById('focusConfirmModal');
@@ -1397,6 +1498,11 @@
         return;
       }
 
+      if (confirmationOpen) {
+        resolve(false);
+        return;
+      }
+      confirmationOpen = true;
       const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
       const trigger = document.activeElement;
       const isUnstar = variant === 'unstar';
@@ -1410,6 +1516,7 @@
       if (titleEl) titleEl.textContent = title || (isDestructive ? 'Delete Confirmation' : 'Confirm Modification');
       if (msgEl) msgEl.textContent = message || 'Are you sure you want to proceed?';
       if (proceedBtn) {
+        proceedBtn.disabled = true;
         proceedBtn.textContent = proceedLabel;
         proceedBtn.className = isDestructive ? 'btn btn-danger btn-sm px-3' : 'btn btn-primary btn-sm px-3';
       }
@@ -1448,22 +1555,23 @@
       const handleProceed = () => {
         confirmed = true;
         modal.hide();
-        resolve(true);
       };
 
       const handleHidden = () => {
         proceedBtn?.removeEventListener('click', handleProceed);
         modalEl.removeEventListener('hidden.bs.modal', handleHidden);
-        if (!confirmed) {
-          trigger?.focus();
-          resolve(false);
-        }
+        confirmationOpen = false;
+        if (!confirmed) trigger?.focus();
+        resolve(confirmed);
       };
 
       proceedBtn?.addEventListener('click', handleProceed, { once: true });
       modalEl.addEventListener('hidden.bs.modal', handleHidden, { once: true });
 
-      modalEl.addEventListener('shown.bs.modal', () => cancelBtn?.focus(), { once: true });
+      modalEl.addEventListener('shown.bs.modal', () => {
+        if (proceedBtn) proceedBtn.disabled = false;
+        cancelBtn?.focus();
+      }, { once: true });
       modal.show();
     });
   };
@@ -1478,15 +1586,76 @@
 
   document.addEventListener('submit', async (event) => {
     const form = event.target;
+    if (event.defaultPrevented) return;
+
+    const statusConfirmForm = !form.dataset.statusConfirmed && form.matches('[data-status-confirm="true"]');
+    if (statusConfirmForm) {
+      const statusField = form.elements.namedItem('status');
+      const originalStatus = form.dataset.originalStatus;
+      if (statusField && statusField.value && statusField.value !== originalStatus) {
+        event.preventDefault();
+        const taskNameField = form.elements.namedItem('name');
+        const taskName = taskNameField?.value?.trim() || 'this task';
+        const newStatus = statusField.options[statusField.selectedIndex]?.text || statusField.value;
+        const confirmed = await window.focusConfirm({
+          title: 'Change task status?',
+          message: `Change ${taskName} from ${originalStatus.replaceAll('_', ' ').toLowerCase()} to ${newStatus}? Supporting notes and materials in this form will be saved.`,
+          proceedLabel: `Change to ${newStatus}`,
+          isDestructive: false
+        });
+        if (!confirmed) return;
+        form.dataset.confirmed = 'true';
+        form.dataset.statusConfirmed = 'true';
+        form.requestSubmit();
+        return;
+      }
+    }
+
+    const directStatusForm = form.matches('[data-overdue-completion]')
+      || (!form.dataset.statusConfirmed && form.action.match(/\/tasks\/\d+\/status(?:$|\?)/));
+    if (directStatusForm && window.promptProgressUpdate) {
+      event.preventDefault();
+      const actionMatch = form.action.match(/\/tasks\/(\d+)\/status/);
+      const statusField = form.elements.namedItem('status');
+      const taskId = actionMatch?.[1];
+      const targetStatus = statusField?.value || 'COMPLETED';
+      const row = form.closest('tr');
+      const taskName = row?.querySelector('.overdue-task-name, .task-name, .tasks-name')?.textContent?.trim()
+        || 'this task';
+      window.promptProgressUpdate({
+        taskId,
+        taskName,
+        moveStatus: targetStatus,
+        redirectUrl: form.elements.namedItem('redirectUrl')?.value || window.location.pathname,
+        opener: form.querySelector('button[type="submit"]'),
+        onComplete: async (body) => {
+          if (!body.get('_csrf')) {
+            const csrf = form.elements.namedItem('_csrf')?.value;
+            if (csrf) body.set('_csrf', csrf);
+          }
+          body.set('keepCurrentStatus', 'true');
+          const response = await window.sendFocusUpload(`/tasks/${taskId}/progress`, body);
+          if (!response.ok) {
+            showToast('Could not change the task status. Please try again.', 'error');
+            return;
+          }
+          window.location.href = form.elements.namedItem('redirectUrl')?.value || `/tasks/${taskId}`;
+        },
+        onCancel: () => form.querySelector('button[type="submit"]')?.focus()
+      });
+      return;
+    }
+
     if (!form.matches('[data-confirm]') || form.dataset.confirmed === 'true') return;
     event.preventDefault();
     const message = form.dataset.confirm;
     const lower = message.toLowerCase();
-    const isDel = lower.includes('delete') || lower.includes('permanently') || lower.includes('remove');
+    const movingToTrash = form.hasAttribute('data-trash-task');
+    const isDel = movingToTrash || lower.includes('delete') || lower.includes('permanently') || lower.includes('remove');
     const isMod = lower.includes('modify') || lower.includes('save') || lower.includes('changes') || lower.includes('update') || lower.includes('edit');
 
-    let title = isDel ? 'Confirm Delete' : (isMod ? 'Confirm Modification' : 'Confirm Action');
-    const proceedLabel = isDel ? 'Delete' : (isMod ? 'Save changes' : 'Proceed');
+    const title = movingToTrash ? 'Move to Trash?' : isDel ? 'Confirm Delete' : (isMod ? 'Confirm Modification' : 'Confirm Action');
+    const proceedLabel = movingToTrash ? 'Move to Trash' : isDel ? 'Delete' : (isMod ? 'Save changes' : 'Proceed');
     let isDestructive = isDel || lower.includes('replace') || lower.includes('restore');
 
     const confirmed = form.dataset.confirmVariant === 'unstar'
@@ -1516,14 +1685,33 @@
             body: formData.toString()
           });
 
-          if (!res.ok) throw new Error('Delete failed');
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data?.success) throw new Error(data?.message || 'Could not delete the task.');
 
-          row.style.transition = 'opacity 180ms ease, transform 180ms ease';
-          row.style.opacity = '0';
-          row.style.transform = 'scaleY(0.8)';
-          setTimeout(() => { row.style.display = 'none'; }, 180);
+          window.syncGlobalTimer?.();
+          const tabs = row.closest('main')?.querySelector('.workspace-status-tabs');
+          for (const count of tabs?.querySelectorAll('[data-task-count]') || []) {
+            if (count.dataset.taskCount === 'ALL' || count.dataset.taskCount === row.dataset.taskStatus) {
+              count.textContent = Math.max(0, Number(count.textContent) - 1);
+            }
+          }
+          if (row.contains(document.activeElement)) {
+            const nearbyRow = row.nextElementSibling || row.previousElementSibling;
+            nearbyRow?.querySelector('.tasks-name a, .task-title-link')?.focus();
+          }
+          row.inert = true;
+          const hideRow = () => { row.hidden = true; };
+          if (row.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            const motion = getComputedStyle(row);
+            const duration = Number.parseFloat(motion.getPropertyValue('--motion-fast')) || 150;
+            const easing = motion.getPropertyValue('--ease-exit').trim() || 'ease-out';
+            row.animate([{ opacity: 1 }, { opacity: 0 }], { duration, easing })
+              .finished.then(hideRow, hideRow);
+          } else {
+            hideRow();
+          }
 
-          window.showToast(`Task "${taskName}" deleted`, 'success', {
+          window.showToast(`Task "${taskName}" moved to Trash`, 'success', {
             actionText: 'Undo',
             duration: 7000,
             onAction: async () => {
@@ -1559,7 +1747,9 @@
           });
           return;
         } catch (err) {
-          console.error('Delete task failed:', err);
+          delete form.dataset.confirmed;
+          window.showToast(err.message || 'Could not delete the task.', 'error');
+          return;
         }
       }
       if (form.requestSubmit) {
@@ -1600,7 +1790,7 @@
 
   document.addEventListener('submit', (event) => {
     const form = event.target;
-    if (!(form instanceof HTMLFormElement)) return;
+    if (!(form instanceof HTMLFormElement) || form.method === 'dialog') return;
     if (event.defaultPrevented) return;
     if (form.classList.contains('is-submitting')) {
       event.preventDefault();
@@ -1641,7 +1831,9 @@
 
     const stored = localStorage.getItem(THEME_KEY) || 'auto';
     document.querySelectorAll('[data-theme-set]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.themeSet === stored);
+      const selected = btn.dataset.themeSet === stored;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
     });
   };
 
@@ -1949,60 +2141,216 @@
     queueMicrotask(() => event.target.querySelectorAll('[data-draft-url]').forEach(updateDraftUrl));
   });
 
-  // Dynamic Links Helper for Modals and Forms
-  const setupDynamicLinks = (containerId, addBtnId, hideEmpty = false) => {
+  // Single-link composer helper: adds links one by one and turns each into a row item on confirm.
+  const setupOneByOneLinks = ({ containerId, addBtnId, listId, templateId, hideAddWhenComposing = false, onSync }) => {
     const container = document.getElementById(containerId);
     const addBtn = document.getElementById(addBtnId);
-    if (!container || !addBtn) return;
+    const list = document.getElementById(listId);
+    const template = document.getElementById(templateId);
+    if (!container || !addBtn || !list || !template) return null;
 
-    const updateRemoveButtons = () => {
-      const rows = container.querySelectorAll('.link-row');
-      rows.forEach((row) => {
-        const removeBtn = row.querySelector('.remove-link-btn');
-        if (removeBtn) {
-          removeBtn.style.display = rows.length > 1 ? 'inline-block' : 'none';
-        }
-      });
+    const rows = Array.from(container.querySelectorAll('.link-row'));
+    const composer = rows[0];
+    if (!composer) return null;
+    const urlInput = composer.querySelector('[name="linkUrls"]');
+    const labelInput = composer.querySelector('[name="linkLabels"]');
+    const confirmBtn = composer.querySelector('.confirm-link-btn');
+    const cancelBtn = composer.querySelector('.remove-link-btn');
+    if (!urlInput || !labelInput || !confirmBtn || !cancelBtn) return null;
+
+    const syncUi = () => {
+      list.hidden = list.children.length === 0;
+      onSync?.(list);
     };
 
-    if (hideEmpty) {
-      container.hidden = !Array.from(container.querySelectorAll('input')).some((input) => input.value);
-    }
+    const setComposing = (open) => {
+      container.hidden = !open;
+      urlInput.disabled = !open;
+      labelInput.disabled = !open;
+      if (hideAddWhenComposing) {
+        addBtn.hidden = open;
+      } else {
+        addBtn.disabled = open;
+      }
+    };
 
-    addBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      const firstRow = container.querySelector('.link-row');
-      if (!firstRow) return;
-      if (hideEmpty && container.hidden) {
-        container.hidden = false;
-        firstRow.querySelector('input')?.focus();
+    const clearComposer = () => {
+      urlInput.value = '';
+      labelInput.value = '';
+      urlInput.setCustomValidity('');
+      labelInput.setCustomValidity('');
+      const draftGroup = urlInput.closest('[data-draft-url]');
+      if (draftGroup) updateDraftUrl(draftGroup);
+    };
+
+    const appendCommittedRow = (rawUrl, rawLabel) => {
+      const parsed = parseReferenceUrl(rawUrl);
+      if (!parsed) return false;
+      const trimmedUrl = rawUrl.trim();
+      const trimmedLabel = (rawLabel || '').trim();
+      if (trimmedUrl.length > 1000 || trimmedLabel.length > 120) return false;
+
+      const displayLabel = trimmedLabel || parsed.hostname;
+      const fragment = template.content.cloneNode(true);
+      const card = fragment.querySelector('[data-draft-link]');
+      if (!card) return false;
+
+      const title = card.querySelector('strong');
+      const subtitle = card.querySelector('small');
+      if (title) title.textContent = displayLabel;
+      if (subtitle) subtitle.textContent = trimmedUrl;
+
+      const openLink = card.querySelector('a');
+      if (openLink) {
+        openLink.href = parsed.href;
+        openLink.setAttribute('aria-label', `Open ${displayLabel} in a new tab`);
+      }
+
+      const removeBtn = card.querySelector('button');
+      if (removeBtn) {
+        removeBtn.setAttribute('aria-label', `Remove ${displayLabel}`);
+        removeBtn.addEventListener('click', () => {
+          const draftItems = Array.from(list.querySelectorAll('[data-draft-link]'));
+          const idx = draftItems.indexOf(card);
+          card.remove();
+          syncUi();
+          const remaining = list.querySelectorAll('[data-draft-link] button');
+          const nextTarget = remaining[Math.min(idx, remaining.length - 1)] || (!addBtn.hidden && !addBtn.disabled ? addBtn : urlInput);
+          nextTarget?.focus();
+        });
+      }
+
+      const hiddenUrl = document.createElement('input');
+      hiddenUrl.type = 'hidden';
+      hiddenUrl.name = 'linkUrls';
+      hiddenUrl.value = trimmedUrl;
+      const hiddenLabel = document.createElement('input');
+      hiddenLabel.type = 'hidden';
+      hiddenLabel.name = 'linkLabels';
+      hiddenLabel.value = trimmedLabel;
+      card.append(hiddenUrl, hiddenLabel);
+
+      list.appendChild(card);
+      return true;
+    };
+
+    const commitComposer = () => {
+      urlInput.setCustomValidity('');
+      labelInput.setCustomValidity('');
+      const trimmedUrl = urlInput.value.trim();
+      const trimmedLabel = labelInput.value.trim();
+      const parsed = parseReferenceUrl(trimmedUrl);
+
+      if (!trimmedUrl) {
+        urlInput.setCustomValidity('Enter a URL');
+        urlInput.reportValidity();
+        urlInput.focus();
+        return false;
+      }
+      if (!parsed) {
+        urlInput.setCustomValidity('Enter a valid URL starting with http:// or https://');
+        urlInput.reportValidity();
+        urlInput.focus();
+        return false;
+      }
+      if (trimmedUrl.length > 1000) {
+        urlInput.setCustomValidity('URL must be 1,000 characters or fewer');
+        urlInput.reportValidity();
+        urlInput.focus();
+        return false;
+      }
+      if (trimmedLabel.length > 120) {
+        labelInput.setCustomValidity('Link label must be 120 characters or fewer');
+        labelInput.reportValidity();
+        labelInput.focus();
+        return false;
+      }
+
+      appendCommittedRow(trimmedUrl, trimmedLabel);
+      clearComposer();
+      setComposing(false);
+      syncUi();
+      addBtn.focus();
+      return true;
+    };
+
+    let pendingInvalid = null;
+    rows.forEach((row) => {
+      const rowUrl = row.querySelector('[name="linkUrls"]')?.value || '';
+      const rowLabel = row.querySelector('[name="linkLabels"]')?.value || '';
+      if (!appendCommittedRow(rowUrl, rowLabel) && !pendingInvalid && (rowUrl.trim() || rowLabel.trim())) {
+        pendingInvalid = { url: rowUrl, label: rowLabel };
+      }
+      if (row !== composer) row.remove();
+    });
+
+    if (pendingInvalid) {
+      urlInput.value = pendingInvalid.url;
+      labelInput.value = pendingInvalid.label;
+      const draftGroup = urlInput.closest('[data-draft-url]');
+      if (draftGroup) updateDraftUrl(draftGroup);
+      setComposing(true);
+    } else {
+      clearComposer();
+      setComposing(false);
+    }
+    syncUi();
+
+    urlInput.addEventListener('input', () => urlInput.setCustomValidity(''));
+    labelInput.addEventListener('input', () => labelInput.setCustomValidity(''));
+
+    [urlInput, labelInput].forEach((input) => {
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          commitComposer();
+        }
+      });
+    });
+
+    addBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      if (!container.hidden) {
+        urlInput.focus();
         return;
       }
-      const clone = firstRow.cloneNode(true);
-      clone.querySelectorAll('input').forEach((input) => (input.value = ''));
-      clone.querySelectorAll('[data-draft-url]').forEach(updateDraftUrl);
-      container.appendChild(clone);
-      updateRemoveButtons();
-      clone.querySelector('input')?.focus();
+      clearComposer();
+      setComposing(true);
+      urlInput.focus();
     });
 
-    container.addEventListener('click', (e) => {
-      if (e.target.closest('.remove-link-btn')) {
-        e.preventDefault();
-        const row = e.target.closest('.link-row');
-        const rows = container.querySelectorAll('.link-row');
-        if (rows.length > 1) {
-          row.remove();
-          updateRemoveButtons();
-        }
+    confirmBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      commitComposer();
+    });
+
+    cancelBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      clearComposer();
+      setComposing(false);
+      syncUi();
+      addBtn.focus();
+    });
+
+    return {
+      reset() {
+        list.querySelectorAll('[data-draft-link]').forEach((card) => card.remove());
+        clearComposer();
+        setComposing(false);
+        syncUi();
       }
-    });
-
-    updateRemoveButtons();
+    };
   };
 
-  setupDynamicLinks('modalLinksContainer', 'modalAddLinkBtn');
-  setupDynamicLinks('progressModalLinksContainer', 'progressModalAddLinkBtn', true);
+  let updateProgressMaterialCounts = () => {};
+  const progressLinkComposer = setupOneByOneLinks({
+    containerId: 'progressModalLinksContainer',
+    addBtnId: 'progressModalAddLinkBtn',
+    listId: 'progressModalDraftLinks',
+    templateId: 'progressModalDraftLinkRow',
+    onSync: () => updateProgressMaterialCounts()
+  });
 
   const progressMaterials = document.getElementById('progressUpdateForm');
   if (progressMaterials) {
@@ -2012,72 +2360,93 @@
     const savedFiles = document.querySelector('#progressModalExistingFiles [data-existing-items]');
     const savedLinks = document.querySelector('#progressModalExistingLinks [data-existing-items]');
     const draftLinks = document.getElementById('progressModalLinksContainer');
-    const updateMaterialCounts = () => {
+    const committedLinks = document.getElementById('progressModalDraftLinks');
+    updateProgressMaterialCounts = () => {
       const totalFiles = files.files.length + savedFiles.querySelectorAll('[data-remove]:not(:checked)').length;
-      const totalLinks = Array.from(draftLinks.querySelectorAll('[name="linkUrls"]'))
-        .filter((input) => parseReferenceUrl(input.value)).length
+      const totalLinks = (committedLinks ? committedLinks.querySelectorAll('[data-draft-link]').length : 0)
+        + Array.from(draftLinks.querySelectorAll('[name="linkUrls"]:not(:disabled)'))
+          .filter((input) => parseReferenceUrl(input.value)).length
         + savedLinks.querySelectorAll('[data-remove]:not(:checked)').length;
       fileCount.textContent = totalFiles ? ` (${totalFiles})` : '';
       linkCount.textContent = totalLinks ? ` (${totalLinks})` : '';
     };
-    const observer = new MutationObserver(updateMaterialCounts);
-    [files.closest('[data-supporting-files]').querySelector('ul'), savedFiles, savedLinks, draftLinks]
+    const observer = new MutationObserver(updateProgressMaterialCounts);
+    [files.closest('[data-supporting-files]').querySelector('ul'), savedFiles, savedLinks, draftLinks, committedLinks]
+      .filter(Boolean)
       .forEach((list) => observer.observe(list, { childList: true, subtree: true }));
-    progressMaterials.addEventListener('input', updateMaterialCounts);
+    progressMaterials.addEventListener('input', updateProgressMaterialCounts);
     progressMaterials.addEventListener('click', (event) => {
-      if (event.target.closest('[data-remove-toggle]')) updateMaterialCounts();
+      if (event.target.closest('[data-remove-toggle]')) updateProgressMaterialCounts();
     });
+    updateProgressMaterialCounts();
   }
-  setupDynamicLinks('detailProgressLinksContainer', 'detailProgressAddLinkBtn', true);
-  setupDynamicLinks('taskEditorLinkRows', 'taskEditorAddLink', true);
 
-  const taskLinkRows = document.getElementById('taskEditorLinkRows');
   const taskLinkCards = document.getElementById('taskEditorLinkCards');
-  if (taskLinkRows && taskLinkCards) {
-    const divider = document.getElementById('taskEditorLinkDivider');
-    const template = document.getElementById('taskEditorDraftLinkCard');
+  const taskLinkDivider = document.getElementById('taskEditorLinkDivider');
+  setupOneByOneLinks({
+    containerId: 'taskEditorLinkRows',
+    addBtnId: 'taskEditorAddLink',
+    listId: 'taskEditorLinkCards',
+    templateId: 'taskEditorDraftLinkCard',
+    hideAddWhenComposing: true,
+    onSync: (list) => {
+      if (taskLinkDivider) taskLinkDivider.hidden = list.hidden;
+    }
+  });
 
-    const renderLinkCards = () => {
-      taskLinkCards.querySelectorAll('[data-draft-link]').forEach((card) => card.remove());
-      taskLinkRows.querySelectorAll('.link-row').forEach((row) => {
-        const urlInput = row.querySelector('[name="linkUrls"]');
-        const labelInput = row.querySelector('[name="linkLabels"]');
-        const url = parseReferenceUrl(urlInput.value);
-        if (!url) return;
+  if (taskLinkCards) {
 
-        const label = labelInput.value.trim() || url.hostname;
-        const card = template.content.cloneNode(true);
-        card.querySelector('strong').textContent = label;
-        card.querySelector('small').textContent = urlInput.value.trim();
-        const open = card.querySelector('a');
-        open.href = url.href;
-        open.setAttribute('aria-label', `Open ${label} in a new tab`);
-        const remove = card.querySelector('button');
-        remove.setAttribute('aria-label', `Remove ${label}`);
-        remove.addEventListener('click', () => {
-          if (taskLinkRows.querySelectorAll('.link-row').length > 1) {
-            row.querySelector('.remove-link-btn').click();
+    taskLinkCards.querySelectorAll('[data-saved-link-id]').forEach((item) => {
+      const editBtn = item.querySelector('[data-edit-link]');
+      const fields = item.querySelector('[data-link-edit-fields]');
+      const urlInput = item.querySelector('[data-existing-link-url]');
+      const labelInput = item.querySelector('[data-existing-link-label]');
+      const openLink = item.querySelector('[data-saved-link-open]');
+      const removeBox = item.querySelector('input[name="removeLinkIds"]');
+      const titleEl = item.querySelector('.task-editor-item-info strong');
+      const urlEl = item.querySelector('.task-editor-item-info small');
+      if (!editBtn || !fields || !urlInput || !labelInput) return;
+
+      const syncSavedLink = () => {
+        const parsed = parseReferenceUrl(urlInput.value);
+        const trimmedUrl = urlInput.value.trim();
+        const label = labelInput.value.trim() || (parsed ? parsed.hostname : '') || trimmedUrl || 'Reference link';
+        if (titleEl) titleEl.textContent = label;
+        if (urlEl) urlEl.textContent = trimmedUrl;
+        editBtn.setAttribute('aria-label', `Edit ${label}`);
+        if (openLink) {
+          openLink.hidden = !parsed;
+          if (parsed) {
+            openLink.href = parsed.href;
+            openLink.setAttribute('aria-label', `Open ${label} in a new tab`);
           } else {
-            urlInput.value = '';
-            labelInput.value = '';
-            updateDraftUrl(urlInput.closest('[data-draft-url]'));
-            renderLinkCards();
+            openLink.removeAttribute('href');
           }
-          const focusTarget = taskLinkCards.querySelector('[data-draft-link] button') ||
-            document.querySelector('[data-material-tab="links"]');
-          focusTarget?.focus();
-        });
-        taskLinkCards.appendChild(card);
-      });
-      taskLinkCards.hidden = taskLinkCards.children.length === 0;
-      divider.hidden = taskLinkCards.hidden;
-    };
+        }
+      };
 
-    taskLinkRows.addEventListener('input', renderLinkCards);
-    taskLinkRows.addEventListener('click', (event) => {
-      if (event.target.closest('.remove-link-btn')) renderLinkCards();
+      const setFieldsVisible = (show) => {
+        fields.hidden = !show;
+        editBtn.setAttribute('aria-expanded', String(show));
+      };
+
+      editBtn.addEventListener('click', () => {
+        const show = fields.hidden;
+        setFieldsVisible(show);
+        if (show) urlInput.focus();
+      });
+      urlInput.addEventListener('input', syncSavedLink);
+      labelInput.addEventListener('input', syncSavedLink);
+      urlInput.addEventListener('invalid', () => setFieldsVisible(true));
+      removeBox?.addEventListener('change', () => {
+        const removed = removeBox.checked;
+        urlInput.disabled = removed;
+        labelInput.disabled = removed;
+        editBtn.disabled = removed;
+        if (removed) setFieldsVisible(false);
+      });
+      syncSavedLink();
     });
-    renderLinkCards();
   }
 
 
@@ -2111,7 +2480,41 @@
   });
 
   // Global Task Progress Update Modal Helper
-  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardStatus, chooseStatus = false, opener, onComplete, onCancel }) {
+  document.getElementById('timelineDeleteDialog')?.addEventListener('keydown', event => {
+    if (event.key === 'Escape') event.stopPropagation();
+  });
+
+  async function chooseTimelineResources(milestone, parent) {
+    const dialog = document.getElementById('timelineDeleteDialog');
+    if (!dialog || dialog.open) return '';
+    const originalParent = dialog.parentElement;
+    if (parent) parent.append(dialog);
+    dialog.querySelector('h2').textContent = milestone ? 'Remove the note and keep the milestone?' : 'Delete this update?';
+    dialog.returnValue = '';
+    const closed = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+    dialog.showModal();
+    await closed;
+    if (parent) originalParent.append(dialog);
+    return dialog.returnValue;
+  }
+
+  function submitTimelineDeletion(form, disposition) {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'resourceDisposition';
+    input.value = disposition;
+    form.append(input);
+    form.requestSubmit();
+  }
+
+  document.addEventListener('click', async event => {
+    const form = event.target.closest('[data-choose-resource-action]')?.closest('[data-timeline-delete]');
+    if (!form) return;
+    const choice = await chooseTimelineResources(form.dataset.milestone === 'true');
+    if (choice) submitTimelineDeletion(form, choice);
+  });
+
+  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardStatus, rollbackStatuses, chooseStatus = false, opener, onComplete, onCancel }) {
     const modalEl = document.getElementById('progressUpdateModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       if (onComplete) onComplete(new FormData());
@@ -2168,12 +2571,10 @@
       if (resolvedDeleteUrl) {
         deleteBtn.hidden = false;
         deleteBtn.querySelector('[data-progress-delete-label]').textContent = milestone ? 'Remove note' : 'Delete update';
-        deleteBtn.onclick = (e) => {
+        deleteBtn.onclick = async (e) => {
           e.preventDefault();
-          const message = milestone
-            ? 'Remove the note, attachments, and links? The task milestone stays on the timeline.'
-            : 'Permanently delete this progress update, its attachments, and links?';
-          if (confirm(message)) {
+          const choice = await chooseTimelineResources(milestone, modalEl);
+          if (choice) {
             modal.hide();
             const deleteForm = document.createElement('form');
             deleteForm.method = 'POST';
@@ -2194,7 +2595,7 @@
               deleteForm.appendChild(returnInput);
             }
             document.body.appendChild(deleteForm);
-            deleteForm.submit();
+            submitTimelineDeletion(deleteForm, choice);
           }
         };
       } else {
@@ -2364,6 +2765,39 @@
     [artwork, intro, summary, document.getElementById('boardStatusWave'), document.getElementById('boardStatusClose')]
       .forEach(element => { element.hidden = !boardStatus; });
     options.hidden = options.disabled = !(boardStatus === 'COMPLETED' && status && status !== boardStatus);
+    const removeCompletionRadio = options.querySelector('input[value="REMOVE_COMPLETION"]');
+    const reopenCompletionRadio = options.querySelector('input[value="REOPEN"]');
+    if (removeCompletionRadio) {
+      const removeHint = removeCompletionRadio.closest('.board-status-option')?.querySelector('small');
+      if (removeHint && !removeHint.dataset.defaultText) {
+        removeHint.dataset.defaultText = removeHint.textContent;
+      }
+      const allowedRollbacks = Array.isArray(rollbackStatuses)
+        ? rollbackStatuses
+        : (typeof rollbackStatuses === 'string' ? rollbackStatuses.split(',').filter(Boolean) : null);
+      const canRemoveCompletion = !options.hidden && (!allowedRollbacks || allowedRollbacks.includes(status));
+      removeCompletionRadio.disabled = !canRemoveCompletion;
+      removeCompletionRadio.closest('.board-status-option')?.classList.toggle('opacity-50', !canRemoveCompletion);
+      if (reopenCompletionRadio) {
+        reopenCompletionRadio.checked = !options.hidden;
+      }
+      if (removeHint) {
+        removeHint.textContent = canRemoveCompletion || options.hidden
+          ? (removeHint.dataset.defaultText || removeHint.textContent)
+          : `Unavailable: this task has no recorded history for ${boardLabels[status] || status}.`;
+      }
+    }
+    const completionActionLabel = () => {
+      if (options.hidden || !status) return;
+      const selectedTransition = options.querySelector('input[name="completionTransition"]:checked')?.value;
+      const statusLabel = boardLabels[status] || status;
+      document.getElementById('progressModalSubmitLabel').textContent = selectedTransition === 'REMOVE_COMPLETION'
+        ? `Move back to ${statusLabel}`
+        : selectedTransition === 'REOPEN' ? `Start new iteration in ${statusLabel}` : `Choose how to move to ${statusLabel}`;
+    };
+    options.querySelectorAll('input[name="completionTransition"]').forEach((input) => {
+      input.addEventListener('change', completionActionLabel);
+    });
     const refreshBoardDate = () => {
       document.getElementById('boardStatusDate').textContent = recordedAtInput.value.replace('T', ' ') || 'Not set';
     };
@@ -2408,27 +2842,15 @@
     };
     const updateChosenStatus = () => renderStatus(statusChoice.value);
     renderStatus(status);
+    completionActionLabel();
     if (chooseStatus) statusChoice.addEventListener('change', updateChosenStatus);
     const clearDescriptionValidity = () => {
       if (descInput.value.length <= descInput.maxLength) descInput.setCustomValidity('');
     };
     descInput.addEventListener('input', clearDescriptionValidity);
 
-    const linksContainer = document.getElementById('progressModalLinksContainer');
-    if (linksContainer) {
-      linksContainer.hidden = true;
-      const rows = linksContainer.querySelectorAll('.link-row');
-      for (let i = 1; i < rows.length; i++) {
-        rows[i].remove();
-      }
-      const firstRow = linksContainer.querySelector('.link-row');
-      if (firstRow) {
-        firstRow.querySelectorAll('input').forEach((input) => (input.value = ''));
-        firstRow.querySelectorAll('[data-draft-url]').forEach(updateDraftUrl);
-        const removeBtn = firstRow.querySelector('.remove-link-btn');
-        if (removeBtn) removeBtn.style.display = 'none';
-      }
-    }
+    progressLinkComposer?.reset();
+    updateProgressMaterialCounts();
     if (taskNameEl) taskNameEl.textContent = taskName || `Task #${taskId}`;
     if (taskIdInput) taskIdInput.value = taskId;
     if (redirectUrlInput) redirectUrlInput.value = redirectUrl || (window.location.pathname + window.location.search);
@@ -2441,7 +2863,13 @@
       const newDate = recordedAtInput?.value;
       if (reopenAfter && newDate && newDate !== initialRecordedAt && newDate > reopenAfter) {
         const message = `This date is after completion. Reopen as iteration ${nextIteration}? The previous timeline and its files and links stay intact. Note text and new files or links will be saved to the new iteration.`;
-        if (!window.confirm(message)) return;
+        const confirmed = await window.focusConfirm({
+          title: 'Reopen task as a new iteration?',
+          message,
+          proceedLabel: 'Reopen task',
+          isDestructive: false
+        });
+        if (!confirmed) return;
         document.getElementById('progressModalConfirmedCompletion').value = reopenAfter;
       }
       form.removeEventListener('submit', handleSubmit);
@@ -2462,6 +2890,9 @@
       form.removeEventListener('submit', handleSubmit);
       modalEl.removeEventListener('hidden.bs.modal', handleHidden);
       statusChoice.removeEventListener('change', updateChosenStatus);
+      options.querySelectorAll('input[name="completionTransition"]').forEach((input) => {
+        input.removeEventListener('change', completionActionLabel);
+      });
       descInput.removeEventListener('input', clearDescriptionValidity);
       if (boardStatus) {
         recordedAtInput.removeEventListener('input', refreshBoardDate);
@@ -2476,77 +2907,13 @@
     form.addEventListener('submit', handleSubmit);
     modalEl.addEventListener('hidden.bs.modal', handleHidden, { once: true });
 
-    if (editUrl || boardStatus) {
-      modalEl.addEventListener('shown.bs.modal', () => (options.hidden ? descInput : options.querySelector('input:checked')).focus(), { once: true });
-    }
+    modalEl.addEventListener('shown.bs.modal', () => {
+      const focusTarget = editUrl || boardStatus
+        ? (options.hidden ? descInput : options.querySelector('input:checked'))
+        : modalEl;
+      focusTarget?.focus();
+    }, { once: true });
     modal.show(opener);
-  };
-
-  // Global Task Completion Modal Helper
-  window.promptTaskCompletion = function({ taskId, taskName, initialNote, redirectUrl, onComplete, onCancel }) {
-    const modalEl = document.getElementById('taskCompletionModal');
-    if (!modalEl || typeof bootstrap === 'undefined') {
-      if (onComplete) onComplete(new FormData());
-      return;
-    }
-
-    const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-    const form = document.getElementById('taskCompletionForm');
-    const taskNameEl = document.getElementById('modalTaskName');
-    const taskIdInput = document.getElementById('modalTaskId');
-    const redirectUrlInput = document.getElementById('modalRedirectUrl');
-    const noteInput = document.getElementById('modalCompletionNote');
-
-    form.reset();
-    if (noteInput) noteInput.value = initialNote || '';
-    const modalLinksContainer = document.getElementById('modalLinksContainer');
-    if (modalLinksContainer) {
-      const rows = modalLinksContainer.querySelectorAll('.link-row');
-      for (let i = 1; i < rows.length; i++) {
-        rows[i].remove();
-      }
-      const firstRow = modalLinksContainer.querySelector('.link-row');
-      if (firstRow) {
-        firstRow.querySelectorAll('input').forEach((input) => (input.value = ''));
-        firstRow.querySelectorAll('[data-draft-url]').forEach(updateDraftUrl);
-        const removeBtn = firstRow.querySelector('.remove-link-btn');
-        if (removeBtn) removeBtn.style.display = 'none';
-      }
-    }
-    if (taskNameEl) taskNameEl.textContent = taskName || `Task #${taskId}`;
-    if (taskIdInput) taskIdInput.value = taskId;
-    if (redirectUrlInput) redirectUrlInput.value = redirectUrl || (window.location.pathname + window.location.search);
-    form.action = `/tasks/${taskId}/status`;
-
-    let isCompleted = false;
-
-    const handleSubmit = async (e) => {
-      e.preventDefault();
-      isCompleted = true;
-      modal.hide();
-
-      const formData = new FormData(form);
-      formData.set('status', 'COMPLETED');
-      if (onComplete) {
-        await onComplete(formData);
-      } else {
-        showFormUpload(form);
-        form.submit();
-      }
-    };
-
-    const handleHidden = () => {
-      form.removeEventListener('submit', handleSubmit);
-      modalEl.removeEventListener('hidden.bs.modal', handleHidden);
-      if (!isCompleted && onCancel) {
-        onCancel();
-      }
-    };
-
-    form.addEventListener('submit', handleSubmit, { once: true });
-    modalEl.addEventListener('hidden.bs.modal', handleHidden, { once: true });
-
-    modal.show();
   };
 
   const dashboardTaskList = document.getElementById('dashboardTaskList');
@@ -2693,10 +3060,15 @@
     }
 
     if (nextStatus === 'COMPLETED') {
-      window.promptTaskCompletion({
+      window.promptProgressUpdate({
         taskId,
         taskName,
-        onComplete: (formData) => saveStatus(nextStatus, formData, true)
+        moveStatus: nextStatus,
+        onComplete: (formData) => {
+          const description = formData.get('description');
+          if (description) formData.set('completionNote', description);
+          return saveStatus(nextStatus, formData, true);
+        }
       });
     } else {
       saveStatus(nextStatus, new FormData(), true);
@@ -2750,6 +3122,7 @@
         if (!res.ok) return;
         const data = await res.json();
         if (data.hasActive) {
+          if (!hasActive) topbarTimer.classList.add('timer-just-started');
           hasActive = true;
           activeCount = data.count || 1;
           topbarTimer.style.display = '';
@@ -2771,7 +3144,7 @@
                           <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
                         </button>
                       </form>
-                      <form action="/tasks/${t.taskId}/timer/stop" method="post" class="d-inline">
+                      <form action="/tasks/${t.taskId}/timer/stop" method="post" class="d-inline" data-session-note="${(t.timerSessionNote || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">
                         <input type="hidden" name="_csrf" value="${csrf}">
                         <button type="submit" class="icon-button topbar-timer-btn topbar-timer-btn-stop" title="Stop">
                           <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
@@ -2793,11 +3166,15 @@
               taskLink.href = `/tasks/${data.taskId}`;
             }
             if (pauseForm) pauseForm.action = `/tasks/${data.taskId}/timer/pause`;
-            if (stopForm) stopForm.action = `/tasks/${data.taskId}/timer/stop`;
+            if (stopForm) {
+              stopForm.action = `/tasks/${data.taskId}/timer/stop`;
+              stopForm.dataset.sessionNote = data.timerSessionNote || '';
+            }
             updateTopbarClock();
           }
         } else {
           hasActive = false;
+          topbarTimer.classList.remove('timer-just-started');
           topbarTimer.style.display = 'none';
         }
       } catch (err) {
@@ -2834,7 +3211,10 @@
           window.showToast(isPause ? `Timer paused for "${data.taskName}"` : `Timer stopped for "${data.taskName}". Total time: ${data.formattedTotalTime}`, 'success');
         }
         await window.syncGlobalTimer();
-        if (window.location.pathname.includes('/tasks/') || document.querySelector('.board-active-timer')) {
+        document.dispatchEvent(new CustomEvent('focus:timer-updated', { detail: data }));
+        if (window.location.pathname.includes('/tasks/')) {
+          setTimeout(() => window.location.reload(), 300);
+        } else if (document.querySelector('.board-active-timer') && !window.syncBoardActiveTimers) {
           setTimeout(() => window.location.reload(), 300);
         }
       } catch (err) {

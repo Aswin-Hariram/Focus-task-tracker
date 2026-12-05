@@ -1,6 +1,7 @@
 package com.productivity.history.controller;
 
 import com.productivity.category.service.CategoryService;
+import com.productivity.history.service.HistoryService;
 import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.entity.TaskActivity.Action;
 import com.productivity.task.enums.TaskStatus;
@@ -9,9 +10,9 @@ import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.service.TaskService;
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ui.ConcurrentModel;
@@ -28,7 +29,13 @@ class HistoryControllerTest {
     @Mock private TaskService tasks;
     @Mock private TaskTimeLogRepository timeLogs;
     @Mock private com.productivity.progress.service.TaskTimelineService taskTimelines;
-    @InjectMocks private HistoryController controller;
+    private HistoryController controller;
+
+    @BeforeEach
+    void setUp() {
+        HistoryService historyService = new HistoryService(tasks, null, null, activity, timeLogs);
+        controller = new HistoryController(historyService, categories, tasks, taskTimelines);
+    }
 
     @Test
     void filtersFeedByActionAndShowsFullTaskTimeline() {
@@ -103,6 +110,7 @@ class HistoryControllerTest {
 
         assertThat(controller.history(null, null, today, today.minusDays(1), null, null, null,
                 "activity", "list", "newest", model)).isEqualTo("history");
+        assertThat(model.getAttribute("invalidRange")).isEqualTo(true);
         assertThat(model.getAttribute("error")).isEqualTo("End date cannot be before the start date");
         assertThat(model.getAttribute("total")).isEqualTo(0);
         verifyNoInteractions(activity);
@@ -133,7 +141,7 @@ class HistoryControllerTest {
 
         when(timeLogs.findForWorkSummary(any(), any())).thenReturn(List.of(log));
         when(tasks.search(any(), any())).thenReturn(List.of(task));
-        when(tasks.get(5L)).thenReturn(task);
+        when(tasks.findById(5L)).thenReturn(java.util.Optional.of(task));
         when(timeLogs.findByTaskIdOrderByStartedAtDesc(5L)).thenReturn(List.of(log));
 
         var model = new ConcurrentModel();
@@ -228,5 +236,85 @@ class HistoryControllerTest {
         assertThat(singleCard.getSessions()).containsExactly(log1, log2);
         assertThat(singleCard.getSessionDuration()).isEqualTo("30m");
         assertThat(singleCard.getSessionStartedAt()).isEqualTo(today1200);
+    }
+
+    @Test
+    void deduplicatesTriggerAndAppStateChangesWhilePreservingRapidRoundTrips() {
+        java.time.LocalDateTime t0 = java.time.LocalDateTime.now();
+        TaskActivity triggerInProgress = new TaskActivity(8L, "Task", 1L, "Work", "#2563EB",
+                Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, TaskStatus.YET_TO_START, t0.plusNanos(500_000), null);
+        triggerInProgress.setId(2L);
+        TaskActivity appInProgress = new TaskActivity(8L, "Task", 1L, "Work", "#2563EB",
+                Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, TaskStatus.YET_TO_START, t0, null);
+        appInProgress.setId(1L);
+        appInProgress.setProgressUpdateId(42L);
+
+        List<TaskActivity> deduped = controller.deduplicateActivities(List.of(triggerInProgress, appInProgress));
+        assertThat(deduped).singleElement().satisfies(kept -> assertThat(kept.getProgressUpdateId()).isEqualTo(42L));
+
+        TaskActivity blocked2 = new TaskActivity(9L, "Bounce", 1L, "Work", "#2563EB",
+                Action.STATUS_CHANGED, TaskStatus.BLOCKED, TaskStatus.IN_PROGRESS, t0.plusNanos(3_000_000), null);
+        blocked2.setId(3L);
+        TaskActivity backToInProgress = new TaskActivity(9L, "Bounce", 1L, "Work", "#2563EB",
+                Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED, t0.plusNanos(2_000_000), null);
+        backToInProgress.setId(2L);
+        TaskActivity blocked1 = new TaskActivity(9L, "Bounce", 1L, "Work", "#2563EB",
+                Action.STATUS_CHANGED, TaskStatus.BLOCKED, TaskStatus.IN_PROGRESS, t0.plusNanos(1_000_000), null);
+        blocked1.setId(1L);
+
+        List<TaskActivity> roundTrip = controller.deduplicateActivities(List.of(blocked2, backToInProgress, blocked1));
+        assertThat(roundTrip).hasSize(3);
+    }
+
+    @Test
+    void paginatesLargeFeedsAndKeepsSelectedOlderEventVisible() {
+        LocalDate today = LocalDate.now();
+        List<TaskActivity> events = new java.util.ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            TaskActivity item = new TaskActivity((long) (i + 1), "Task " + i, 10L, "Work", "#2563EB",
+                    Action.CREATED, TaskStatus.YET_TO_START, null, today.atTime(12, 0).minusMinutes(i), null);
+            item.setId((long) (1000 - i));
+            events.add(item);
+        }
+        when(activity.search(any(), any(), any(), any())).thenReturn(events);
+
+        var defaultPage = new ConcurrentModel();
+        controller.history(null, null, null, null, null, null, null, "activity", "list", "newest", defaultPage);
+        assertThat(defaultPage.getAttribute("visibleCount")).isEqualTo(50);
+        assertThat(defaultPage.getAttribute("totalVisibleCount")).isEqualTo(60);
+        assertThat(defaultPage.getAttribute("hasMoreActivities")).isEqualTo(true);
+        assertThat(defaultPage.getAttribute("nextLimit")).isEqualTo(100);
+
+        Long olderEventId = events.get(55).getId();
+        var expandedPage = new ConcurrentModel();
+        controller.history(null, null, null, null, null, null, olderEventId, "activity", "list", "newest", 50, expandedPage);
+        assertThat(expandedPage.getAttribute("visibleCount")).isEqualTo(56);
+        assertThat(expandedPage.getAttribute("selected")).isEqualTo(events.get(55));
+        assertThat(expandedPage.getAttribute("hasMoreActivities")).isEqualTo(true);
+    }
+
+    @Test
+    void restoredTaskIsNotMarkedDeletedInHistoryPanel() {
+        LocalDate today = LocalDate.now();
+        com.productivity.task.entity.Task task = new com.productivity.task.entity.Task();
+        task.setId(42L);
+        task.setName("Restored demo");
+
+        TaskActivity restored = new TaskActivity(42L, "Restored demo", 10L, "Demo", "#2563EB",
+                Action.RESTORED, TaskStatus.IN_PROGRESS, null, today.atTime(19, 12), null);
+        restored.setId(726L);
+        TaskActivity deleted = new TaskActivity(42L, "Restored demo", 10L, "Demo", "#2563EB",
+                Action.DELETED, TaskStatus.IN_PROGRESS, null, today.atTime(19, 6), null);
+        deleted.setId(725L);
+
+        when(activity.search(any(), any(), any(), any())).thenReturn(List.of(restored, deleted));
+        when(activity.findByTaskIdOrderByOccurredAtDescIdDesc(42L)).thenReturn(List.of(restored, deleted));
+        when(tasks.findById(42L)).thenReturn(java.util.Optional.of(task));
+
+        var model = new ConcurrentModel();
+        controller.history(null, null, null, null, null, null, 726L, "activity", "list", "newest", model);
+
+        assertThat(model.getAttribute("deleted")).isEqualTo(false);
+        assertThat(model.getAttribute("task")).isEqualTo(task);
     }
 }

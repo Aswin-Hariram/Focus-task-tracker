@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body class="trash-page">
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div th:replace="~{fragments/layout :: flash}"></div>
+<main class="page-shell">
+  <div class="page-container" data-trash-workspace>
+    <header class="trash-banner">
+      <img class="banner-illustration" th:src="@{/images/trash-banner.svg}" alt="" aria-hidden="true">
+      <div class="banner-content">
+        <div class="trash-title">
+          <h1>Trash</h1>
+          <span class="trash-count" th:text="|${trashCount} deleted ${trashCount == 1 ? 'task' : 'tasks'}|"></span>
+        </div>
+        <p>Manage and recover deleted tasks.</p>
+      </div>
+      <div class="banner-actions trash-heading-actions">
+        <form method="post" th:action="@{/trash/review}">
+          <input type="hidden" name="_csrf" th:value="${_csrf}">
+          <input type="hidden" name="all" value="true">
+          <input type="hidden" name="query" th:value="${query}">
+          <button class="danger-button" type="submit" th:disabled="${trashCount == 0}">
+            <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+            Empty trash
+          </button>
+        </form>
+      </div>
+      <img class="banner-wave" th:src="@{/images/trash-banner-wave.svg}" alt="" aria-hidden="true">
+    </header>
+
+    <section class="trash-metrics" data-trash-metrics aria-label="Trash summary">
+      <article class="surface trash-metric-card" data-trash-metric="deleted">
+        <span class="trash-metric-icon icon-box-blue" aria-hidden="true">
+          <svg><use th:href="@{/images/icons.svg#trash}"/></svg>
+        </span>
+        <div class="trash-metric-body">
+          <strong th:text="${trashCount}">0</strong>
+          <span>Deleted tasks</span>
+        </div>
+      </article>
+      <article class="surface trash-metric-card" data-trash-metric="restored">
+        <span class="trash-metric-icon icon-box-green" aria-hidden="true">
+          <svg><use th:href="@{/images/icons.svg#history}"/></svg>
+        </span>
+        <div class="trash-metric-body">
+          <strong th:text="${restoredLast30Days}">0</strong>
+          <span>Restored (last 30 days)</span>
+        </div>
+      </article>
+      <article class="surface trash-metric-card" data-trash-metric="purged">
+        <span class="trash-metric-icon icon-box-red" aria-hidden="true">
+          <svg><use th:href="@{/images/icons.svg#trash}"/></svg>
+        </span>
+        <div class="trash-metric-body">
+          <strong th:text="${permanentlyDeletedCount}" data-permanently-deleted-count>0</strong>
+          <span>Permanently deleted</span>
+        </div>
+        <form class="trash-metric-action" method="post" data-trash-reset-purged
+              th:action="@{/trash/reset-permanently-deleted}">
+          <input type="hidden" name="_csrf" th:value="${_csrf}">
+          <input type="hidden" name="query" th:value="${query}">
+          <button class="btn btn-outline-secondary btn-sm trash-metric-reset" type="submit"
+                  data-trash-reset-purged-btn
+                  th:disabled="${permanentlyDeletedCount == 0}"
+                  aria-label="Reset permanently deleted count"
+                  title="Reset permanently deleted count">
+            <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='5')} + '#rotate-ccw'"/></svg>
+            Reset
+          </button>
+        </form>
+      </article>
+    </section>
+
+    <div class="trash-split">
+      <section class="surface trash-list" aria-label="Deleted tasks">
+        <div class="trash-list-tools">
+          <form role="search" method="get" th:action="@{/trash}" data-trash-search>
+            <div class="trash-search-row">
+              <div class="trash-search-group">
+                <label class="trash-search">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
+                  <input class="form-control" type="search" name="query" th:value="${query}"
+                         placeholder="Search deleted tasks…" aria-label="Search deleted tasks">
+                </label>
+                <button class="btn btn-outline-secondary trash-filter-btn" type="button" data-trash-filters aria-expanded="false" aria-controls="trash-filters" hidden>
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='4')} + '#filter'"/></svg>
+                  Filters<span data-filter-indicator th:hidden="${!hasFilters}"> •</span>
+                </button>
+              </div>
+              <div class="trash-sort-group">
+                <select class="form-select w-auto" name="sort" aria-label="Sort deleted tasks">
+                  <option value="newest" th:selected="${sort == 'newest'}">Newest first</option>
+                  <option value="oldest" th:selected="${sort == 'oldest'}">Oldest first</option>
+                  <option value="name" th:selected="${sort == 'name'}">Task name</option>
+                </select>
+                <button class="btn btn-outline-secondary" type="submit" data-trash-apply>Apply</button>
+                <a class="trash-reset-link" data-trash-reset th:hidden="${!hasFilters and query.isEmpty()}" th:href="@{/trash(sort=${sort})}">Clear search and filters</a>
+              </div>
+            </div>
+            <div class="trash-filters" id="trash-filters">
+              <label>Category<select class="form-select" name="category">
+                <option value="">All categories</option>
+                <option th:each="name : ${categories}" th:value="${name}" th:text="${name}" th:selected="${name == category}"></option>
+              </select></label>
+              <label>Previous status<select class="form-select" name="status">
+                <option value="">All statuses</option>
+                <option th:each="status : ${statuses}" th:value="${status.name()}" th:text="${status.label}" th:selected="${status.name() == statusFilter}"></option>
+              </select></label>
+              <label>Deleted from<input class="form-control" type="date" name="from" th:value="${from}"></label>
+              <label>Deleted through<input class="form-control" type="date" name="to" th:value="${to}"></label>
+            </div>
+          </form>
+        </div>
+        <p class="trash-list-feedback" data-trash-list-feedback role="status" hidden></p>
+        <div class="trash-results" data-trash-results th:data-total="${trashCount}" th:data-matches="${matchCount}">
+          <p class="trash-result-count" th:if="${hasFilters or !query.isEmpty()}"
+             th:text="|${matchCount} deleted ${matchCount == 1 ? 'task' : 'tasks'}|"></p>
+          <div class="empty-state p-4" th:if="${entries.isEmpty()}">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+            <h2 th:text="${trashCount == 0 ? 'Trash is empty' : 'No matching tasks'}"></h2>
+            <a th:if="${trashCount == 0}" th:href="@{/tasks}">Back to Tasks</a>
+            <a th:if="${trashCount > 0}" th:href="@{/trash}">Clear search and filters</a>
+          </div>
+          <th:block th:unless="${entries.isEmpty()}">
+            <form id="trash-selection" data-trash-restore method="post" th:action="@{/trash/restore}">
+              <input type="hidden" name="_csrf" th:value="${_csrf}">
+              <input type="hidden" name="query" th:value="${query}">
+              <div class="trash-bulk" data-trash-bulk>
+                <input class="form-check-input" type="checkbox" data-trash-select-bulk aria-label="Select all on current page" hidden>
+                <span class="trash-selected-count" data-trash-selected aria-live="polite">0 selected</span>
+                <button class="btn btn-outline-secondary btn-sm trash-bulk-btn" type="submit" data-trash-bulk-restore>
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
+                  Restore
+                </button>
+                <button class="btn btn-outline-danger btn-sm trash-bulk-btn" type="submit" th:formaction="@{/trash/review}" data-trash-bulk-delete>
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+                  Delete permanently
+                </button>
+                <button class="btn btn-link btn-sm" type="button" data-trash-clear hidden>Clear selection</button>
+              </div>
+            </form>
+            <div class="trash-table">
+              <div class="trash-row trash-column-head">
+                <input class="form-check-input" type="checkbox" data-trash-select-page aria-label="Select current page" hidden>
+                <span>Task</span>
+                <span class="trash-wide trash-col-head-label">
+                  <svg class="trash-col-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='4')} + '#folder'"/></svg>
+                  Category
+                </span>
+                <span class="trash-wide trash-col-head-label">
+                  <svg class="trash-col-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='4')} + '#activity'"/></svg>
+                  Previous status
+                </span>
+                <span class="trash-wide trash-col-head-label">
+                  <svg class="trash-col-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+                  Deleted on
+                </span>
+                <span class="trash-wide trash-col-head-actions">Actions</span>
+              </div>
+              <div class="trash-row trash-task" th:each="entry : ${entries}">
+                <input class="form-check-input" type="checkbox" name="ids" form="trash-selection"
+                       th:value="${entry.id}" th:aria-label="|Select ${entry.name}|">
+                <a class="trash-task-link" data-trash-open th:data-task-id="${entry.id}"
+                   th:href="@{/trash/{id}(id=${entry.id},query=${query})}">
+                  <span class="trash-task-icon"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg></span>
+                  <span class="trash-task-name">
+                    <strong th:text="${entry.name}"></strong>
+                    <small class="trash-compact" th:text="${entry.category}"></small>
+                    <time class="trash-compact" th:datetime="${entry.deletedAt}" th:text="|Deleted ${#temporals.format(entry.deletedAt, 'd MMM yyyy, h:mm a')}|"></time>
+                  </span>
+                  <svg class="trash-compact btn-icon trash-chevron" aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
+                </a>
+                <span class="trash-wide trash-cell-category">
+                  <svg th:if="${!#strings.isEmpty(entry.category)}" class="trash-col-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='4')} + '#folder'"/></svg>
+                  <span th:text="${#strings.isEmpty(entry.category) ? '—' : entry.category}"></span>
+                </span>
+                <span class="trash-wide">
+                  <span th:if="${!#strings.isEmpty(entry.status)}" th:class="'status-pill trash-status-pill status-' + ${entry.status}">
+                    <span class="trash-status-dot" aria-hidden="true"></span>
+                    <span th:text="${entry.statusLabel()}"></span>
+                  </span>
+                  <span th:if="${#strings.isEmpty(entry.status)}">—</span>
+                </span>
+                <time class="trash-wide trash-cell-date" th:datetime="${entry.deletedAt}" th:text="${#temporals.format(entry.deletedAt, 'd MMM yyyy, h:mm a')}"></time>
+                <div class="trash-row-actions trash-wide">
+                  <form method="post" data-trash-restore th:action="@{/trash/{id}/restore(id=${entry.id})}">
+                    <input type="hidden" name="_csrf" th:value="${_csrf}">
+                    <input type="hidden" name="query" th:value="${query}">
+                    <input type="hidden" name="workspace" value="true">
+                    <button class="btn btn-outline-secondary btn-sm trash-restore-btn" type="submit" th:aria-label="|Restore ${entry.name}|">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
+                      Restore
+                    </button>
+                  </form>
+                  <div th:replace="~{tasks/trash-preview :: taskMenu(${entry.id}, ${entry.name}, true)}"></div>
+                </div>
+              </div>
+            </div>
+          </th:block>
+          <nav class="trash-pagination" aria-label="Trash pages" th:if="${matchCount > 0}">
+            <span th:text="|Showing ${firstResult}–${lastResult} of ${matchCount}|"></span>
+            <div class="d-flex align-items-center gap-2">
+              <a th:if="${page > 1}" class="btn btn-outline-secondary btn-sm trash-page-btn" data-trash-page aria-label="Previous page"
+                 th:href="@{/trash(query=${query},sort=${sort},category=${category},status=${statusFilter},from=${from},to=${to},page=${page - 1})}">‹</a>
+              <span th:if="${page <= 1}" class="btn btn-outline-secondary btn-sm trash-page-btn disabled" aria-disabled="true">‹</span>
+              <span class="trash-page-number" aria-current="page" th:text="${page}"></span>
+              <a th:if="${page < pages}" class="btn btn-outline-secondary btn-sm trash-page-btn" data-trash-page aria-label="Next page"
+                 th:href="@{/trash(query=${query},sort=${sort},category=${category},status=${statusFilter},from=${from},to=${to},page=${page + 1})}">›</a>
+              <span th:if="${page >= pages}" class="btn btn-outline-secondary btn-sm trash-page-btn disabled" aria-disabled="true">›</span>
+            </div>
+          </nav>
+        </div>
+      </section>
+      <div class="trash-divider" role="separator" aria-label="Resize Trash panels" aria-orientation="vertical"
+           aria-valuemin="25" aria-valuemax="65" aria-valuenow="40" tabindex="0" hidden><span>⠿</span></div>
+      <section class="surface trash-panel" aria-label="Deleted task preview" hidden></section>
+    </div>
+    <p class="visually-hidden" data-trash-announcement role="status"></p>
+  </div>
+</main>
+<div th:replace="~{tasks/trash-preview :: permanentDeleteModal}"></div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/trash.js(v='9')}" defer></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 150" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="bannerBg" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#14264D"/>
+      <stop offset="100%" stop-color="#0F192F"/>
+    </linearGradient>
+    <clipPath id="bannerClip">
+      <rect width="1200" height="150" rx="12"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#bannerClip)">
+    <rect width="1200" height="150" fill="url(#bannerBg)"/>
+    <path d="M600 150 C790 140 850 10 1000 27 C1090 30 1140 70 1200 38 V150 Z" fill="#1C3264"/>
+    <path d="M710 150 C870 140 940 65 1050 80 C1120 88 1160 102 1200 76 V150 Z" fill="#223E7B"/>
+    <path d="M860 150 C1000 140 1090 102 1200 113 V150 Z" fill="#29498C"/>
+  </g>
+</svg>

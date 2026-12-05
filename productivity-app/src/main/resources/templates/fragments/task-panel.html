@@ -1,0 +1,21 @@
+<th:block th:fragment="heading(titleId, name, action, icon, category, categoryColor, focusable)">
+  <span class="history-icon" th:classappend="${action}" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${icon}}"/></svg></span>
+  <div class="history-panel-title">
+    <h2 th:attr="data-trash-title=${focusable ? 'true' : null},tabindex=${focusable ? -1 : null}" th:id="${titleId}" th:text="${name}">Task</h2>
+    <span class="history-category"><i th:style="'--category-color:' + ${categoryColor}"></i><span th:text="${category}">Work</span></span>
+  </div>
+</th:block>
+
+<div class="history-related" th:fragment="related(category)">
+  <h3>Tasks in <span th:text="${category}">Work</span></h3>
+  <p th:if="${relatedTasks.isEmpty()}">No other tasks in this category.</p>
+  <ul th:unless="${relatedTasks.isEmpty()}">
+    <li th:each="item : ${relatedTasks}"><a th:href="@{/tasks/{id}(id=${item.id})}" th:text="${item.name}">Task</a></li>
+  </ul>
+</div>
+
+<dl class="history-task-summary" th:fragment="summary(created, completed, duration)">
+  <div><dt><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg> Created</dt><dd th:text="${created != null ? #temporals.format(created, 'd MMM yyyy, hh:mm a') : '—'}">—</dd></div>
+  <div><dt><svg aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg> Last completed</dt><dd th:text="${completed != null ? #temporals.format(completed, 'd MMM yyyy, hh:mm a') : '—'}">—</dd></div>
+  <div><dt><svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg> Time to completion</dt><dd th:text="${duration ?: '—'}">—</dd></div>
+</dl>

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 240 160" fill="none">
+
+  <defs>
+    <linearGradient id="binGradient"
+      x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#8BB8FF"/>
+      <stop offset="1" stop-color="#3975E8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Ground shadow -->
+  <ellipse cx="120" cy="145" rx="90" ry="7"
+    fill="#A5BDF0" opacity=".25"/>
+
+  <!-- Left decorative leaves -->
+  <path d="M67 140 Q25 134 22 102 Q53 100 67 140"
+    fill="#46B9BC"/>
+  <path d="M68 140 Q35 110 45 83 Q72 95 68 140"
+    fill="#76D2CD"/>
+
+  <!-- Right decorative leaves -->
+  <path d="M170 140 Q207 128 212 102 Q182 102 170 140"
+    fill="#8AAFF5"/>
+  <path d="M170 140 Q165 105 193 90 Q201 115 170 140"
+    fill="#B0C8FF"/>
+
+  <!-- Right document -->
+  <g transform="rotate(22 133 48)">
+    <rect x="108" y="13" width="49" height="70"
+      rx="5" fill="#80AAFF"/>
+    <rect x="102" y="20" width="49" height="70"
+      rx="4" fill="#FFFFFF"/>
+    <path d="M112 35 H140
+             M112 44 H136
+             M112 53 H141
+             M112 62 H130"
+      stroke="#B5CAFA" stroke-width="3"
+      stroke-linecap="round"/>
+  </g>
+
+  <!-- Left document -->
+  <g transform="rotate(-25 88 62)">
+    <rect x="66" y="33" width="44" height="65"
+      rx="4" fill="#FFFFFF"/>
+    <path d="M75 46 H100
+             M75 55 H96
+             M75 64 H100"
+      stroke="#B5CAFA" stroke-width="3"
+      stroke-linecap="round"/>
+  </g>
+
+  <!-- Trash bin body -->
+  <path d="M65 78 H175
+           L164 135
+           Q163 145 153 145
+           H87
+           Q77 145 76 135 Z"
+    fill="url(#binGradient)"/>
+
+  <!-- Bin rim -->
+  <rect x="60" y="72" width="120" height="13"
+    rx="6" fill="#669BF9"/>
+
+  <!-- Vertical grooves -->
+  <g fill="#316BD5" opacity=".45">
+    <rect x="89" y="94" width="7" height="38" rx="3.5"/>
+    <rect x="112" y="94" width="7" height="38" rx="3.5"/>
+    <rect x="135" y="94" width="7" height="38" rx="3.5"/>
+    <rect x="158" y="94" width="7" height="38" rx="3.5"/>
+  </g>
+
+</svg>

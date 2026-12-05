@@ -269,12 +269,12 @@
                       </li>
                       <li><hr class="dropdown-divider"></li>
                       <li>
-                        <form method="post" th:action="@{/tasks/{id}/delete(id=${item.task.id})}" data-confirm="Permanently delete this overdue task? This action cannot be undone.">
+                        <form method="post" th:action="@{/tasks/{id}/delete(id=${item.task.id})}" data-trash-task data-confirm="Move this task to Trash? You can restore it from Trash.">
                           <input type="hidden" name="_csrf" th:value="${_csrf}">
                           <input type="hidden" name="redirectUrl" value="/overdue">
                           <button class="dropdown-item text-danger" type="submit">
                             <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
-                            Delete task
+                            Move to Trash
                           </button>
                         </form>
                       </li>

@@ -130,6 +130,14 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource>
+                <directory>${project.basedir}/../bin/mac</directory>
+                <targetPath>installers</targetPath>
+                <includes><include>Focus-1.0.0.dmg</include></includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

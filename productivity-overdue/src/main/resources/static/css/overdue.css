@@ -15,19 +15,19 @@
 }
 
 .overdue-title {
-  font-size: clamp(1.4rem, 2.5vw, 1.85rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: var(--color-text, #0f172a);
+  font-size: var(--page-title-size);
+  font-weight: var(--page-title-weight);
+  letter-spacing: var(--page-title-tracking);
+  color: var(--color-text);
   margin-bottom: 0.3rem;
-  line-height: 1.2;
+  line-height: var(--page-title-leading);
 }
 
 .overdue-subtitle {
-  font-size: 0.875rem;
-  color: var(--color-muted, #64748b);
+  font-size: var(--page-subtitle-size);
+  color: var(--color-muted);
   margin: 0;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 /* Pills Tabs Row */
@@ -44,10 +44,10 @@
   gap: 0.45rem;
   padding: 0.42rem 1rem;
   border-radius: 9999px;
-  border: 1px solid var(--color-border, #e2e8f0);
-  background: var(--color-surface, #ffffff);
-  color: #334155;
-  font-size: 0.82rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-caption);
   font-weight: 600;
   cursor: pointer;
   transition: all 0.16s ease;
@@ -55,15 +55,15 @@
 }
 
 .overdue-pill-tab:hover {
-  background: #f8fafc;
+  background: var(--color-canvas);
   border-color: #cbd5e1;
-  color: #0f172a;
+  color: var(--color-text);
 }
 
 .overdue-pill-tab.active {
-  background: #2563eb !important;
+  background: var(--color-primary) !important;
   color: #ffffff !important;
-  border-color: #2563eb !important;
+  border-color: var(--color-primary) !important;
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.22);
 }
 
@@ -103,7 +103,7 @@
 }
 
 .pill-badge {
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   opacity: 0.85;
 }
@@ -121,9 +121,9 @@
 .custom-select-pill {
   border-radius: 9999px !important;
   padding: 0.38rem 2.2rem 0.38rem 1rem !important;
-  font-size: 0.82rem !important;
+  font-size: var(--text-caption) !important;
   font-weight: 500 !important;
-  color: #334155 !important;
+  color: var(--color-secondary) !important;
   background-color: var(--color-surface, #ffffff) !important;
   border: 1px solid var(--color-border, #e2e8f0) !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
@@ -142,7 +142,7 @@
   border-radius: 10px;
   border: 1px solid var(--color-border, #e2e8f0);
   background: var(--color-surface, #ffffff);
-  color: #475569;
+  color: var(--color-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -154,7 +154,7 @@
 
 .btn-icon-square:hover {
   background-color: #f1f5f9;
-  color: #0f172a;
+  color: var(--color-text);
   border-color: #cbd5e1;
 }
 
@@ -191,9 +191,9 @@
 
 .overdue-table thead th {
   padding: 0.85rem 0.85rem;
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   font-weight: 600;
-  color: #64748b;
+  color: var(--color-muted);
   letter-spacing: -0.01em;
   border-bottom: 1px solid var(--color-border, #e2e8f0);
   border-top: none;
@@ -326,9 +326,9 @@
 }
 
 .task-title-link {
-  font-size: 0.88rem;
+  font-size: var(--text-sm);
   font-weight: 700;
-  color: #0f172a;
+  color: var(--color-text);
   text-decoration: none;
   line-height: 1.35;
   transition: color 0.15s ease;
@@ -343,8 +343,8 @@
 }
 
 .task-desc-text {
-  font-size: 0.76rem;
-  color: #64748b;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
   margin-top: 0.15rem;
   margin-bottom: 0;
   line-height: 1.35;
@@ -372,9 +372,9 @@
 }
 
 .category-name-text {
-  font-size: 0.82rem;
+  font-size: var(--text-caption);
   font-weight: 600;
-  color: #334155;
+  color: var(--color-secondary);
   white-space: nowrap;
 }
 
@@ -385,7 +385,7 @@
   justify-content: center;
   padding: 0.24rem 0.68rem;
   border-radius: 8px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -411,9 +411,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.82rem;
+  font-size: var(--text-caption);
   font-weight: 600;
-  color: #334155;
+  color: var(--color-secondary);
   white-space: nowrap;
 }
 
@@ -431,7 +431,7 @@
   justify-content: center;
   padding: 0.24rem 0.68rem;
   border-radius: 8px;
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   background: #fee2e2;
   color: #ef4444;
@@ -460,9 +460,9 @@
 }
 
 .table-progress-pct {
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   font-weight: 600;
-  color: #475569;
+  color: var(--color-secondary);
   width: 32px;
   text-align: right;
   flex-shrink: 0;
@@ -479,7 +479,7 @@
   border: 1px solid #bfdbfe;
   background: #eff6ff;
   color: #2563eb;
-  font-size: 0.78rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-decoration: none;
   transition: all 0.15s ease;
@@ -505,7 +505,7 @@
 .btn-more-options {
   border: 1px solid transparent;
   background: transparent;
-  color: #64748b;
+  color: var(--color-muted);
   width: 28px;
   height: 28px;
   border-radius: 6px;
@@ -522,7 +522,7 @@
 .btn-more-options:focus {
   background-color: #f1f5f9;
   border-color: #e2e8f0;
-  color: #0f172a;
+  color: var(--color-text);
 }
 
 /* Completed row style */
@@ -560,8 +560,8 @@ tr.overdue-task-row.is-completed .task-title-link {
 }
 
 .table-pagination-info {
-  font-size: 0.8rem;
-  color: #64748b;
+  font-size: var(--text-caption);
+  color: var(--color-muted);
   font-weight: 500;
 }
 
@@ -575,7 +575,7 @@ tr.overdue-task-row.is-completed .task-title-link {
   border-radius: 8px;
   border: 1px solid var(--color-border, #e2e8f0);
   background: var(--color-surface, #ffffff);
-  color: #64748b;
+  color: var(--color-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -586,7 +586,7 @@ tr.overdue-task-row.is-completed .task-title-link {
 
 .btn-pagination-nav:hover:not(:disabled) {
   background-color: #f1f5f9;
-  color: #0f172a;
+  color: var(--color-text);
   border-color: #cbd5e1;
 }
 
@@ -600,42 +600,42 @@ tr.overdue-task-row.is-completed .task-title-link {
   height: 32px;
   border-radius: 8px;
   border: 1px solid transparent;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   background: transparent;
-  color: var(--color-text, #334155);
+  color: var(--color-text);
   transition: all 0.15s ease;
 }
 
 .btn-pagination-page:hover:not(.active) {
-  border-color: var(--color-border, #e2e8f0);
+  border-color: var(--color-border);
 }
 
 .btn-pagination-page.active {
-  background-color: #2563eb;
+  background-color: var(--color-primary);
   color: #ffffff;
 }
 
 /* Dark Theme Overrides */
 :root[data-theme="dark"] .overdue-title,
 [data-bs-theme="dark"] .overdue-title {
-  color: #f4f4f5;
+  color: var(--color-text);
 }
 
 :root[data-theme="dark"] .overdue-subtitle,
 [data-bs-theme="dark"] .overdue-subtitle {
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 :root[data-theme="dark"] .overdue-pill-tab,
 [data-bs-theme="dark"] .overdue-pill-tab {
   background: #141416;
   border-color: #27272a;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 :root[data-theme="dark"] .overdue-pill-tab:hover,
@@ -646,16 +646,16 @@ tr.overdue-task-row.is-completed .task-title-link {
 
 :root[data-theme="dark"] .custom-select-pill,
 [data-bs-theme="dark"] .custom-select-pill {
-  background: #141416 !important;
+  background-color: #141416 !important;
   border-color: #27272a !important;
-  color: #a1a1aa !important;
+  color: var(--color-muted) !important;
 }
 
 :root[data-theme="dark"] .btn-icon-square,
 [data-bs-theme="dark"] .btn-icon-square {
   background: #141416 !important;
   border-color: #27272a !important;
-  color: #a1a1aa !important;
+  color: var(--color-muted) !important;
 }
 
 :root[data-theme="dark"] .btn-icon-square:hover,
@@ -680,7 +680,7 @@ tr.overdue-task-row.is-completed .task-title-link {
 
 :root[data-theme="dark"] .overdue-table thead th,
 [data-bs-theme="dark"] .overdue-table thead th {
-  color: #a1a1aa;
+  color: var(--color-muted);
   border-bottom-color: #27272a;
 }
 
@@ -720,19 +720,19 @@ tr.overdue-task-row.is-completed .task-title-link {
 
 :root[data-theme="dark"] .task-title-link,
 [data-bs-theme="dark"] .task-title-link {
-  color: #f4f4f5;
+  color: var(--color-text);
 }
 
 :root[data-theme="dark"] .task-desc-text,
 [data-bs-theme="dark"] .task-desc-text {
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 :root[data-theme="dark"] .category-name-text,
 :root[data-theme="dark"] .date-cell-inline,
 [data-bs-theme="dark"] .category-name-text,
 [data-bs-theme="dark"] .date-cell-inline {
-  color: #f4f4f5;
+  color: var(--color-text);
 }
 
 :root[data-theme="dark"] .table-progress-track,
@@ -742,7 +742,7 @@ tr.overdue-task-row.is-completed .task-title-link {
 
 :root[data-theme="dark"] .table-progress-pct,
 [data-bs-theme="dark"] .table-progress-pct {
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 :root[data-theme="dark"] .btn-take-action,
@@ -783,7 +783,7 @@ tr.overdue-task-row.is-completed .task-title-link {
 [data-bs-theme="dark"] .btn-pagination-nav {
   background: #141416;
   border-color: #27272a;
-  color: #a1a1aa;
+  color: var(--color-muted);
 }
 
 :root[data-theme="dark"] .btn-pagination-nav:hover:not(:disabled),

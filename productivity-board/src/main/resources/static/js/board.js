@@ -120,28 +120,207 @@
     }
   }
 
-  const clearActiveTimer = (card, status) => {
-    if (!card || status !== 'COMPLETED') return;
-    card.dataset.timerStatus = 'STOPPED';
+  const clearActiveTimer = (card, status, serverData = null) => {
+    if (!card) return;
+    if (serverData && serverData.timerStatus) {
+      syncCardTimerState(card, serverData);
+      syncBoardActiveTimers();
+      return;
+    }
+    if (status === 'IN_PROGRESS') {
+      syncBoardCandidates();
+      return;
+    }
+    const previousTimerStatus = card.dataset.timerStatus;
+    if (status === 'YET_TO_START') {
+      if (previousTimerStatus === 'RUNNING') {
+        const startedTime = Number(card.dataset.timerStarted || '0');
+        const accumulated = parseInt(card.dataset.timerAccumulated || '0', 10);
+        const diff = startedTime ? Math.max(0, Math.floor((Date.now() - startedTime) / 1000)) : 0;
+        syncCardTimerState(card, {
+          timerStatus: 'PAUSED',
+          timerStartedAtMillis: null,
+          timerAccumulatedSeconds: accumulated + diff,
+          totalTimeSpentSeconds: parseInt(card.dataset.totalSeconds || '0', 10)
+        });
+      }
+      syncBoardActiveTimers();
+      return;
+    }
+    syncCardTimerState(card, {
+      timerStatus: 'STOPPED',
+      timerStartedAtMillis: null,
+      timerAccumulatedSeconds: 0,
+      totalTimeSpentSeconds: parseInt(card.dataset.totalSeconds || '0', 10)
+    });
+    syncBoardActiveTimers();
+  };
+
+  const syncCardTimerState = (card, data) => {
+    if (!card || !data) return;
+    const timerStatus = data.timerStatus || 'STOPPED';
+    const accumulated = Number(data.timerAccumulatedSeconds || 0);
+    const totalSeconds = Number(data.totalTimeSpentSeconds ?? card.dataset.totalSeconds ?? 0);
+
+    card.dataset.timerStatus = timerStatus;
+    card.dataset.timerStarted = data.timerStartedAtMillis ?? '';
+    card.dataset.timerAccumulated = String(accumulated);
+    card.dataset.totalSeconds = String(totalSeconds);
+    card.dataset.timerRunning = timerStatus === 'RUNNING' ? 'true' : 'false';
+
+    card.classList.toggle('task-card-timer-active', timerStatus === 'RUNNING');
+    const badgeRunning = card.querySelector('.board-timer-badge-running');
+    const badgePaused = card.querySelector('.board-timer-badge-paused');
+    if (badgeRunning) badgeRunning.style.display = timerStatus === 'RUNNING' ? '' : 'none';
+    if (badgePaused) badgePaused.style.display = timerStatus === 'PAUSED' ? '' : 'none';
+
+    const metaTime = card.querySelector('.task-meta-time');
+    if (metaTime) {
+      const timeSpent = timerStatus === 'PAUSED' ? totalSeconds + accumulated : totalSeconds;
+      metaTime.title = `Time spent: ${formatTimerDigits(timeSpent)}`;
+      metaTime.setAttribute('aria-label', metaTime.title);
+      metaTime.classList.toggle('timer-active-badge', timerStatus === 'RUNNING');
+      const metaSpan = metaTime.querySelector('span');
+      if (metaSpan) {
+        if (timerStatus === 'PAUSED') {
+          metaSpan.textContent = formatCompactTimer(totalSeconds + accumulated);
+        } else if (timerStatus === 'STOPPED') {
+          metaSpan.textContent = data.formattedCompactTime || formatCompactTimer(totalSeconds);
+        }
+      }
+    }
+
     const startForm = card.querySelector('.card-timer-start-form');
     if (startForm) {
-      startForm.hidden = false;
       const timerButton = startForm.querySelector('button');
-      timerButton.disabled = false;
-      timerButton.title = 'Start timer';
-      timerButton.querySelector('.card-timer-label').textContent = 'Timer';
+      startForm.hidden = timerStatus === 'RUNNING';
+      timerButton.disabled = startForm.hidden;
+      timerButton.title = timerButton.disabled ? 'Timer is running'
+        : timerStatus === 'PAUSED' ? 'Resume timer' : 'Start timer';
+      const label = timerButton.querySelector('.card-timer-label');
+      if (label) label.textContent = timerStatus === 'PAUSED' ? 'Resume' : 'Timer';
     }
-    card.dataset.timerRunning = 'false';
-    card.classList.remove('task-card-timer-active');
-    const badgeRunning = card.querySelector('.board-timer-badge-running');
-    if (badgeRunning) badgeRunning.style.display = 'none';
-    const badgePaused = card.querySelector('.board-timer-badge-paused');
-    if (badgePaused) badgePaused.style.display = 'none';
-    card.querySelector('.task-meta-time')?.classList.remove('timer-active-badge');
-    const activeBody = document.querySelector(`.board-active-timer-body[data-active-task-id="${card.dataset.taskId}"]`);
-    if (activeBody) activeBody.remove();
-    window.syncGlobalTimer?.();
   };
+
+  const syncBoardCandidates = () => {
+    const dropdown = document.getElementById('boardTimerCandidateDropdown');
+    const menu = document.getElementById('boardTimerCandidateMenu');
+    if (!dropdown || !menu) return;
+
+    const csrf = document.querySelector('meta[name="_csrf"]')?.content || '';
+    const candidates = Array.from(board.querySelectorAll('.task-card[data-task-status="IN_PROGRESS"]'))
+      .filter(card => card.dataset.timerStatus !== 'RUNNING');
+
+    menu.replaceChildren();
+    candidates.forEach((card) => {
+      const taskId = card.dataset.taskId;
+      const taskName = card.querySelector('.task-card-title')?.textContent.trim() || `Task #${taskId}`;
+      const li = document.createElement('li');
+      li.dataset.candidateTaskId = taskId;
+
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = `/tasks/${taskId}/timer/start`;
+      form.className = 'board-timer-quick-start-form';
+      form.dataset.timerStatus = card.dataset.timerStatus || 'STOPPED';
+
+      const csrfInput = document.createElement('input');
+      csrfInput.type = 'hidden';
+      csrfInput.name = '_csrf';
+      csrfInput.value = csrf;
+
+      const btn = document.createElement('button');
+      btn.type = 'submit';
+      btn.className = 'dropdown-item text-wrap';
+      btn.textContent = taskName;
+
+      form.append(csrfInput, btn);
+      li.append(form);
+      menu.append(li);
+    });
+
+    dropdown.hidden = candidates.length === 0;
+  };
+
+  const syncBoardActiveTimers = async () => {
+    syncBoardCandidates();
+    const section = document.getElementById('boardActiveTimerSection');
+    const container = document.getElementById('boardActiveTimersContainer');
+    const emptyMsg = document.getElementById('boardTimerEmptyMsg');
+    const template = document.getElementById('boardActiveTimerTemplate');
+    if (!section || !container || !emptyMsg || !template) {
+      window.syncGlobalTimer?.();
+      return;
+    }
+
+    try {
+      const response = await fetch('/tasks/timer/active?includeDayTotals=true', { cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await response.json();
+      const activeTasks = data.hasActive && Array.isArray(data.activeTasks) ? data.activeTasks : [];
+
+      section.dataset.activeCount = String(activeTasks.length);
+      const titleEl = document.getElementById('boardTimerTitle');
+      if (titleEl) titleEl.textContent = `Active timers (${activeTasks.length})`;
+      const startLabel = section.querySelector('[data-board-timer-start-label]');
+      if (startLabel) startLabel.textContent = activeTasks.length === 0 ? 'Start a task' : 'Start another task';
+
+      container.replaceChildren();
+      activeTasks.forEach((task) => {
+        const node = template.content.firstElementChild.cloneNode(true);
+        node.dataset.activeTaskId = String(task.taskId);
+        node.dataset.sessionSeconds = String(task.activeSessionSeconds || 0);
+        node.dataset.todayBaseSeconds = String(task.todayBaseSeconds || 0);
+        node.dataset.timerDayStart = String(data.timerDayStart || '');
+        node.dataset.timerNextDayStart = String(data.timerNextDayStart || '');
+        node.dataset.timerStarted = task.timerStartedAtMillis ?? '';
+        node.dataset.timerAccumulated = String(task.timerAccumulatedSeconds || 0);
+
+        const taskLink = node.querySelector('.board-timer-task-name');
+        if (taskLink) {
+          taskLink.href = `/tasks/${task.taskId}`;
+          taskLink.textContent = task.taskName || `Task #${task.taskId}`;
+        }
+        const catPill = node.querySelector('[data-board-timer-category]');
+        if (catPill) catPill.textContent = task.categoryName || '';
+        const prioPill = node.querySelector('[data-board-timer-priority]');
+        if (prioPill) {
+          prioPill.className = `priority-pill priority-${task.priority || 'MEDIUM'}`;
+          prioPill.textContent = `${task.priorityLabel || 'Medium'} priority`;
+        }
+        const startedRow = node.querySelector('[data-board-timer-started-row]');
+        const startedLabel = node.querySelector('[data-board-timer-started-label]');
+        if (startedRow && startedLabel) {
+          startedRow.hidden = !task.startedTimeLabel;
+          startedLabel.textContent = task.startedTimeLabel || '';
+        }
+        const pauseForm = node.querySelector('[data-board-timer-pause-form]');
+        if (pauseForm) pauseForm.action = `/tasks/${task.taskId}/timer/pause`;
+        const stopForm = node.querySelector('[data-board-timer-stop-form]');
+        if (stopForm) {
+          stopForm.action = `/tasks/${task.taskId}/timer/stop`;
+          stopForm.dataset.sessionNote = task.timerSessionNote || '';
+        }
+
+        container.appendChild(node);
+      });
+
+      container.hidden = activeTasks.length === 0;
+      emptyMsg.hidden = activeTasks.length > 0;
+      updateBoardTimers();
+      window.syncGlobalTimer?.();
+    } catch {
+      window.syncGlobalTimer?.();
+    }
+  };
+  window.syncBoardActiveTimers = syncBoardActiveTimers;
+  document.addEventListener('focus:timer-updated', (event) => {
+    const data = event.detail;
+    if (!data?.taskId) return;
+    const card = board.querySelector(`.task-card[data-task-id="${data.taskId}"]`);
+    if (card) syncCardTimerState(card, data);
+    syncBoardActiveTimers();
+  });
 
   const columns = board.querySelectorAll('.kanban-column');
   const boardColumn = (status) => status === 'BLOCKED' ? 'COMPLETED' : status;
@@ -264,6 +443,7 @@
   };
 
   const updateBoardHeaderStats = () => {
+    if (!document.querySelector('.board-stats-card')) return;
     let total = 0;
     let completed = 0;
     columns.forEach((col) => {
@@ -380,15 +560,18 @@
 
   let boardUpdatePending = false;
 
-  const placeCard = (card, status, before, after) => {
+  const placeCard = (card, status, before, after, serverData = null) => {
     const list = board.querySelector(`.kanban-column[data-status="${boardColumn(status)}"] .kanban-list`);
     const anchor = Array.from(list.querySelectorAll('.task-card'))
       .find(sibling => sibling.dataset.taskId === (before || after));
     const positions = captureCardPositions(card.parentElement, list);
     list.insertBefore(card, before ? anchor || null : anchor?.nextElementSibling || null);
     card.dataset.taskStatus = status;
+    if (serverData && typeof serverData.rollbackStatuses === 'string') {
+      card.dataset.rollbackStatuses = serverData.rollbackStatuses;
+    }
     updateCardStatusDisplay(card, status);
-    clearActiveTimer(card, status);
+    clearActiveTimer(card, status, serverData);
     updateBoardCounts();
     animateCardPositions(positions);
   };
@@ -399,16 +582,42 @@
     else if (after) body.set('after', after);
   };
 
+  const reorderCard = async (card, beforeId, afterId) => {
+    if (boardUpdatePending) return;
+    const status = card.dataset.taskStatus;
+    const body = new URLSearchParams({ status, expectedStatus: status });
+    addBoardPosition(body, beforeId, afterId);
+    if (csrfToken) body.set('_csrf', csrfToken);
+    boardUpdatePending = true;
+    try {
+      const response = await fetch(`/tasks/${card.dataset.taskId}/progress`, {
+        method: 'POST', headers: { Accept: 'application/json' }, body
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || (data && data.success === false)) {
+        showToast(data?.error || 'Could not reorder the task. Please try again.', 'error');
+        return;
+      }
+      placeCard(card, status, beforeId, afterId, data);
+    } catch (error) {
+      console.error(error);
+      showToast('Could not reorder the task. Please try again.', 'error');
+    } finally {
+      boardUpdatePending = false;
+    }
+  };
+
   const promptBoardUpdate = (card, targetStatus, opener, before, after) => {
     if (boardUpdatePending) return;
-    boardUpdatePending = true;
     const previousStatus = card.dataset.taskStatus;
-    const originalNext = card.nextElementSibling?.dataset.taskId;
-    const originalPrevious = card.previousElementSibling?.dataset.taskId;
+    boardUpdatePending = true;
+    const originalNext = card.nextElementSibling?.classList.contains('task-card') ? card.nextElementSibling.dataset.taskId : undefined;
+    const originalPrevious = card.previousElementSibling?.classList.contains('task-card') ? card.previousElementSibling.dataset.taskId : undefined;
     window.promptProgressUpdate({
       taskId: card.dataset.taskId,
       taskName: card.querySelector('.task-card-title')?.textContent.trim(),
       boardStatus: previousStatus,
+      rollbackStatuses: card.dataset.rollbackStatuses || '',
       moveStatus: targetStatus,
       opener,
       onCancel: () => { boardUpdatePending = false; },
@@ -425,7 +634,7 @@
             showToast(data?.error || 'Could not save the task update. Please try again.', 'error');
             return;
           }
-          if (targetStatus) placeCard(card, data.status, before, after);
+          if (targetStatus) placeCard(card, data.status, before, after, data);
           const transition = body.get('completionTransition');
           const message = transition === 'REOPEN' ? 'Task reopened'
             : transition === 'REMOVE_COMPLETION' ? 'Task state restored'
@@ -435,7 +644,10 @@
               actionText: 'Move back',
               onAction: () => {
                 if (card.dataset.taskStatus === data.status) {
-                  promptBoardUpdate(card, previousStatus, opener, originalNext, originalPrevious);
+                  const sourceList = board.querySelector(`.kanban-column[data-status="${boardColumn(previousStatus)}"] .kanban-list`);
+                  const nextStillPresent = originalNext && sourceList?.querySelector(`.task-card[data-task-id="${originalNext}"]`) ? originalNext : undefined;
+                  const prevStillPresent = !nextStillPresent && originalPrevious && sourceList?.querySelector(`.task-card[data-task-id="${originalPrevious}"]`) ? originalPrevious : undefined;
+                  promptBoardUpdate(card, previousStatus, opener, nextStillPresent, prevStillPresent);
                 }
               }
             });
@@ -552,43 +764,51 @@
       const index = sourceIndex;
       const siblings = Array.from(list.querySelectorAll('.task-card')).filter(sibling => sibling !== card);
       let before;
+      let after;
       if (placeholder?.parentNode === list) {
         const children = Array.from(list.children);
-        before = children.slice(children.indexOf(placeholder) + 1)
+        const placeholderIndex = children.indexOf(placeholder);
+        before = children.slice(placeholderIndex + 1)
           .find(sibling => sibling !== card && sibling.classList.contains('task-card'));
+        if (!before) {
+          after = children.slice(0, placeholderIndex).reverse()
+            .find(sibling => sibling !== card && sibling.classList.contains('task-card'));
+        }
       }
       const destinationIndex = before ? siblings.indexOf(before) : siblings.length;
       cleanupDrag();
 
       if (!sameColumn) {
-        promptBoardUpdate(card, targetStatus, card.querySelector('[data-board-action-toggle]'), before?.dataset.taskId);
+        promptBoardUpdate(card, targetStatus, card.querySelector('[data-board-action-toggle]'), before?.dataset.taskId, after?.dataset.taskId);
         return;
       }
       if (destinationIndex === index) return;
 
-      const body = new URLSearchParams({ status: previousStatus, expectedStatus: previousStatus });
-      addBoardPosition(body, before?.dataset.taskId);
-      if (csrfToken) body.set('_csrf', csrfToken);
-      boardUpdatePending = true;
-      try {
-        const response = await fetch(`/tasks/${card.dataset.taskId}/progress`, {
-          method: 'POST', headers: { Accept: 'application/json' }, body
-        });
-        if (!response.ok) throw new Error('Board reorder failed');
-        placeCard(card, previousStatus, before?.dataset.taskId);
-      } catch (error) {
-        console.error(error);
-        showToast('Could not reorder the task. Please try again.', 'error');
-      } finally {
-        boardUpdatePending = false;
-      }
+      await reorderCard(card, before?.dataset.taskId, after?.dataset.taskId);
     });
   });
 
   board.addEventListener('click', (event) => {
+    const reorderBtn = event.target.closest('[data-board-reorder]');
+    if (reorderBtn) {
+      event.preventDefault();
+      const card = reorderBtn.closest('.task-card');
+      const dropdownToggle = reorderBtn.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
+      if (dropdownToggle) bootstrap.Dropdown.getInstance(dropdownToggle)?.hide();
+      if (!card) return;
+      const cards = Array.from(card.parentElement.querySelectorAll('.task-card'));
+      const index = cards.indexOf(card);
+      if (reorderBtn.dataset.boardReorder === 'up' && index > 0) {
+        reorderCard(card, cards[index - 1].dataset.taskId);
+      } else if (reorderBtn.dataset.boardReorder === 'down' && index >= 0 && index < cards.length - 1) {
+        reorderCard(card, undefined, cards[index + 1].dataset.taskId);
+      }
+      return;
+    }
+
     const trigger = event.target.closest('.open-progress-modal-btn');
     const card = trigger?.closest('.task-card');
-    if (card?.dataset.taskStatus !== 'IN_PROGRESS') return;
+    if (!card) return;
     event.preventDefault();
     const menuToggle = trigger.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
     if (menuToggle) bootstrap.Dropdown.getInstance(menuToggle)?.hide();
@@ -596,6 +816,19 @@
   });
 
   board.addEventListener('keydown', (event) => {
+    if (event.target.matches('.drag-handle') && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      const card = event.target.closest('.task-card');
+      if (!card) return;
+      const cards = Array.from(card.parentElement.querySelectorAll('.task-card'));
+      const index = cards.indexOf(card);
+      if (event.key === 'ArrowUp' && index > 0) {
+        reorderCard(card, cards[index - 1].dataset.taskId).then(() => event.target.focus());
+      } else if (event.key === 'ArrowDown' && index >= 0 && index < cards.length - 1) {
+        reorderCard(card, undefined, cards[index + 1].dataset.taskId).then(() => event.target.focus());
+      }
+      return;
+    }
     if (!event.target.matches('[data-board-progress-trigger][role="button"]')
         || (event.key !== 'Enter' && event.key !== ' ')) return;
     event.preventDefault();
@@ -642,7 +875,11 @@
       },
       body: formData
     });
-    if (!res.ok) throw new Error('Timer action failed');
+    if (res.status === 404) throw new Error('This task no longer exists.');
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw new Error(data?.error || 'Could not update the timer. Please try again.');
+    }
     return await res.json();
   };
 
@@ -664,49 +901,16 @@
       if (window.syncGlobalTimer) window.syncGlobalTimer();
       const card = form.closest('.task-card') || document.querySelector(`.task-card[data-task-id="${data.taskId}"]`);
       if (card) {
-        card.dataset.timerStatus = data.timerStatus;
-        card.dataset.timerStarted = data.timerStartedAtMillis ?? '';
-        card.dataset.timerAccumulated = data.timerAccumulatedSeconds || '0';
-        card.dataset.totalSeconds = data.totalTimeSpentSeconds || '0';
-        card.dataset.timerRunning = data.timerStatus === 'RUNNING' ? 'true' : 'false';
-
-        card.classList.toggle('task-card-timer-active', data.timerStatus === 'RUNNING');
-        const badgeRunning = card.querySelector('.board-timer-badge-running');
-        const badgePaused = card.querySelector('.board-timer-badge-paused');
-        if (badgeRunning) badgeRunning.style.display = data.timerStatus === 'RUNNING' ? '' : 'none';
-        if (badgePaused) badgePaused.style.display = data.timerStatus === 'PAUSED' ? '' : 'none';
-
-        const metaTime = card.querySelector('.task-meta-time');
-        if (metaTime) {
-          metaTime.classList.toggle('timer-active-badge', data.timerStatus === 'RUNNING');
-          const metaSpan = metaTime.querySelector('span');
-          if (metaSpan) metaSpan.textContent = data.formattedCompactTime;
-        }
-
-        const startForm = card.querySelector('.card-timer-start-form');
-        if (startForm) {
-          const timerButton = startForm.querySelector('button');
-          startForm.hidden = data.timerStatus === 'RUNNING';
-          timerButton.disabled = startForm.hidden;
-          timerButton.title = timerButton.disabled ? 'Timer is running'
-            : data.timerStatus === 'PAUSED' ? 'Resume timer' : 'Start timer';
-          timerButton.querySelector('.card-timer-label').textContent = data.timerStatus === 'PAUSED' ? 'Resume' : 'Timer';
-        }
-
-
+        syncCardTimerState(card, data);
       }
 
       showToast(`Timer ${data.timerStatus.toLowerCase()} for "${data.taskName}"`, 'success');
-
-      // Refresh board active timers section if needed
-      setTimeout(() => {
-        if (data.timerStatus === 'STOPPED' || form.closest('.board-active-timer')) {
-          window.location.reload();
-        }
-      }, 500);
+      await syncBoardActiveTimers();
     } catch (err) {
       console.error('Board timer error:', err);
-      form.submit();
+      showToast(err.message || 'Could not update the timer. Please try again.', 'error');
+      window.syncGlobalTimer?.();
+      await syncBoardActiveTimers();
     }
   });
 })();
