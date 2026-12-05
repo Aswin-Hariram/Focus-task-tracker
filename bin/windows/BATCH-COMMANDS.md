@@ -18,6 +18,7 @@ without elevation.
 | `focus.bat status` | Reports the current service state or whether it is uninstalled. |
 | `focus.bat install` | Installs and starts the service if needed, building the JAR when it is missing. |
 | `focus.bat uninstall` | Stops the service and removes its registration. PostgreSQL data and attachments are preserved. |
+| `focus.bat update` | Serves a maintenance page, builds the Git source, replaces the installed JAR, and starts and checks the Windows service. |
 | `focus.bat help` | Prints the available commands. |
 
 After pulling changes, run `focus.bat start` to rebuild and replace the service.
@@ -25,20 +26,25 @@ Uninstall the service before moving the checkout to a different path.
 
 ## update.bat
 
-`update.bat` (also reachable via `bin\update.bat`) runs `update.ps1` to clone the
-`builds` branch from `https://github.com/Aswin-Hariram/Focus-task-tracker.git`,
-validate the JAR, back up `bin\focus.jar` to `bin\focus.jar.bak`, and replace
-and start the `FocusTracker` Windows service with bundled PostgreSQL.
+`focus update` also works from the checkout root. It uses the same updater as
+`focus.bat update`, `update.bat`, and `bin\update.bat`. It stops Focus and serves
+an HTTP 503 maintenance page on the configured port while it clones the Git
+source and builds the Windows JAR. It backs up the installed JAR, replaces it
+atomically, and restarts the existing `FocusTracker` service. The checkout's
+`origin` and its default branch are used unless overridden.
 
 | Command | What it does |
 | --- | --- |
-| `update.bat` | Clones the `builds` branch, updates `bin\focus.jar`, and replaces and starts the `FocusTracker` service. Double-clicking runs this command. |
-| `update.bat rollback` | Restores `bin\focus.jar` from `bin\focus.jar.bak` and restarts the `FocusTracker` service. |
-| `update.bat status` | Reports the `FocusTracker` service status and whether active/backup JARs exist. |
-| `update.bat --branch <name>` | Clones from a different branch instead of `builds`. |
-| `update.bat --repo <url>` | Clones from a different Git repository URL. |
-| `update.bat --no-restart` | Installs the updated JAR and service registration without starting the service. |
-| `update.bat help` | Prints usage and supported options. |
+| `focus.bat update --branch <name>` | Builds from the named source branch. |
+| `focus.bat update --repo <url>` | Builds from another Git repository. |
+| `focus.bat update --no-restart` | Installs the JAR and leaves the service stopped. Use `focus.bat refresh` to start it. |
+| `focus.bat update rollback` | Restores the previous JAR from `bin\focus.jar.bak` and restarts the service. |
+| `focus.bat update status` | Reports service and active/backup JAR status. |
+
+The updater leaves the database, attachments, and configuration in their
+existing locations. If the fetch or build fails before the replacement, it
+attempts to bring the previously running version back online. A JAR backup
+does not roll back database migrations.
 
 ## modules.bat
 

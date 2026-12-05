@@ -73,6 +73,55 @@ jobs:
             $workbook.Dispose()
           }
 
+          Invoke-FocusCommand 'focus' @('update', 'help')
+          git branch focus-ci-source-update HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the local source update branch.' }
+          $sourceRepo = (Get-Location).Path
+          $previousHash = (Get-FileHash -LiteralPath '.\bin\focus.jar').Hash
+          $serviceProcessBefore = (Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId
+          $dataDirectoryBefore = (Get-Content -LiteralPath $pidFile)[1]
+          $storageMarker = '.\productivity-app\storage\ci-update-marker.txt'
+          Set-Content -LiteralPath $storageMarker -Value 'Preserve this file during update.'
+
+          # Observe the HTTP 503 response while the updater runs.
+          $maintenanceProbe = Start-Job -ScriptBlock {
+            for ($i = 0; $i -lt 90; $i++) {
+              try {
+                Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/dashboard' -TimeoutSec 2 | Out-Null
+              } catch {
+                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 503 -and
+                    $_.Exception.Response.Headers['Retry-After'] -eq '20') {
+                  return 'maintenance seen'
+                }
+              }
+              Start-Sleep -Seconds 1
+            }
+          }
+          try {
+            & '.\focus.bat' update --repo $sourceRepo --branch focus-ci-source-update
+            if ($LASTEXITCODE -ne 0) { throw "Source update failed with exit code $LASTEXITCODE." }
+            Wait-ForDashboard
+            Wait-Job -Job $maintenanceProbe -Timeout 15 | Out-Null
+            if ((Receive-Job -Job $maintenanceProbe) -notcontains 'maintenance seen') {
+              throw 'The updater did not serve the maintenance response.'
+            }
+          } finally {
+            Remove-Job -Job $maintenanceProbe -Force
+          }
+          if ((Get-FileHash -LiteralPath '.\bin\focus.jar.bak').Hash -ne $previousHash) {
+            throw 'The updater did not preserve the previous JAR.'
+          }
+          if ((Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId -eq $serviceProcessBefore) {
+            throw 'FocusTracker did not restart after the Git source update.'
+          }
+          $updatedPostgres = Get-Content -LiteralPath $pidFile
+          if ($updatedPostgres[1] -ne $dataDirectoryBefore -or $updatedPostgres[3] -ne '5436') {
+            throw 'The updated service did not start using the existing PostgreSQL location.'
+          }
+          if ((Get-Content -LiteralPath $storageMarker) -ne 'Preserve this file during update.') {
+            throw 'The update changed the existing storage directory.'
+          }
+
           Invoke-FocusCommand 'modules' @('hide', 'board')
           Invoke-FocusCommand 'modules' @('hide', 'history')
           Invoke-FocusCommand 'focus' @('refresh')

@@ -5,15 +5,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'service-common.ps1')
+. (Join-Path $PSScriptRoot 'maintenance.ps1')
 
-$defaultRepoUrl = if ($env:FOCUS_UPDATE_REPO) { $env:FOCUS_UPDATE_REPO } else { 'https://github.com/Aswin-Hariram/Focus-task-tracker.git' }
-$defaultBranch = if ($env:FOCUS_UPDATE_BRANCH) { $env:FOCUS_UPDATE_BRANCH } else { 'builds' }
+$defaultRepoUrl = $env:FOCUS_UPDATE_REPO
+$defaultBranch = if ($env:FOCUS_UPDATE_BRANCH) { $env:FOCUS_UPDATE_BRANCH } else { '' }
 
 $Action = 'update'
 $RepoUrl = $defaultRepoUrl
 $Branch = $defaultBranch
 $NoRestart = $false
-$StagedJar = ''
 
 for ($i = 0; $i -lt $CliArgs.Count; $i++) {
     $arg = $CliArgs[$i]
@@ -45,10 +45,8 @@ for ($i = 0; $i -lt $CliArgs.Count; $i++) {
         '^(--no-restart|-NoRestart)$' {
             $NoRestart = $true
         }
-        '^(-StagedJar)$' {
-            if ($i + 1 -ge $CliArgs.Count) { throw "Missing value for $arg." }
-            $i++
-            $StagedJar = $CliArgs[$i]
+        '^--build-from-source$' {
+            # Retained for callers of the previous updater. Updates always build source.
         }
         default {
             throw "Unknown argument: $arg. Run update.bat help for usage."
@@ -65,12 +63,12 @@ function Show-UpdateUsage {
 Focus Productivity Tracker - Windows Updater
 
 Usage:
+  focus.bat update [rollback|status|help] [options]
   update.bat [update|rollback|status|help] [options]
 
 Options:
-  --repo <url>         Git repository URL to clone from
-                       (default: $defaultRepoUrl)
-  --branch <branch>    Branch to clone from (default: $defaultBranch)
+  --repo <url>         Source repository (default: this checkout's origin)
+  --branch <branch>    Source branch to clone (default: remote default branch)
   --rollback           Restore bin\focus.jar from bin\focus.jar.bak
   --no-restart         Install update without starting the FocusTracker service
   -h, --help           Show this help message
@@ -91,101 +89,39 @@ function Remove-TempDirectory([string]$Path) {
     }
 }
 
-function Resolve-BuildsJar([string]$CloneDir) {
-    $candidates = @(
-        (Join-Path $CloneDir 'bin\focus.jar'),
-        (Join-Path $CloneDir 'focus.jar'),
-        (Join-Path $CloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar')
-    )
-    foreach ($candidate in $candidates) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            return $candidate
+function Stop-ServiceForJarUpdate {
+    $service = Get-FocusService
+    if ($service) {
+        $registration = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($script:ServiceName)'"
+        $actual = [Environment]::ExpandEnvironmentVariables($registration.PathName).Trim()
+        $expected = [IO.Path]::GetFullPath($script:WrapperPath)
+        if ($actual -ne $expected -and $actual -ne ('"{0}"' -f $expected)) {
+            throw "FocusTracker points to another wrapper: $actual. Run the updater from the installed Focus directory."
         }
-    }
-
-    $discovered = @()
-    foreach ($searchDir in @((Join-Path $CloneDir 'bin'), $CloneDir)) {
-        if (Test-Path -LiteralPath $searchDir -PathType Container) {
-            $discovered += Get-ChildItem -LiteralPath $searchDir -Filter '*.jar' -File -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -notmatch '-(sources|javadoc)\.jar$' }
-        }
-    }
-    if ($discovered.Count -gt 0) {
-        $preferred = $discovered | Where-Object { $_.Name -match '^(focus|productivity-app)' } | Select-Object -First 1
-        if ($preferred) { return $preferred.FullName }
-        return ($discovered | Sort-Object Length -Descending | Select-Object -First 1).FullName
-    }
-
-    $pomPath = Join-Path $CloneDir 'pom.xml'
-    if (Test-Path -LiteralPath $pomPath -PathType Leaf) {
-        $builtArtifact = Join-Path $CloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
-        Build-FocusJarFromDirectory -BuildRoot $CloneDir -ExpectedArtifact $builtArtifact
-        return $builtArtifact
-    }
-
-    throw "No Focus JAR or pom.xml found in branch '$Branch' of $RepoUrl."
-}
-
-function Sync-MissingServiceFiles([string]$CloneDir) {
-    $fileMap = @{
-        'FocusService.xml' = @(
-            (Join-Path $CloneDir 'bin\windows\FocusService.xml'),
-            (Join-Path $CloneDir 'windows\FocusService.xml'),
-            (Join-Path $CloneDir 'FocusService.xml')
-        )
-        'focus.bat' = @(
-            (Join-Path $CloneDir 'bin\windows\focus.bat'),
-            (Join-Path $CloneDir 'windows\focus.bat')
-        )
-        'focus.ps1' = @(
-            (Join-Path $CloneDir 'bin\windows\focus.ps1'),
-            (Join-Path $CloneDir 'windows\focus.ps1')
-        )
-        'modules.bat' = @(
-            (Join-Path $CloneDir 'bin\windows\modules.bat'),
-            (Join-Path $CloneDir 'windows\modules.bat')
-        )
-        'modules.ps1' = @(
-            (Join-Path $CloneDir 'bin\windows\modules.ps1'),
-            (Join-Path $CloneDir 'windows\modules.ps1')
-        )
-    }
-
-    foreach ($name in $fileMap.Keys) {
-        $destination = Join-Path $PSScriptRoot $name
-        if (Test-Path -LiteralPath $destination -PathType Leaf) { continue }
-        foreach ($source in $fileMap[$name]) {
-            if (Test-Path -LiteralPath $source -PathType Leaf) {
-                [IO.File]::Copy($source, $destination, $false)
-                break
-            }
-        }
+        Set-FocusServiceState $service $false
+        $service.Dispose()
     }
 }
 
-function Invoke-ElevatedUpdate([string]$TargetAction, [string]$TargetStagedJar) {
+function Invoke-ElevatedUpdate {
     $powerShell = Join-Path $PSHOME 'powershell.exe'
-    $argParts = @(
-        '-NoLogo',
-        '-NoProfile',
-        '-ExecutionPolicy', 'Bypass',
-        '-File', ('"{0}"' -f $PSCommandPath),
-        '-Action', $TargetAction
-    )
-    if ($TargetStagedJar) {
-        $argParts += @('-StagedJar', ('"{0}"' -f $TargetStagedJar))
+    $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Action {1}' -f $PSCommandPath, $Action
+    foreach ($option in @(@{ Name = 'RepoUrl'; Value = $RepoUrl }, @{ Name = 'Branch'; Value = $Branch })) {
+        if (-not $option.Value) { continue }
+        if ($option.Value -match '["\r\n]') { throw "Invalid value for $($option.Name)." }
+        $quotedValue = $option.Value -replace '(\\+)$', '$1$1'
+        $arguments += ' -{0} "{1}"' -f $option.Name, $quotedValue
     }
-    if ($NoRestart) {
-        $argParts += '-NoRestart'
-    }
-
-    $process = Start-Process -FilePath $powerShell -ArgumentList ($argParts -join ' ') -Verb RunAs -Wait -PassThru
+    if ($NoRestart) { $arguments += ' -NoRestart' }
+    $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
     exit $process.ExitCode
 }
 
-$ownsStagedJar = $false
 $cloneDir = ''
 $lock = $null
+$maintenance = $null
+$restoreRunningService = $false
+$published = $false
 
 try {
     if ($Action -eq 'help') {
@@ -206,125 +142,89 @@ try {
     }
 
     Test-FocusRuntimeRequirements
+    if (-not (Test-IsAdministrator)) { Invoke-ElevatedUpdate }
 
-    if ($Action -eq 'rollback') {
-        if (-not (Test-Path -LiteralPath $script:BackupJarPath -PathType Leaf)) {
-            throw "No backup JAR found at $($script:BackupJarPath)."
-        }
-        Test-FocusJarArchive $script:BackupJarPath
-
-        if (-not (Test-IsAdministrator)) {
-            Invoke-ElevatedUpdate -TargetAction 'rollback' -TargetStagedJar ''
-        }
-
-        $lock = [IO.File]::Open("$($script:WrapperPath).bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
-        if (-not [IO.File]::Exists($script:WrapperPath)) { Install-FocusWrapper }
-
-        $service = Get-FocusService
-        if ($service) {
-            Remove-FocusService $service
-        } else {
-            Stop-FocusPostgres
-        }
-
-        Write-Host "Restoring $($script:JarPath) from $($script:BackupJarPath)..."
-        Publish-FocusJar -SourcePath $script:BackupJarPath
-        Install-FocusService
-        $service = Get-FocusService
-        if (-not $service) { throw 'FocusTracker service installation failed.' }
-
-        if (-not $NoRestart) {
-            Set-FocusServiceState $service $true
-        }
-
-        $service.Refresh()
-        Write-Output "$($script:ServiceName): $($service.Status)"
-        if (-not $NoRestart) {
-            $port = Get-FocusPort
-            if (Wait-FocusHealth -Port $port -TimeoutSeconds 60) {
-                Write-Host "Rollback completed. Focus is healthy at http://localhost:$port"
-            } else {
-                Write-Warning "Service is $($service.Status), but http://localhost:$port did not respond within 60s. Check bin\windows\logs\focus.log."
-            }
-        }
-        exit 0
-    }
-
-    # Action: update
-    if (-not $StagedJar) {
+    if ($Action -eq 'update') {
         $git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $git) { throw 'Install Git for Windows and add it to PATH, then run update.bat again.' }
-
-        $cloneDir = Join-Path ([IO.Path]::GetTempPath()) ("focus-builds-{0}-{1}" -f $PID, [Guid]::NewGuid().ToString('N').Substring(0, 8))
-        Write-Host "Cloning '$Branch' from $RepoUrl..."
-        & $git.Source clone --branch $Branch --single-branch --depth 1 $RepoUrl $cloneDir
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to clone branch '$Branch' from $RepoUrl (exit code $LASTEXITCODE)."
+        $maven = Get-Command mvn.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $git -or -not $maven) { throw 'Install Git for Windows and Maven and make them available on PATH.' }
+        if (-not $RepoUrl) {
+            $RepoUrl = & $git.Source -C $script:RepoRoot config --get remote.origin.url
+            if (-not $RepoUrl) { $RepoUrl = 'https://github.com/Aswin-Hariram/Focus-task-tracker.git' }
         }
-
-        $resolvedJar = Resolve-BuildsJar -CloneDir $cloneDir
-        Write-Host "Validating update JAR: $resolvedJar"
-        Test-FocusJarArchive $resolvedJar
-        Sync-MissingServiceFiles -CloneDir $cloneDir
-
-        $binDir = Split-Path $script:JarPath -Parent
-        [IO.Directory]::CreateDirectory($binDir) | Out-Null
-        $StagedJar = "$($script:JarPath).$PID.staged.tmp"
-        [IO.File]::Copy($resolvedJar, $StagedJar, $true)
-        $ownsStagedJar = $true
-
-        Remove-TempDirectory $cloneDir
-        $cloneDir = ''
+        if (-not [IO.File]::Exists($script:ConfigPath)) { throw "Missing service configuration: $($script:ConfigPath)" }
+        [xml]$config = Get-Content -LiteralPath $script:ConfigPath -Raw
+        Get-FocusJava $config.service.executable | Out-Null
     } else {
-        Test-FocusJarArchive $StagedJar
-    }
-
-    if (-not (Test-IsAdministrator)) {
-        Invoke-ElevatedUpdate -TargetAction 'update' -TargetStagedJar $StagedJar
+        Test-FocusJarArchive $script:BackupJarPath
     }
 
     $lock = [IO.File]::Open("$($script:WrapperPath).bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
     if (-not [IO.File]::Exists($script:WrapperPath)) { Install-FocusWrapper }
-
+    $port = Get-FocusPort
     $service = Get-FocusService
-    if ($service) {
-        Remove-FocusService $service
-    } else {
-        Stop-FocusPostgres
-    }
+    $wasRunning = $service -and $service.Status -ne 'Stopped'
+    Write-Host 'Stopping Focus for maintenance.'
+    Stop-ServiceForJarUpdate
+    $restoreRunningService = $wasRunning
+    $maintenance = Start-FocusMaintenance -Port $port
+    Write-Host "Maintenance page is available at http://localhost:$port."
+    Stop-FocusPostgres
 
-    Write-Host "Installing updated Focus JAR to $($script:JarPath)..."
-    Publish-FocusJar -SourcePath $StagedJar -CreateBackup
+    if ($Action -eq 'update') {
+        $cloneDir = Join-Path ([IO.Path]::GetTempPath()) ("focus-source-{0}-{1}" -f $PID, [Guid]::NewGuid().ToString('N'))
+        $branchArgs = @(if ($Branch) { '--branch'; $Branch })
+        Write-Host 'Fetching the Focus source from Git.'
+        & $git.Source clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
+        if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
+
+        $artifact = Join-Path $cloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
+        Build-FocusJarFromDirectory -BuildRoot $cloneDir -ExpectedArtifact $artifact
+        Test-FocusJarArchive $artifact
+        Publish-FocusJar -SourcePath $artifact -CreateBackup
+    } else {
+        Publish-FocusJar -SourcePath $script:BackupJarPath
+    }
+    $published = $true
 
     Install-FocusService
     $service = Get-FocusService
     if (-not $service) { throw 'FocusTracker service installation failed.' }
 
-    if (-not $NoRestart) {
-        Set-FocusServiceState $service $true
+    Stop-FocusMaintenance $maintenance
+    $maintenance = $null
+    if ($NoRestart) {
+        Write-Host 'JAR installed. Run focus.bat refresh to start Focus.'
+        exit 0
     }
 
-    $service.Refresh()
-    Write-Output "$($script:ServiceName): $($service.Status)"
-
-    if (-not $NoRestart) {
-        $port = Get-FocusPort
-        if (Wait-FocusHealth -Port $port -TimeoutSeconds 60) {
-            Write-Host "Update completed. Focus is running and healthy at http://localhost:$port"
-        } else {
-            Write-Warning "Service is $($service.Status), but http://localhost:$port did not respond within 60s. Check bin\windows\logs\focus.log and bin\windows\logs\FocusService.err.log."
-            Write-Host 'To revert to the previous JAR, run: update.bat rollback'
-        }
-    } else {
-        Write-Host 'Update installed. Run focus.bat refresh or focus.bat start to launch.'
+    Set-FocusServiceState $service $true
+    if (-not (Wait-FocusHealth -Port $port -TimeoutSeconds 60)) {
+        throw "Focus did not respond after starting on port $port. Check bin\windows\logs\focus.log."
     }
+    Write-Host "Focus is running at http://localhost:$port."
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
+    if ($restoreRunningService -and -not $published) {
+        Stop-FocusMaintenance $maintenance
+        $maintenance = $null
+        try {
+            $service = Get-FocusService
+            if ($service) {
+                Set-FocusServiceState $service $true
+                if (Wait-FocusHealth -Port $port -TimeoutSeconds 60) {
+                    Write-Warning 'The update failed before installation. The previous Focus version is running again.'
+                } else {
+                    Write-Warning 'The previous Focus service started but did not pass its health check.'
+                }
+            }
+        } catch {
+            Write-Warning "Could not restart the previous Focus service: $($_.Exception.Message)"
+        }
+    }
     exit 1
 } finally {
+    Stop-FocusMaintenance $maintenance
     if ($lock) { $lock.Dispose() }
     if ($cloneDir) { Remove-TempDirectory $cloneDir }
-    if ($ownsStagedJar -and $StagedJar -and [IO.File]::Exists($StagedJar)) {
-        try { [IO.File]::Delete($StagedJar) } catch {}
-    }
 }

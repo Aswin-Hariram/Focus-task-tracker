@@ -8,7 +8,9 @@ $ErrorActionPreference = 'Stop'
 
 try {
     if ($Action -eq 'help') {
-        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|uninstall]'
+        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|uninstall|help]'
+        Write-Output '       focus.bat update [--branch <branch>] [--repo <url>] [--no-restart]'
+        Write-Output '       focus.bat update [status|rollback|help]'
         exit 0
     }
 

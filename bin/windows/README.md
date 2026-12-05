@@ -58,7 +58,7 @@ If the logs show an access error, check that LocalService can read the JDK,
 JAR, wrapper, and configuration. The installer grants it modify access to
 the logs, storage, and PostgreSQL data directories.
 
-For everyday commands, module settings, and updating the JAR from `builds`, see the
-[Windows batch command reference](BATCH-COMMANDS.md). You can update and restart the
-service directly from the `builds` branch by running `bin\update.bat` (or
-`bin\windows\update.bat`).
+For everyday commands and module settings, see the
+[Windows batch command reference](BATCH-COMMANDS.md). From the repository root,
+run `focus update` to stop the website, serve a maintenance page, clone and
+build the Git source, and restart the existing Windows service.

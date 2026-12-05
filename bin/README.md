@@ -20,7 +20,7 @@ bin/
 │   ├── FocusService.xml          # WinSW service configuration definition
 │   ├── focus.bat                 # Windows service commands (start, stop, refresh, status, install, uninstall)
 │   ├── focus.ps1                 # PowerShell service controller with UAC elevation & auto-discovery
-│   ├── update.bat                # Windows updater wrapper (clones builds branch & replaces service)
+│   ├── update.bat                # Windows source updater and maintenance mode
 │   ├── update.ps1                # PowerShell updater with Git clone, JAR validation, backup/rollback & UAC
 │   ├── service-common.ps1        # Shared WinSW, PostgreSQL, and Windows service helpers
 │   ├── modules.bat               # List, hide, or show optional modules
@@ -161,7 +161,7 @@ focus.bat stop
 :: Restart the service and apply module settings:
 focus.bat refresh
 
-:: Update from the builds branch and replace/restart the Windows Service:
+:: Build the Git source and restart the Windows Service:
 update.bat
 
 :: Hide or show optional modules, then refresh:
