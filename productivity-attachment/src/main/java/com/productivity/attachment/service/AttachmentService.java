@@ -1,5 +1,6 @@
 package com.productivity.attachment.service;
 
+import com.productivity.core.security.Workspace;
 import com.productivity.attachment.entity.Attachment;
 import com.productivity.attachment.entity.ReferenceLink;
 import com.productivity.attachment.repository.AttachmentRepository;
@@ -47,9 +48,9 @@ public class AttachmentService {
 
     private void initDirectories() {
         try {
-            Files.createDirectories(taskStorageRoot);
-            Files.createDirectories(progressStorageRoot);
-            Files.createDirectories(exportsStorageRoot);
+            Files.createDirectories(taskStorageRoot());
+            Files.createDirectories(progressStorageRoot());
+            Files.createDirectories(exportsStorageRoot());
         } catch (IOException ignored) {}
     }
 
@@ -92,7 +93,7 @@ public class AttachmentService {
         if (contentType.length() > 120) contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
         String original = SecurityUtils.sanitizeFilename(file.getOriginalFilename());
 
-        Path targetDir = progressUpdateId != null ? progressStorageRoot : taskStorageRoot;
+        Path targetDir = progressUpdateId != null ? progressStorageRoot() : taskStorageRoot();
         Files.createDirectories(targetDir);
 
         String extension = original.contains(".") ? original.substring(original.lastIndexOf('.')) : "";
@@ -125,8 +126,8 @@ public class AttachmentService {
     }
 
     public Resource load(Attachment attachment) throws IOException {
-        Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot.resolve(attachment.getStoredName()), taskStorageRoot);
-        Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot.resolve(attachment.getStoredName()), progressStorageRoot);
+        Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot().resolve(attachment.getStoredName()), taskStorageRoot());
+        Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot().resolve(attachment.getStoredName()), progressStorageRoot());
 
         Path resolved = null;
         if (Files.isRegularFile(taskPath)) {
@@ -167,8 +168,8 @@ public class AttachmentService {
     public void deleteFile(Long taskId, Long id) throws IOException {
         Attachment attachment = get(id);
         if (!attachment.getTaskId().equals(taskId)) throw new IllegalArgumentException("Attachment does not belong to this task");
-        Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot.resolve(attachment.getStoredName()), taskStorageRoot);
-        Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot.resolve(attachment.getStoredName()), progressStorageRoot);
+        Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot().resolve(attachment.getStoredName()), taskStorageRoot());
+        Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot().resolve(attachment.getStoredName()), progressStorageRoot());
         attachments.delete(attachment);
         removeAfterCommit(List.of(taskPath, progressPath));
     }
@@ -177,8 +178,8 @@ public class AttachmentService {
     public void deleteAllForTask(Long taskId) throws IOException {
         List<Attachment> taskFiles = allFilesForTask(taskId);
         for (Attachment att : taskFiles) {
-            Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot.resolve(att.getStoredName()), taskStorageRoot);
-            Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot.resolve(att.getStoredName()), progressStorageRoot);
+            Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot().resolve(att.getStoredName()), taskStorageRoot());
+            Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot().resolve(att.getStoredName()), progressStorageRoot());
             attachments.delete(att);
             removeAfterCommit(List.of(taskPath, progressPath));
         }
@@ -199,8 +200,8 @@ public class AttachmentService {
         List<Attachment> progressFiles = filesForProgress(progressUpdateId);
         List<Path> paths = new java.util.ArrayList<>();
         for (Attachment file : progressFiles) {
-            paths.add(SecurityUtils.validatePathWithinRoot(taskStorageRoot.resolve(file.getStoredName()), taskStorageRoot));
-            paths.add(SecurityUtils.validatePathWithinRoot(progressStorageRoot.resolve(file.getStoredName()), progressStorageRoot));
+            paths.add(SecurityUtils.validatePathWithinRoot(taskStorageRoot().resolve(file.getStoredName()), taskStorageRoot()));
+            paths.add(SecurityUtils.validatePathWithinRoot(progressStorageRoot().resolve(file.getStoredName()), progressStorageRoot()));
         }
         attachments.deleteAll(progressFiles);
         links.deleteAll(linksForProgress(progressUpdateId));
@@ -230,9 +231,9 @@ public class AttachmentService {
     }
 
     public Path saveExportFile(String filename, byte[] content) throws IOException {
-        Files.createDirectories(exportsStorageRoot);
+        Files.createDirectories(exportsStorageRoot());
         String safeName = SecurityUtils.sanitizeFilename(filename);
-        Path target = SecurityUtils.validatePathWithinRoot(exportsStorageRoot.resolve(safeName), exportsStorageRoot);
+        Path target = SecurityUtils.validatePathWithinRoot(exportsStorageRoot().resolve(safeName), exportsStorageRoot());
         Files.write(target, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
         return target;
     }
@@ -298,4 +299,7 @@ public class AttachmentService {
         if (!link.getTaskId().equals(taskId)) throw new IllegalArgumentException("Reference link does not belong to this task");
         links.delete(link);
     }
+    private Path taskStorageRoot() { return Workspace.directory(taskStorageRoot); }
+    private Path progressStorageRoot() { return Workspace.directory(progressStorageRoot); }
+    private Path exportsStorageRoot() { return Workspace.directory(exportsStorageRoot); }
 }

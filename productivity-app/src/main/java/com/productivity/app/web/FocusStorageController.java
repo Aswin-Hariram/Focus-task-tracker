@@ -72,7 +72,7 @@ public class FocusStorageController {
     @ResponseBody
     public Map<String, String> browse(HttpServletRequest request) throws IOException, InterruptedException {
         requireLocal(request);
-        if (!supportsFolderPicker()) {
+        if (com.productivity.core.security.Workspace.current() != null || !supportsFolderPicker()) {
             throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
         }
         Process picker = new ProcessBuilder("/usr/bin/osascript", "-e",

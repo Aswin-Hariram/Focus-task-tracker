@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160" viewBox="0 0 240 160" fill="none">
+  <defs>
+    <linearGradient id="emptyBinBody" x1="82" y1="68" x2="158" y2="142" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8BB8FF"/>
+      <stop offset="1" stop-color="#3975E8"/>
+    </linearGradient>
+    <linearGradient id="emptyBinLid" x1="106" y1="26" x2="170" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#89B6FF"/>
+      <stop offset="1" stop-color="#3F7AE9"/>
+    </linearGradient>
+    <linearGradient id="emptyLeafLeft" x1="40" y1="100" x2="80" y2="142" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4CC5A8"/>
+      <stop offset="1" stop-color="#229D87"/>
+    </linearGradient>
+    <linearGradient id="emptyLeafRight" x1="160" y1="104" x2="200" y2="142" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#58CBB1"/>
+      <stop offset="1" stop-color="#28A28B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft halo backdrop -->
+  <circle cx="120" cy="84" r="58" fill="#EFF5FF"/>
+
+  <!-- Ground shadow -->
+  <ellipse cx="120" cy="144" rx="76" ry="7" fill="#A5BDF0" opacity=".28"/>
+
+  <!-- Left decorative leaves -->
+  <path d="M80 140 Q46 134 44 108 Q68 106 80 140 Z" fill="url(#emptyLeafLeft)"/>
+  <path d="M82 140 Q56 114 64 90 Q84 102 82 140 Z" fill="#77D8C5"/>
+
+  <!-- Right decorative leaves -->
+  <path d="M159 140 Q192 134 195 107 Q171 105 159 140 Z" fill="url(#emptyLeafRight)"/>
+  <path d="M158 140 Q158 108 182 95 Q188 118 158 140 Z" fill="#9BC0FF"/>
+
+  <!-- Sparkles -->
+  <path d="M62 56 L64.5 62.5 L71 65 L64.5 67.5 L62 74 L59.5 67.5 L53 65 L59.5 62.5 Z" fill="#93BAFF"/>
+  <path d="M180 62 L182 67 L187 69 L182 71 L180 76 L178 71 L173 69 L178 67 Z" fill="#7CA8FF"/>
+  <circle cx="77" cy="40" r="2.6" fill="#B5CEFF"/>
+  <circle cx="176" cy="41" r="2.2" fill="#A2C1FF"/>
+  <circle cx="52" cy="84" r="2" fill="#C4D8FF"/>
+
+  <!-- Tilted papers inside bin -->
+  <g transform="rotate(14 134 52)">
+    <rect x="115" y="28" width="38" height="52" rx="4" fill="#DCE8FF"/>
+    <rect x="110" y="33" width="38" height="52" rx="4" fill="#FFFFFF"/>
+    <path d="M118 45 H140 M118 53 H137 M118 61 H140" stroke="#B5CAFA" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(-14 104 54)">
+    <rect x="88" y="32" width="36" height="50" rx="4" fill="#FFFFFF"/>
+    <path d="M96 44 H116 M96 52 H113 M96 60 H116" stroke="#B5CAFA" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Trash bin body -->
+  <path d="M79 75 H161 L152 133 Q151 142 141 142 H99 Q89 142 88 133 Z" fill="url(#emptyBinBody)"/>
+
+  <!-- Bin rim -->
+  <rect x="74" y="69" width="92" height="11" rx="5.5" fill="#6399FA"/>
+
+  <!-- Vertical grooves -->
+  <g fill="#2F67D3" opacity=".45">
+    <rect x="97" y="90" width="6" height="39" rx="3"/>
+    <rect x="112" y="90" width="6" height="39" rx="3"/>
+    <rect x="127" y="90" width="6" height="39" rx="3"/>
+    <rect x="142" y="90" width="6" height="39" rx="3"/>
+  </g>
+
+  <!-- Floating tilted lid -->
+  <g transform="rotate(24 142 39)">
+    <rect x="126" y="24" width="28" height="8" rx="4" fill="#5A91F8"/>
+    <rect x="129" y="26" width="22" height="5" rx="2.5" fill="#FFFFFF" opacity=".32"/>
+    <rect x="101" y="31" width="78" height="11" rx="5.5" fill="url(#emptyBinLid)"/>
+  </g>
+</svg>

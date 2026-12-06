@@ -1,14 +1,25 @@
 (() => {
+  document.getElementById('openSignOut')?.addEventListener('click', () => {
+    document.getElementById('signOutDialog').showModal();
+  });
+
   document.querySelectorAll('[data-panel-width]').forEach((divider) => {
     const sidebar = divider.dataset.panelWidth === 'sidebar';
     const container = sidebar ? document.documentElement : divider.parentElement;
     const panel = document.getElementById(divider.getAttribute('aria-controls'));
+    if (!container || !panel) return;
     const property = sidebar ? '--navigation-width' : '--feed-width';
     const storageKey = 'focus.panelWidth.' + divider.dataset.panelWidth;
     const bounds = () => {
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      return sidebar ? [12 * rem, window.innerWidth * 0.36]
-        : [container.clientWidth * 0.28, container.clientWidth - 1.25 * rem - Math.min(19 * rem, container.clientWidth * 0.48)];
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      if (sidebar) {
+        const min = 12 * rem;
+        return [min, Math.max(min, window.innerWidth * 0.36)];
+      }
+      const width = container.clientWidth;
+      const minRight = Math.min(19 * rem, width * 0.48);
+      const minLeft = Math.max(width * 0.28, minRight);
+      return [minLeft, Math.max(minLeft, width - 1.25 * rem - minRight)];
     };
     const sync = () => {
       const [min, max] = bounds();
@@ -17,29 +28,47 @@
       divider.setAttribute('aria-valuenow', Math.round(panel.getBoundingClientRect().width));
     };
     const resize = (width) => {
+      if (!sidebar && container.clientWidth <= 0) return;
       const [min, max] = bounds();
       const pixels = Math.max(min, Math.min(max, width));
       container.style.setProperty(property, sidebar ? pixels + 'px' : (100 * pixels / container.clientWidth) + '%');
     };
     const save = () => {
-      try { localStorage.setItem(storageKey, container.style.getPropertyValue(property)); } catch {}
+      try {
+        const value = container.style.getPropertyValue(property);
+        if (value) localStorage.setItem(storageKey, value);
+      } catch {}
     };
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved && CSS.supports('width', saved)) container.style.setProperty(property, saved);
+      if (saved && /^\d+(?:\.\d+)?(?:px|%)$/.test(saved) && CSS.supports('width', saved)) {
+        container.style.setProperty(property, saved);
+      }
     } catch {}
-    new ResizeObserver(sync).observe(panel);
+    const observer = new ResizeObserver(sync);
+    observer.observe(panel);
+    if (!sidebar) observer.observe(container);
     let origin;
+    const stopResize = () => {
+      if (origin === undefined) return;
+      origin = undefined;
+      document.documentElement.classList.remove('is-resizing-panels');
+      save();
+    };
     divider.addEventListener('pointerdown', (event) => {
       if (!event.isPrimary || event.button !== 0) return;
       event.preventDefault();
       origin = panel.getBoundingClientRect().width - event.clientX;
+      document.documentElement.classList.add('is-resizing-panels');
       divider.setPointerCapture(event.pointerId);
     });
     divider.addEventListener('pointermove', (event) => {
-      if (divider.hasPointerCapture(event.pointerId)) resize(origin + event.clientX);
+      if (origin !== undefined && divider.hasPointerCapture(event.pointerId)) {
+        resize(origin + event.clientX);
+      }
     });
-    divider.addEventListener('lostpointercapture', save);
+    divider.addEventListener('lostpointercapture', stopResize);
+    divider.addEventListener('pointercancel', stopResize);
     divider.addEventListener('keydown', (event) => {
       if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       event.preventDefault();
@@ -354,12 +383,13 @@
   /* ==========================================================
    * Filter State Memory (Keeps all applied filters in memory)
    * ========================================================== */
+  const filterPrefix = 'focus_filter_' + (document.querySelector('meta[name=workspace]')?.content || '') + '_';
   const FilterMemory = {
     get(key) {
       try {
-        const sessionVal = sessionStorage.getItem('focus_filter_' + key);
+        const sessionVal = sessionStorage.getItem(filterPrefix + key);
         if (sessionVal !== null) return sessionVal;
-        return localStorage.getItem('focus_filter_' + key);
+        return localStorage.getItem(filterPrefix + key);
       } catch (e) {
         return null;
       }
@@ -380,14 +410,14 @@
           return;
         }
         const s = typeof val === 'string' ? val : JSON.stringify(val);
-        sessionStorage.setItem('focus_filter_' + key, s);
-        localStorage.setItem('focus_filter_' + key, s);
+        sessionStorage.setItem(filterPrefix + key, s);
+        localStorage.setItem(filterPrefix + key, s);
       } catch (e) {}
     },
     remove(key) {
       try {
-        sessionStorage.removeItem('focus_filter_' + key);
-        localStorage.removeItem('focus_filter_' + key);
+        sessionStorage.removeItem(filterPrefix + key);
+        localStorage.removeItem(filterPrefix + key);
       } catch (e) {}
     }
   };
@@ -1633,6 +1663,162 @@
     variant: 'unstar'
   });
 
+  /* ==========================================================
+   * 429 Too Many Requests Popup & Global HTTP Interception
+   * ========================================================== */
+  let rateLimitTimerId = null;
+
+  function parseRateLimitPayload(bodyText, contentType, retryAfterHeader, resetHeader) {
+    let scope = 'Global Default';
+    let retryAfter = Number.parseInt(retryAfterHeader || resetHeader || '', 10);
+    let message = '';
+
+    if (contentType && contentType.includes('application/json') && bodyText) {
+      try {
+        const data = JSON.parse(bodyText);
+        if (data?.scope) scope = String(data.scope);
+        if (Number.isFinite(Number(data?.retry_after))) {
+          retryAfter = Number(data.retry_after);
+        }
+        if (data?.message) {
+          message = String(data.message);
+          if (!data?.scope) {
+            const match = message.match(/Rate limit exceeded for (.+?)\.\s*(?:Try|Please)/i);
+            if (match?.[1]) scope = match[1].trim();
+          }
+        }
+      } catch {}
+    } else if (bodyText) {
+      const strongMatch = bodyText.match(/Rate limit exceeded for\s*<strong>([^<]+)<\/strong>/i);
+      if (strongMatch?.[1]) {
+        const decoder = document.createElement('textarea');
+        decoder.innerHTML = strongMatch[1].trim();
+        scope = decoder.value || scope;
+      }
+      if (!Number.isFinite(retryAfter)) {
+        const secMatch = bodyText.match(/Please wait\s*(?:<[^>]+>)?(\d+)\s*seconds?/i);
+        if (secMatch?.[1]) retryAfter = Number.parseInt(secMatch[1], 10);
+      }
+    }
+
+    if (!Number.isFinite(retryAfter) || retryAfter < 0) retryAfter = 0;
+    return { scope, retryAfter, message };
+  }
+
+  function renderRateLimitMessage(msgEl, scope, secondsRemaining) {
+    if (!msgEl) return;
+    msgEl.replaceChildren();
+    msgEl.append('Rate limit exceeded for ');
+    const strong = document.createElement('strong');
+    strong.textContent = scope || 'Global Default';
+    msgEl.append(strong);
+    if (secondsRemaining > 0) {
+      const unit = secondsRemaining === 1 ? 'second' : 'seconds';
+      msgEl.append('. Please wait ');
+      const waitSpan = document.createElement('span');
+      waitSpan.id = 'rateLimitWait';
+      waitSpan.textContent = `${secondsRemaining} ${unit}`;
+      msgEl.append(waitSpan, ' before trying again.');
+    } else {
+      msgEl.append('. You can try again now.');
+    }
+  }
+
+  window.showRateLimitModal = function({ scope = 'Global Default', retryAfter = 0, message = '' } = {}) {
+    const modalEl = document.getElementById('rateLimitModal');
+    if (!modalEl || typeof bootstrap === 'undefined') {
+      const fallback = message || `Rate limit exceeded for ${scope}. Please wait before trying again.`;
+      window.showToast?.(fallback, 'error');
+      return;
+    }
+
+    if (rateLimitTimerId !== null) {
+      clearInterval(rateLimitTimerId);
+      rateLimitTimerId = null;
+    }
+
+    const msgEl = document.getElementById('rateLimitModalMessage');
+    let remaining = Number.isFinite(Number(retryAfter)) ? Math.max(0, Math.floor(Number(retryAfter))) : 0;
+    renderRateLimitMessage(msgEl, scope, remaining);
+
+    if (remaining > 0) {
+      rateLimitTimerId = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearInterval(rateLimitTimerId);
+          rateLimitTimerId = null;
+          renderRateLimitMessage(msgEl, scope, 0);
+          return;
+        }
+        const waitEl = document.getElementById('rateLimitWait');
+        if (waitEl) {
+          waitEl.textContent = `${remaining} ${remaining === 1 ? 'second' : 'seconds'}`;
+        }
+      }, 1000);
+    }
+
+    document.querySelectorAll('.modal.show').forEach((openModal) => {
+      if (openModal !== modalEl) {
+        bootstrap.Modal.getInstance(openModal)?.hide();
+      }
+    });
+
+    if (!modalEl.dataset.rateLimitBound) {
+      modalEl.dataset.rateLimitBound = 'true';
+      modalEl.addEventListener('hidden.bs.modal', () => {
+        if (rateLimitTimerId !== null) {
+          clearInterval(rateLimitTimerId);
+          rateLimitTimerId = null;
+        }
+      });
+    }
+
+    if (!modalEl.classList.contains('show')) {
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+  };
+
+  if (typeof window.fetch === 'function') {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const response = await nativeFetch(...args);
+      if (response.status === 429) {
+        try {
+          const clone = response.clone();
+          const contentType = clone.headers.get('Content-Type') || '';
+          const retryAfterHeader = clone.headers.get('Retry-After');
+          const resetHeader = clone.headers.get('X-RateLimit-Reset');
+          const bodyText = await clone.text();
+          window.showRateLimitModal(parseRateLimitPayload(bodyText, contentType, retryAfterHeader, resetHeader));
+        } catch {
+          window.showRateLimitModal();
+        }
+      }
+      return response;
+    };
+  }
+
+  if (typeof window.XMLHttpRequest === 'function') {
+    const nativeXhrSend = window.XMLHttpRequest.prototype.send;
+    window.XMLHttpRequest.prototype.send = function(...args) {
+      this.addEventListener('load', () => {
+        if (this.status !== 429) return;
+        try {
+          const contentType = this.getResponseHeader('Content-Type') || '';
+          const retryAfterHeader = this.getResponseHeader('Retry-After');
+          const resetHeader = this.getResponseHeader('X-RateLimit-Reset');
+          const bodyText = typeof this.response === 'object' && this.response !== null
+            ? JSON.stringify(this.response)
+            : (this.responseText || '');
+          window.showRateLimitModal(parseRateLimitPayload(bodyText, contentType, retryAfterHeader, resetHeader));
+        } catch {
+          window.showRateLimitModal();
+        }
+      });
+      return nativeXhrSend.apply(this, args);
+    };
+  }
+
   document.addEventListener('submit', async (event) => {
     const form = event.target;
     if (event.defaultPrevented) return;
@@ -1685,7 +1871,9 @@
           body.set('keepCurrentStatus', 'true');
           const response = await window.sendFocusUpload(`/tasks/${taskId}/progress`, body);
           if (!response.ok) {
-            showToast('Could not change the task status. Please try again.', 'error');
+            if (response.status !== 429) {
+              showToast('Could not change the task status. Please try again.', 'error');
+            }
             return;
           }
           window.location.href = form.elements.namedItem('redirectUrl')?.value || `/tasks/${taskId}`;
@@ -1735,6 +1923,7 @@
           });
 
           const data = await res.json().catch(() => null);
+          if (res.status === 429) return;
           if (!res.ok || !data?.success) throw new Error(data?.message || 'Could not delete the task.');
 
           window.syncGlobalTimer?.();

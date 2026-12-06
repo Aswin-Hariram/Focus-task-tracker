@@ -219,10 +219,185 @@
             </div>
           </footer>
         </th:block>
-        <div class="empty-state" id="dashboardEmptyState" th:hidden="${!todayTasks.isEmpty()}">
-          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#check-square}"/></svg>
+        <div class="empty-state dashboard-empty-state" id="dashboardEmptyState" th:hidden="${!todayTasks.isEmpty()}">
+          <svg class="empty-state-illustration"
+               xmlns="http://www.w3.org/2000/svg"
+               width="360"
+               height="180"
+               viewBox="0 0 360 180"
+               fill="none"
+               role="img"
+               aria-label="No tasks planned">
+
+            <defs>
+              <linearGradient id="dashboardEmptyClipboard" x1="0" y1="0" x2="1" y2="1">
+                <stop stop-color="#A2BDE0"/>
+                <stop offset="1" stop-color="#638DBF"/>
+              </linearGradient>
+
+              <linearGradient id="dashboardEmptyCup" x1="0" y1="0" x2="1" y2="0">
+                <stop stop-color="#6697CF"/>
+                <stop offset="1" stop-color="#38669E"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Background -->
+            <path
+              d="M55 155C12 132 24 83 70 72
+                 C103 64 93 20 158 19
+                 C220 8 244 52 264 68
+                 C291 85 333 74 339 116
+                 C347 151 310 163 276 163H78Z"
+              fill="var(--empty-bg, #E8F3FC)"/>
+
+            <!-- Ground shadow -->
+            <ellipse cx="180" cy="163" rx="155" ry="6"
+                     fill="var(--empty-shadow, #CBD5E1)"
+                     opacity=".65"/>
+
+            <!-- Plant stems -->
+            <g stroke="#159A75"
+               stroke-width="2"
+               stroke-linecap="round">
+              <path d="M126 160Q91 119 84 84"/>
+              <path d="M126 160Q115 120 128 96"/>
+              <path d="M126 160Q88 144 64 120"/>
+            </g>
+
+            <!-- Plant leaves -->
+            <path d="M100 122Q65 116 74 87Q99 92 100 122"
+                  fill="#52B788"/>
+            <path d="M87 100Q66 89 73 68Q96 78 87 100"
+                  fill="#74C69D"/>
+            <path d="M115 139Q82 141 64 119Q91 112 115 139"
+                  fill="#159A75"/>
+            <path d="M121 130Q108 103 131 87Q143 111 121 130"
+                  fill="#38A980"/>
+            <path d="M125 159Q92 165 75 147Q99 135 125 159"
+                  fill="#0D9276"/>
+
+            <!-- Clipboard -->
+            <g transform="rotate(4 180 100)">
+
+              <!-- Clipboard depth -->
+              <rect x="132" y="43"
+                    width="105" height="119" rx="8"
+                    fill="#38669E"/>
+
+              <!-- Clipboard body -->
+              <rect x="125" y="43"
+                    width="105" height="119" rx="8"
+                    fill="url(#dashboardEmptyClipboard)"/>
+
+              <!-- Paper -->
+              <rect x="132" y="50"
+                    width="91" height="105" rx="4"
+                    fill="var(--empty-paper, #F8FBFF)"/>
+
+              <!-- Clipboard clip -->
+              <rect x="158" y="35"
+                    width="43" height="17" rx="4"
+                    fill="#38669E"/>
+
+              <circle cx="179" cy="35" r="8"
+                      fill="#38669E"/>
+
+              <circle cx="179" cy="35" r="3"
+                      fill="#DCE9FA"/>
+
+              <!-- Checklist -->
+              <g stroke="var(--empty-line, #B4C7DF)"
+                 stroke-width="2"
+                 stroke-linecap="round"
+                 stroke-linejoin="round">
+
+                <!-- Row 1 -->
+                <rect x="144" y="69"
+                      width="13" height="13" rx="2"/>
+                <path d="M147 75L150 78L156 71"/>
+
+                <!-- Row 2 -->
+                <rect x="144" y="97"
+                      width="13" height="13" rx="2"/>
+                <path d="M147 103L150 106L156 99"/>
+
+                <!-- Row 3 -->
+                <rect x="144" y="125"
+                      width="13" height="13" rx="2"/>
+                <path d="M147 131L150 134L156 127"/>
+
+              </g>
+
+              <!-- Checklist text lines -->
+              <g stroke="var(--empty-line, #B4C7DF)"
+                 stroke-width="3"
+                 stroke-linecap="round">
+
+                <path d="M166 72H209"/>
+                <path d="M166 79H193"/>
+
+                <path d="M166 100H209"/>
+                <path d="M166 107H193"/>
+
+                <path d="M166 128H209"/>
+                <path d="M166 135H193"/>
+
+              </g>
+            </g>
+
+            <!-- Coffee steam -->
+            <g stroke="var(--empty-line, #B4C7DF)"
+               stroke-width="2.5"
+               stroke-linecap="round"
+               opacity=".7">
+              <path d="M267 115Q257 107 265 99"/>
+              <path d="M277 115Q287 106 278 96"/>
+            </g>
+
+            <!-- Cup handle -->
+            <path d="M286 135H293
+                     A9 9 0 0 1 293 153H285"
+                  stroke="#477BB7"
+                  stroke-width="4"/>
+
+            <!-- Cup body -->
+            <path d="M257 130H289L286 156
+                     Q285 162 279 162H266
+                     Q260 162 259 156Z"
+                  fill="url(#dashboardEmptyCup)"/>
+
+            <ellipse cx="273" cy="130" rx="16" ry="4"
+                     fill="#8AADD6"/>
+
+            <ellipse cx="273" cy="130" rx="12" ry="2"
+                     fill="#294C78"/>
+
+            <!-- Decorative highlights -->
+            <g stroke="#F4B740"
+               stroke-width="4"
+               stroke-linecap="round">
+              <path d="M248 29L256 17"/>
+              <path d="M257 38L274 29"/>
+              <path d="M261 47H273"/>
+            </g>
+
+            <g fill="var(--empty-paper, #FFFFFF)"
+               opacity=".8">
+              <circle cx="65" cy="105" r="4"/>
+              <circle cx="110" cy="48" r="3"/>
+              <circle cx="302" cy="92" r="4"/>
+            </g>
+
+          </svg>
           <h3>No tasks in this view</h3>
-          <a class="btn btn-primary btn-sm" th:href="@{/tasks/new}">Create task</a>
+          <p>
+            <span th:text="|You don't have any tasks planned for ${isToday ? 'today' : #temporals.format(selectedDate, 'EEEE, d MMMM')}.|">You don't have any tasks planned for today.</span><br>
+            Create a task to get started and keep your work on track.
+          </p>
+          <a class="btn btn-primary" th:href="@{/tasks/new}">
+            <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>
+            <span>Create task</span>
+          </a>
         </div>
       </div>
     </section>

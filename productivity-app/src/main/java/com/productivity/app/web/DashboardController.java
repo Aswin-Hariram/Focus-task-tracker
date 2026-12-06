@@ -1,6 +1,8 @@
 package com.productivity.app.web;
 
+import com.productivity.app.service.Accounts;
 import com.productivity.core.common.DateTimeUtils;
+import com.productivity.core.security.Workspace;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskRepository;
@@ -8,6 +10,7 @@ import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.service.TaskService;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -40,13 +43,20 @@ public class DashboardController {
     private final TaskService tasks;
     private final TaskRepository taskRepository;
     private final TaskTimeLogRepository timeLogs;
+    private final Accounts accounts;
+
+    public DashboardController(TaskService tasks, @Autowired(required = false) TaskRepository taskRepository,
+                               TaskTimeLogRepository timeLogs) {
+        this(tasks, taskRepository, timeLogs, null);
+    }
 
     @Autowired
     public DashboardController(TaskService tasks, @Autowired(required = false) TaskRepository taskRepository,
-                               TaskTimeLogRepository timeLogs) {
+                               TaskTimeLogRepository timeLogs, @Autowired(required = false) Accounts accounts) {
         this.tasks = tasks;
         this.taskRepository = taskRepository;
         this.timeLogs = timeLogs;
+        this.accounts = accounts;
     }
 
     @GetMapping({"/", "/dashboard"})
@@ -65,11 +75,15 @@ public class DashboardController {
         model.addAttribute("selectedDate", selectedDate);
         model.addAttribute("isToday", isToday);
 
-        // Dynamic greeting based on current time
+        // Dynamic greeting based on current time and authenticated user name
         int hour = LocalTime.now().getHour();
         String greetingPrefix = (hour >= 5 && hour < 12) ? "Good Morning" : (hour >= 12 && hour < 17) ? "Good Afternoon" : "Good Evening";
-        model.addAttribute("greeting", greetingPrefix + ", Aswin! 👋");
-        model.addAttribute("userName", "Aswin");
+        String userName = resolveUserName();
+        String greeting = userName != null
+                ? greetingPrefix + ", " + userName + "! 👋"
+                : greetingPrefix + "! 👋";
+        model.addAttribute("greeting", greeting);
+        model.addAttribute("userName", userName);
 
         LocalDate openingWeek = isToday ? calendarStart(today)
                 : selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
@@ -177,6 +191,12 @@ public class DashboardController {
         model.addAttribute("pageTitle", "Settings");
         model.addAttribute("supportsFolderPicker", FocusStorageController.supportsFolderPicker());
         return "settings";
+    }
+
+    private String resolveUserName() {
+        if (accounts == null) return null;
+        UUID accountId = Workspace.current();
+        return accounts.fullName(accountId);
     }
 
     private SummaryView buildSummary(int completionRate) {

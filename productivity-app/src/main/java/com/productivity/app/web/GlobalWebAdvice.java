@@ -3,6 +3,7 @@ package com.productivity.app.web;
 import com.productivity.core.exception.ResourceNotFoundException;
 import com.productivity.core.exception.StorageException;
 import com.productivity.core.exception.ValidationException;
+import com.productivity.core.security.Workspace;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.repository.TaskRepository;
@@ -40,7 +41,7 @@ public class GlobalWebAdvice {
             model.addAttribute("hasOverdueModule", applicationContext.containsBean("overdueController"));
             model.addAttribute("hasHistoryModule", applicationContext.containsBean("historyController"));
         }
-        if (taskRepository != null) {
+        if (taskRepository != null && Boolean.TRUE.equals(request.getAttribute("workspaceActive"))) {
             List<Task> activeRunningTasks = taskRepository.findByTimerStatus(TaskTimerStatus.RUNNING);
             model.addAttribute("activeRunningTasks", activeRunningTasks);
             model.addAttribute("activeRunningCount", activeRunningTasks.size());
@@ -49,6 +50,9 @@ public class GlobalWebAdvice {
         Object csrfToken = request.getAttribute("_csrf");
         if (csrfToken != null) {
             model.addAttribute("_csrf", csrfToken);
+        }
+        if (Workspace.current() != null) {
+            model.addAttribute("workspaceId", Workspace.current());
         }
     }
 

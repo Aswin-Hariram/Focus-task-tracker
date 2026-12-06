@@ -541,7 +541,8 @@
     } else if (page && plainClick) {
       event.preventDefault();
       clearTimeout(searchTimer);
-      refreshList(page.href, page !== reset, page === reset);
+      const isReset = page.hasAttribute('data-trash-reset');
+      refreshList(page.href, !isReset, isReset);
     } else if (target.closest('[data-trash-filters]')) {
       filters.hidden = !filters.hidden;
       filterButton.setAttribute('aria-expanded', String(!filters.hidden));
@@ -672,6 +673,7 @@
 
   const resize = (percent) => {
     const width = split.clientWidth - divider.offsetWidth;
+    if (width <= 0) return;
     const min = Math.max(25, Math.ceil(320 / width * 100));
     const max = Math.min(65, Math.floor((width - 480) / width * 100));
     if (max < min) return;
@@ -681,13 +683,27 @@
     divider.setAttribute('aria-valuemax', max);
     divider.setAttribute('aria-valuenow', Math.round(splitPercent));
   };
+  let dragOrigin;
+  const stopTrashResize = () => {
+    if (dragOrigin === undefined) return;
+    dragOrigin = undefined;
+    document.documentElement.classList.remove('is-resizing-panels');
+  };
   divider.addEventListener('pointerdown', event => {
-    if (event.button === 0) divider.setPointerCapture(event.pointerId);
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    const listWidth = split.querySelector('.trash-list')?.getBoundingClientRect().width ?? 0;
+    dragOrigin = listWidth - event.clientX;
+    document.documentElement.classList.add('is-resizing-panels');
+    divider.setPointerCapture(event.pointerId);
   });
   divider.addEventListener('pointermove', event => {
-    if (!divider.hasPointerCapture(event.pointerId)) return;
-    resize((event.clientX - split.getBoundingClientRect().left) / split.clientWidth * 100);
+    if (dragOrigin === undefined || !divider.hasPointerCapture(event.pointerId)) return;
+    if (split.clientWidth <= 0) return;
+    resize((dragOrigin + event.clientX) / split.clientWidth * 100);
   });
+  divider.addEventListener('lostpointercapture', stopTrashResize);
+  divider.addEventListener('pointercancel', stopTrashResize);
   divider.addEventListener('keydown', event => {
     const next = { ArrowLeft: splitPercent - 2, ArrowRight: splitPercent + 2, Home: 0, End: 100 }[event.key];
     if (next === undefined) return;

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="trashEmptyWaveBackDark" x1="0" y1="180" x2="1200" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172338"/>
+      <stop offset="50%" stop-color="#141F33"/>
+      <stop offset="100%" stop-color="#1B2B48"/>
+    </linearGradient>
+    <linearGradient id="trashEmptyWaveMidDark" x1="0" y1="240" x2="1200" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A2942"/>
+      <stop offset="55%" stop-color="#17253D"/>
+      <stop offset="100%" stop-color="#203558"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 295 C175 245 340 315 585 332 C820 348 970 218 1200 185 V420 H0 Z" fill="url(#trashEmptyWaveBackDark)" opacity=".65"/>
+  <path d="M0 362 C160 326 270 298 445 338 C635 382 870 302 1200 250 V420 H0 Z" fill="url(#trashEmptyWaveMidDark)" opacity=".55"/>
+  <path d="M560 420 C755 398 965 345 1200 326 V420 Z" fill="#253F6A" opacity=".4"/>
+</svg>

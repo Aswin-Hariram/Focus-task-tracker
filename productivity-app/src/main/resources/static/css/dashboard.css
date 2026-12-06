@@ -553,6 +553,67 @@
 #dashboardTaskList .tasks-pagination[hidden] { display: none; }
 #dashboardPaginationControls:not([hidden]) { display: flex; }
 
+:root {
+  --empty-bg: #e8f3fc;
+  --empty-shadow: #cbd5e1;
+  --empty-paper: #f8fbff;
+  --empty-line: #b4c7df;
+}
+
+:root[data-theme="dark"],
+[data-bs-theme="dark"] {
+  --empty-bg: #1b293b;
+  --empty-shadow: #0b1018;
+  --empty-paper: #29394d;
+  --empty-line: #657e9e;
+}
+
+#dashboardEmptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 10px;
+}
+
+#dashboardEmptyState[hidden] {
+  display: none;
+}
+
+#dashboardEmptyState .empty-state-illustration {
+  width: 260px;
+  height: auto;
+  max-width: 100%;
+  margin-bottom: 0;
+  color: inherit;
+  stroke: none;
+  stroke-width: 0;
+}
+
+#dashboardEmptyState .btn-icon {
+  width: 1rem;
+  height: 1rem;
+  margin-bottom: 0;
+  color: currentColor;
+}
+
+#dashboardEmptyState h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+#dashboardEmptyState p {
+  max-width: 28rem;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--color-muted, #64748b);
+  line-height: 1.6;
+}
+
 :root[data-theme="dark"] .dashboard-container .week-strip-card { background: var(--color-surface); }
 :root[data-theme="dark"] .dashboard-container .week-nav-btn { color: var(--color-text); border-color: var(--color-border); }
 @media (max-width: 640px) {

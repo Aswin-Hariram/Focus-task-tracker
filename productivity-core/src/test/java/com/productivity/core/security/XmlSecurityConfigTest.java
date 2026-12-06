@@ -82,6 +82,14 @@ class XmlSecurityConfigTest {
         var exportRule = config.findMatchingRateLimitRule("/analytics/export", "GET");
         assertThat(exportRule.limit()).isEqualTo(10);
 
+        var loginRule = config.findMatchingRateLimitRule("/login", "POST");
+        assertThat(loginRule.limit()).isEqualTo(20);
+        assertThat(loginRule.windowSeconds()).isEqualTo(60);
+
+        var registerRule = config.findMatchingRateLimitRule("/register", "POST");
+        assertThat(registerRule.limit()).isEqualTo(20);
+        assertThat(registerRule.windowSeconds()).isEqualTo(60);
+
         // Fallback to default
         var defaultRule = config.findMatchingRateLimitRule("/tasks", "GET");
         assertThat(defaultRule.limit()).isEqualTo(120);

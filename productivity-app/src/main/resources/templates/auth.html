@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${register ? 'Create your account · Focus' : 'Sign in · Focus'}">Focus</title>
+  <link rel="stylesheet" th:href="@{/css/auth.css}">
+  <script defer th:src="@{/js/auth.js}"></script>
+</head>
+<body>
+<aside>
+  <div class="brand"><img th:src="@{/images/auth/focus-logo.svg}" alt=""> Focus</div>
+  <div class="intro"><h2>Focus on<br>what matters.</h2><p>A unified workspace to plan, track, and deliver work with clarity and control.</p></div>
+</aside>
+<main>
+  <section th:classappend="${register ? 'register' : ''}">
+    <div class="brand"><img th:src="@{/images/auth/focus-logo.svg}" alt=""> Focus</div>
+    <h1 th:text="${register ? 'Create your account' : 'Welcome back'}"></h1>
+    <p class="subtitle" th:text="${register ? 'Get started with a new Focus workspace.' : 'Sign in to your Focus workspace'}"></p>
+    <p role="alert" th:if="${authError}" th:text="${authError}"></p>
+    <form method="post" th:action="${register} ? @{/register} : @{/login}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <div class="identity">
+        <label th:if="${register}">Full name<span class="field user"><input name="fullName" required autocomplete="name" maxlength="120" placeholder="Enter your full name" th:value="${fullName}"></span></label>
+        <label>Email address<span class="field email"><input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="Enter your email" th:value="${email}"></span></label>
+      </div>
+      <label>Password
+        <span class="field secret"><input type="password" id="password" name="password" required maxlength="256" th:autocomplete="${register ? 'new-password' : 'current-password'}" th:placeholder="${register ? 'Create a password' : 'Enter your password'}"><button type="button" aria-label="Show password" aria-controls="password" class="eye"></button></span>
+      </label>
+      <ul th:if="${register}" class="rules"><li>At least 8 characters</li><li>One uppercase letter</li><li>One number</li></ul>
+      <label th:if="${register}">Confirm password
+        <span class="field secret"><input type="password" id="confirm" name="confirmPassword" required maxlength="256" autocomplete="new-password" placeholder="Re-enter your password"><button type="button" aria-label="Show confirmation password" aria-controls="confirm" class="eye"></button></span>
+      </label>
+      <button class="primary" type="submit"><span th:text="${register ? 'Create account' : 'Sign in'}"></span><i></i></button>
+    </form>
+    <div class="divider">or</div>
+    <a class="secondary" th:href="${register} ? @{/login} : @{/register}"><img th:src="${register} ? @{/images/auth/sign-in.svg} : @{/images/auth/user-plus.svg}" alt=""><span th:text="${register ? 'Already have an account? Sign in' : 'Create account'}"></span></a>
+  </section>
+</main>
+</body>
+</html>

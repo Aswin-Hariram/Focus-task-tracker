@@ -1,5 +1,6 @@
 package com.productivity.app;
 
+import com.productivity.app.security.ExistingWorkspaceFixture;
 import com.productivity.category.entity.Category;
 import com.productivity.category.repository.CategoryRepository;
 import com.productivity.progress.repository.ProgressUpdateRepository;
@@ -54,7 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.security.csrf.enabled=false",
         "app.security.rate-limit.enabled=false"
 })
-class TriggerStateTransitionTest {
+class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
 
     public static class SimulatedPostgresTrigger implements Trigger {
         private final Map<String, Integer> columns = new HashMap<>();

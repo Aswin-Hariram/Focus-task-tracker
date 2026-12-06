@@ -1,5 +1,6 @@
 package com.productivity.app.service;
 
+import com.productivity.core.security.Workspace;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.productivity.attachment.entity.Attachment;
@@ -218,8 +219,8 @@ public class BackupService {
             }
             restoreLinks(data.links(), taskMap, updateMap);
 
-            Files.createDirectories(attachmentRoot);
-            Files.createDirectories(progressRoot);
+            Files.createDirectories(attachmentRoot());
+            Files.createDirectories(progressRoot());
             for (AttachmentData item : data.attachments()) {
                 String storedName = UUID.randomUUID() + extension(item.originalName());
                 Path target = targetAttachmentPath(storedName, item.progressUpdateId() != null);
@@ -794,10 +795,10 @@ public class BackupService {
         lockWorkspace();
         Set<Path> files = new LinkedHashSet<>(recycledAttachmentPaths());
         for (Attachment item : attachments.findAll()) {
-            files.add(SecurityUtils.validatePathWithinRoot(attachmentRoot.resolve(item.getStoredName()), attachmentRoot));
-            files.add(SecurityUtils.validatePathWithinRoot(progressRoot.resolve(item.getStoredName()), progressRoot));
+            files.add(SecurityUtils.validatePathWithinRoot(attachmentRoot().resolve(item.getStoredName()), attachmentRoot()));
+            files.add(SecurityUtils.validatePathWithinRoot(progressRoot().resolve(item.getStoredName()), progressRoot()));
         }
-        for (Path directory : List.of(attachmentRoot, progressRoot)) {
+        for (Path directory : List.of(attachmentRoot(), progressRoot())) {
             if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
             try (var entries = Files.list(directory)) {
                 entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
@@ -923,15 +924,15 @@ public class BackupService {
     }
 
     private Path safeAttachmentPath(String storedName) {
-        Path taskPath = SecurityUtils.validatePathWithinRoot(attachmentRoot.resolve(storedName), attachmentRoot);
-        Path progPath = SecurityUtils.validatePathWithinRoot(progressRoot.resolve(storedName), progressRoot);
+        Path taskPath = SecurityUtils.validatePathWithinRoot(attachmentRoot().resolve(storedName), attachmentRoot());
+        Path progPath = SecurityUtils.validatePathWithinRoot(progressRoot().resolve(storedName), progressRoot());
         if (Files.isRegularFile(progPath)) return progPath;
         if (Files.isRegularFile(taskPath)) return taskPath;
         return taskPath;
     }
 
     private Path targetAttachmentPath(String storedName, boolean isProgress) {
-        Path targetDir = isProgress ? progressRoot : attachmentRoot;
+        Path targetDir = isProgress ? progressRoot() : attachmentRoot();
         return SecurityUtils.validatePathWithinRoot(targetDir.resolve(storedName), targetDir);
     }
 
@@ -1039,4 +1040,6 @@ public class BackupService {
     public record AttachmentData(Long id, Long taskId, Long progressUpdateId, String originalName, String contentType,
                                  long sizeBytes, LocalDateTime createdAt, LocalDateTime updatedAt) implements Identified {}
     public record LinkData(Long id, Long taskId, String label, String url, LocalDateTime createdAt, LocalDateTime updatedAt, Long progressUpdateId) implements Identified {}
+    private Path attachmentRoot() { return Workspace.directory(attachmentRoot); }
+    private Path progressRoot() { return Workspace.directory(progressRoot); }
 }

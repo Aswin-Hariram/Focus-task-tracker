@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Under maintenance · Focus</title>
+  <link rel="icon" href="images/auth/focus-logo.svg">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      background: #eff4fc url("images/auth/maintenance-background.svg") center / 100% 100% no-repeat;
+      color: #0b173b;
+      font-family: system-ui, sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: .5em;
+      padding: 3.5vh 6.7vw 0;
+      font-size: clamp(1.25rem, 2vw, 1.75rem);
+      font-weight: 750;
+    }
+    header img { width: 1.5em; }
+    main { margin: auto 0; padding: 1rem 1.25rem clamp(1rem, 6vh, 4rem); text-align: center; }
+    .illustration { display: block; width: min(100%, 56svh, 32rem); margin: auto; }
+    h1 { margin: clamp(.75rem, 2.5vh, 1.5rem) 0 .24em; font-size: clamp(1.875rem, 3.3vw, 3rem); letter-spacing: -.035em; }
+    p { max-width: 31em; margin: auto; font-size: clamp(1rem, 1.45vw, 1.25rem); line-height: 1.45; color: #465579; }
+    .estimate {
+      display: flex;
+      align-items: center;
+      gap: clamp(1rem, 1.5vw, 1.5rem);
+      width: min(100%, 23rem);
+      margin: clamp(.875rem, 3vh, 1.5rem) auto 0;
+      padding: 1rem clamp(1rem, 2vw, 2rem);
+      border: 1px solid #bed2f7;
+      border-radius: 1.25rem;
+      background: #edf3fc;
+      text-align: left;
+      color: #405174;
+      font-size: clamp(1rem, 1.2vw, 1.0625rem);
+    }
+    .estimate svg { flex: 0 0 2.2em; width: 2.2em; }
+    strong { display: block; margin-top: .15em; color: #0b173b; font-size: 1.2em; }
+  </style>
+</head>
+<body>
+  <header><img src="images/auth/focus-logo.svg" alt="">Focus</header>
+  <main>
+    <img class="illustration" src="images/auth/maintenance.svg" alt="">
+    <h1>We’ll be back soon</h1>
+    <p>Focus is currently under maintenance. We’re working to improve performance and will be back online shortly.</p>
+    <div class="estimate">
+      <svg viewBox="0 0 48 48" fill="none" stroke="#5284c5" stroke-width="4" aria-hidden="true">
+        <circle cx="24" cy="24" r="21"/>
+        <path d="M24 12v12l9 6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>Estimated time<strong><time id="return-time">2 minutes from start</time></strong></div>
+    </div>
+  </main>
+  <script>
+    const storageKey = "focus.maintenance.returnTime";
+    let deadline = Date.now() + 120_000;
+    try {
+      const saved = Number(sessionStorage.getItem(storageKey));
+      if (saved > 0 && Number.isFinite(new Date(saved).getTime())) {
+        deadline = saved;
+      } else {
+        sessionStorage.setItem(storageKey, String(deadline));
+      }
+    } catch {
+      // Use this visit's estimate when browser storage is unavailable.
+    }
+    const estimate = document.getElementById("return-time");
+    const returnTime = new Date(deadline);
+    estimate.dateTime = returnTime.toISOString();
+    estimate.textContent = returnTime.toLocaleString("en-US", {
+      month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+      second: "2-digit", timeZone: "UTC", timeZoneName: "short"
+    });
+  </script>
+</body>
+</html>

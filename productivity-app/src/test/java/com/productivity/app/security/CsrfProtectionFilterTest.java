@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.storage.root=target/test-csrf-storage",
         "app.security.csrf.enabled=true"
 })
-class CsrfProtectionFilterTest {
+class CsrfProtectionFilterTest extends ExistingWorkspaceFixture {
 
     @Autowired
     MockMvc mvc;

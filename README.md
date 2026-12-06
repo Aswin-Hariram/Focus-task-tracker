@@ -40,6 +40,8 @@ mvn -pl productivity-app -am spring-boot:run -Dwithout-board -Dwithout-overdue -
 
 Open [http://localhost:8484](http://localhost:8484). New workspaces start with no tasks or categories. To try the starter records, set `APP_SEED_DEMO_DATA=true` before the first launch.
 
+Open `/register` to create an account or `/login` to sign in. Each account starts with an empty workspace. Focus stores its records in a dedicated PostgreSQL schema and its files under `APP_STORAGE_ROOT/workspaces/<account-id>/`. The database user needs permission to create schemas. On upgrade, existing single-workspace data stays in the original schema and storage directories. If you have a Focus backup of that workspace, you can restore it into the intended account from Settings.
+
 PostgreSQL data persists under `postgres-data/` (separate from the `storage/` directory). The bundled server listens on local port `5436` by default and stops cleanly with the application. Flyway creates and validates the schema automatically.
 
 To run the packaged application:

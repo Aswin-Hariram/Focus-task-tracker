@@ -269,6 +269,21 @@ body:has(> .app-topbar) > .page-shell { min-height: 0; }
   border-radius: 0.25rem;
 }
 
+.sign-out-dialog {
+  width: min(25rem, calc(100% - 2rem));
+  margin: auto;
+  padding: 1.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg);
+  box-shadow: 0 1rem 4rem rgb(12 28 54 / 20%);
+  white-space: normal;
+}
+.sign-out-dialog::backdrop { background: rgb(12 25 46 / 48%); }
+.sign-out-mark { width: 3rem; height: 3rem; padding: .65rem; border-radius: .85rem; color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
+.sign-out-dialog h2 { margin: 1rem 0 .45rem; font-size: 1.35rem; }
+.sign-out-dialog p { margin-bottom: 1.5rem; color: var(--bs-secondary-color); }
 .icon-button { display: inline-flex; width: 2.75rem; aspect-ratio: 1/1; flex-shrink: 0; padding: 0; align-items: center; justify-content: center; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: #fff; color: var(--color-secondary); }
 .icon-button svg { width: 1.2rem; height: 1.2rem; }
 
@@ -3494,6 +3509,133 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
   --bs-btn-border-color: var(--color-primary);
   --bs-btn-hover-bg: var(--color-primary-hover);
   --bs-btn-hover-border-color: var(--color-primary-hover);
+}
+
+/* --- 429 Rate Limit Popup --- */
+/* Light theme */
+:root {
+  --error-illustration-bg: #fceef1;
+  --error-illustration-accent: #fadde4;
+  --error-surface: #ffffff;
+}
+
+/* Dark theme */
+[data-theme="dark"] {
+  --error-illustration-bg: #2c1d26;
+  --error-illustration-accent: #3d222c;
+  --error-surface: #18181b;
+}
+
+/* Illustration sizing */
+.rate-limit-illustration {
+  width: 260px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto 20px;
+}
+
+svg.rate-limit-illustration {
+  stroke: none;
+  stroke-width: 0;
+}
+
+.rate-limit-modal .modal-dialog {
+  --bs-modal-width: 520px;
+}
+
+.modal.rate-limit-modal .modal-content {
+  border: 0;
+  border-radius: 20px;
+  background: var(--error-surface);
+  color: var(--color-text);
+  box-shadow: 0 24px 60px rgb(15 23 42 / 24%);
+}
+
+.modal.rate-limit-modal .modal-body {
+  position: relative;
+  padding: 2.5rem 2.25rem 2.25rem;
+}
+
+.rate-limit-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.rate-limit-close:hover {
+  background: #e2e8f0;
+}
+
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .rate-limit-close {
+  background: #27272a;
+  color: #e4e4e7;
+}
+
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .rate-limit-close:hover {
+  background: #3f3f46;
+}
+
+.rate-limit-title {
+  margin: 0 0 .65rem;
+  color: #dc2626;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+}
+
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .rate-limit-title {
+  color: #f87171;
+}
+
+.rate-limit-message {
+  margin: 0 auto 1.6rem;
+  max-width: 390px;
+  color: #64748b;
+  font-size: .95rem;
+  line-height: 1.55;
+}
+
+.rate-limit-message strong {
+  color: #475569;
+  font-weight: 700;
+}
+
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .rate-limit-message {
+  color: #94a3b8;
+}
+
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .rate-limit-message strong {
+  color: #e2e8f0;
+}
+
+.rate-limit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .72rem 1.45rem;
+  border-radius: 10px;
+  font-size: .9375rem;
+  font-weight: 600;
+  --bs-btn-bg: #1663eb;
+  --bs-btn-border-color: #1663eb;
+  --bs-btn-hover-bg: #1d4ed8;
+  --bs-btn-hover-border-color: #1d4ed8;
 }
 
 .tasks-actions {

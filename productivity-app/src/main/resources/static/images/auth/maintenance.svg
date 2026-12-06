@@ -1,0 +1,320 @@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 740 410"
+     fill="none"
+     role="img"
+     aria-label="Application under maintenance">
+
+  <defs>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#F4F8FF"/>
+      <stop offset="1" stop-color="#E7EFFB"/>
+    </linearGradient>
+
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#32649E"/>
+      <stop offset="1" stop-color="#193B68"/>
+    </linearGradient>
+
+    <linearGradient id="tool" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#54A5ED"/>
+      <stop offset="1" stop-color="#2678CB"/>
+    </linearGradient>
+
+    <pattern id="barrierStripe"
+             width="30" height="30"
+             patternUnits="userSpaceOnUse"
+             patternTransform="rotate(40)">
+      <rect width="15" height="30" fill="#FF9D43"/>
+      <rect x="15" width="15" height="30" fill="#FFF9EC"/>
+    </pattern>
+
+    <clipPath id="progressClip">
+      <rect x="258" y="306" width="143" height="19" rx="9.5"/>
+    </clipPath>
+
+    <!-- Reusable gear -->
+    <g id="gear" fill="currentColor">
+      <rect x="-12" y="-67" width="24" height="26" rx="4"/>
+      <rect x="-12" y="-67" width="24" height="26" rx="4"
+            transform="rotate(45)"/>
+      <rect x="-12" y="-67" width="24" height="26" rx="4"
+            transform="rotate(90)"/>
+      <rect x="-12" y="-67" width="24" height="26" rx="4"
+            transform="rotate(135)"/>
+      <rect x="-12" y="-67" width="24" height="26" rx="4"
+            transform="rotate(180)"/>
+      <rect x="-12" y="-67" width="24" height="26" rx="4"
+            transform="rotate(225)"/>
+      <rect x="-12" y="-67" width="24" height="26" rx="4"
+            transform="rotate(270)"/>
+      <rect x="-12" y="-67" width="24" height="26" rx="4"
+            transform="rotate(315)"/>
+
+      <path fill-rule="evenodd"
+            d="M58 0
+               A58 58 0 1 1 -58 0
+               A58 58 0 1 1 58 0
+               M27 0
+               A27 27 0 1 0 -27 0
+               A27 27 0 1 0 27 0Z"/>
+    </g>
+  </defs>
+
+  <!-- Background circle and ground shadow -->
+  <circle cx="365" cy="218" r="205" fill="#E8F0FC"/>
+
+  <ellipse cx="370" cy="382"
+           rx="355" ry="17"
+           fill="#DCE8FA"/>
+
+  <!-- Large and small gears -->
+  <use href="#gear"
+       transform="translate(167 125)"
+       color="#8EB7DF"/>
+
+  <use href="#gear"
+       transform="translate(102 185) scale(.62)"
+       color="#AFD0EE"/>
+
+  <!-- Left decorative plant -->
+  <g stroke="#79A6D4"
+     stroke-width="1.5"
+     stroke-linecap="round">
+
+    <path d="M115 375 Q105 310 86 277
+             M115 375 Q120 320 137 292
+             M115 375 Q90 340 65 324"/>
+
+    <g fill="#8FB8E0">
+      <path d="M88 315
+               Q65 290 86 277
+               Q107 295 88 315Z"/>
+
+      <path d="M119 337
+               Q111 302 137 292
+               Q142 320 119 337Z"/>
+
+      <path d="M102 351
+               Q64 351 65 324
+               Q89 322 102 351Z"/>
+    </g>
+  </g>
+
+  <!-- Right decorative plant -->
+  <g stroke="#79A6D4"
+     stroke-width="1.5"
+     stroke-linecap="round">
+
+    <path d="M585 370 Q595 270 642 203
+             M585 370 Q570 295 565 215
+             M585 370 Q612 280 639 265"/>
+
+    <g fill="#8FB8E0">
+      <path d="M607 260
+               Q606 215 642 203
+               Q640 244 607 260Z"/>
+
+      <path d="M585 273
+               Q552 249 565 215
+               Q593 235 585 273Z"/>
+
+      <path d="M600 296
+               Q611 264 639 265
+               Q629 292 600 296Z"/>
+    </g>
+
+    <path d="M669 380 Q669 320 700 295
+             M669 380 Q657 341 645 317"/>
+
+    <g fill="#A4C7E8">
+      <path d="M677 340
+               Q678 308 700 295
+               Q704 322 677 340Z"/>
+
+      <path d="M665 354
+               Q640 340 645 317
+               Q665 323 665 354Z"/>
+
+      <path d="M674 366
+               Q693 337 708 343
+               Q700 362 674 366Z"/>
+    </g>
+  </g>
+
+  <!-- Laptop outer frame -->
+  <rect x="180" y="128"
+        width="365" height="240"
+        rx="15" fill="url(#metal)"/>
+
+  <rect x="185" y="133"
+        width="355" height="230"
+        rx="12"
+        stroke="#4776AC"
+        stroke-opacity=".35"/>
+
+  <!-- Webcam -->
+  <circle cx="362.5" cy="136" r="2.2" fill="#4D7CB1"/>
+
+  <!-- Laptop display -->
+  <rect x="195" y="144"
+        width="335" height="207"
+        rx="5" fill="url(#screen)"/>
+
+  <!-- Browser header -->
+  <path d="M195 149
+           Q195 144 200 144
+           H525 Q530 144 530 149
+           V171 H195Z"
+        fill="#CBDFF6"/>
+
+  <!-- Browser window controls -->
+  <circle cx="212" cy="158" r="4.5" fill="#A3A9C0"/>
+  <circle cx="227" cy="158" r="4.5" fill="#8AB3DD"/>
+  <circle cx="242" cy="158" r="4.5" fill="#78A9D7"/>
+
+  <!-- Browser address bar -->
+  <rect x="264" y="153"
+        width="250" height="9"
+        rx="4.5" fill="#F5F9FF"/>
+
+  <!-- Crossed maintenance tools -->
+  <g transform="translate(362 242)">
+
+    <!-- Screwdriver handle -->
+    <path d="M-36 34
+             L-44 26
+             Q-49 20 -43 14
+             L-12 -17
+             L0 -5
+             L-30 31
+             Q-33 35 -36 34Z"
+          fill="url(#tool)"/>
+
+    <!-- Screwdriver shaft -->
+    <path d="M-3 -7
+             L24 -34
+             L24 -42
+             L40 -50
+             L45 -45
+             L37 -29
+             L29 -27
+             L3 0Z"
+          fill="#2169BC"/>
+
+    <!-- Wrench -->
+    <path d="M-44 -48
+             Q-19 -56 -11 -34
+             L-12 -23
+             L44 26
+             Q53 35 44 44
+             Q36 52 28 43
+             L-25 -10
+             Q-49 -9 -48 -34
+             L-35 -21
+             L-25 -25
+             L-24 -34Z"
+          fill="url(#tool)"/>
+
+    <!-- Wrench handle hole -->
+    <circle cx="37" cy="36" r="5" fill="#EAF3FF"/>
+  </g>
+
+  <!-- Progress bar track -->
+  <rect x="258" y="306"
+        width="210" height="19"
+        rx="9.5" fill="#C6DEF5"/>
+
+  <!-- Progress fill -->
+  <rect x="258" y="306"
+        width="143" height="19"
+        rx="9.5" fill="#318DE1"/>
+
+  <!-- Progress stripes -->
+  <g clip-path="url(#progressClip)"
+     stroke="#67AFE9"
+     stroke-width="10">
+
+    <path d="M238 330 L264 300"/>
+    <path d="M270 330 L296 300"/>
+    <path d="M302 330 L328 300"/>
+    <path d="M334 330 L360 300"/>
+    <path d="M366 330 L392 300"/>
+  </g>
+
+  <!-- Laptop base -->
+  <path d="M150 367 H575
+           Q575 384 552 384
+           H173
+           Q150 384 150 367Z"
+        fill="#8DB6DC"/>
+
+  <path d="M150 367 H575"
+        stroke="#B9D6EF"
+        stroke-width="3"/>
+
+  <!-- Laptop opening notch -->
+  <path d="M322 367 H402
+           Q400 375 392 375
+           H332
+           Q324 375 322 367Z"
+        fill="#527FAE"/>
+
+  <!-- Traffic cone -->
+  <path d="M123 379
+           L151 286
+           Q154 278 161 286
+           L190 379Z"
+        fill="#FFA044"/>
+
+  <!-- Cone highlight -->
+  <path d="M151 286
+           Q154 278 156 286
+           L143 379 H123Z"
+        fill="#FFB76B"/>
+
+  <!-- White cone stripes -->
+  <path d="M144 306 H168
+           L174 325 H138Z"
+        fill="#FFF9EE"/>
+
+  <path d="M132 344 H180
+           L186 363 H126Z"
+        fill="#FFF9EE"/>
+
+  <!-- Cone base -->
+  <rect x="111" y="377"
+        width="91" height="12"
+        rx="5" fill="#F79536"/>
+
+  <!-- Barricade rear supports -->
+  <g stroke="#315780"
+     stroke-width="9"
+     stroke-linecap="round">
+
+    <path d="M531 305 L520 385"/>
+    <path d="M642 305 L655 385"/>
+    <path d="M531 361 H648"/>
+  </g>
+
+  <!-- Barricade front supports -->
+  <g stroke="#86ACD4"
+     stroke-width="8"
+     stroke-linecap="round">
+
+    <path d="M540 312 L544 385"/>
+    <path d="M649 312 L637 385"/>
+  </g>
+
+  <!-- Orange and white barricade -->
+  <rect x="516" y="290"
+        width="145" height="29"
+        rx="3" fill="url(#barrierStripe)"/>
+
+  <rect x="516" y="290"
+        width="145" height="29"
+        rx="3"
+        stroke="#E8EDF5"
+        stroke-width="1"/>
+
+</svg>

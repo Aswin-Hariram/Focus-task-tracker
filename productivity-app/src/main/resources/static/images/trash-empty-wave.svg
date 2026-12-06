@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="trashEmptyWaveBack" x1="0" y1="180" x2="1200" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF3FF"/>
+      <stop offset="48%" stop-color="#F5F8FF"/>
+      <stop offset="100%" stop-color="#E3ECFF"/>
+    </linearGradient>
+    <linearGradient id="trashEmptyWaveMid" x1="0" y1="240" x2="1200" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E6EEFE"/>
+      <stop offset="55%" stop-color="#EDF3FF"/>
+      <stop offset="100%" stop-color="#D7E4FD"/>
+    </linearGradient>
+    <linearGradient id="trashEmptyWaveFront" x1="480" y1="310" x2="1200" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DCE7FD"/>
+      <stop offset="100%" stop-color="#CDDCFC"/>
+    </linearGradient>
+  </defs>
+  <!-- Sweeping back wave: gentle swell on left, dipping under center button, rising smoothly on right -->
+  <path d="M0 295 C175 245 340 315 585 332 C820 348 970 218 1200 185 V420 H0 Z" fill="url(#trashEmptyWaveBack)" opacity=".92"/>
+  <!-- Overlapping middle wave -->
+  <path d="M0 362 C160 326 270 298 445 338 C635 382 870 302 1200 250 V420 H0 Z" fill="url(#trashEmptyWaveMid)" opacity=".78"/>
+  <!-- Soft foreground accent wave on lower-right -->
+  <path d="M560 420 C755 398 965 345 1200 326 V420 Z" fill="url(#trashEmptyWaveFront)" opacity=".55"/>
+</svg>

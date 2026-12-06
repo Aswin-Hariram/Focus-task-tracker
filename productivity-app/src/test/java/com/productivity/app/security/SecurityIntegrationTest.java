@@ -49,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.storage.root=target/security-test-storage",
         "app.security.csrf.enabled=true"
 })
-class SecurityIntegrationTest {
+class SecurityIntegrationTest extends ExistingWorkspaceFixture {
 
     @Autowired private MockMvc mvc;
     @Autowired private CategoryRepository categories;
@@ -355,7 +355,8 @@ class SecurityIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(header().exists("X-RateLimit-Limit"))
                     .andExpect(header().exists("X-RateLimit-Remaining"))
-                    .andExpect(header().exists("X-RateLimit-Reset"));
+                    .andExpect(header().exists("X-RateLimit-Reset"))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"rateLimitModal\"")));
         }
 
         @Test
@@ -374,7 +375,10 @@ class SecurityIntegrationTest {
                     .andExpect(status().is(429))
                     .andExpect(header().string("X-RateLimit-Remaining", "0"))
                     .andExpect(header().exists("Retry-After"))
-                    .andExpect(content().string(org.hamcrest.Matchers.containsString("429 · Too Many Requests")));
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("429 · Too Many Requests")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("rate-limit-illustration")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("--error-illustration-bg")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("Return to Dashboard")));
         }
 
         @Test
@@ -393,7 +397,24 @@ class SecurityIntegrationTest {
                             .with(request -> { request.setRemoteAddr(clientIp); return request; }))
                     .andExpect(status().is(429))
                     .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("application/json")))
-                    .andExpect(content().string(org.hamcrest.Matchers.containsString("\"error\":\"too_many_requests\"")));
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("\"error\":\"too_many_requests\"")))
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("\"scope\":\"Full workspace backup archive generation\"")));
+        }
+
+        @Test
+        @DisplayName("Static asset requests must not consume page navigation rate limit quota")
+        void staticAssetsDoNotConsumeRateLimitQuota() throws Exception {
+            String clientIp = "10.0.0.97";
+
+            for (int i = 0; i < 150; i++) {
+                mvc.perform(get("/images/icons.svg").with(request -> { request.setRemoteAddr(clientIp); return request; }))
+                        .andExpect(status().isOk())
+                        .andExpect(header().doesNotExist("X-RateLimit-Limit"));
+            }
+
+            mvc.perform(get("/dashboard").with(request -> { request.setRemoteAddr(clientIp); return request; }))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("X-RateLimit-Remaining", "119"));
         }
     }
 

@@ -48,6 +48,8 @@
     <rate-limiting enabled="true">
         <defaults limit="120" window-seconds="60" description="Global default per-IP rate limit"/>
         <rules>
+            <rule path="/login" method="POST" limit="20" window-seconds="60" description="Account sign-in"/>
+            <rule path="/register" method="POST" limit="20" window-seconds="60" description="Account registration"/>
             <!-- Heavy export and backup operations -->
             <rule path="/settings/data/backup" method="GET" limit="5" window-seconds="60" description="Full workspace backup archive generation"/>
             <rule path="/settings/data/restore" method="POST" limit="3" window-seconds="60" description="Full workspace backup restoration"/>

@@ -34,6 +34,10 @@
           <svg aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
           <span><strong>Reset</strong><small>Clear workspace data</small></span>
         </a>
+        <a href="#sign-out">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>
+          <span><strong>Sign out</strong><small>End current session</small></span>
+        </a>
       </nav>
 
       <div class="settings-content">
@@ -41,22 +45,10 @@
         <section id="general" class="settings-panel" aria-labelledby="settingsWorkspace">
           <header class="settings-heading">
             <svg aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>
-            <div><h3 id="settingsWorkspace">Workspace</h3><p>Choose where Focus stores task files and updates.</p></div>
+            <div><h3 id="settingsWorkspace">Workspace</h3><p>View where Focus stores your task files and updates.</p></div>
           </header>
           <div class="settings-panel-body">
-            <form class="settings-tile" method="post" th:action="@{/settings/storage}">
-              <input type="hidden" name="_csrf" th:value="${_csrf}">
-              <label for="focusFolder" class="form-label fw-semibold">Workspace folder</label>
-              <div class="input-group input-group-sm">
-                <input type="text" class="form-control" id="focusFolder" name="folder" th:value="${focusLocation}"
-                       placeholder="Enter the full path to an existing folder" required>
-                <button type="button" class="btn btn-outline-secondary" id="focusBrowse"
-                        th:if="${supportsFolderPicker}" th:attr="data-url=@{/settings/storage/browse}">Browse</button>
-              </div>
-              <p class="settings-note">Stores inside <code>focus/&lt;taskname&gt;/&lt;progress_update&gt;/</code></p>
-              <button type="submit" class="btn btn-outline-secondary btn-sm">Save location</button>
-              <p id="focusBrowseStatus" class="settings-note" aria-live="polite"></p>
-            </form>
+            <div class="settings-tile"><strong>Private workspace folder</strong><p th:text="${focusLocation}"></p></div>
           </div>
         </section>
 
@@ -132,10 +124,31 @@
           </div>
           <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#resetAppModal"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>Reset app</button>
         </section>
+
+        <section id="sign-out" class="settings-panel settings-inline" aria-labelledby="settingsSignOut">
+          <div class="settings-heading">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>
+            <div><h3 id="settingsSignOut">Sign out</h3><p>End your current session and return to the sign-in screen.</p></div>
+          </div>
+          <button class="btn btn-outline-secondary btn-sm" type="button" id="openSignOut"
+                  aria-haspopup="dialog" aria-controls="signOutDialog"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>Sign out</button>
+        </section>
       </div>
     </div>
   </div>
 </main>
+<dialog id="signOutDialog" class="sign-out-dialog" aria-labelledby="signOutTitle" aria-describedby="signOutDescription">
+  <svg class="sign-out-mark" aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>
+  <h2 id="signOutTitle">Sign out of Focus?</h2>
+  <p id="signOutDescription">You’ll need to sign in again to open your workspace.</p>
+  <div class="d-flex justify-content-end gap-2">
+    <form method="dialog"><button class="btn btn-outline-secondary" autofocus>Cancel</button></form>
+    <form method="post" th:action="@{/logout}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <button class="btn btn-primary" type="submit">Sign out</button>
+    </form>
+  </div>
+</dialog>
 
 <div class="modal fade" id="resetAppModal" tabindex="-1" aria-labelledby="resetAppTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
@@ -214,26 +227,6 @@
   window.addEventListener('hashchange', updateSettingsLocation);
   updateSettingsLocation();
 
-  const focusBrowse = document.getElementById('focusBrowse');
-  focusBrowse?.addEventListener('click', async () => {
-    const status = document.getElementById('focusBrowseStatus');
-    const token = focusBrowse.form.elements.namedItem('_csrf').value;
-    focusBrowse.disabled = true;
-    status.textContent = '';
-    try {
-      const response = await fetch(focusBrowse.dataset.url, {
-        method: 'POST',
-        body: new URLSearchParams({_csrf: token})
-      });
-      if (!response.ok) throw new Error('Folder picker unavailable');
-      const data = await response.json();
-      if (data.folder) document.getElementById('focusFolder').value = data.folder;
-    } catch {
-      status.textContent = 'Enter the full folder path to choose a location.';
-    } finally {
-      focusBrowse.disabled = false;
-    }
-  });
 </script>
 </body>
 </html>

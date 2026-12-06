@@ -22,7 +22,7 @@
 .history-panel > header .history-category { display: inline-flex; align-items: baseline; gap: .35rem; overflow-wrap: anywhere; }
 .history-panel > header .history-category i { flex: none; width: .55rem; height: .55rem; border-radius: 50%; background: var(--category-color, var(--history-blue)); }
 .history-panel > header .history-icon svg, .history-task-summary svg { width: 1.1rem; height: 1.1rem; }
-.history-panel { border-radius: .95rem; overflow: hidden; scroll-margin-top: 5rem; }
+.history-panel { min-width: 0; container-type: inline-size; border-radius: .95rem; overflow: hidden; scroll-margin-top: 5rem; }
 .history-panel > header { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: 1rem; }
 .history-panel-title { flex: 1 1 9rem; min-width: 0; }
 .history-panel h2 { font-size: var(--text-base); margin: 0 0 .15rem; font-weight: 700; overflow-wrap: anywhere; }
@@ -30,7 +30,7 @@
 .history-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-inline-start: auto; flex: 0 0 auto; max-width: 100%; }
 .history-panel-actions a { flex: none; }
 .history-panel-goto { width: 2.35rem; padding-inline: 0; }
-.history-panel-tabs { display: flex; border-bottom: 1px solid var(--history-border); padding-inline: 1rem; gap: .65rem; }
+.history-panel-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--history-border); padding-inline: 1rem; gap: .65rem; }
 .history-panel-tabs a { padding: .65rem .4rem; color: var(--history-muted); text-decoration: none; border-bottom: 3px solid transparent; font-size: var(--text-sm); font-weight: 600; }
 .history-panel-tabs a[aria-current] { color: var(--history-blue); border-color: currentColor; }
 .history-event-note {
@@ -47,7 +47,7 @@
 }
 
 .history-task-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--history-tint); border-radius: .7rem; margin: 0 1rem 1rem; padding: .7rem .15rem; text-align: center; font-size: var(--text-xs); }
-.history-task-summary div { padding: 0 .3rem; }
+.history-task-summary div { min-width: 0; padding: 0 .3rem; overflow-wrap: anywhere; }
 .history-task-summary div + div { border-left: 1px solid var(--history-border); }
 .history-task-summary svg { display: block; margin: 0 auto .35rem; }
 .history-task-summary dd { margin: .25rem 0 0; color: var(--history-muted); }
@@ -66,3 +66,63 @@
 .history-shared-timeline-heading h3 { margin: 0; font-size: var(--text-base); font-weight: 700; }
 .history-shared-timeline .accordion-body { padding-inline: .65rem; }
 .history-shared-timeline .timeline-attachment-list .attachment-name { flex-basis: 6rem; }
+
+@container (max-width: 400px) {
+  .history-task-events li { grid-template-columns: auto minmax(0, 1fr); }
+  .history-task-events .history-task-event-time { grid-column: 2; }
+  .history-shared-timeline .task-detail-timeline { padding-left: 2.65rem; }
+  .history-shared-timeline .task-detail-timeline > li > .task-detail-icon {
+    width: 2.05rem;
+    height: 2.05rem;
+    left: -2.65rem;
+  }
+  .history-shared-timeline .task-detail-timeline > li:not(:last-child)::before {
+    left: -1.64rem;
+  }
+  .history-shared-timeline .task-detail-timeline > li.timeline-work-sessions {
+    --work-session-connector-width: 2.14rem;
+  }
+  .history-shared-timeline .timeline-work-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .history-shared-timeline .timeline-work-aside {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .history-shared-timeline .timeline-attachment-list .attachment-row .attachment-name {
+    flex-basis: calc(100% - 3.5rem);
+  }
+  .history-shared-timeline .timeline-attachment-list .attachment-row .inline-actions {
+    margin-inline-start: auto;
+  }
+}
+
+@container (max-width: 340px) {
+  .history-task-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .5rem;
+    padding: .7rem .75rem;
+    text-align: start;
+  }
+  .history-task-summary div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: 0;
+  }
+  .history-task-summary div + div {
+    border-left: 0;
+    border-top: 1px solid var(--history-border);
+    padding-top: .5rem;
+  }
+  .history-task-summary svg {
+    display: inline;
+    margin: 0 .3rem 0 0;
+    vertical-align: -.15em;
+  }
+  .history-task-summary dd {
+    margin: 0;
+    text-align: end;
+  }
+}

@@ -1,5 +1,6 @@
 package com.productivity.app.service;
 
+import com.productivity.core.security.Workspace;
 import com.productivity.attachment.entity.ReferenceLink;
 import com.productivity.attachment.repository.ReferenceLinkRepository;
 import com.productivity.attachment.service.AttachmentService;
@@ -34,7 +35,6 @@ public class FocusStorage {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
     private final Path state;
-    private final Path locationFile;
     private final Path defaultLocation;
     private final TaskRepository tasks;
     private final ProgressUpdateRepository progress;
@@ -48,7 +48,6 @@ public class FocusStorage {
                         ProgressUpdateRepository progress, TaskActivityRepository activity,
                         AttachmentService attachments, ReferenceLinkRepository links) {
         this.state = Path.of(storageRoot).toAbsolutePath().normalize().resolve("focus-location");
-        this.locationFile = state.resolve("location.txt");
         this.defaultLocation = defaultLocation.isBlank() ? null : Path.of(defaultLocation).toAbsolutePath().normalize();
         this.tasks = tasks;
         this.progress = progress;
@@ -58,25 +57,28 @@ public class FocusStorage {
     }
 
     public synchronized Path location() throws IOException {
-        if (Files.notExists(locationFile)) return defaultLocation;
-        return Path.of(Files.readString(locationFile));
+        if (Files.notExists(locationFile())) return defaultLocation();
+        return Path.of(Files.readString(locationFile()));
     }
 
     public synchronized void select(Path directory) throws IOException {
+        if (Workspace.current() != null && !directory.equals(defaultLocation())) {
+            throw new IllegalArgumentException("Account files use the private workspace directory.");
+        }
         if (!directory.isAbsolute() || !Files.isDirectory(directory)) {
             throw new IllegalArgumentException("Select an existing folder using its full path.");
         }
 
         Path selected = directory.toRealPath();
         Path root = selected.resolve("focus");
-        boolean reconcileDeletions = Files.exists(locationFile) && selected.equals(location())
+        boolean reconcileDeletions = Files.exists(locationFile()) && selected.equals(location())
                 && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS);
         ensureDirectory(root);
         Path probe = Files.createTempFile(root, ".focus-write-", ".tmp");
         Files.delete(probe);
         syncAll(selected, reconcileDeletions);
-        Files.createDirectories(state);
-        replace(locationFile, selected.toString());
+        Files.createDirectories(state());
+        replace(locationFile(), selected.toString());
     }
 
     public synchronized void syncAll() throws IOException {
@@ -104,9 +106,9 @@ public class FocusStorage {
     }
 
     private boolean initializeDefault() throws IOException {
-        if (defaultLocation == null || !Files.notExists(locationFile)) return false;
-        Files.createDirectories(defaultLocation);
-        select(defaultLocation);
+        if (defaultLocation() == null || !Files.notExists(locationFile())) return false;
+        Files.createDirectories(defaultLocation());
+        select(defaultLocation());
         return true;
     }
 
@@ -259,7 +261,7 @@ public class FocusStorage {
 
     private Path indexDirectory(Path selected) {
         var key = UUID.nameUUIDFromBytes(selected.toString().getBytes(StandardCharsets.UTF_8));
-        return state.resolve(key.toString());
+        return state().resolve(key.toString());
     }
 
     private static void writeText(Path root, Properties current, String key, String relative, String text) throws IOException {
@@ -317,4 +319,7 @@ public class FocusStorage {
             }
         }
     }
+    private Path state() { return Workspace.directory(state); }
+    private Path locationFile() { return state().resolve("location.txt"); }
+    private Path defaultLocation() { return Workspace.current() == null ? defaultLocation : state().resolve("files"); }
 }

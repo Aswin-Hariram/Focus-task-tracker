@@ -1,5 +1,6 @@
 package com.productivity.app.service;
 
+import com.productivity.core.security.Workspace;
 import com.productivity.core.common.AppConstants;
 import com.productivity.core.security.SecurityUtils;
 import java.io.IOException;
@@ -33,7 +34,7 @@ public class TrashFileCleanup {
     public void enqueue(Set<Path> paths) {
         for (Path path : paths) {
             jdbc.update("insert into trash_file_cleanup (stored_name, progress_file) values (?, ?)",
-                    path.getFileName().toString(), progressRoot.equals(path.getParent()));
+                    path.getFileName().toString(), progressRoot().equals(path.getParent()));
         }
     }
 
@@ -48,7 +49,7 @@ public class TrashFileCleanup {
                 (row, index) -> new PendingFile(row.getString("stored_name"), row.getBoolean("progress_file")));
         int remaining = 0;
         for (PendingFile file : files) {
-            Path root = file.progress() ? progressRoot : taskRoot;
+            Path root = file.progress() ? progressRoot() : taskRoot();
             try {
                 Path path = SecurityUtils.validatePathWithinRoot(root.resolve(file.name()), root);
                 if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -66,4 +67,6 @@ public class TrashFileCleanup {
     }
 
     private record PendingFile(String name, boolean progress) {}
+    private Path taskRoot() { return Workspace.directory(taskRoot); }
+    private Path progressRoot() { return Workspace.directory(progressRoot); }
 }

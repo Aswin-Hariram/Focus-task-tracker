@@ -1,5 +1,6 @@
 package com.productivity.app;
 
+import com.productivity.app.security.ExistingWorkspaceFixture;
 import com.productivity.category.entity.Category;
 import com.productivity.category.repository.CategoryRepository;
 import com.productivity.attachment.entity.Attachment;
@@ -60,7 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.security.csrf.enabled=false",
         "app.security.rate-limit.enabled=false"
 })
-class ProductivityApplicationTest {
+class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     @Autowired MockMvc mvc;
     @Autowired CategoryRepository categories;
     @Autowired TaskRepository tasks;
@@ -119,9 +120,10 @@ class ProductivityApplicationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("topbar-search")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("⌘ K")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("user-avatar")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("id=\"openSignOut\""))))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("greeting-banner")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Aswin!")))
+                .andExpect(result -> assertThat(String.valueOf(result.getModelAndView().getModel().get("greeting")))
+                        .matches("Good (Morning|Afternoon|Evening)! 👋"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("landscape-svg")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("/images/dashboard-banner.svg")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("/images/dashboard-banner-dark.svg")))
@@ -141,6 +143,24 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Completion rate")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("overdue-clear-badge")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("No tasks are overdue.")));
+    }
+
+    @Test
+    void settingsShowsSignOutConfirmation() throws Exception {
+        String html = mvc.perform(get("/settings"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"openSignOut\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"signOutDialog\"")))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html)
+                .contains("href=\"#sign-out\"", "id=\"sign-out\"");
+        assertThat(html.indexOf("href=\"#reset\""))
+                .isLessThan(html.indexOf("href=\"#sign-out\""));
+        assertThat(html.indexOf("id=\"reset\""))
+                .isLessThan(html.indexOf("id=\"sign-out\""));
+        assertThat(html.indexOf("id=\"sign-out\""))
+                .isLessThan(html.indexOf("id=\"openSignOut\""));
     }
 
     @Test
@@ -304,7 +324,8 @@ class ProductivityApplicationTest {
         for (String asset : List.of("/css/datepicker.css", "/js/datepicker.js", "/css/analytics.css",
                 "/js/analytics.js", "/css/categories.css", "/js/categories.js", "/css/history.css",
                 "/images/history-banner.svg", "/images/history-banner-dark.svg", "/css/overdue.css",
-                "/js/overdue.js")) {
+                "/js/overdue.js", "/css/trash.css", "/images/trash-banner-wave.svg",
+                "/images/trash-banner-wave-dark.svg", "/images/trash-banner-dark.svg")) {
             mvc.perform(get(asset)).andExpect(status().isOk());
         }
 
@@ -1276,7 +1297,11 @@ class ProductivityApplicationTest {
                 .andExpect(model().attribute("matchCount", 1));
         mvc.perform(get("/trash").param("status", "COMPLETED"))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("matchCount", 0));
+                .andExpect(model().attribute("matchCount", 0))
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("No matching tasks"),
+                        org.hamcrest.Matchers.containsString("Clear search and filters"),
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("/images/trash-empty.svg")))));
         String trashPanel = mvc.perform(get("/trash/{id}", taskId).param("panel", "true"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.allOf(
@@ -1509,6 +1534,7 @@ class ProductivityApplicationTest {
                 .andExpect(content().string(org.hamcrest.Matchers.allOf(
                         org.hamcrest.Matchers.containsString("/images/trash-banner.svg"),
                         org.hamcrest.Matchers.containsString("/images/trash-banner-wave.svg"),
+                        org.hamcrest.Matchers.containsString("/images/trash-banner-wave-dark.svg"),
                         org.hamcrest.Matchers.containsString("Deleted tasks (last 30 days)"),
                         org.hamcrest.Matchers.containsString("Restored (last 30 days)"),
                         org.hamcrest.Matchers.containsString("Permanently deleted"),
@@ -1531,7 +1557,12 @@ class ProductivityApplicationTest {
                 .andExpect(model().attribute("deletedLast30Days", deletedBefore + 3))
                 .andExpect(model().attribute("restoredLast30Days", restoredBefore + 1))
                 .andExpect(model().attribute("permanentlyDeletedCount", purgedBefore + 2))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Trash is empty")));
+                .andExpect(content().string(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("Trash is empty"),
+                        org.hamcrest.Matchers.containsString("When you delete a task, it will appear here for 30 days"),
+                        org.hamcrest.Matchers.containsString("/images/trash-empty.svg"),
+                        org.hamcrest.Matchers.containsString("/images/trash-empty-wave.svg"),
+                        org.hamcrest.Matchers.containsString("Back to Tasks"))));
         mvc.perform(get("/trash/activity")).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("1 permanently deleted")));
         assertThat(tasks.findById(active.getId())).isPresent();

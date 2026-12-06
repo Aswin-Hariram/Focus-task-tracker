@@ -1,5 +1,6 @@
 package com.productivity.app;
 
+import com.productivity.app.security.ExistingWorkspaceFixture;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "focus.modules.analytics=true"
 })
 @AutoConfigureMockMvc
-class ModuleVisibilityTest {
+class ModuleVisibilityTest extends ExistingWorkspaceFixture {
     @Autowired MockMvc mvc;
 
     @Test

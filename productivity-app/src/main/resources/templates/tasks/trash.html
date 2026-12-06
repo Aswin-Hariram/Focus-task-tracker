@@ -27,7 +27,8 @@
           </button>
         </form>
       </div>
-      <img class="banner-wave" th:src="@{/images/trash-banner-wave.svg}" alt="" aria-hidden="true">
+      <img class="banner-wave banner-wave-light" th:src="@{/images/trash-banner-wave.svg}" alt="" aria-hidden="true">
+      <img class="banner-wave banner-wave-dark" th:src="@{/images/trash-banner-wave-dark.svg}" alt="" aria-hidden="true">
     </header>
 
     <section class="trash-metrics" data-trash-metrics aria-label="Trash summary">
@@ -117,11 +118,30 @@
         <div class="trash-results" data-trash-results th:data-total="${trashCount}" th:data-matches="${matchCount}">
           <p class="trash-result-count" th:if="${hasFilters or !query.isEmpty()}"
              th:text="|${matchCount} deleted ${matchCount == 1 ? 'task' : 'tasks'}|"></p>
-          <div class="empty-state p-4" th:if="${entries.isEmpty()}">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
-            <h2 th:text="${trashCount == 0 ? 'Trash is empty' : 'No matching tasks'}"></h2>
-            <a th:if="${trashCount == 0}" th:href="@{/tasks}">Back to Tasks</a>
-            <a th:if="${trashCount > 0}" th:href="@{/trash}">Clear search and filters</a>
+          <div th:if="${entries.isEmpty()}"
+               th:class="${trashCount == 0 ? 'empty-state trash-empty-state' : 'empty-state trash-empty-state trash-empty-filtered'}">
+            <th:block th:if="${trashCount == 0}">
+              <img class="trash-empty-wave trash-empty-wave-light" th:src="@{/images/trash-empty-wave.svg(v='2')}" alt="" aria-hidden="true">
+              <img class="trash-empty-wave trash-empty-wave-dark" th:src="@{/images/trash-empty-wave-dark.svg(v='2')}" alt="" aria-hidden="true">
+              <div class="trash-empty-art" aria-hidden="true">
+                <img class="trash-empty-art-light" th:src="@{/images/trash-empty.svg}" width="240" height="160" alt="">
+                <img class="trash-empty-art-dark" th:src="@{/images/trash-empty-dark.svg}" width="240" height="160" alt="">
+              </div>
+              <h2>Trash is empty</h2>
+              <p class="trash-empty-copy">There are no deleted tasks yet. When you delete a task, it will appear here for 30 days before it's permanently removed.</p>
+              <a class="btn btn-primary trash-empty-btn" th:href="@{/tasks}">
+                <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='6')} + '#arrow-left'"/></svg>
+                Back to Tasks
+              </a>
+            </th:block>
+            <th:block th:unless="${trashCount == 0}">
+              <span class="trash-empty-search-badge" aria-hidden="true">
+                <svg><use th:href="@{/images/icons.svg#search}"/></svg>
+              </span>
+              <h2>No matching tasks</h2>
+              <p class="trash-empty-copy">No deleted tasks match your current search or filters.</p>
+              <a class="btn btn-outline-secondary btn-sm trash-empty-btn" data-trash-reset th:href="@{/trash(sort=${sort})}">Clear search and filters</a>
+            </th:block>
           </div>
           <th:block th:unless="${entries.isEmpty()}">
             <form id="trash-selection" data-trash-restore method="post" th:action="@{/trash/restore}">
@@ -222,6 +242,6 @@
 </main>
 <div th:replace="~{tasks/trash-preview :: permanentDeleteModal}"></div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/trash.js(v='9')}" defer></script>
+<script th:src="@{/js/trash.js(v='11')}" defer></script>
 </body>
 </html>
