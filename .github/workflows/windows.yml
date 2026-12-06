@@ -35,14 +35,28 @@ jobs:
             }
           }
 
-          function Wait-ForDashboard {
+          function Wait-ForDashboard([Microsoft.PowerShell.Commands.WebRequestSession]$Session) {
             for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              $response = $null
               try {
-                $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/dashboard' -TimeoutSec 5
-                if ($response.StatusCode -eq 200) { return }
+                $params = @{
+                  UseBasicParsing = $true
+                  Uri             = 'http://127.0.0.1:8484/dashboard'
+                  TimeoutSec      = 5
+                }
+                if ($Session) { $params.WebSession = $Session }
+                $response = Invoke-WebRequest @params
               } catch {
                 Start-Sleep -Seconds 2
+                continue
               }
+              if ($response.StatusCode -eq 200) {
+                if ($Session -and $response.BaseResponse.ResponseUri.AbsolutePath -ne '/dashboard') {
+                  throw "Expected /dashboard after authentication, got $($response.BaseResponse.ResponseUri.AbsolutePath)."
+                }
+                return
+              }
+              Start-Sleep -Seconds 2
             }
             throw 'Focus did not serve the dashboard after starting the service.'
           }
@@ -58,13 +72,34 @@ jobs:
           if ($newPostgres[0] -eq $oldPostgres[0] -or $newPostgres[3] -ne '5436') {
             throw 'The replacement service did not start a new PostgreSQL process on port 5436.'
           }
-          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/board' -TimeoutSec 10 | Out-Null
-          $settings = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings' -TimeoutSec 10
-          if ($settings.Content -notmatch 'id="focusFolder"' -or $settings.Content -match 'id="focusBrowse"') {
-            throw 'Windows settings should offer manual storage path entry.'
+          $registerPage = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/register' -SessionVariable session -TimeoutSec 10
+          if ($registerPage.Content -notmatch 'name="_csrf"\s+value="([^"]+)"') {
+            throw 'Registration page did not include a CSRF token.'
+          }
+          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/register' -WebSession $session -Method Post -Body @{
+            _csrf           = $Matches[1]
+            fullName        = 'Focus CI'
+            email           = 'ci@example.com'
+            password        = 'FocusCi123'
+            confirmPassword = 'FocusCi123'
+          } -TimeoutSec 10 | Out-Null
+          $jwtCookie = $session.Cookies.GetCookies('http://127.0.0.1:8484')['FOCUS_JWT']
+          if (-not $jwtCookie -or -not $jwtCookie.Value) {
+            throw 'Registration did not issue a workspace JWT cookie.'
+          }
+          $board = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/board' -WebSession $session -TimeoutSec 10
+          if ($board.BaseResponse.ResponseUri.AbsolutePath -ne '/board') {
+            throw "Expected /board to render when authenticated, got $($board.BaseResponse.ResponseUri.AbsolutePath)."
+          }
+          $settings = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings' -WebSession $session -TimeoutSec 10
+          if ($settings.BaseResponse.ResponseUri.AbsolutePath -ne '/settings') {
+            throw "Expected /settings to render when authenticated, got $($settings.BaseResponse.ResponseUri.AbsolutePath)."
+          }
+          if ($settings.Content -notmatch '<strong>Private workspace folder</strong>\s*<p>[^<]+workspaces[^<]+</p>' -or $settings.Content -match 'id="focusFolder"' -or $settings.Content -match 'id="focusBrowse"') {
+            throw 'Windows settings should display the private workspace folder without folder picker controls.'
           }
           $export = Join-Path $env:RUNNER_TEMP 'focus-tasks.xlsx'
-          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings/data/tasks.xlsx' -TimeoutSec 10 -OutFile $export
+          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings/data/tasks.xlsx' -WebSession $session -TimeoutSec 10 -OutFile $export
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $workbook = [IO.Compression.ZipFile]::OpenRead($export)
           try {
@@ -100,7 +135,7 @@ jobs:
           try {
             & '.\focus.bat' update --repo $sourceRepo --branch focus-ci-source-update
             if ($LASTEXITCODE -ne 0) { throw "Source update failed with exit code $LASTEXITCODE." }
-            Wait-ForDashboard
+            Wait-ForDashboard $session
             Wait-Job -Job $maintenanceProbe -Timeout 15 | Out-Null
             if ((Receive-Job -Job $maintenanceProbe) -notcontains 'maintenance seen') {
               throw 'The updater did not serve the maintenance response.'
@@ -125,9 +160,9 @@ jobs:
           Invoke-FocusCommand 'modules' @('hide', 'board')
           Invoke-FocusCommand 'modules' @('hide', 'history')
           Invoke-FocusCommand 'focus' @('refresh')
-          Wait-ForDashboard
+          Wait-ForDashboard $session
           foreach ($route in 'board', 'history') {
-            $status = curl.exe --silent --show-error --output NUL --write-out '%{http_code}' --max-time 10 "http://127.0.0.1:8484/$route"
+            $status = curl.exe --silent --show-error --output NUL --write-out '%{http_code}' --max-time 10 -H "Authorization: Bearer $($jwtCookie.Value)" "http://127.0.0.1:8484/$route"
             if ($LASTEXITCODE -ne 0 -or $status -ne '404') {
               throw "Expected /$route to return 404 after disabling it. Received $status."
             }
