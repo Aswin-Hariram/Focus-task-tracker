@@ -122,14 +122,12 @@ jobs:
           $maintenanceProbe = Start-Job -ScriptBlock {
             for ($i = 0; $i -lt 90; $i++) {
               try {
-                Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/maintenance' -TimeoutSec 2 | Out-Null
-              } catch {
-                if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 503 -and
-                    $_.Exception.Response.Headers['Retry-After'] -eq '20') {
-                  $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-                  try { $body = $reader.ReadToEnd() } finally { $reader.Dispose() }
-                  if ($body -match 'We.ll be back soon') { return 'new maintenance page seen' }
+                $response = & curl.exe --silent --show-error --include --max-time 2 'http://127.0.0.1:8484/maintenance' 2>$null
+                if ($LASTEXITCODE -eq 0 -and ($response -join "`n") -match '(?s)HTTP/\d(?:\.\d)? 503.*?Retry-After:\s*20.*?Estimated time') {
+                  return 'new maintenance page seen'
                 }
+              } catch {
+                # The service may be transitioning before the maintenance listener is ready.
               }
               Start-Sleep -Seconds 1
             }
