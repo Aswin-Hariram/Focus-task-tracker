@@ -22,7 +22,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE + 3)
 public class WorkspaceAccess extends OncePerRequestFilter {
     public static final String WORKSPACE_ID_ATTRIBUTE = "workspaceId";
-    private static final Set<String> PUBLIC = Set.of("/login", "/register", "/maintenance.html", "/css/auth.css", "/js/auth.js");
+    private static final Set<String> PUBLIC = Set.of(
+            "/login", "/register", "/maintenance", "/maintenance.html", "/css/auth.css", "/js/auth.js");
     private static final Pattern ART = Pattern.compile("/images/auth/[a-z-]+\\.svg");
 
     private final JwtService jwtService;

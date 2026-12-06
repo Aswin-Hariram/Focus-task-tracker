@@ -113,6 +113,13 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
+    void maintenanceRouteRedirectsToMaintenancePageWithoutAuthentication() throws Exception {
+        mvc.perform(get("/maintenance"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/maintenance.html"));
+    }
+
+    @Test
     void dashboardRedesignComponentsRender() throws Exception {
         createTask("Complete quarterly audit", TaskStatus.IN_PROGRESS);
 

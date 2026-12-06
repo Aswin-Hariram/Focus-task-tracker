@@ -59,6 +59,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                 || path.startsWith("/images/")
                 || path.startsWith("/webjars/")
                 || "/favicon.ico".equals(path)
+                || "/maintenance".equals(path)
                 || "/maintenance.html".equals(path);
     }
 
