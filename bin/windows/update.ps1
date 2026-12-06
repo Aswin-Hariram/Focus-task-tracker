@@ -164,20 +164,31 @@ try {
     $port = Get-FocusPort
     $service = Get-FocusService
     $wasRunning = $service -and $service.Status -ne 'Stopped'
-    Write-Host 'Stopping Focus for maintenance.'
-    Stop-ServiceForJarUpdate
-    $restoreRunningService = $wasRunning
-    $maintenance = Start-FocusMaintenance -Port $port
-    Write-Host "Maintenance page is available at http://localhost:$port."
-    Stop-FocusPostgres
-
     if ($Action -eq 'update') {
         $cloneDir = Join-Path ([IO.Path]::GetTempPath()) ("focus-source-{0}-{1}" -f $PID, [Guid]::NewGuid().ToString('N'))
         $branchArgs = @(if ($Branch) { '--branch'; $Branch })
         Write-Host 'Fetching the Focus source from Git.'
         & $git.Source clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
         if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
+    }
 
+    $staticRoot = if ($Action -eq 'update') {
+        Join-Path $cloneDir 'productivity-app\src\main\resources\static'
+    } else {
+        Join-Path $script:RepoRoot 'productivity-app\src\main\resources\static'
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $staticRoot 'maintenance.html') -PathType Leaf)) {
+        throw "Could not find the maintenance page in $staticRoot."
+    }
+
+    Write-Host 'Stopping Focus for maintenance.'
+    Stop-ServiceForJarUpdate
+    $restoreRunningService = $wasRunning
+    $maintenance = Start-FocusMaintenance -Port $port -StaticRoot $staticRoot
+    Write-Host "Maintenance page is available at http://localhost:$port/maintenance."
+    Stop-FocusPostgres
+
+    if ($Action -eq 'update') {
         $artifact = Join-Path $cloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
         Build-FocusJarFromDirectory -BuildRoot $cloneDir -ExpectedArtifact $artifact
         Test-FocusJarArchive $artifact

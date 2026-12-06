@@ -60,5 +60,6 @@ the logs, storage, and PostgreSQL data directories.
 
 For everyday commands and module settings, see the
 [Windows batch command reference](BATCH-COMMANDS.md). From the repository root,
-run `focus update` to stop the website, serve a maintenance page, clone and
-build the Git source, and restart the existing Windows service.
+run `focus update` to fetch the latest source, stop the website, serve its
+maintenance page at `/maintenance`, build the source, and restart the existing
+Windows service.

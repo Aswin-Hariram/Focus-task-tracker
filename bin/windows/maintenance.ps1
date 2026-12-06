@@ -1,5 +1,4 @@
-function Start-FocusMaintenance([int]$Port) {
-    $staticRoot = Join-Path $script:RepoRoot 'productivity-app\src\main\resources\static'
+function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $script:RepoRoot 'productivity-app\src\main\resources\static')) {
     $maintenancePage = Join-Path $staticRoot 'maintenance.html'
     if (-not (Test-Path -LiteralPath $maintenancePage -PathType Leaf)) {
         throw "Could not find the maintenance page at $maintenancePage."

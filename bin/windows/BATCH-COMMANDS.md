@@ -27,9 +27,10 @@ Uninstall the service before moving the checkout to a different path.
 ## update.bat
 
 `focus update` also works from the checkout root. It uses the same updater as
-`focus.bat update`, `update.bat`, and `bin\update.bat`. It stops Focus and serves
-an HTTP 503 maintenance page on the configured port while it clones the Git
-source and builds the Windows JAR. It backs up the installed JAR, replaces it
+`focus.bat update`, `update.bat`, and `bin\update.bat`. It fetches the Git source
+first, then stops Focus and serves an HTTP 503 maintenance page on the configured
+port while it builds the Windows JAR. `/maintenance` serves the latest page and
+its assets from the fetched source. It backs up the installed JAR, replaces it
 atomically, and restarts the existing `FocusTracker` service. The checkout's
 `origin` and its default branch are used unless overridden.
 
