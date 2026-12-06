@@ -1,31 +1,18 @@
 function Start-FocusMaintenance([int]$Port) {
-    $job = Start-Job -ArgumentList $Port -ScriptBlock {
-        param([int]$Port)
+    $staticRoot = Join-Path $script:RepoRoot 'productivity-app\src\main\resources\static'
+    $maintenancePage = Join-Path $staticRoot 'maintenance.html'
+    if (-not (Test-Path -LiteralPath $maintenancePage -PathType Leaf)) {
+        throw "Could not find the maintenance page at $maintenancePage."
+    }
+
+    $job = Start-Job -ArgumentList $Port, $staticRoot, $maintenancePage -ScriptBlock {
+        param([int]$Port, [string]$StaticRoot, [string]$MaintenancePage)
         $ErrorActionPreference = 'Stop'
         $listener = New-Object System.Net.HttpListener
         $listener.Prefixes.Add("http://+:$Port/")
-        $body = [Text.Encoding]::UTF8.GetBytes(@'
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="20">
-  <title>Focus is under maintenance</title>
-  <style>
-    body { font: 1rem system-ui, sans-serif; color: #17263c; background: #edf3fb; margin: 0; padding: 12vh 1.25rem; }
-    main { max-width: 34rem; margin: auto; padding: 2rem; border-radius: 1rem; background: white; }
-    h1 { margin-top: 0; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>Focus is under maintenance</h1>
-    <p>Focus is installing an update. This page refreshes every 20 seconds.</p>
-  </main>
-</body>
-</html>
-'@)
+        $staticRoot = [IO.Path]::GetFullPath($StaticRoot)
+        $staticRootPrefix = $staticRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $pageBody = [IO.File]::ReadAllBytes($MaintenancePage)
         try {
             $listener.Start()
             Write-Output 'Listening'
@@ -36,9 +23,31 @@ function Start-FocusMaintenance([int]$Port) {
                 $response = $context.Response
                 try {
                     $response.StatusCode = 503
-                    $response.ContentType = 'text/html; charset=utf-8'
                     $response.Headers['Retry-After'] = '20'
                     $response.Headers['Cache-Control'] = 'no-store'
+                    $body = $pageBody
+                    $contentType = 'text/html; charset=utf-8'
+                    $relativePath = [Uri]::UnescapeDataString($context.Request.Url.AbsolutePath.TrimStart('/'))
+                    if ($relativePath) {
+                        $assetPath = [IO.Path]::GetFullPath((Join-Path $staticRoot $relativePath))
+                        if ($assetPath.StartsWith($staticRootPrefix, [StringComparison]::OrdinalIgnoreCase) -and
+                            [IO.File]::Exists($assetPath)) {
+                            $body = [IO.File]::ReadAllBytes($assetPath)
+                            $contentType = switch ([IO.Path]::GetExtension($assetPath).ToLowerInvariant()) {
+                                '.css' { 'text/css; charset=utf-8' }
+                                '.html' { 'text/html; charset=utf-8' }
+                                '.js' { 'text/javascript; charset=utf-8' }
+                                '.svg' { 'image/svg+xml' }
+                                '.png' { 'image/png' }
+                                '.jpg' { 'image/jpeg' }
+                                '.jpeg' { 'image/jpeg' }
+                                '.webp' { 'image/webp' }
+                                '.woff2' { 'font/woff2' }
+                                default { 'application/octet-stream' }
+                            }
+                        }
+                    }
+                    $response.ContentType = $contentType
                     $response.ContentLength64 = $body.Length
                     if ($context.Request.HttpMethod -ne 'HEAD') {
                         $response.OutputStream.Write($body, 0, $body.Length)
