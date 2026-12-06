@@ -3869,6 +3869,34 @@ class ProductivityApplicationTest {
         mvc.perform(get("/download/file/jar")).andExpect(status().isNotFound());
     }
 
+    @Test
+    void historyExportMenuShowsOnlyExportIconWhileAnalyticsKeepsDownloadLabel() throws Exception {
+        String historyHtml = mvc.perform(get("/history"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(historyHtml)
+                .contains("class=\"download-menu download-menu-icon-only\"")
+                .contains("aria-label=\"Export\"")
+                .contains("title=\"Export\"")
+                .contains("icons.svg#download")
+                .doesNotContain("download-menu-chevron")
+                .doesNotContain("aria-label=\"Feed layout\"")
+                .doesNotContain("view=timeline");
+
+        String historyToggle = historyHtml.substring(
+                historyHtml.indexOf("class=\"download-menu-toggle\""),
+                historyHtml.indexOf("</summary>", historyHtml.indexOf("class=\"download-menu-toggle\"")));
+        assertThat(historyToggle).doesNotContain("Download");
+
+        String analyticsHtml = mvc.perform(get("/analytics"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(analyticsHtml)
+                .doesNotContain("download-menu-icon-only")
+                .contains("download-menu-chevron")
+                .contains("Download");
+    }
+
     private List<Long> searchTaskIds(String query) throws Exception {
         var result = mvc.perform(get("/tasks").param("query", query).param("sort", "relevance"))
                 .andExpect(status().isOk())

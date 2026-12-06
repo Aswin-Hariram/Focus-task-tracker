@@ -121,17 +121,7 @@
            th:href="@{/history(sort=${historySort},view=${view},clear='true')}" class="btn btn-link btn-sm" data-clear-filter="history" id="clearHistoryFiltersBtn">Clear</a>
       </form>
       <div class="history-feed-toolbar">
-        <nav class="history-segments surface" aria-label="Feed layout">
-          <a th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected?.id},tab=${tab},view='list')}"
-             th:aria-current="${!timeline ? 'true' : null}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg> List
-          </a>
-          <a th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected?.id},tab=${tab},view='timeline')}"
-             th:aria-current="${timeline ? 'true' : null}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"></line><circle cx="12" cy="7" r="2.5"></circle><circle cx="12" cy="17" r="2.5"></circle></svg> Timeline
-          </a>
-        </nav>
-        <th:block th:replace="~{fragments/download-menu :: menu(${query}, ${selectedCategory}, ${from}, ${to}, ${hasAnalyticsModule == null or hasAnalyticsModule})}"></th:block>
+        <th:block th:replace="~{fragments/download-menu :: iconMenu(${query}, ${selectedCategory}, ${from}, ${to}, ${hasAnalyticsModule == null or hasAnalyticsModule})}"></th:block>
       </div>
     </section>
 

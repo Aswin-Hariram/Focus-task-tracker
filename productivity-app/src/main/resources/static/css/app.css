@@ -1774,6 +1774,12 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
   font-weight: 700;
   list-style: none;
 }
+.download-menu-icon-only .download-menu-toggle {
+  justify-content: center;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: .5rem;
+}
 .download-menu-toggle::-webkit-details-marker { display: none; }
 .download-menu-toggle:hover, .download-menu[open] .download-menu-toggle {
   background: var(--download-menu-hover);

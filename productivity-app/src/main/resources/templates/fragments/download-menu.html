@@ -1,11 +1,22 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
-<details class="download-menu" th:fragment="menu(query, category, from, to, csvEnabled)">
-  <summary class="download-menu-toggle">
+<th:block th:fragment="menu(query, category, from, to, csvEnabled)">
+  <details th:replace="~{fragments/download-menu :: renderMenu(${query}, ${category}, ${from}, ${to}, ${csvEnabled}, false)}"></details>
+</th:block>
+<th:block th:fragment="iconMenu(query, category, from, to, csvEnabled)">
+  <details th:replace="~{fragments/download-menu :: renderMenu(${query}, ${category}, ${from}, ${to}, ${csvEnabled}, true)}"></details>
+</th:block>
+<details class="download-menu" th:classappend="${iconOnly} ? 'download-menu-icon-only' : ''"
+         th:fragment="renderMenu(query, category, from, to, csvEnabled, iconOnly)">
+  <summary class="download-menu-toggle"
+           th:aria-label="${iconOnly} ? 'Export' : null"
+           th:title="${iconOnly} ? 'Export' : null">
     <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
-    Download
-    <svg class="download-menu-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    <th:block th:unless="${iconOnly}">
+      Download
+      <svg class="download-menu-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </th:block>
   </summary>
   <div class="download-menu-panel">
     <a class="download-menu-option" th:href="@{/analytics/export.xlsx(query=${query},category=${category},from=${from},to=${to})}">

@@ -159,20 +159,6 @@
   max-inline-size: 100%;
   margin-inline-start: auto;
 }
-.history-feed-toolbar .history-segments {
-  flex-wrap: nowrap;
-  padding: .2rem;
-  border-radius: 999px;
-}
-.history-feed-toolbar .history-segments a { padding: .35rem .55rem; }
-.history-feed-toolbar .history-segments a[aria-current] {
-  color: #fff;
-  background: var(--color-primary);
-}
-.history-feed-toolbar .download-menu {
-  padding-inline-start: .45rem;
-  border-inline-start: 1px solid var(--history-border);
-}
 
 .history-group { margin-bottom: 1.15rem; }
 .history-group > header, .history-group-header { padding: .1rem .2rem; margin-bottom: .45rem; font-size: var(--text-caption); }
@@ -830,7 +816,6 @@
 
 @media (max-width: 640px) {
   .history-filters .history-filter-field { flex-grow: 1; }
-  .history-feed-toolbar .download-menu { padding-inline-start: 0; border: 0; }
 }
 
 .history-timeline-session-actions { position: relative; z-index: 2; }
