@@ -8,6 +8,18 @@ document.querySelectorAll('.eye').forEach(button => {
   });
 });
 
+document.querySelectorAll('form').forEach(form => {
+  form.addEventListener('submit', () => {
+    const button = form.querySelector('button[type="submit"]');
+    if (!button || button.disabled) return;
+
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.setAttribute('aria-busy', 'true');
+    button.querySelector('span').textContent = button.dataset.loadingText;
+  });
+});
+
 const rules = document.querySelectorAll('.rules li');
 if (rules.length) {
   const password = document.getElementById('password');

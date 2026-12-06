@@ -30,6 +30,10 @@ input:autofill { color: #14264a; box-shadow: 0 0 0 100px #f9fbfe inset }
 .primary,.secondary { display: flex; justify-content: center; align-items: center; gap: .8rem; min-height: 2.75rem; border-radius: .7rem; font: inherit; font-weight: 650; cursor: pointer }
 .primary { border: 0; background: #1961ee; color: white }
 .primary i { width: 1.45rem; height: 1.45rem; background: url(../images/auth/arrow-right.svg) center/contain; filter: invert(1) }
+.primary.is-loading { cursor: wait }
+.primary.is-loading i { border: 2px solid #ffffff80; border-top-color: white; border-radius: 50%; background: none; filter: none; animation: auth-spin .7s linear infinite }
+@keyframes auth-spin { to { transform: rotate(360deg) } }
+@media(prefers-reduced-motion:reduce) { .primary.is-loading i { animation-duration: 1.5s } }
 .secondary { border: 1px solid #aebfd5; color: inherit; text-decoration: none }
 .secondary img { width: 1.4rem }
 .divider { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; color: #536780 }

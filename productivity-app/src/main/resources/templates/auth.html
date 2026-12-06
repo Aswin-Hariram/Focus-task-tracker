@@ -31,7 +31,7 @@
       <label th:if="${register}">Confirm password
         <span class="field secret"><input type="password" id="confirm" name="confirmPassword" required maxlength="256" autocomplete="new-password" placeholder="Re-enter your password"><button type="button" aria-label="Show confirmation password" aria-controls="confirm" class="eye"></button></span>
       </label>
-      <button class="primary" type="submit"><span th:text="${register ? 'Create account' : 'Sign in'}"></span><i></i></button>
+      <button class="primary" type="submit" th:attr="data-loading-text=${register ? 'Creating account…' : 'Signing in…'}"><span th:text="${register ? 'Create account' : 'Sign in'}"></span><i></i></button>
     </form>
     <div class="divider">or</div>
     <a class="secondary" th:href="${register} ? @{/login} : @{/register}"><img th:src="${register} ? @{/images/auth/sign-in.svg} : @{/images/auth/user-plus.svg}" alt=""><span th:text="${register ? 'Already have an account? Sign in' : 'Create account'}"></span></a>
