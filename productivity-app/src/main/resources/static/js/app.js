@@ -1,4 +1,53 @@
 (() => {
+  document.querySelectorAll('[data-panel-width]').forEach((divider) => {
+    const sidebar = divider.dataset.panelWidth === 'sidebar';
+    const container = sidebar ? document.documentElement : divider.parentElement;
+    const panel = document.getElementById(divider.getAttribute('aria-controls'));
+    const property = sidebar ? '--navigation-width' : '--feed-width';
+    const storageKey = 'focus.panelWidth.' + divider.dataset.panelWidth;
+    const bounds = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return sidebar ? [12 * rem, window.innerWidth * 0.36]
+        : [container.clientWidth * 0.28, container.clientWidth - 1.25 * rem - Math.min(19 * rem, container.clientWidth * 0.48)];
+    };
+    const sync = () => {
+      const [min, max] = bounds();
+      divider.setAttribute('aria-valuemin', Math.round(min));
+      divider.setAttribute('aria-valuemax', Math.round(max));
+      divider.setAttribute('aria-valuenow', Math.round(panel.getBoundingClientRect().width));
+    };
+    const resize = (width) => {
+      const [min, max] = bounds();
+      const pixels = Math.max(min, Math.min(max, width));
+      container.style.setProperty(property, sidebar ? pixels + 'px' : (100 * pixels / container.clientWidth) + '%');
+    };
+    const save = () => {
+      try { localStorage.setItem(storageKey, container.style.getPropertyValue(property)); } catch {}
+    };
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved && CSS.supports('width', saved)) container.style.setProperty(property, saved);
+    } catch {}
+    new ResizeObserver(sync).observe(panel);
+    let origin;
+    divider.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      event.preventDefault();
+      origin = panel.getBoundingClientRect().width - event.clientX;
+      divider.setPointerCapture(event.pointerId);
+    });
+    divider.addEventListener('pointermove', (event) => {
+      if (divider.hasPointerCapture(event.pointerId)) resize(origin + event.clientX);
+    });
+    divider.addEventListener('lostpointercapture', save);
+    divider.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      resize(panel.getBoundingClientRect().width + (event.key === 'ArrowRight' ? 16 : -16));
+      save();
+    });
+  });
+
   const download = document.querySelector('.download-menu');
   if (download) {
     document.addEventListener('click', (event) => {

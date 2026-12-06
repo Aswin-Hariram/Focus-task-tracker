@@ -121,7 +121,7 @@
         </div>
       </header>
 
-      <div class="detail-stack">
+      <div class="detail-stack" id="task-notes-resources">
         <section class="surface" aria-labelledby="taskNotesTitle">
           <div class="surface-header">
             <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
@@ -219,6 +219,10 @@
           </div>
         </section>
       </div>
+
+      <div class="panel-divider task-detail-divider" role="separator" tabindex="0"
+           aria-orientation="vertical" aria-label="Notes and resources panel width"
+           aria-controls="task-notes-resources" data-panel-width="task-detail"></div>
 
       <div class="detail-stack">
         <!-- Task Timer Section -->

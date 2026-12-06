@@ -109,16 +109,16 @@
   padding: 1.15rem 1.35rem;
 }
 .dashboard-container .week-strip-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.dashboard-container .week-strip-weekdays { overflow-y: hidden; scrollbar-width: thin; scrollbar-gutter: stable; }
+.dashboard-container .week-strip-weekdays { overflow-y: hidden; }
 .dashboard-container .week-strip-calendar {
   --calendar-week-height: 2.8rem;
   position: relative;
   max-height: calc(2 * var(--calendar-week-height));
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-gutter: stable;
   scroll-snap-type: y mandatory;
+  scrollbar-width: none;
 }
+.dashboard-container .week-strip-calendar::-webkit-scrollbar { display: none; }
 .dashboard-container .week-strip-calendar > .week-strip-days {
   min-height: var(--calendar-week-height);
   scroll-snap-align: start;

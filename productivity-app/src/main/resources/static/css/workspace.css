@@ -256,3 +256,12 @@ body {
   .workspace-button-group { display: flex; flex-wrap: wrap; gap: .35rem; max-width: 100%; box-shadow: none !important; }
   .workspace-button-group > .btn { margin: 0 !important; border-radius: var(--radius-sm) !important; }
 }
+
+.panel-divider { display: none; cursor: col-resize; touch-action: none; }
+.panel-divider:focus-visible {
+  background: var(--color-primary);
+}
+@media (min-width: 992px) {
+  :root { --sidebar-width: clamp(12rem, var(--navigation-width, 15.5rem), 36vw); }
+  .sidebar-divider { display: block; position: fixed; inset: 0 auto 0 calc(var(--sidebar-width) - 8px); width: 8px; }
+}

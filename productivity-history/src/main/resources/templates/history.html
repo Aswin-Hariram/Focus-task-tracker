@@ -136,7 +136,7 @@
     </section>
 
     <div class="history-workspace" th:classappend="${selected == null} ? ' history-no-selection' : ''">
-      <section class="history-feed" aria-label="Activity feed">
+      <section id="history-feed" class="history-feed" aria-label="Activity feed">
         <div class="surface empty-state history-empty" th:if="${groups.isEmpty()}">
           <span class="history-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#history}"/></svg></span>
           <h2 th:text="${invalidRange ? 'Check the date range' : (hasFilters ? 'No activity matches your filters' : 'No activity yet')}">No activity yet</h2>
@@ -166,6 +166,7 @@
         </div>
       </section>
 
+      <div th:if="${selected != null}" class="panel-divider history-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Activity feed width" aria-controls="history-feed" data-panel-width="history"></div>
       <aside class="history-panel surface" id="history-task" th:if="${selected != null}" aria-labelledby="history-task-name">
         <header>
           <th:block th:replace="~{fragments/task-panel :: heading('history-task-name', ${selected.taskName}, ${selected.action}, ${selected.action.icon}, ${selected.categoryName}, ${selected.categoryColor}, false)}"></th:block>

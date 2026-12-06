@@ -29,17 +29,17 @@
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.24')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.12')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.8')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.32')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.33')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/starred')}" rel="stylesheet" th:href="@{/css/starred.css(v='1.0.7')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.7')}">
-  <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.11')}">
+  <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.13')}">
   <link th:if="${currentPath == '/instructions'}" rel="stylesheet" th:href="@{/css/instructions.css}">
   <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.1')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='12')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='1')}">
-  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.21')}">
+  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.23')}">
   <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.14')}">
-  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.44')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.45')}">
 </head>
 <body>
 <aside th:fragment="sidebar" class="app-sidebar" id="appSidebar" aria-label="Primary navigation">
@@ -66,6 +66,7 @@
        th:aria-current="${currentPath == '/instructions'} ? 'page' : null"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='2')} + '#book-open'"/></svg><span>Instructions</span></a>
     <a class="sidebar-settings" th:href="@{/settings}" th:classappend="${currentPath != null and currentPath == '/settings'} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#settings}"/></svg><span>Settings</span></a>
   </nav>
+  <div class="panel-divider sidebar-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Navigation width" aria-controls="appSidebar" data-panel-width="sidebar"></div>
 </aside>
 <header th:fragment="topbar" class="app-topbar">
   <button class="icon-button sidebar-toggle" type="button" data-sidebar-toggle aria-controls="appSidebar" aria-expanded="false" aria-label="Open sidebar"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#menu}"/></svg></button>
@@ -572,7 +573,7 @@
   </div>
 
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
-  <script th:src="@{/js/app.js(v='1.0.76')}"></script>
+  <script th:src="@{/js/app.js(v='1.0.78')}"></script>
   <script th:src="@{/js/datepicker.js(v='1.0.4')}"></script>
 </th:block>
 
