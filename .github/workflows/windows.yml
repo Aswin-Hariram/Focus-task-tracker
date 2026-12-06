@@ -35,7 +35,7 @@ jobs:
             }
           }
 
-          function Wait-ForDashboard([Microsoft.PowerShell.Commands.WebRequestSession]$Session) {
+          function Wait-ForDashboard($Session = $null) {
             for ($attempt = 0; $attempt -lt 60; $attempt++) {
               $response = $null
               try {
