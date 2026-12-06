@@ -579,10 +579,17 @@ public class BackupService {
 
     public TrashMetrics trashMetrics() {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(30);
-        Integer restored = jdbc.queryForObject(
-                "select coalesce(sum(task_count), 0) from trash_operations where action = 'RESTORED' and occurred_at >= ?",
-                Integer.class, cutoff);
-        return new TrashMetrics(restored != null ? restored : 0, queryPermanentlyDeletedCount());
+        return new TrashMetrics(
+                queryOperationCountSince("TRASHED", cutoff),
+                queryOperationCountSince("RESTORED", cutoff),
+                queryPermanentlyDeletedCount());
+    }
+
+    private int queryOperationCountSince(String action, LocalDateTime cutoff) {
+        Integer count = jdbc.queryForObject(
+                "select coalesce(sum(task_count), 0) from trash_operations where action = ? and occurred_at >= ?",
+                Integer.class, action, cutoff);
+        return count != null ? count : 0;
     }
 
     @Transactional
@@ -966,7 +973,7 @@ public class BackupService {
         }
     }
     public record TrashOperation(String action, int count, LocalDateTime occurredAt) {}
-    public record TrashMetrics(int restoredLast30Days, int permanentlyDeleted) {}
+    public record TrashMetrics(int deletedLast30Days, int restoredLast30Days, int permanentlyDeleted) {}
     public record DeletedTaskPreview(TaskData task, String category, String categoryColor, LocalDateTime deletedAt,
                                      LocalDateTime lastCompleted, RetainedIteration currentIteration,
                                      List<RetainedIteration> pastIterations) {}

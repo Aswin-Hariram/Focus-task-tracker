@@ -169,13 +169,11 @@ public class TaskController {
     }
 
     @GetMapping("/new")
-    public String create(@RequestParam(required = false) TaskStatus status,
-                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate plannedDate,
+    public String create(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate plannedDate,
                          @RequestParam(required = false) Long category,
                          Model model) {
         TaskForm form = new TaskForm();
         form.setPlannedDate(plannedDate == null ? LocalDate.now() : plannedDate);
-        if (status != null) form.setStatus(status);
         form.setCategoryId(category);
         model.addAttribute("taskForm", form);
         prepareForm(model, "Create task");
@@ -252,7 +250,9 @@ public class TaskController {
         task.setDeadline(taskForm.getDeadline()); task.setPriority(taskForm.getPriority());
         task.setCategory(categories.get(taskForm.getCategoryId()));
         try {
-            task = tasks.save(task, taskForm.getStatus(), taskForm.getCompletionNote());
+            TaskStatus status = taskForm.getId() == null ? TaskStatus.YET_TO_START : taskForm.getStatus();
+            String completionNote = taskForm.getId() == null ? null : taskForm.getCompletionNote();
+            task = tasks.save(task, status, completionNote);
             List<MultipartFile> taskAttachments = new ArrayList<>();
             if (taskForm.getAttachments() != null) {
                 taskAttachments.addAll(taskForm.getAttachments());

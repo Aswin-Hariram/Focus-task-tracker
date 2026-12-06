@@ -366,7 +366,7 @@
           <div class="empty-column" th:if="${board.get(status).isEmpty()}">No tasks in this status.</div>
         </div>
         <a class="btn btn-outline-secondary btn-sm board-add-task"
-           th:href="@{/tasks/new(status=${status},plannedDate=${selectedDate},category=${selectedCategory})}"
+           th:href="@{/tasks/new(plannedDate=${selectedDate},category=${selectedCategory})}"
            th:aria-label="|Add task to ${status.label}|">
           <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Task
         </a>

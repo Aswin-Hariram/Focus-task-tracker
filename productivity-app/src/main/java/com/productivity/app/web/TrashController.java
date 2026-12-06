@@ -87,6 +87,7 @@ public class TrashController {
         model.addAttribute("page", current);
         model.addAttribute("pages", pages);
         model.addAttribute("trashCount", entries.size());
+        model.addAttribute("deletedLast30Days", metrics.deletedLast30Days());
         model.addAttribute("restoredLast30Days", metrics.restoredLast30Days());
         model.addAttribute("permanentlyDeletedCount", metrics.permanentlyDeleted());
         model.addAttribute("categories", entries.stream().map(BackupService.DeletedTaskSummary::category)

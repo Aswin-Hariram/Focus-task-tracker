@@ -374,7 +374,7 @@ class ProductivityApplicationTest {
         mvc.perform(get("/tasks/new").param("status", "IN_PROGRESS")
                         .param("plannedDate", planned.toString()).param("category", category.getId().toString()))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("taskForm", org.hamcrest.Matchers.hasProperty("status", org.hamcrest.Matchers.is(TaskStatus.IN_PROGRESS))))
+                .andExpect(model().attribute("taskForm", org.hamcrest.Matchers.hasProperty("status", org.hamcrest.Matchers.is(TaskStatus.YET_TO_START))))
                 .andExpect(model().attribute("taskForm", org.hamcrest.Matchers.hasProperty("plannedDate", org.hamcrest.Matchers.is(planned))))
                 .andExpect(model().attribute("taskForm", org.hamcrest.Matchers.hasProperty("categoryId", org.hamcrest.Matchers.is(category.getId()))));
     }
@@ -400,12 +400,14 @@ class ProductivityApplicationTest {
 
     @Test
     void newTaskUsesHtmlCompatibleIsoDate() throws Exception {
-        mvc.perform(get("/tasks/new"))
+        String html = mvc.perform(get("/tasks/new"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
                         "task-editor-create", "Task details", "Supporting Materials", "taskEditorDropzone", "taskEditorAddLink")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(
-                        "value=\"" + LocalDate.now() + "\"")));
+                        "value=\"" + LocalDate.now() + "\"")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).doesNotContain("id=\"status\"", "id=\"completionNote\"", "Completion note");
     }
 
     @Test
@@ -415,7 +417,8 @@ class ProductivityApplicationTest {
                         .param("description", "Document the changes included in the release.")
                         .param("plannedDate", LocalDate.now().toString())
                         .param("deadline", LocalDate.now().plusDays(1).toString())
-                        .param("status", "YET_TO_START")
+                        .param("status", "COMPLETED")
+                        .param("completionNote", "Should be ignored on create")
                         .param("priority", "HIGH")
                         .param("categoryId", category.getId().toString()))
                 .andExpect(status().is3xxRedirection())
@@ -423,6 +426,8 @@ class ProductivityApplicationTest {
 
         Task saved = tasks.findAll().get(0);
         assertThat(saved.getName()).isEqualTo("Ship release notes");
+        assertThat(saved.getStatus()).isEqualTo(TaskStatus.YET_TO_START);
+        assertThat(saved.getCompletionNote()).isNull();
 
         mvc.perform(post("/tasks/{id}/status", saved.getId()).param("status", "COMPLETED").param("completionNote", "Published with the release."))
                 .andExpect(status().is3xxRedirection());
@@ -436,7 +441,8 @@ class ProductivityApplicationTest {
         mvc.perform(get("/tasks/{id}/edit", completed.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "task-editor-hero", "Edit task", "Task details", "Ship release notes", "Published with the release.",
+                        "task-editor-hero", "Edit task", "Task details", "Ship release notes",
+                        "id=\"status\"", "id=\"completionNote\"", "Published with the release.",
                         "Supporting Materials", "Save changes")));
 
         mvc.perform(get("/tasks/{id}", completed.getId()))
@@ -1444,6 +1450,7 @@ class ProductivityApplicationTest {
     @Test
     void trashPurgesOneTaskThenEmptiesWithoutTouchingLiveTasks() throws Exception {
         var initialTrash = mvc.perform(get("/trash")).andExpect(status().isOk()).andReturn();
+        int deletedBefore = (int) initialTrash.getModelAndView().getModel().get("deletedLast30Days");
         int restoredBefore = (int) initialTrash.getModelAndView().getModel().get("restoredLast30Days");
         int purgedBefore = (int) initialTrash.getModelAndView().getModel().get("permanentlyDeletedCount");
 
@@ -1496,11 +1503,13 @@ class ProductivityApplicationTest {
                 .andExpect(flash().attribute("error", "This task is no longer in Trash."));
         mvc.perform(get("/trash")).andExpect(status().isOk())
                 .andExpect(model().attribute("trashCount", 1))
+                .andExpect(model().attribute("deletedLast30Days", deletedBefore + 2))
                 .andExpect(model().attribute("restoredLast30Days", restoredBefore))
                 .andExpect(model().attribute("permanentlyDeletedCount", purgedBefore + 1))
                 .andExpect(content().string(org.hamcrest.Matchers.allOf(
                         org.hamcrest.Matchers.containsString("/images/trash-banner.svg"),
                         org.hamcrest.Matchers.containsString("/images/trash-banner-wave.svg"),
+                        org.hamcrest.Matchers.containsString("Deleted tasks (last 30 days)"),
                         org.hamcrest.Matchers.containsString("Restored (last 30 days)"),
                         org.hamcrest.Matchers.containsString("Permanently deleted"),
                         org.hamcrest.Matchers.containsString("id=\"trashDeleteModal\""),
@@ -1519,6 +1528,7 @@ class ProductivityApplicationTest {
                 .andExpect(redirectedUrl("/trash")).andExpect(flash().attribute("success", "1 task restored. 1 already removed from Trash."));
         mvc.perform(get("/trash")).andExpect(status().isOk())
                 .andExpect(model().attribute("trashCount", 0))
+                .andExpect(model().attribute("deletedLast30Days", deletedBefore + 3))
                 .andExpect(model().attribute("restoredLast30Days", restoredBefore + 1))
                 .andExpect(model().attribute("permanentlyDeletedCount", purgedBefore + 2))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Trash is empty")));
@@ -1626,6 +1636,27 @@ class ProductivityApplicationTest {
         mvc.perform(get("/trash"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("permanentlyDeletedCount", 1));
+    }
+
+    @Test
+    void trashDeletedMetricShowsOnlyLast30Days() throws Exception {
+        var initial = mvc.perform(get("/trash")).andExpect(status().isOk()).andReturn();
+        int deletedBefore = (int) initial.getModelAndView().getModel().get("deletedLast30Days");
+        int restoredBefore = (int) initial.getModelAndView().getModel().get("restoredLast30Days");
+
+        jdbc.update("insert into trash_operations (action, task_count, occurred_at) values (?, ?, ?)",
+                "TRASHED", 4, java.time.LocalDateTime.now().minusDays(31));
+        jdbc.update("insert into trash_operations (action, task_count, occurred_at) values (?, ?, ?)",
+                "RESTORED", 2, java.time.LocalDateTime.now().minusDays(31));
+
+        Task recent = createTask("Recent deleted task", TaskStatus.YET_TO_START);
+        mvc.perform(post("/tasks/{id}/delete", recent.getId())).andExpect(status().is3xxRedirection());
+
+        mvc.perform(get("/trash"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("trashCount", 1))
+                .andExpect(model().attribute("deletedLast30Days", deletedBefore + 1))
+                .andExpect(model().attribute("restoredLast30Days", restoredBefore));
     }
 
     @Test

@@ -95,19 +95,21 @@
                 <input class="form-control" id="deadline" type="date" th:field="*{deadline}" th:attr="min=*{plannedDate}">
                 <div class="form-text">Must be on or after the planned date.</div>
               </div>
-              <div>
-                <label class="form-label" for="status">Status <span class="text-danger" aria-hidden="true">*</span></label>
-                <div class="task-editor-select">
-                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg>
-                  <select class="form-select" id="status" th:field="*{status}" required>
-                    <option th:each="item : ${statuses}" th:value="${item}" th:text="${item.label}">Status</option>
-                  </select>
+              <th:block th:if="${taskForm.id != null}">
+                <div>
+                  <label class="form-label" for="status">Status <span class="text-danger" aria-hidden="true">*</span></label>
+                  <div class="task-editor-select">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg>
+                    <select class="form-select" id="status" th:field="*{status}" required>
+                      <option th:each="item : ${statuses}" th:value="${item}" th:text="${item.label}">Status</option>
+                    </select>
+                  </div>
                 </div>
-              </div>
-              <div>
-                <label class="form-label" for="completionNote">Completion note <span class="muted">(optional)</span></label>
-                <input class="form-control" id="completionNote" th:field="*{completionNote}" maxlength="2000" placeholder="What was completed or decided">
-              </div>
+                <div>
+                  <label class="form-label" for="completionNote">Completion note <span class="muted">(optional)</span></label>
+                  <input class="form-control" id="completionNote" th:field="*{completionNote}" maxlength="2000" placeholder="What was completed or decided">
+                </div>
+              </th:block>
 
             </div>
           </section>

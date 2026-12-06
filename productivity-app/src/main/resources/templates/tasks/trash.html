@@ -36,8 +36,8 @@
           <svg><use th:href="@{/images/icons.svg#trash}"/></svg>
         </span>
         <div class="trash-metric-body">
-          <strong th:text="${trashCount}">0</strong>
-          <span>Deleted tasks</span>
+          <strong th:text="${deletedLast30Days}">0</strong>
+          <span>Deleted tasks (last 30 days)</span>
         </div>
       </article>
       <article class="surface trash-metric-card" data-trash-metric="restored">

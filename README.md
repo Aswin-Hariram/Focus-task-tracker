@@ -38,7 +38,7 @@ mvn -pl productivity-app -am spring-boot:run -Dwithout-board
 mvn -pl productivity-app -am spring-boot:run -Dwithout-board -Dwithout-overdue -Dwithout-history -Dwithout-analytics
 ```
 
-Open [http://localhost:8484](http://localhost:8484). On the first local launch, the application creates a small set of editable starter records. Set `APP_SEED_DEMO_DATA=false` to begin with an empty database.
+Open [http://localhost:8484](http://localhost:8484). New workspaces start with no tasks or categories. To try the starter records, set `APP_SEED_DEMO_DATA=true` before the first launch.
 
 PostgreSQL data persists under `postgres-data/` (separate from the `storage/` directory). The bundled server listens on local port `5436` by default and stops cleanly with the application. Flyway creates and validates the schema automatically.
 
@@ -73,7 +73,7 @@ java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar
 | `SERVER_PORT` | `8484` | HTTP port |
 | `APP_STORAGE_ROOT` | `./storage` | Attachments and exported files location |
 | `APP_POSTGRES_DATA_DIR` | `./postgres-data` | Bundled PostgreSQL database directory |
-| `APP_SEED_DEMO_DATA` | `true` locally, `false` in prod | Starter records |
+| `APP_SEED_DEMO_DATA` | `false` | Seed optional starter records |
 | `APP_EMBEDDED_POSTGRES_ENABLED` | `true` | Start bundled PostgreSQL; set to `false` for an external database |
 | `EMBEDDED_POSTGRES_PORT` | `5436` | Bundled PostgreSQL local port |
 | `DB_URL` | unset locally | External PostgreSQL JDBC URL; setting it bypasses bundled PostgreSQL |
@@ -115,7 +115,9 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 ./bin/update             # macOS & Linux auto-dispatcher
 ./bin/mac/Focus-Update   # Native universal Mach-O binary (macOS)
 
-# Standalone Uninstallers:
+# Standalone Uninstallers (from the repository root):
+./uninstall.sh           # macOS or Linux, prompts before removal
+.\uninstall.bat          # Windows, unregisters the Focus service
 ./bin/uninstall          # macOS & Linux auto-dispatcher
 ./bin/mac/Focus-Uninstall # Native universal Mach-O binary (macOS)
 ```

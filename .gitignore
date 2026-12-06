@@ -35,3 +35,6 @@ storage/exports/*
 
 /bin/linux/focus-modules.env*
 /bin/linux/focus-service.jar*
+
+# Locally generated sample task exports
+/outputs/daily-task-sample/
