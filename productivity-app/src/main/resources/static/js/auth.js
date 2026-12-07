@@ -8,15 +8,26 @@ document.querySelectorAll('.eye').forEach(button => {
   });
 });
 
-document.querySelectorAll('form').forEach(form => {
-  form.addEventListener('submit', () => {
-    const button = form.querySelector('button[type="submit"]');
-    if (!button || button.disabled) return;
+document.querySelectorAll('button[data-loading-text]').forEach(button => {
+  const label = button.querySelector('span');
+  const idleText = label.textContent;
 
+  button.form.addEventListener('submit', event => {
+    if (button.disabled) {
+      event.preventDefault();
+      return;
+    }
     button.disabled = true;
     button.classList.add('is-loading');
     button.setAttribute('aria-busy', 'true');
-    button.querySelector('span').textContent = button.dataset.loadingText;
+    label.textContent = button.dataset.loadingText;
+  });
+
+  window.addEventListener('pageshow', () => {
+    button.disabled = false;
+    button.classList.remove('is-loading');
+    button.removeAttribute('aria-busy');
+    label.textContent = idleText;
   });
 });
 

@@ -126,7 +126,28 @@ TEMP_NEW_JAR="/tmp/focus-update-new-$$.jar"
 cleanup() {
     rm -f "${TEMP_NEW_JAR}"
 }
-trap cleanup EXIT
+
+source "${BIN_DIR}/maintenance.sh"
+WAS_RUNNING=false
+restore_on_error=false
+finish_update() {
+    local result=$?
+    stop_maintenance
+    cleanup
+    if [[ "$restore_on_error" == true && "$result" != 0 ]]; then
+        "${SCRIPT_DIR}/focus" start
+    fi
+}
+trap finish_update EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if is_running; then
+    command -v python3 >/dev/null || { echo "Python 3 is required to serve the update notice." >&2; exit 1; }
+    WAS_RUNNING=true
+    "${SCRIPT_DIR}/focus" stop
+    restore_on_error=true
+    start_maintenance "${PROJECT_DIR}" "${SERVER_PORT}"
+fi
 
 # 1. Acquire new JAR
 case "${SOURCE_MODE}" in
@@ -173,14 +194,6 @@ if ! unzip -t -q "${TEMP_NEW_JAR}" >/dev/null 2>&1; then
 fi
 echo "Update package integrity check PASSED."
 
-# 3. Check if Focus is currently running
-WAS_RUNNING=false
-if is_running; then
-    WAS_RUNNING=true
-    echo "Focus is currently running. Stopping gracefully before applying update..."
-    "${SCRIPT_DIR}/focus" stop
-fi
-
 # 4. Backup existing JAR
 if [[ -f "${TARGET_JAR}" ]]; then
     echo "Creating backup of current version -> ${BACKUP_JAR}..."
@@ -198,6 +211,8 @@ if [[ -n "${VERSION_TAG}" ]]; then
 fi
 
 # 6. Restart & Health Check
+stop_maintenance
+restore_on_error=false
 if [[ "${WAS_RUNNING}" == "true" && "${NO_RESTART}" != "true" ]]; then
     echo "Restarting Focus service..."
     "${SCRIPT_DIR}/focus" start

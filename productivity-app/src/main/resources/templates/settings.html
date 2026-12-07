@@ -35,7 +35,7 @@
           <span><strong>Reset</strong><small>Clear workspace data</small></span>
         </a>
         <a href="#sign-out">
-          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='7')} + '#sign-out'"/></svg>
           <span><strong>Sign out</strong><small>End current session</small></span>
         </a>
       </nav>
@@ -127,18 +127,18 @@
 
         <section id="sign-out" class="settings-panel settings-inline" aria-labelledby="settingsSignOut">
           <div class="settings-heading">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='7')} + '#sign-out'"/></svg>
             <div><h3 id="settingsSignOut">Sign out</h3><p>End your current session and return to the sign-in screen.</p></div>
           </div>
           <button class="btn btn-outline-secondary btn-sm" type="button" id="openSignOut"
-                  aria-haspopup="dialog" aria-controls="signOutDialog"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>Sign out</button>
+                  aria-haspopup="dialog" aria-controls="signOutDialog"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='7')} + '#sign-out'"/></svg>Sign out</button>
         </section>
       </div>
     </div>
   </div>
 </main>
 <dialog id="signOutDialog" class="sign-out-dialog" aria-labelledby="signOutTitle" aria-describedby="signOutDescription">
-  <svg class="sign-out-mark" aria-hidden="true"><use th:href="@{/images/icons.svg#sign-out}"/></svg>
+  <svg class="sign-out-mark" aria-hidden="true"><use th:href="@{/images/icons.svg(v='7')} + '#sign-out'"/></svg>
   <h2 id="signOutTitle">Sign out of Focus?</h2>
   <p id="signOutDescription">You’ll need to sign in again to open your workspace.</p>
   <div class="d-flex justify-content-end gap-2">

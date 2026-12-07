@@ -1,0 +1,23 @@
+# Shared by the Unix updaters. The caller owns service shutdown and recovery.
+maintenance_pid=
+start_maintenance() {
+    local project="$1" port="$2"
+    python3 "$project/bin/maintenance.py" "$port" "$project/productivity-app/src/main/resources/static" &
+    maintenance_pid=$!
+    for ((attempt=0; attempt<50; attempt++)); do
+        kill -0 "$maintenance_pid" 2>/dev/null || return 1
+        if curl -sI --max-time 1 "http://127.0.0.1:$port/maintenance" | grep -qi '^X-Focus-Maintenance: 1'; then
+            return 0
+        fi
+        sleep .1
+    done
+    return 1
+}
+
+stop_maintenance() {
+    if [[ -n "$maintenance_pid" ]]; then
+        kill "$maintenance_pid" 2>/dev/null || true
+        wait "$maintenance_pid" 2>/dev/null || true
+        maintenance_pid=
+    fi
+}

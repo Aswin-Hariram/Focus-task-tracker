@@ -22,7 +22,8 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
                 $response = $context.Response
                 try {
                     $response.StatusCode = 503
-                    $response.Headers['Retry-After'] = '20'
+                    $response.Headers['Retry-After'] = '5'
+                    $response.Headers['X-Focus-Maintenance'] = '1'
                     $response.Headers['Cache-Control'] = 'no-store'
                     $body = $pageBody
                     $contentType = 'text/html; charset=utf-8'
@@ -31,6 +32,7 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
                         $assetPath = [IO.Path]::GetFullPath((Join-Path $staticRoot $relativePath))
                         if ($assetPath.StartsWith($staticRootPrefix, [StringComparison]::OrdinalIgnoreCase) -and
                             [IO.File]::Exists($assetPath)) {
+                            if ($relativePath -ne 'maintenance.html') { $response.StatusCode = 200 }
                             $body = [IO.File]::ReadAllBytes($assetPath)
                             $contentType = switch ([IO.Path]::GetExtension($assetPath).ToLowerInvariant()) {
                                 '.css' { 'text/css; charset=utf-8' }

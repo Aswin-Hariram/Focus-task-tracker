@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="20">
   <title>Under maintenance · Focus</title>
-  <link rel="icon" href="images/auth/focus-logo.svg">
+  <link rel="icon" href="/images/auth/focus-logo.svg">
   <style>
     * { box-sizing: border-box; }
     body {
@@ -13,7 +12,7 @@
       min-height: 100svh;
       display: flex;
       flex-direction: column;
-      background: #eff4fc url("images/auth/maintenance-background.svg") center / 100% 100% no-repeat;
+      background: #eff4fc url("/images/auth/maintenance-background.svg") center / 100% 100% no-repeat;
       color: #0b173b;
       font-family: system-ui, sans-serif;
     }
@@ -49,9 +48,9 @@
   </style>
 </head>
 <body>
-  <header><img src="images/auth/focus-logo.svg" alt="">Focus</header>
+  <header><img src="/images/auth/focus-logo.svg" alt="">Focus</header>
   <main>
-    <img class="illustration" src="images/auth/maintenance.svg" alt="">
+    <img class="illustration" src="/images/auth/maintenance.svg" alt="">
     <h1>We’ll be back soon</h1>
     <p>Focus is currently under maintenance. We’re working to improve performance and will be back online shortly.</p>
     <div class="estimate">
@@ -63,6 +62,29 @@
     </div>
   </main>
   <script>
+    // During updates the notice can be served at any workspace URL.
+    // Keep it visible through the brief gap between the two listeners.
+    async function checkReady() {
+      try {
+        const response = await fetch("/login", { method: "HEAD", cache: "no-store", credentials: "omit" });
+        if (response.ok && !response.headers.has("X-Focus-Maintenance")) {
+          let previous;
+          try {
+            previous = sessionStorage.getItem("focus.maintenance.returnPath");
+            sessionStorage.removeItem("focus.maintenance.returnPath");
+            sessionStorage.removeItem("focus.maintenance.returnTime");
+          } catch { /* Return to the workspace when storage is unavailable. */ }
+          const destination = previous ? new URL(previous, location.origin) : location;
+          const notice = /^\/maintenance(?:\.html)?$/.test(destination.pathname);
+          location.replace(destination.origin === location.origin && !notice ? destination.href : "/");
+          return;
+        }
+      } catch {
+        // The application may still be restarting.
+      }
+      setTimeout(checkReady, 5000);
+    }
+    setTimeout(checkReady, 5000);
     const storageKey = "focus.maintenance.returnTime";
     let deadline = Date.now() + 120_000;
     try {

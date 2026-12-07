@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
+  <script defer th:src="@{/js/maintenance-watch.js}" th:data-notice="@{/maintenance.html}"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="${register ? 'Create your account · Focus' : 'Sign in · Focus'}">Focus</title>

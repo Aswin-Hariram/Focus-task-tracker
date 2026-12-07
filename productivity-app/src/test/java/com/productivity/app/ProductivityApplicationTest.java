@@ -168,6 +168,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .isLessThan(html.indexOf("id=\"sign-out\""));
         assertThat(html.indexOf("id=\"sign-out\""))
                 .isLessThan(html.indexOf("id=\"openSignOut\""));
+        assertThat(html)
+                .contains("<use href=\"/images/icons.svg?v=7#sign-out\"");
     }
 
     @Test
