@@ -95,8 +95,12 @@ jobs:
           if ($settings.BaseResponse.ResponseUri.AbsolutePath -ne '/settings') {
             throw "Expected /settings to render when authenticated, got $($settings.BaseResponse.ResponseUri.AbsolutePath)."
           }
-          if ($settings.Content -notmatch '<strong>Private workspace folder</strong>\s*<p>[^<]+workspaces[^<]+</p>' -or $settings.Content -match 'id="focusFolder"' -or $settings.Content -match 'id="focusBrowse"') {
-            throw 'Windows settings should display the private workspace folder without folder picker controls.'
+          $folderInput = [regex]::Match($settings.Content, '<input\b[^>]*\bid="workspaceFolderInput"[^>]*>').Value
+          $folderValue = [regex]::Match($folderInput, '\svalue="([^"]+)"').Groups[1].Value
+          if ($folderInput -notmatch '\sreadonly\b' -or
+              $folderValue -notmatch '\\focus\\Users\\Focus CI \[[0-9a-f-]{36}\]$' -or
+              $settings.Content -match 'id="chooseWorkspaceFolder"') {
+            throw 'Expected the private Focus CI workspace path in a read-only field and no native folder picker.'
           }
           $export = Join-Path $env:RUNNER_TEMP 'focus-tasks.xlsx'
           Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings/data/tasks.xlsx' -WebSession $session -TimeoutSec 10 -OutFile $export
