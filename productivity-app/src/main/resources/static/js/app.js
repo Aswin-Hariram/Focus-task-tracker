@@ -121,7 +121,7 @@
     document.getElementById('workSessionTitle').textContent = starting ? 'Start work session' : 'Stop work session';
     document.getElementById('workSessionSubmit').textContent = starting ? 'Start session' : 'Stop and save';
     input.placeholder = starting ? 'What will you work on?' : 'What did you work on?';
-    input.value = starting ? '' : (timerForm.dataset.sessionNote || '');
+    input.value = '';
     let confirmed = false;
     const save = (event) => {
       event.preventDefault();
@@ -945,19 +945,7 @@
       upload.addEventListener('click', () => input.click());
       const dropTarget = input.id === 'progressModalFiles' ? picker : upload;
       if (dropTarget !== upload || upload.id === 'taskEditorDropzone' || upload.hasAttribute('data-file-drop') || upload.classList.contains('file-dropzone')) {
-        dropTarget.addEventListener('dragover', (event) => {
-          if (!event.dataTransfer.types.includes('Files')) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'copy';
-          upload.classList.add('is-dragover');
-        });
-        dropTarget.addEventListener('dragleave', () => upload.classList.remove('is-dragover'));
-        dropTarget.addEventListener('drop', (event) => {
-          event.preventDefault();
-          upload.classList.remove('is-dragover');
-          if (!event.dataTransfer.files.length) return;
-          addFiles(event.dataTransfer.files);
-        });
+        window.FocusFramework.bindFileDrop(dropTarget, addFiles, upload);
       }
 
       input.addEventListener('change', () => {
@@ -1157,24 +1145,8 @@
     taskAttachmentInput.classList.add('d-none');
     taskAttachmentDropzone.hidden = false;
     taskAttachmentDropzone.addEventListener('click', () => taskAttachmentInput.click());
-    taskAttachmentDropzone.addEventListener('dragover', (event) => {
-      if (!event.dataTransfer.types.includes('Files')) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
-      taskAttachmentDropzone.classList.add('is-dragover');
-    });
-    taskAttachmentDropzone.addEventListener('dragleave', () => {
-      taskAttachmentDropzone.classList.remove('is-dragover');
-    });
-    taskAttachmentDropzone.addEventListener('drop', (event) => {
-      event.preventDefault();
-      taskAttachmentDropzone.classList.remove('is-dragover');
-      if (!event.dataTransfer.files.length) return;
-      if (typeof DataTransfer === 'function') {
-        const transfer = new DataTransfer();
-        Array.from(event.dataTransfer.files).forEach((file) => transfer.items.add(file));
-        taskAttachmentInput.files = transfer.files;
-      }
+    window.FocusFramework.bindFileDrop(taskAttachmentDropzone, files => {
+      taskAttachmentInput.files = files;
       showUploadModal(taskAttachmentInput.files);
     });
     taskAttachmentInput.addEventListener('change', () => {

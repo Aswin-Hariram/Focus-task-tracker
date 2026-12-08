@@ -978,6 +978,15 @@ public class TaskService {
                 .toList();
     }
 
+    public List<Task> getOpenTimers() {
+        return repository.findByTimerStatusInAndArchivedFalse(
+                        List.of(TaskTimerStatus.RUNNING, TaskTimerStatus.PAUSED)).stream()
+                .sorted(java.util.Comparator
+                        .comparing((Task task) -> task.getTimerStatus() != TaskTimerStatus.RUNNING)
+                        .thenComparing(Task::getId, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .toList();
+    }
+
     public List<Task> findOpenTimerTasks(String query, Long categoryId) {
         return repository.findOpenTimerTasks(normalizeQuery(query), categoryId, TaskTimerStatus.STOPPED);
     }

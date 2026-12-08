@@ -25,6 +25,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findByStarredTrueAndArchivedFalseOrderByStarredAtDescCreatedAtDesc();
     List<Task> findByTimerStatus(TaskTimerStatus timerStatus);
     List<Task> findByTimerStatusAndArchivedFalse(TaskTimerStatus timerStatus);
+    List<Task> findByTimerStatusInAndArchivedFalse(java.util.Collection<TaskTimerStatus> timerStatuses);
     @Query("""
             select task from Task task
             where task.archived = false

@@ -48,7 +48,7 @@ public class BoardController {
                 .filter(task -> task.getStatus() == TaskStatus.COMPLETED).count();
         int completionPct = totalTasks == 0 ? 0 : (int) Math.round(completedTasks * 100.0 / totalTasks);
 
-        List<Task> activeTimers = tasks.getActiveTimers();
+        List<Task> activeTimers = tasks.getOpenTimers();
         Task activeTimer = activeTimers.isEmpty() ? null : activeTimers.get(0);
         model.addAttribute("boardActiveTimer", activeTimer);
         model.addAttribute("boardActiveTimers", activeTimers);
@@ -62,6 +62,8 @@ public class BoardController {
                     Task.formatTimerDigits(session), Task.formatTimerDigits(todaySeconds));
         }).toList();
         model.addAttribute("boardActiveTimerViews", activeTimerViews);
+        model.addAttribute("boardCombinedClock", Task.formatTimerDigits(
+                activeTimerViews.stream().mapToLong(ActiveBoardTimerView::sessionSeconds).sum()));
         ZoneId zone = ZoneId.systemDefault();
         model.addAttribute("timerDayStart", today.atStartOfDay(zone).toInstant().toEpochMilli());
         model.addAttribute("timerNextDayStart", today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());

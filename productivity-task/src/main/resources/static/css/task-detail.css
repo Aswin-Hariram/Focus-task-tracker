@@ -330,10 +330,6 @@
   font-size: var(--text-caption);
 }
 .task-resource-heading .btn { white-space: nowrap; }
-.task-resource-heading .is-dragover {
-  color: var(--bs-primary-text-emphasis);
-  background: var(--bs-primary-bg-subtle);
-}
 .task-resource-items {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

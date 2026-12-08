@@ -20,44 +20,91 @@
         <span class="board-timer-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#layers}"/></svg></span>
         <div>
           <h2 id="boardTimerTitle" th:text="${'Active timers (' + boardActiveCount + ')'}">Active timers</h2>
-          <p>Track multiple tasks running at the same time.</p>
         </div>
-        <div class="dropdown ms-auto" id="boardTimerCandidateDropdown" th:hidden="${boardTimerCandidates.isEmpty()}">
-          <button type="button" class="btn btn-outline-primary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+        <div class="board-timer-total" th:hidden="${boardActiveCount == 0}">
+          <span>Total running</span>
+          <strong data-board-combined th:text="${boardCombinedClock}">00:00:00</strong>
+        </div>
+        <div class="dropdown" id="boardTimerCandidateDropdown">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false"
+                  th:disabled="${boardTimerCandidates.isEmpty()}">
             <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>
-            <span data-board-timer-start-label th:text="${boardActiveCount == 0 ? 'Start a task' : 'Start another task'}">Start a task</span>
+            <span>Add task to timer</span>
           </button>
-          <ul class="dropdown-menu dropdown-menu-end board-timer-task-menu" id="boardTimerCandidateMenu">
-            <li th:each="candidate : ${boardTimerCandidates}" th:data-candidate-task-id="${candidate.id}">
-              <form method="post" th:action="@{/tasks/{id}/timer/start(id=${candidate.id})}" class="board-timer-quick-start-form" th:data-timer-status="${candidate.timerStatus.name()}">
-                <input type="hidden" name="_csrf" th:value="${_csrf}">
-                <button type="submit" class="dropdown-item text-wrap" th:text="${candidate.name}">Task</button>
-              </form>
-            </li>
-          </ul>
+          <div class="dropdown-menu dropdown-menu-end board-timer-task-menu">
+            <div class="px-2 pb-2">
+              <input id="boardTimerSearch" class="form-control form-control-sm" type="search"
+                     placeholder="Search tasks" aria-label="Search tasks to add to timer"
+                     aria-controls="boardTimerCandidateMenu" autocomplete="off">
+            </div>
+            <ul id="boardTimerCandidateMenu" class="list-unstyled mb-0">
+              <li th:each="candidate : ${boardTimerCandidates}" th:data-candidate-task-id="${candidate.id}">
+                <form method="post" th:action="@{/tasks/{id}/timer/start(id=${candidate.id})}" class="board-timer-quick-start-form" th:data-timer-status="${candidate.timerStatus.name()}">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <button type="submit" class="dropdown-item text-wrap" th:text="${candidate.name}">Task</button>
+                </form>
+              </li>
+            </ul>
+            <div id="boardTimerNoMatches" class="px-3 py-1 small text-muted" role="status" hidden>No matching tasks</div>
+          </div>
         </div>
       </header>
 
       <div class="board-active-timers-list" id="boardActiveTimersContainer" th:hidden="${boardActiveTimerViews.isEmpty()}">
-        <div class="board-active-timer-body mb-2" th:each="view : ${boardActiveTimerViews}"
+        <div class="board-active-timer-body" th:each="view : ${boardActiveTimerViews}"
+             th:classappend="${view.task.timerStatus.name() == 'PAUSED'} ? ' is-paused' : ''"
              th:data-active-task-id="${view.task.id}"
+             th:data-timer-status="${view.task.timerStatus.name()}"
              th:data-session-seconds="${view.sessionSeconds}"
              th:data-today-base-seconds="${view.todayBaseSeconds}"
              th:data-timer-day-start="${timerDayStart}" th:data-timer-next-day-start="${timerNextDayStart}"
              th:data-timer-started="${view.task.timerStartedAtMillis}"
              th:data-timer-accumulated="${view.task.timerAccumulatedSeconds}">
-          <div class="board-timer-clock">
-            <strong data-board-session th:text="${view.sessionClock}">00:00:00</strong>
-            <span>Current session</span>
-          </div>
           <div class="board-timer-task">
-            <span class="board-timer-running">Working on</span>
+            <span class="board-timer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><path d="m10 9 5 3-5 3z"/></svg></span>
             <a class="board-timer-task-name" th:href="@{/tasks/{id}(id=${view.task.id})}" th:text="${view.task.name}">Task</a>
             <div class="board-timer-chips">
               <span class="category-pill" th:text="${view.task.category.name}">Category</span>
-              <span th:class="|priority-pill priority-${view.task.priority}|" th:text="|${view.task.priority.label} priority|">Priority</span>
+              <span th:class="|priority-pill priority-${view.task.priority}|" th:text="${view.task.priority.label}">Priority</span>
             </div>
           </div>
+          <span class="board-timer-running"
+                th:classappend="${view.task.timerStatus.name() == 'PAUSED'} ? ' is-paused' : ''"
+                th:text="${view.task.timerStatus.name() == 'PAUSED' ? 'Paused' : 'Working on'}">Working on</span>
+          <div class="board-timer-clock" title="Current session">
+            <strong data-board-session th:text="${view.sessionClock}">00:00:00</strong>
+            <span class="visually-hidden">Current session</span>
+          </div>
+          <div class="board-timer-actions">
+            <form method="post" th:action="@{/tasks/{id}/timer/start(id=${view.task.id})}" class="board-timer-action-form"
+                  data-timer-status="PAUSED"
+                  th:hidden="${view.task.timerStatus.name() != 'PAUSED'}">
+              <input type="hidden" name="_csrf" th:value="${_csrf}">
+              <button type="submit" class="btn btn-outline-primary btn-sm" title="Resume timer" aria-label="Resume timer"
+                      th:disabled="${view.task.timerStatus.name() != 'PAUSED'}">
+                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+              </button>
+            </form>
+            <form method="post" th:action="@{/tasks/{id}/timer/pause(id=${view.task.id})}" class="board-timer-action-form"
+                  th:hidden="${view.task.timerStatus.name() != 'RUNNING'}">
+              <input type="hidden" name="_csrf" th:value="${_csrf}">
+              <button type="submit" class="btn btn-outline-secondary btn-sm" title="Pause timer" aria-label="Pause timer"
+                      th:disabled="${view.task.timerStatus.name() != 'RUNNING'}">
+                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              </button>
+            </form>
+            <form method="post" th:action="@{/tasks/{id}/timer/stop(id=${view.task.id})}" class="board-timer-action-form"
+                  th:data-session-note="${view.task.timerSessionNote}">
+              <input type="hidden" name="_csrf" th:value="${_csrf}">
+              <button type="submit" class="btn btn-outline-danger btn-sm" title="Stop timer" aria-label="Stop timer">
+                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+              </button>
+            </form>
+            <div class="dropdown">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Timer details" title="Timer details">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+              </button>
+              <div class="dropdown-menu dropdown-menu-end p-3">
           <dl class="board-timer-facts">
             <div th:if="${view.task.timerStartedAt != null}">
               <dt><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>Started</dt>
@@ -68,41 +115,54 @@
               <dd data-board-today th:text="${view.todayClock}">00:00:00</dd>
             </div>
           </dl>
-          <div class="board-timer-actions">
-            <form method="post" th:action="@{/tasks/{id}/timer/pause(id=${view.task.id})}" class="board-timer-action-form">
-              <input type="hidden" name="_csrf" th:value="${_csrf}">
-              <button type="submit" class="btn btn-outline-secondary btn-sm" title="Pause timer">
-                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>Pause
-              </button>
-            </form>
-            <form method="post" th:action="@{/tasks/{id}/timer/stop(id=${view.task.id})}" class="board-timer-action-form"
-                  th:data-session-note="${view.task.timerSessionNote}">
-              <input type="hidden" name="_csrf" th:value="${_csrf}">
-              <button type="submit" class="btn btn-outline-danger btn-sm" title="Stop timer">
-                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>Stop
-              </button>
-            </form>
+              </div>
+            </div>
           </div>
         </div>
       </div>
       <p class="board-timer-empty" id="boardTimerEmptyMsg" th:hidden="${!boardActiveTimerViews.isEmpty()}">No task timer is running.</p>
       <template id="boardActiveTimerTemplate">
-        <div class="board-active-timer-body mb-2" data-active-task-id=""
+        <div class="board-active-timer-body" data-active-task-id="" data-timer-status=""
              data-session-seconds="0" data-today-base-seconds="0"
              data-timer-day-start="" data-timer-next-day-start=""
              data-timer-started="" data-timer-accumulated="0">
-          <div class="board-timer-clock">
-            <strong data-board-session>00:00:00</strong>
-            <span>Current session</span>
-          </div>
           <div class="board-timer-task">
-            <span class="board-timer-running">Working on</span>
+            <span class="board-timer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><path d="m10 9 5 3-5 3z"/></svg></span>
             <a class="board-timer-task-name" href="#">Task</a>
             <div class="board-timer-chips">
               <span class="category-pill" data-board-timer-category>Category</span>
               <span class="priority-pill" data-board-timer-priority>Priority</span>
             </div>
           </div>
+          <span class="board-timer-running" data-board-timer-status-badge>Working on</span>
+          <div class="board-timer-clock" title="Current session">
+            <strong data-board-session>00:00:00</strong>
+            <span class="visually-hidden">Current session</span>
+          </div>
+          <div class="board-timer-actions">
+            <form method="post" action="" class="board-timer-action-form" data-board-timer-resume-form data-timer-status="PAUSED" hidden>
+              <input type="hidden" name="_csrf" th:value="${_csrf}">
+              <button type="submit" class="btn btn-outline-primary btn-sm" title="Resume timer" aria-label="Resume timer" disabled>
+                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+              </button>
+            </form>
+            <form method="post" action="" class="board-timer-action-form" data-board-timer-pause-form>
+              <input type="hidden" name="_csrf" th:value="${_csrf}">
+              <button type="submit" class="btn btn-outline-secondary btn-sm" title="Pause timer" aria-label="Pause timer">
+                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              </button>
+            </form>
+            <form method="post" action="" class="board-timer-action-form" data-board-timer-stop-form>
+              <input type="hidden" name="_csrf" th:value="${_csrf}">
+              <button type="submit" class="btn btn-outline-danger btn-sm" title="Stop timer" aria-label="Stop timer">
+                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+              </button>
+            </form>
+            <div class="dropdown">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Timer details" title="Timer details">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+              </button>
+              <div class="dropdown-menu dropdown-menu-end p-3">
           <dl class="board-timer-facts">
             <div data-board-timer-started-row>
               <dt><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>Started</dt>
@@ -113,19 +173,8 @@
               <dd data-board-today>00:00:00</dd>
             </div>
           </dl>
-          <div class="board-timer-actions">
-            <form method="post" action="" class="board-timer-action-form" data-board-timer-pause-form>
-              <input type="hidden" name="_csrf" th:value="${_csrf}">
-              <button type="submit" class="btn btn-outline-secondary btn-sm" title="Pause timer">
-                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>Pause
-              </button>
-            </form>
-            <form method="post" action="" class="board-timer-action-form" data-board-timer-stop-form>
-              <input type="hidden" name="_csrf" th:value="${_csrf}">
-              <button type="submit" class="btn btn-outline-danger btn-sm" title="Stop timer">
-                <svg class="btn-icon" viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>Stop
-              </button>
-            </form>
+              </div>
+            </div>
           </div>
         </div>
       </template>
@@ -325,6 +374,17 @@
                       <span class="card-timer-label" th:text="${task.timerStatus.name() == 'PAUSED' ? 'Resume' : 'Timer'}">Timer</span>
                     </button>
                   </form>
+                  <!-- Pause Button -->
+                  <form method="post" th:action="@{/tasks/{id}/timer/pause(id=${task.id})}" class="card-timer-ajax-form card-timer-pause-form"
+                        th:hidden="${task.timerStatus.name() != 'RUNNING'}">
+                    <input type="hidden" name="_csrf" th:value="${_csrf}">
+                    <button type="submit" class="btn btn-action card-timer-action-btn card-timer-btn-pause"
+                            th:disabled="${task.timerStatus.name() != 'RUNNING'}"
+                            title="Pause timer" aria-label="Pause timer">
+                      <svg class="btn-icon" viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                      <span class="card-timer-label">Pause</span>
+                    </button>
+                  </form>
 
                 </div>
 
@@ -377,6 +437,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.26')}"></script>
+<script th:src="@{/js/board.js(v='1.0.35')}"></script>
 </body>
 </html>

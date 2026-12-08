@@ -738,8 +738,9 @@ public class TaskController {
 
     @GetMapping("/timer/active")
     @ResponseBody
-    public ResponseEntity<?> activeTimer(@RequestParam(defaultValue = "false") boolean includeDayTotals) {
-        var activeList = tasks.getActiveTimers();
+    public ResponseEntity<?> activeTimer(@RequestParam(defaultValue = "false") boolean includeDayTotals,
+                                         @RequestParam(defaultValue = "false") boolean includePaused) {
+        var activeList = includePaused ? tasks.getOpenTimers() : tasks.getActiveTimers();
         if (activeList.isEmpty()) {
             return ResponseEntity.ok(Map.of("hasActive", false, "count", 0, "activeTasks", List.of()));
         }

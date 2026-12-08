@@ -9,13 +9,15 @@ Shared presentation layer powering every Focus feature module with a single desi
 - **Motion & Accessibility:** `--motion-fast`..`--motion-medium`, `--ease-standard`, `--focus-ring`, and `@media (prefers-reduced-motion: reduce)` overrides.
 
 ## 2. Shared CSS Components
-- `static/css/components.css`: Global layout reset, `.tabular-nums`, `.focus-confirm-modal`, `.confirm-icon-badge`, `.framework-empty-state`, reduced-motion overrides.
+- `static/css/components.css`: Global layout reset, `.tabular-nums`, `.focus-confirm-modal`, `.confirm-icon-badge`, `.framework-empty-state`, file drop zones, sortable placeholders, shared drag feedback, and reduced-motion overrides.
 - `static/css/datepicker.css`: Enterprise date & datetime calendar picker with dark-mode support.
 - `static/css/selection-flow.css`: Tab and pill highlight anchoring helpers.
 
 ## 3. Shared JavaScript Modules
 - `static/js/focus-theme.js`: Theme initialization (`auto` / `light` / `dark`), `window.FocusTheme.set(...)`, workspace preference sync to `/settings/preferences`.
 - `static/js/framework-ui.js`: Exposes `window.FocusFramework` (`csrfToken()`, `csrfHeader()`, `fetchWithCsrf()`, `formatBytes()`).
+- `FocusFramework.bindFileDrop(target, onFiles, highlight = target)` passes dropped files to the existing upload flow.
+- `FocusFramework.bindSortable(root, options)` handles reordering and moves between lists. Supply item, zone, and list selectors plus `itemKey`, `canStart`, and `onMove`. The returned function cancels an active drag.
 - `static/js/datepicker.js` & `static/js/selection-flow.js`: Interactive picker and segmented-control behavior.
 
 ## 4. Shared Thymeleaf Fragments & SVG Library

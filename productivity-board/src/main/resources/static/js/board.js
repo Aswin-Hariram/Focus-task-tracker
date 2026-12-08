@@ -27,7 +27,7 @@
     if (now < nextDayRefresh) return;
     nextDayRefresh = now + 10000;
     try {
-      const response = await fetch('/tasks/timer/active?includeDayTotals=true', { cache: 'no-store' });
+      const response = await fetch('/tasks/timer/active?includeDayTotals=true&includePaused=true', { cache: 'no-store' });
       if (!response.ok) return;
       const data = await response.json();
       if (!data.hasActive) return;
@@ -62,10 +62,13 @@
       if (clockText) clockText.textContent = formatCompactTimer(parseInt(card.dataset.totalSeconds || '0', 10) + elapsed);
     });
 
-    // 2. Update all active timer bodies in the Active Timers section
+    let combinedSeconds = 0;
     document.querySelectorAll('.board-active-timer-body').forEach((item) => {
       const startedStr = item.dataset.timerStarted;
-      if (!startedStr) return;
+      if (!startedStr) {
+        combinedSeconds += Number(item.dataset.sessionSeconds || 0);
+        return;
+      }
       const startedTime = Number(startedStr);
       const accumulated = parseInt(item.dataset.timerAccumulated || '0', 10);
       const nextDay = Number(item.dataset.timerNextDayStart);
@@ -76,18 +79,15 @@
       const diff = Math.max(0, Math.floor((now - startedTime) / 1000));
 
       const sessionSeconds = accumulated + diff;
+      combinedSeconds += sessionSeconds;
       const sessionEl = item.querySelector('[data-board-session]');
       if (sessionEl) sessionEl.textContent = formatTimerDigits(sessionSeconds);
-      const clock = item.querySelector('.board-timer-clock');
-      if (clock) {
-        clock.style.setProperty('--timer-lap-progress', `${(sessionSeconds % 60) / 60 * 100}%`);
-        clock.dataset.timerLap = String(Math.floor(sessionSeconds / 60) % 4);
-      }
-
       const todayEl = item.querySelector('[data-board-today]');
       const beforeToday = Math.max(0, Math.floor((dayStart - startedTime) / 1000));
       if (todayEl) todayEl.textContent = formatTimerDigits(baseToday + Math.max(0, diff - beforeToday));
     });
+    const combined = document.querySelector('[data-board-combined]');
+    if (combined) combined.textContent = formatTimerDigits(combinedSeconds);
   };
 
   setInterval(updateBoardTimers, 1000);
@@ -226,10 +226,11 @@
       const candidateMenu = document.getElementById('boardTimerCandidateMenu');
       const nextCandidateMenu = page.getElementById('boardTimerCandidateMenu');
       if (candidateDropdown && nextCandidateDropdown) {
-        candidateDropdown.hidden = nextCandidateDropdown.hidden;
+        candidateDropdown.querySelector('button').disabled = nextCandidateDropdown.querySelector('button').disabled;
       }
       if (candidateMenu && nextCandidateMenu) {
         candidateMenu.replaceChildren(...Array.from(nextCandidateMenu.childNodes, (node) => document.importNode(node, true)));
+        filterTimerOptions();
       }
 
       updateBoardTimers();
@@ -361,7 +362,39 @@
       const label = timerButton.querySelector('.card-timer-label');
       if (label) label.textContent = timerStatus === 'PAUSED' ? 'Resume' : 'Timer';
     }
+
+    const pauseForm = card.querySelector('.card-timer-pause-form');
+    if (pauseForm) {
+      const pauseButton = pauseForm.querySelector('button');
+      pauseForm.hidden = timerStatus !== 'RUNNING';
+      pauseButton.disabled = pauseForm.hidden;
+    }
   };
+
+  const timerSearch = document.getElementById('boardTimerSearch');
+  const timerOptions = document.getElementById('boardTimerCandidateMenu');
+  const filterTimerOptions = () => {
+    const query = timerSearch.value.trim().toLocaleLowerCase();
+    let matches = 0;
+    for (const option of timerOptions.children) {
+      option.hidden = !option.textContent.toLocaleLowerCase().includes(query);
+      if (!option.hidden) matches++;
+    }
+    document.getElementById('boardTimerNoMatches').hidden = matches > 0;
+  };
+  timerSearch.addEventListener('input', filterTimerOptions);
+  document.getElementById('boardTimerCandidateDropdown').addEventListener('shown.bs.dropdown', () => {
+    timerSearch.value = '';
+    filterTimerOptions();
+    timerSearch.focus();
+  });
+  timerSearch.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'Enter') return;
+    event.preventDefault();
+    const first = timerOptions.querySelector('li:not([hidden]) button');
+    if (event.key === 'Enter') first?.click();
+    else first?.focus();
+  });
 
   const syncBoardCandidates = () => {
     const dropdown = document.getElementById('boardTimerCandidateDropdown');
@@ -370,7 +403,7 @@
 
     const csrf = document.querySelector('meta[name="_csrf"]')?.content || '';
     const candidates = Array.from(board.querySelectorAll('.task-card[data-task-status="IN_PROGRESS"]'))
-      .filter(card => card.dataset.timerStatus !== 'RUNNING');
+      .filter(card => card.dataset.timerStatus !== 'RUNNING' && card.dataset.timerStatus !== 'PAUSED');
 
     menu.replaceChildren();
     candidates.forEach((card) => {
@@ -400,7 +433,8 @@
       menu.append(li);
     });
 
-    dropdown.hidden = candidates.length === 0;
+    filterTimerOptions();
+    dropdown.querySelector('button').disabled = candidates.length === 0;
   };
 
   const syncBoardActiveTimers = async () => {
@@ -415,21 +449,23 @@
     }
 
     try {
-      const response = await fetch('/tasks/timer/active?includeDayTotals=true', { cache: 'no-store' });
+      const response = await fetch('/tasks/timer/active?includeDayTotals=true&includePaused=true', { cache: 'no-store' });
       if (!response.ok) return;
       const data = await response.json();
       const activeTasks = data.hasActive && Array.isArray(data.activeTasks) ? data.activeTasks : [];
 
       section.dataset.activeCount = String(activeTasks.length);
+      section.querySelector('.board-timer-total').hidden = activeTasks.length === 0;
       const titleEl = document.getElementById('boardTimerTitle');
       if (titleEl) titleEl.textContent = `Active timers (${activeTasks.length})`;
-      const startLabel = section.querySelector('[data-board-timer-start-label]');
-      if (startLabel) startLabel.textContent = activeTasks.length === 0 ? 'Start a task' : 'Start another task';
 
       container.replaceChildren();
       activeTasks.forEach((task) => {
         const node = template.content.firstElementChild.cloneNode(true);
+        const isPaused = task.timerStatus === 'PAUSED';
         node.dataset.activeTaskId = String(task.taskId);
+        node.dataset.timerStatus = task.timerStatus || 'RUNNING';
+        node.classList.toggle('is-paused', isPaused);
         node.dataset.sessionSeconds = String(task.activeSessionSeconds || 0);
         node.dataset.todayBaseSeconds = String(task.todayBaseSeconds || 0);
         node.dataset.timerDayStart = String(data.timerDayStart || '');
@@ -447,16 +483,38 @@
         const prioPill = node.querySelector('[data-board-timer-priority]');
         if (prioPill) {
           prioPill.className = `priority-pill priority-${task.priority || 'MEDIUM'}`;
-          prioPill.textContent = `${task.priorityLabel || 'Medium'} priority`;
+          prioPill.textContent = task.priorityLabel || 'Medium';
         }
+        const statusBadge = node.querySelector('[data-board-timer-status-badge]');
+        if (statusBadge) {
+          statusBadge.classList.toggle('is-paused', isPaused);
+          statusBadge.textContent = isPaused ? 'Paused' : 'Working on';
+        }
+        const sessionEl = node.querySelector('[data-board-session]');
+        if (sessionEl) sessionEl.textContent = formatTimerDigits(task.activeSessionSeconds || 0);
         const startedRow = node.querySelector('[data-board-timer-started-row]');
         const startedLabel = node.querySelector('[data-board-timer-started-label]');
         if (startedRow && startedLabel) {
           startedRow.hidden = !task.startedTimeLabel;
           startedLabel.textContent = task.startedTimeLabel || '';
         }
+        const todayEl = node.querySelector('[data-board-today]');
+        if (todayEl) todayEl.textContent = formatTimerDigits(task.todayBaseSeconds || 0);
+        const resumeForm = node.querySelector('[data-board-timer-resume-form]');
+        if (resumeForm) {
+          resumeForm.action = `/tasks/${task.taskId}/timer/start`;
+          resumeForm.dataset.timerStatus = task.timerStatus || 'PAUSED';
+          resumeForm.hidden = !isPaused;
+          const resumeBtn = resumeForm.querySelector('button');
+          if (resumeBtn) resumeBtn.disabled = !isPaused;
+        }
         const pauseForm = node.querySelector('[data-board-timer-pause-form]');
-        if (pauseForm) pauseForm.action = `/tasks/${task.taskId}/timer/pause`;
+        if (pauseForm) {
+          pauseForm.action = `/tasks/${task.taskId}/timer/pause`;
+          pauseForm.hidden = isPaused;
+          const pauseBtn = pauseForm.querySelector('button');
+          if (pauseBtn) pauseBtn.disabled = isPaused;
+        }
         const stopForm = node.querySelector('[data-board-timer-stop-form]');
         if (stopForm) {
           stopForm.action = `/tasks/${task.taskId}/timer/stop`;
@@ -486,7 +544,6 @@
   const boardColumn = (status) => status === 'BLOCKED' ? 'COMPLETED' : status;
   const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
 
-  let draggedCard = null;
   const cardMovements = new WeakMap();
   const reducedBoardMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -520,10 +577,6 @@
       cardMovements.set(card, animation);
     });
   };
-  let sourceColumn = null;
-  let sourceIndex = -1;
-  let sourceStatus = null;
-  let placeholder = null;
 
   const showToast = (message, type = 'success', options = {}) => {
     if (typeof window.showToast === 'function') {
@@ -552,36 +605,6 @@
       alert.classList.remove('show');
       setTimeout(() => alert.remove(), 250);
     }, 3500);
-  };
-
-  const createPlaceholder = (card) => {
-    const el = document.createElement('div');
-    el.className = 'kanban-drop-placeholder';
-    const cardHeight = card ? card.getBoundingClientRect().height : 120;
-    el.style.height = `${Math.max(cardHeight, 80)}px`;
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = `
-      <div class="drop-placeholder-inner">
-        <svg class="drop-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 5v14M5 12h14"/>
-        </svg>
-        <span>Drop here</span>
-      </div>
-    `;
-    return el;
-  };
-
-  const getDragAfterElement = (container, y) => {
-    const draggableElements = [...container.querySelectorAll('.task-card:not(.is-dragging)')];
-    return draggableElements.reduce((closest, child) => {
-      const box = child.getBoundingClientRect();
-      const offset = y - box.top - box.height / 2;
-      if (offset < 0 && offset > closest.offset) {
-        return { offset: offset, element: child };
-      } else {
-        return closest;
-      }
-    }, { offset: Number.NEGATIVE_INFINITY }).element;
   };
 
   const updateBoardCounts = () => {
@@ -700,31 +723,6 @@
 
   let dragEndTime = 0;
 
-  const cleanupDrag = () => {
-    dragEndTime = Date.now();
-    if (draggedCard) {
-      draggedCard.classList.remove('is-dragging');
-      draggedCard.setAttribute('aria-grabbed', 'false');
-      draggedCard = null;
-    }
-    if (placeholder && placeholder.parentNode) {
-      placeholder.parentNode.removeChild(placeholder);
-    }
-    placeholder = null;
-
-    columns.forEach((col) => {
-      col.classList.remove('is-dragover');
-      const list = col.querySelector('.kanban-list');
-      if (list) {
-        const cards = list.querySelectorAll('.task-card');
-        const emptyEl = list.querySelector('.empty-column');
-        if (emptyEl) {
-          emptyEl.style.display = cards.length === 0 ? '' : 'none';
-        }
-      }
-    });
-  };
-
   let boardUpdatePending = false;
 
   const placeCard = (card, status, before, after, serverData = null) => {
@@ -840,119 +838,21 @@
     promptBoardUpdate(form.closest('.task-card'), form.elements.namedItem('status').value, menuToggle);
   });
 
-  // Card dragstart via delegation on board container
-  board.addEventListener('dragstart', (event) => {
-    // Prevent dragging when clicking directly on interactive elements (links, forms, buttons)
-    if (event.target.closest('a, button, input, select, textarea, form')) {
-      return;
-    }
-
-    const card = event.target.closest('.task-card');
-    if (!card) return;
-    if (boardUpdatePending) {
-      event.preventDefault();
-      return;
-    }
-
-    draggedCard = card;
-    sourceColumn = card.closest('.kanban-column');
-    sourceStatus = card.dataset.taskStatus;
-    const currentCards = Array.from(sourceColumn.querySelectorAll('.task-card'));
-    sourceIndex = currentCards.indexOf(card);
-
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', card.dataset.taskId);
-
-    // Create the shadow placeholder with matching dimensions
-    placeholder = createPlaceholder(card);
-
-    // Apply dragging styling asynchronously so the browser captures the crisp original image
-    requestAnimationFrame(() => {
-      card.classList.add('is-dragging');
-      card.setAttribute('aria-grabbed', 'true');
-    });
-  });
-
-  board.addEventListener('dragend', cleanupDrag);
-
-  // Column dragover and drop handlers
-  columns.forEach((column) => {
-    const list = column.querySelector('.kanban-list');
-    if (!list) return;
-
-    column.addEventListener('dragover', (event) => {
-      if (!draggedCard) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'move';
-
-      columns.forEach((col) => {
-        if (col === column) {
-          col.classList.add('is-dragover');
-        } else {
-          col.classList.remove('is-dragover');
-        }
-      });
-
-      if (!placeholder) {
-        placeholder = createPlaceholder(draggedCard);
-      }
-
-      // Hide empty notice while dragging over
-      const emptyEl = list.querySelector('.empty-column');
-      if (emptyEl) emptyEl.style.display = 'none';
-
-      const afterElement = getDragAfterElement(list, event.clientY);
-      if (afterElement == null) {
-        if (placeholder.parentNode !== list || placeholder.nextSibling !== null) {
-          list.appendChild(placeholder);
-        }
+  const cleanupDrag = window.FocusFramework.bindSortable(board, {
+    itemSelector: '.task-card',
+    zoneSelector: '.kanban-column',
+    listSelector: '.kanban-list',
+    canStart: () => !boardUpdatePending,
+    itemKey: card => card.dataset.taskId,
+    onEnd: () => { dragEndTime = Date.now(); },
+    onMove: (card, column, before, after) => {
+      if (card.closest('.kanban-column') === column) {
+        reorderCard(card, before?.dataset.taskId, after?.dataset.taskId);
       } else {
-        if (placeholder.nextSibling !== afterElement) {
-          list.insertBefore(placeholder, afterElement);
-        }
+        promptBoardUpdate(card, column.dataset.status, card.querySelector('[data-board-action-toggle]'),
+          before?.dataset.taskId, after?.dataset.taskId);
       }
-    });
-
-    column.addEventListener('dragleave', (event) => {
-      if (!column.contains(event.relatedTarget)) {
-        column.classList.remove('is-dragover');
-      }
-    });
-
-    column.addEventListener('drop', async (event) => {
-      if (!draggedCard) return;
-      event.preventDefault();
-      column.classList.remove('is-dragover');
-
-      const card = draggedCard;
-      const previousStatus = sourceStatus;
-      const sameColumn = column === sourceColumn;
-      const targetStatus = sameColumn ? previousStatus : column.dataset.status;
-      const index = sourceIndex;
-      const siblings = Array.from(list.querySelectorAll('.task-card')).filter(sibling => sibling !== card);
-      let before;
-      let after;
-      if (placeholder?.parentNode === list) {
-        const children = Array.from(list.children);
-        const placeholderIndex = children.indexOf(placeholder);
-        before = children.slice(placeholderIndex + 1)
-          .find(sibling => sibling !== card && sibling.classList.contains('task-card'));
-        if (!before) {
-          after = children.slice(0, placeholderIndex).reverse()
-            .find(sibling => sibling !== card && sibling.classList.contains('task-card'));
-        }
-      }
-      const destinationIndex = before ? siblings.indexOf(before) : siblings.length;
-      cleanupDrag();
-
-      if (!sameColumn) {
-        promptBoardUpdate(card, targetStatus, card.querySelector('[data-board-action-toggle]'), before?.dataset.taskId, after?.dataset.taskId);
-        return;
-      }
-      if (destinationIndex === index) return;
-
-      await reorderCard(card, before?.dataset.taskId, after?.dataset.taskId);
-    });
+    }
   });
 
   board.addEventListener('click', (event) => {
@@ -1052,8 +952,9 @@
     return await res.json();
   };
 
+  // Capture phase ensures AJAX timer handling runs before app.js's global document submit guard.
   document.addEventListener('submit', async (e) => {
-    const form = e.target.closest('.card-timer-ajax-form, .board-timer-action-form, .board-timer-quick-start-form');
+    const form = e.target?.closest?.('.card-timer-ajax-form, .board-timer-action-form, .board-timer-quick-start-form');
     if (!form) return;
     e.preventDefault();
     const submitBtn = form.querySelector('button[type="submit"]');
@@ -1084,7 +985,7 @@
       }
       await syncBoardActiveTimers();
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
+      if (submitBtn) submitBtn.disabled = form.hidden;
     }
-  });
+  }, true);
 })();

@@ -107,7 +107,7 @@ class BoardControllerTest {
         t2.setTimerStatus(com.productivity.task.enums.TaskTimerStatus.RUNNING);
         t2.setTimerStartedAt(java.time.LocalDateTime.now().minusSeconds(60));
 
-        when(taskService.getActiveTimers()).thenReturn(List.of(t1, t2));
+        when(taskService.getOpenTimers()).thenReturn(List.of(t1, t2));
         when(categoryService.findActive()).thenReturn(List.of(cat));
         when(boardService.board(date, null)).thenReturn(Map.of(TaskStatus.IN_PROGRESS, List.of(t1, t2)));
 
@@ -116,6 +116,33 @@ class BoardControllerTest {
         assertThat(model.getAttribute("boardActiveCount")).isEqualTo(2);
         List<?> views = (List<?>) model.getAttribute("boardActiveTimerViews");
         assertThat(views).hasSize(2);
+    }
+
+    @Test
+    void testBoardKeepsPausedTimersInActiveTimersSection() {
+        LocalDate date = LocalDate.now();
+        Category cat = new Category();
+        cat.setId(1L);
+        cat.setName("Work");
+
+        Task paused = new Task();
+        paused.setId(103L);
+        paused.setName("Paused Task");
+        paused.setCategory(cat);
+        paused.setPriority(com.productivity.task.enums.Priority.MEDIUM);
+        paused.setStatus(TaskStatus.IN_PROGRESS);
+        paused.setTimerStatus(com.productivity.task.enums.TaskTimerStatus.PAUSED);
+        paused.setTimerAccumulatedSeconds(45L);
+
+        when(taskService.getOpenTimers()).thenReturn(List.of(paused));
+        when(categoryService.findActive()).thenReturn(List.of(cat));
+        when(boardService.board(date, null)).thenReturn(Map.of(TaskStatus.IN_PROGRESS, List.of(paused)));
+
+        String view = controller.board(date, null, model);
+        assertThat(view).isEqualTo("board");
+        assertThat(model.getAttribute("boardActiveCount")).isEqualTo(1);
+        assertThat((List<?>) model.getAttribute("boardActiveTimerViews")).hasSize(1);
+        assertThat((List<?>) model.getAttribute("boardTimerCandidates")).isEmpty();
     }
 
     @Test

@@ -396,7 +396,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-labelledby=\"boardTimerTitle\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Active timers (0)")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Completed")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Start a task")))
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder("id=\"boardTimerCandidateDropdown\"", "Add task to timer", "id=\"boardTimerCandidateMenu\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("board-controls-toolbar")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("category-select")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("date-strip-nav")))
@@ -1920,7 +1920,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("board-heading")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-labelledby=\"boardTimerTitle\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Active timers (0)")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Start a task")))
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder("id=\"boardTimerCandidateDropdown\"", "Add task to timer", "id=\"boardTimerCandidateMenu\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("board-controls-toolbar")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-yet-to-start")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-in-progress")))
@@ -3017,8 +3017,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
             mvc.perform(get("/board"))
                     .andExpect(status().isOk())
                     .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                            "Active timers (1)", "data-board-session", runningTask.getName(), "Total today",
-                            "/timer/pause", "/timer/stop")));
+                            "Active timers (1)", "Total running", runningTask.getName(), "Working on", "data-board-session",
+                            "/timer/pause", "/timer/stop", "Timer details", "Total today")));
         }
 
         // Check active timer endpoint
@@ -3349,13 +3349,33 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(tasks.findById(taskA.getId()).orElseThrow().getTimerStatus()).isEqualTo(TaskTimerStatus.PAUSED);
         assertThat(tasks.findById(taskB.getId()).orElseThrow().getTimerStatus()).isEqualTo(TaskTimerStatus.RUNNING);
 
-        // Active timer endpoint should now report 1 active timer
+        // Active timer endpoint should now report 1 active timer by default
         mvc.perform(get("/tasks/timer/active")
                         .header("Accept", "application/json"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasActive").value(true))
                 .andExpect(jsonPath("$.count").value(1))
                 .andExpect(jsonPath("$.taskId").value(taskB.getId()));
+
+        // Including paused timers keeps both Task B (RUNNING) and Task A (PAUSED) visible for the board
+        mvc.perform(get("/tasks/timer/active")
+                        .param("includePaused", "true")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasActive").value(true))
+                .andExpect(jsonPath("$.count").value(2))
+                .andExpect(jsonPath("$.activeTasks[0].taskId").value(taskB.getId()))
+                .andExpect(jsonPath("$.activeTasks[0].timerStatus").value("RUNNING"))
+                .andExpect(jsonPath("$.activeTasks[1].taskId").value(taskA.getId()))
+                .andExpect(jsonPath("$.activeTasks[1].timerStatus").value("PAUSED"));
+
+        if (hasBoard()) {
+            mvc.perform(get("/board"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                            "Active timers (2)", "Concurrent Task Beta", "Working on",
+                            "Concurrent Task Alpha", "Paused")));
+        }
 
         // Stop Task B
         mvc.perform(post("/tasks/{id}/timer/stop", taskB.getId())
