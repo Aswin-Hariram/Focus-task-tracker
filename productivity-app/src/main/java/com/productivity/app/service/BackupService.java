@@ -29,6 +29,7 @@ import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.repository.TaskIterationRepository;
 import com.productivity.task.service.TaskService;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -48,6 +49,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -74,6 +76,15 @@ public class BackupService {
     private static final Logger LOG = LoggerFactory.getLogger(BackupService.class);
     private static final String MANIFEST = "focus-backup.json";
     private static final int MAX_BACKUP_ENTRIES = 10_000;
+
+    @Autowired @org.springframework.context.annotation.Lazy
+    private AccountArchive accountArchive;
+    @Autowired @org.springframework.context.annotation.Lazy
+    private FocusStorage focusStorage;
+    @Autowired @org.springframework.context.annotation.Lazy
+    private Accounts accounts;
+    @Autowired(required = false)
+    private WorkspacePreferencesService preferences;
 
     private final CategoryRepository categories;
     private final TaskRepository tasks;
@@ -125,12 +136,23 @@ public class BackupService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public void createBackup(OutputStream output) throws IOException {
+        if (Workspace.current() != null && accountArchive != null && accountArchive.supported()) {
+            accountArchive.write(output);
+            return;
+        }
         List<Attachment> allAttachments = attachments.findAll();
-        if (allAttachments.size() >= MAX_BACKUP_ENTRIES) {
+        List<StagedFileEntry> extraEntries = new ArrayList<>();
+        List<DeletedTaskArchiveData> deletedArchive = jdbc == null ? List.of() : collectDeletedTasksForBackup(extraEntries);
+        List<TrashOperation> trashOps = jdbc == null ? List.of() : collectTrashOperationsForBackup();
+        WorkspaceSettingsData settingsData = jdbc == null ? null : readWorkspaceSettingsForBackup();
+        List<ExportFileData> exportFiles = collectExportsForBackup(extraEntries);
+
+        int totalEntries = 1 + allAttachments.size() + extraEntries.size();
+        if (totalEntries > MAX_BACKUP_ENTRIES) {
             throw new BackupEntryLimitException();
         }
         BackupData data = new BackupData(
-                2,
+                3,
                 Instant.now(),
                 categories.findAll().stream().map(this::categoryData).toList(),
                 tasks.findAll().stream().map(this::taskData).toList(),
@@ -139,7 +161,11 @@ public class BackupService {
                 links.findAll().stream().map(this::linkData).toList(),
                 activity.findAllByOrderByIdAsc().stream().map(ActivityData::from).toList(),
                 iterations.findAll().stream().map(IterationData::from).toList(),
-                timeLogs.findAll().stream().map(TimeLogData::from).toList()
+                timeLogs.findAll().stream().map(TimeLogData::from).toList(),
+                deletedArchive,
+                trashOps,
+                settingsData,
+                exportFiles
         );
 
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
@@ -153,16 +179,44 @@ public class BackupService {
                 Files.copy(file, zip);
                 zip.closeEntry();
             }
+            for (StagedFileEntry extra : extraEntries) {
+                if (!Files.isRegularFile(extra.path(), LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Missing backup file: " + extra.entryName());
+                }
+                zip.putNextEntry(new ZipEntry(extra.entryName()));
+                Files.copy(extra.path(), zip);
+                zip.closeEntry();
+            }
         }
     }
 
     @Transactional(rollbackFor = Exception.class)
     public RestoreResult restore(MultipartFile backup) throws IOException {
+        return restore(backup, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public RestoreResult restore(MultipartFile backup, Path destination) throws IOException {
+        if (destination != null) {
+            if (!destination.isAbsolute() || !Files.isDirectory(destination) || !Files.isWritable(destination))
+                throw new IllegalArgumentException("Choose an existing writable folder using its full path.");
+            destination = destination.toRealPath();
+        }
         if (backup == null || backup.isEmpty()) throw new IllegalArgumentException("Choose a Focus backup archive");
         Path archive = Files.createTempFile("focus-restore-", ".zip");
         try {
-            backup.transferTo(archive);
+            try (var in = backup.getInputStream()) {
+                Files.copy(in, archive, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
             try (ZipFile zip = new ZipFile(archive.toFile())) {
+                if (zip.getEntry(AccountArchive.MANIFEST) != null) {
+                    if (Workspace.current() == null || accountArchive == null || !accountArchive.supported())
+                        throw new IllegalArgumentException("Restore this backup in a PostgreSQL account workspace.");
+                    lockWorkspace();
+                    RestoreResult result = accountArchive.restore(zip, destination);
+                    if (destination != null) focusStorage.rememberRestoreFolder(destination, false);
+                    return result;
+                }
                 Map<String, ZipEntry> entries = readEntries(zip);
                 ZipEntry manifest = entries.get(MANIFEST);
                 if (manifest == null) throw new IllegalArgumentException("This is not a valid Focus backup archive");
@@ -170,19 +224,180 @@ public class BackupService {
                 try (var input = zip.getInputStream(manifest)) {
                     data = objectMapper.readValue(input, BackupData.class);
                 }
-                if (data.version() != 1 && data.version() != 2) throw new IllegalArgumentException("Unsupported backup version: " + data.version());
+                if (data.version() < 1 || data.version() > 3) throw new IllegalArgumentException("Unsupported backup version: " + data.version());
                 validateReferences(data, entries);
-                return restoreData(data, zip, entries);
+                RestoreResult result = restoreData(data, zip, entries, destination);
+                if (destination != null && focusStorage != null) focusStorage.rememberRestoreFolder(destination, true);
+                return result;
             }
         } finally {
             Files.deleteIfExists(archive);
         }
     }
 
-    private RestoreResult restoreData(BackupData data, ZipFile zip, Map<String, ZipEntry> entries) throws IOException {
-        lockWorkspace();
-        List<Path> oldFiles = attachments.findAll().stream()
-                .map(item -> safeAttachmentPath(item.getStoredName())).toList();
+    public record BackupUser(String email, String fullName) {}
+
+    public List<BackupUser> inspectBackupUsers(MultipartFile backup) throws IOException {
+        Path archive = Files.createTempFile("focus-account-preview-", ".zip");
+        try {
+            try (var input = backup.getInputStream()) {
+                Files.copy(input, archive, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            try (ZipFile zip = new ZipFile(archive.toFile())) {
+                if (zip.getEntry(AccountArchive.MANIFEST) == null) {
+                    if (zip.getEntry(MANIFEST) == null) throw new IOException("Invalid Focus backup.");
+                    return List.of();
+                }
+                if (accountArchive == null || !accountArchive.supported()) {
+                    throw new IllegalArgumentException("This backup requires a PostgreSQL workspace.");
+                }
+                var account = accountArchive.readVerifiedManifest(zip).path("account");
+                if (!hasBackupUser(account)) return List.of();
+                return List.of(new BackupUser(account.path("email").asText(), account.path("fullName").asText()));
+            }
+        } finally {
+            Files.deleteIfExists(archive);
+        }
+    }
+
+    private static boolean hasBackupUser(com.fasterxml.jackson.databind.JsonNode account) {
+        return account.isObject() && account.hasNonNull("email") && account.hasNonNull("salt")
+                && account.hasNonNull("passwordHash");
+    }
+
+    public ProvisionedAccount prepareAccountForRestore(MultipartFile backup, String email, String password,
+                                                       String fullName, Path destination) throws IOException {
+        if (accounts == null) {
+            throw new IllegalStateException("Account management is unavailable.");
+        }
+        if (destination != null) {
+            if (!destination.isAbsolute() || !Files.isDirectory(destination) || !Files.isWritable(destination)) {
+                throw new IllegalArgumentException("Choose an existing writable folder using its full path.");
+            }
+            destination.toRealPath();
+        }
+        if (backup == null || backup.isEmpty()) {
+            throw new IllegalArgumentException("Choose a Focus backup archive.");
+        }
+        String normalizedEmail = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+        if (normalizedEmail.length() > 254 || !normalizedEmail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+            throw new IllegalArgumentException("Enter a valid email address.");
+        }
+        if (accounts.findIdByEmail(normalizedEmail) != null) {
+            throw new IllegalArgumentException("This email is already registered. Sign in and restore from Settings.");
+        }
+
+        Path archive = Files.createTempFile("focus-account-check-", ".zip");
+        try {
+            try (var in = backup.getInputStream()) {
+                Files.copy(in, archive, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            try (ZipFile zip = new ZipFile(archive.toFile())) {
+                if (zip.getEntry(AccountArchive.MANIFEST) != null) {
+                    if (accountArchive == null || !accountArchive.supported()) {
+                        throw new IllegalArgumentException("This backup requires a PostgreSQL workspace.");
+                    }
+                    var manifest = accountArchive.readVerifiedManifest(zip);
+                    var accountNode = manifest.path("account");
+                    if (hasBackupUser(accountNode)) {
+                        String backupEmail = accountNode.path("email").asText("").strip().toLowerCase(Locale.ROOT);
+                        if (!normalizedEmail.equals(backupEmail)) {
+                            throw new IllegalArgumentException("The selected user does not match the account in this backup.");
+                        }
+                        if (password != null && !password.isEmpty() && !accounts.verifyPassword(
+                                password, accountNode.path("salt").asText(), accountNode.path("passwordHash").asText())) {
+                            throw new IllegalArgumentException("The email or password does not match the account in this backup.");
+                        }
+                        if (!accounts.verifyPassword(password, accountNode.path("salt").asText(), accountNode.path("passwordHash").asText())) {
+                            throw new IllegalArgumentException("Enter the original account password.");
+                        }
+                        UUID preferredId = parseUuidOrNull(accountNode.path("id").asText(null));
+                        String name = accountNode.path("fullName").asText("").strip();
+                        if (name.isEmpty()) name = normalizeFullNameOrDefault(fullName);
+                        UUID createdId = accounts.restoreAccount(preferredId, name, normalizedEmail,
+                                accountNode.path("salt").asText(), accountNode.path("passwordHash").asText());
+                        try {
+                            accounts.prepare(createdId);
+                            return new ProvisionedAccount(createdId, name);
+                        } catch (RuntimeException ex) {
+                            accounts.delete(createdId);
+                            throw ex;
+                        }
+                    }
+                    String validatedName = validateNewAccountInputs(fullName, password);
+                    UUID createdId = accounts.create(validatedName, normalizedEmail, password);
+                    try {
+                        accounts.prepare(createdId);
+                        return new ProvisionedAccount(createdId, validatedName);
+                    } catch (RuntimeException ex) {
+                        accounts.delete(createdId);
+                        throw ex;
+                    }
+                }
+
+                Map<String, ZipEntry> entries = readEntries(zip);
+                ZipEntry manifest = entries.get(MANIFEST);
+                if (manifest == null) throw new IllegalArgumentException("This is not a valid Focus backup archive.");
+                BackupData data;
+                try (var input = zip.getInputStream(manifest)) {
+                    data = objectMapper.readValue(input, BackupData.class);
+                }
+                if (data.version() < 1 || data.version() > 3) {
+                    throw new IllegalArgumentException("Unsupported backup version: " + data.version());
+                }
+                validateReferences(data, entries);
+                String validatedName = validateNewAccountInputs(fullName, password);
+                UUID createdId = accounts.create(validatedName, normalizedEmail, password);
+                try {
+                    accounts.prepare(createdId);
+                    return new ProvisionedAccount(createdId, validatedName);
+                } catch (RuntimeException ex) {
+                    accounts.delete(createdId);
+                    throw ex;
+                }
+            }
+        } finally {
+            Files.deleteIfExists(archive);
+        }
+    }
+
+    private static UUID parseUuidOrNull(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return UUID.fromString(raw.strip());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static String normalizeFullNameOrDefault(String fullName) {
+        if (fullName != null && !fullName.isBlank() && fullName.strip().length() <= 120) {
+            return fullName.strip();
+        }
+        return "Focus User";
+    }
+
+    private static String validateNewAccountInputs(String fullName, String password) {
+        if (fullName == null || fullName.isBlank() || fullName.strip().length() > 120) {
+            throw new IllegalArgumentException("Enter your full name (up to 120 characters) to create your account on this device.");
+        }
+        if (password == null || password.length() < 8 || password.length() > 256
+                || password.chars().noneMatch(c -> c >= 'A' && c <= 'Z')
+                || password.chars().noneMatch(c -> c >= '0' && c <= '9')) {
+            throw new IllegalArgumentException("Use 8–256 characters, including an uppercase letter and a number.");
+        }
+        return fullName.strip();
+    }
+
+    public record ProvisionedAccount(UUID id, String fullName) {}
+
+    private RestoreResult restoreData(BackupData data, ZipFile zip, Map<String, ZipEntry> entries, Path destination) throws IOException {
+        if (jdbc != null) lockWorkspace();
+        List<Path> oldFiles = new ArrayList<>(attachments.findAll().stream()
+                .map(item -> safeAttachmentPath(item.getStoredName())).toList());
+        if (jdbc != null) {
+            oldFiles.addAll(recycledAttachmentPaths());
+        }
         List<Path> createdFiles = new ArrayList<>();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -199,6 +414,10 @@ public class BackupService {
         });
         try {
             clearWorkspaceRecords();
+            if (jdbc != null) {
+                jdbc.update("delete from deleted_tasks");
+                jdbc.update("delete from trash_operations");
+            }
 
             Map<Long, Category> categoryMap = new HashMap<>();
             for (CategoryData item : data.categories()) {
@@ -211,7 +430,7 @@ public class BackupService {
             }
 
             Map<Long, ProgressUpdate> updateMap = restoreProgress(data.progressUpdates(), taskMap);
-            restoreTaskHistory(data.iterations(), data.timeLogs(), taskMap);
+            restoreTaskHistory(data.iterations(), data.timeLogs(), taskMap, updateMap);
             if (data.activity() != null) {
                 // Keep saved activity instead of the creation events generated by the import.
                 activity.deleteAllInBatch();
@@ -229,6 +448,11 @@ public class BackupService {
                 restoreAttachment(item, storedName, taskMap, updateMap);
             }
             attachments.flush();
+
+            if (jdbc != null) {
+                restoreTrashAndSettings(data, zip, entries, createdFiles);
+            }
+            restoreExports(data.exports(), zip, entries, destination, createdFiles);
         } catch (Exception ex) {
             if (ex instanceof IOException io) throw io;
             if (ex instanceof IllegalArgumentException illegal) throw illegal;
@@ -342,7 +566,7 @@ public class BackupService {
         Task task = restoreTaskAtOriginalId(id, deleted.task(), category);
         Map<Long, Task> taskMap = Map.of(id, task);
         Map<Long, ProgressUpdate> updateMap = restoreProgress(deleted.progress(), taskMap);
-        restoreTaskHistory(deleted.iterations(), deleted.timeLogs(), taskMap);
+        restoreTaskHistory(deleted.iterations(), deleted.timeLogs(), taskMap, updateMap);
         if (task.getTimerStatus() != TaskTimerStatus.STOPPED && taskService != null) {
             taskService.stopTimerAt(task.getId(), "Task deleted", snapshot.deletedAt());
         }
@@ -385,6 +609,13 @@ public class BackupService {
                 });
     }
 
+    public DeletedTaskSummary deletedTaskSummary(Long taskId) {
+        return jdbc.query("select task_id, task_name, deleted_at from deleted_tasks where task_id = ?",
+                (row, index) -> new DeletedTaskSummary(row.getLong("task_id"), row.getString("task_name"),
+                        row.getObject("deleted_at", LocalDateTime.class), "", ""), taskId)
+                .stream().findFirst().orElse(null);
+    }
+
     private DeletedSnapshot deletedSnapshot(Long id) {
         return jdbc.query("select snapshot, deleted_at from deleted_tasks where task_id = ?",
                 (row, index) -> new DeletedSnapshot(row.getString("snapshot"),
@@ -417,7 +648,7 @@ public class BackupService {
         var deleted = objectMapper.readValue(row.json(), DeletedTask.class);
         for (var file : deleted.attachments()) {
             if (!Objects.equals(fileId, file.data().id())) continue;
-            Path path = targetAttachmentPath(file.storedName(), file.data().progressUpdateId() != null);
+            Path path = safeAttachmentPath(file.storedName());
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null;
             var stream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS);
             return new TrashDownload(SecurityUtils.sanitizeFilename(file.data().originalName()), stream);
@@ -715,7 +946,7 @@ public class BackupService {
         return updateMap;
     }
 
-    private void restoreTaskHistory(List<IterationData> iterationData, List<TimeLogData> logData, Map<Long, Task> taskMap) {
+    private void restoreTaskHistory(List<IterationData> iterationData, List<TimeLogData> logData, Map<Long, Task> taskMap, Map<Long, ProgressUpdate> updateMap) {
         for (IterationData item : iterationData == null ? List.<IterationData>of() : iterationData) {
             TaskIteration iteration = new TaskIteration();
             iteration.setTask(required(taskMap, item.taskId(), "task"));
@@ -730,6 +961,7 @@ public class BackupService {
             TaskTimeLog log = new TaskTimeLog(required(taskMap, item.taskId(), "task"), item.startedAt(),
                     item.endedAt(), item.durationSeconds(), item.note());
             if (item.dailySeconds() != null) log.setDailySeconds(item.dailySeconds());
+            log.setProgressUpdateId(restoreProgressId(updateMap, item.progressUpdateId(), log.getTask().getId()));
             log.setTimerIntervals(item.timerIntervals());
             log.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
             timeLogs.save(log);
@@ -811,7 +1043,16 @@ public class BackupService {
         clearWorkspaceRecords();
         jdbc.update("delete from deleted_tasks");
         jdbc.update("delete from trash_operations");
-        jdbc.update("update workspace_settings set demo_seed_disabled = true, purged_reset_after_id = 0 where id = 1");
+        jdbc.update("""
+                update workspace_settings
+                set demo_seed_disabled = true,
+                    purged_reset_after_id = 0,
+                    theme_preference = 'auto',
+                    sidebar_collapsed = false,
+                    ui_preferences = '{}',
+                    max_upload_bytes = -1
+                where id = 1
+                """);
         removeFilesAfterCommit(files);
     }
 
@@ -907,6 +1148,34 @@ public class BackupService {
                 throw new IllegalArgumentException("Backup attachment size does not match its manifest.");
             }
         });
+        if (data.deletedTasks() != null) {
+            for (DeletedTaskArchiveData deleted : data.deletedTasks()) {
+                if (deleted == null || deleted.taskId() == null || deleted.snapshot() == null) {
+                    throw new IllegalArgumentException("Backup contains invalid Trash data.");
+                }
+                if (deleted.files() != null) {
+                    for (DeletedAttachmentFile file : deleted.files()) {
+                        ZipEntry entry = file == null ? null : entries.get(file.entryName());
+                        if (entry == null || entry.getSize() < 0 || entry.getSize() != file.sizeBytes()) {
+                            throw new IllegalArgumentException("Backup is missing or has a damaged Trash attachment.");
+                        }
+                    }
+                }
+            }
+        }
+        if (data.exports() != null) {
+            for (ExportFileData exp : data.exports()) {
+                if (exp == null || exp.relativePath() == null || exp.relativePath().isBlank()
+                        || exp.relativePath().contains("..") || exp.relativePath().contains("\\")
+                        || exp.relativePath().startsWith("/")) {
+                    throw new IllegalArgumentException("Backup contains an invalid export path.");
+                }
+                ZipEntry entry = entries.get(exp.entryName());
+                if (entry == null || entry.getSize() < 0 || entry.getSize() != exp.sizeBytes()) {
+                    throw new IllegalArgumentException("Backup is missing or has a damaged export file.");
+                }
+            }
+        }
     }
 
     private <T extends Identified> Map<Long, T> index(List<T> items) {
@@ -957,17 +1226,171 @@ public class BackupService {
     private AttachmentData attachmentData(Attachment value) { return new AttachmentData(value.getId(), value.getTaskId(), value.getProgressUpdateId(), value.getOriginalName(), value.getContentType(), value.getSizeBytes(), value.getCreatedAt(), value.getUpdatedAt()); }
     private LinkData linkData(ReferenceLink value) { return new LinkData(value.getId(), value.getTaskId(), value.getLabel(), value.getUrl(), value.getCreatedAt(), value.getUpdatedAt(), value.getProgressUpdateId()); }
 
+    private List<DeletedTaskArchiveData> collectDeletedTasksForBackup(List<StagedFileEntry> extraEntries) throws IOException {
+        var rows = jdbc.query("select task_id, task_name, deleted_at, snapshot from deleted_tasks order by deleted_at desc, task_id desc",
+                (row, idx) -> new DeletedTaskRow(row.getLong("task_id"), row.getString("task_name"),
+                        row.getObject("deleted_at", LocalDateTime.class), row.getString("snapshot")));
+        List<DeletedTaskArchiveData> result = new ArrayList<>();
+        for (DeletedTaskRow row : rows) {
+            DeletedTask parsed = objectMapper.readValue(row.snapshot(), DeletedTask.class);
+            List<DeletedAttachmentFile> files = new ArrayList<>();
+            int fileIdx = 0;
+            for (RetainedAttachment retained : parsed.attachments()) {
+                Path path = safeAttachmentPath(retained.storedName());
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Missing Trash attachment file: " + retained.data().originalName());
+                }
+                String entry = "trash-attachments/" + row.taskId() + "-" + (++fileIdx) + ".bin";
+                extraEntries.add(new StagedFileEntry(entry, path));
+                files.add(new DeletedAttachmentFile(retained.storedName(),
+                        retained.data().progressUpdateId() != null, entry, Files.size(path)));
+            }
+            result.add(new DeletedTaskArchiveData(row.taskId(), row.taskName(), row.deletedAt(), row.snapshot(), files));
+        }
+        return result;
+    }
+
+    private List<TrashOperation> collectTrashOperationsForBackup() {
+        return jdbc.query("select action, task_count, occurred_at from trash_operations order by id asc",
+                (row, idx) -> new TrashOperation(row.getString("action"), row.getInt("task_count"),
+                        row.getObject("occurred_at", LocalDateTime.class)));
+    }
+
+    private WorkspaceSettingsData readWorkspaceSettingsForBackup() {
+        try {
+            var rows = jdbc.query("""
+                    select demo_seed_disabled, purged_reset_after_id, theme_preference, sidebar_collapsed, ui_preferences, max_upload_bytes
+                    from workspace_settings where id = 1
+                    """, (row, idx) -> new WorkspaceSettingsData(
+                    row.getBoolean("demo_seed_disabled"),
+                    row.getLong("purged_reset_after_id"),
+                    row.getString("theme_preference"),
+                    row.getBoolean("sidebar_collapsed"),
+                    row.getString("ui_preferences"),
+                    row.getObject("max_upload_bytes", Long.class)));
+            return rows.isEmpty() ? null : rows.get(0);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private List<ExportFileData> collectExportsForBackup(List<StagedFileEntry> extraEntries) throws IOException {
+        if (focusStorage == null || focusStorage.location() == null) return List.of();
+        Path exportsRoot = focusStorage.workspaceFolder(focusStorage.location()).resolve("Exports");
+        if (!Files.isDirectory(exportsRoot, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        List<ExportFileData> files = new ArrayList<>();
+        int index = 0;
+        try (var walk = Files.walk(exportsRoot)) {
+            for (Path path : (Iterable<Path>) walk::iterator) {
+                if (Files.isSymbolicLink(path)) throw new IOException("Exports folder contains a symbolic link: " + path);
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue;
+                String rel = exportsRoot.relativize(path).toString().replace(File.separatorChar, '/');
+                String entry = "exports/" + (++index) + ".bin";
+                extraEntries.add(new StagedFileEntry(entry, path));
+                files.add(new ExportFileData(rel, entry, Files.size(path)));
+            }
+        }
+        return files;
+    }
+
+    private void restoreTrashAndSettings(BackupData data, ZipFile zip, Map<String, ZipEntry> entries,
+                                         List<Path> createdFiles) throws IOException {
+        if (data.deletedTasks() != null) {
+            for (DeletedTaskArchiveData deleted : data.deletedTasks()) {
+                DeletedTask parsed = objectMapper.readValue(deleted.snapshot(), DeletedTask.class);
+                Map<String, String> storedMapping = new HashMap<>();
+                if (deleted.files() != null) {
+                    for (DeletedAttachmentFile file : deleted.files()) {
+                        String newStoredName = UUID.randomUUID() + extension(file.storedName());
+                        Path target = targetAttachmentPath(newStoredName, file.progressFile());
+                        createdFiles.add(target);
+                        copyAttachment(zip, entries.get(file.entryName()), target);
+                        storedMapping.put(file.storedName(), newStoredName);
+                    }
+                }
+                List<RetainedAttachment> updatedAttachments = parsed.attachments().stream()
+                        .map(att -> new RetainedAttachment(att.data(),
+                                storedMapping.getOrDefault(att.storedName(), att.storedName())))
+                        .toList();
+                DeletedTask updatedSnapshot = new DeletedTask(parsed.task(), parsed.category(), parsed.progress(),
+                        updatedAttachments, parsed.links(), parsed.activity(), parsed.iterations(), parsed.timeLogs());
+                jdbc.update("insert into deleted_tasks (task_id, task_name, deleted_at, snapshot) values (?, ?, ?, ?)",
+                        deleted.taskId(), deleted.taskName(), deleted.deletedAt(),
+                        objectMapper.writeValueAsString(updatedSnapshot));
+            }
+        }
+        if (data.trashOperations() != null) {
+            for (TrashOperation op : data.trashOperations()) {
+                jdbc.update("insert into trash_operations (action, task_count, occurred_at) values (?, ?, ?)",
+                        op.action(), op.count(), op.occurredAt());
+            }
+        }
+        if (data.workspaceSettings() != null) {
+            WorkspaceSettingsData ws = data.workspaceSettings();
+            Integer count = jdbc.queryForObject("select count(*) from workspace_settings where id = 1", Integer.class);
+            if (count == null || count == 0) {
+                jdbc.update("insert into workspace_settings (id, demo_seed_disabled) values (1, ?)", ws.demoSeedDisabled());
+            } else {
+                jdbc.update("update workspace_settings set demo_seed_disabled = ?, purged_reset_after_id = ? where id = 1",
+                        ws.demoSeedDisabled(), ws.purgedResetAfterId());
+            }
+            if (preferences != null) {
+                preferences.restorePreferences(ws.themePreference(), ws.sidebarCollapsed(), ws.uiPreferences(),
+                        ws.maxUploadBytes());
+            }
+        }
+    }
+
+    private void restoreExports(List<ExportFileData> exports, ZipFile zip, Map<String, ZipEntry> entries,
+                                Path destination, List<Path> createdFiles) throws IOException {
+        if (exports == null || exports.isEmpty() || focusStorage == null) return;
+        Path location = destination != null ? destination : focusStorage.location();
+        if (location == null) return;
+        Path exportsRoot = focusStorage.workspaceFolder(location).resolve("Exports");
+        Files.createDirectories(exportsRoot);
+        boolean windowsHost = File.separatorChar == '\\';
+        for (ExportFileData exp : exports) {
+            String rel = windowsHost ? AccountArchive.sanitizeRelativePathForWindows(exp.relativePath()) : exp.relativePath();
+            Path target = SecurityUtils.validatePathWithinRoot(exportsRoot.resolve(rel), exportsRoot);
+            Files.createDirectories(target.getParent());
+            Files.deleteIfExists(target);
+            createdFiles.add(target);
+            copyAttachment(zip, entries.get(exp.entryName()), target);
+        }
+    }
+
+    private record StagedFileEntry(String entryName, Path path) {}
+    private record DeletedTaskRow(Long taskId, String taskName, LocalDateTime deletedAt, String snapshot) {}
+    public record DeletedAttachmentFile(String storedName, boolean progressFile, String entryName, long sizeBytes) {}
+    public record DeletedTaskArchiveData(Long taskId, String taskName, LocalDateTime deletedAt,
+                                         String snapshot, List<DeletedAttachmentFile> files) {}
+    public record WorkspaceSettingsData(boolean demoSeedDisabled, long purgedResetAfterId,
+                                        String themePreference, boolean sidebarCollapsed, String uiPreferences,
+                                        Long maxUploadBytes) {
+        public WorkspaceSettingsData(boolean demoSeedDisabled, long purgedResetAfterId,
+                                     String themePreference, boolean sidebarCollapsed, String uiPreferences) {
+            this(demoSeedDisabled, purgedResetAfterId, themePreference, sidebarCollapsed, uiPreferences, -1L);
+        }
+    }
+    public record ExportFileData(String relativePath, String entryName, long sizeBytes) {}
+
     public static final class BackupEntryLimitException extends IllegalArgumentException {
         private BackupEntryLimitException() {
             super("A Focus backup supports at most " + (MAX_BACKUP_ENTRIES - 1) + " attachments.");
         }
     }
 
-    public record RestoreResult(int categories, int tasks, int progressUpdates, int attachments) {}
+    public record RestoreResult(int categories, int tasks, int progressUpdates, int attachments, boolean fullAccount) {
+        public RestoreResult(int categories, int tasks, int progressUpdates, int attachments) {
+            this(categories, tasks, progressUpdates, attachments, false);
+        }
+    }
     public interface Identified { Long id(); }
     public record BackupData(int version, Instant exportedAt, List<CategoryData> categories, List<TaskData> tasks,
                              List<ProgressData> progressUpdates, List<AttachmentData> attachments, List<LinkData> links,
-                             List<ActivityData> activity, List<IterationData> iterations, List<TimeLogData> timeLogs) {}
+                             List<ActivityData> activity, List<IterationData> iterations, List<TimeLogData> timeLogs,
+                             List<DeletedTaskArchiveData> deletedTasks, List<TrashOperation> trashOperations,
+                             WorkspaceSettingsData workspaceSettings, List<ExportFileData> exports) {}
     public record DeletedTaskSummary(Long id, String name, LocalDateTime deletedAt, String category, String status) {
         public String statusLabel() {
             return status.isEmpty() ? "" : TaskStatus.valueOf(status).getLabel();
@@ -1008,14 +1431,14 @@ public class BackupService {
     public record TimeLogData(Long taskId, LocalDateTime startedAt, LocalDateTime endedAt, long durationSeconds,
                               String note, Map<LocalDate, Long> dailySeconds,
                               LocalDateTime createdAt, LocalDateTime updatedAt,
-                              List<TimerInterval> timerIntervals) {
+                              List<TimerInterval> timerIntervals, Long progressUpdateId) {
         public String getFormattedDuration() {
             return Task.formatSeconds(durationSeconds);
         }
 
         static TimeLogData from(TaskTimeLog item) {
             return new TimeLogData(item.getTask().getId(), item.getStartedAt(), item.getEndedAt(), item.getDurationSeconds(),
-                    item.getNote(), item.getDailySeconds(), item.getCreatedAt(), item.getUpdatedAt(), item.getTimerIntervals());
+                    item.getNote(), item.getDailySeconds(), item.getCreatedAt(), item.getUpdatedAt(), item.getTimerIntervals(), item.getProgressUpdateId());
         }
     }
     public record ActivityData(Long taskId, String taskName, Long categoryId, String categoryName, String categoryColor,

@@ -24,7 +24,10 @@
   const viewBoardBtn = document.getElementById('viewBoardBtn');
 
   let activePillStatus = 'ALL';
-  let activeView = localStorage.getItem('focus-starred-view') || page.dataset.defaultView || 'list';
+  let activeView = page.dataset.defaultView || 'list';
+  if (!new URLSearchParams(location.search).has('view')) {
+    try { activeView = localStorage.getItem('focus-starred-view') || activeView; } catch {}
+  }
 
   const getCsrf = () => {
     const tokenMeta = document.querySelector('meta[name="_csrf"]');
@@ -40,7 +43,7 @@
 
   const setView = (view) => {
     activeView = view === 'board' ? 'board' : 'list';
-    localStorage.setItem('focus-starred-view', activeView);
+    try { localStorage.setItem('focus-starred-view', activeView); } catch {}
     if (viewListBtn) {
       viewListBtn.classList.toggle('active', activeView === 'list');
       viewListBtn.setAttribute('aria-pressed', activeView === 'list' ? 'true' : 'false');
@@ -168,7 +171,11 @@
           [csrf.header]: csrf.token
         }
       });
-      if (!response.ok) throw new Error(`Unstar request failed (${response.status})`);
+      if (!response.ok) {
+        const error = new Error(`Unstar request failed (${response.status})`);
+        error.status = response.status;
+        throw error;
+      }
       const result = await response.json();
       if (result.starred !== false) throw new Error('Unstar request did not update the task');
 
@@ -193,7 +200,9 @@
       applyFiltersAndSort();
     } catch (err) {
       console.error('Failed to unstar task:', err);
-      window.showToast?.('Could not remove this task from Starred. Please try again.', 'error');
+      if (err?.status !== 429) {
+        window.showToast?.('Could not remove this task from Starred. Please try again.', 'error');
+      }
     } finally {
       pendingUnstars.delete(taskId);
     }
@@ -201,7 +210,23 @@
 
   pillTabs.forEach((tab) => {
     tab.addEventListener('click', () => {
-      activePillStatus = tab.dataset.statusFilter || 'ALL';
+      const nextStatus = tab.dataset.statusFilter || 'ALL';
+      const params = new URLSearchParams(location.search);
+      const serverStatus = params.get('status');
+      if (serverStatus && filteredOutCount > 0 && serverStatus !== nextStatus) {
+        if (nextStatus === 'ALL') params.delete('status');
+        else params.set('status', nextStatus);
+        params.set('view', activeView);
+        if (categorySelect?.value) params.set('category', categorySelect.value);
+        else params.delete('category');
+        if (prioritySelect?.value) params.set('priority', prioritySelect.value);
+        else params.delete('priority');
+        if (sortSelect?.value) params.set('sort', sortSelect.value);
+        const query = params.toString();
+        window.location.assign(query ? `${location.pathname}?${query}` : location.pathname);
+        return;
+      }
+      activePillStatus = nextStatus;
       pillTabs.forEach((t) => {
         const active = t === tab;
         t.classList.toggle('active', active);

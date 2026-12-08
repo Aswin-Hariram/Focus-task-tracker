@@ -175,7 +175,8 @@ public class Task extends AuditableEntity {
     }
 
     public static String formatTimerDigits(long seconds) {
-        return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        long safe = Math.max(0L, seconds);
+        return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", safe / 3600, safe / 60 % 60, safe % 60);
     }
 
     public static String formatSeconds(long totalSecs) {

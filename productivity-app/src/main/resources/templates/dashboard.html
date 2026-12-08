@@ -93,10 +93,10 @@
               </div>
             </div>
           </div>
-          <a th:if="${!isToday}" th:href="@{/dashboard}" class="badge bg-light text-dark border text-decoration-none px-2 py-1" style="font-size:var(--text-xs);" title="Go to today">Today</a>
+          <a th:if="${!isToday}" th:href="@{/dashboard}" class="badge bg-body-tertiary text-body border text-decoration-none px-2 py-1" style="font-size:var(--text-xs);" title="Go to today">Today</a>
         </div>
         <a class="week-nav-btn" th:href="@{/dashboard(date=${nextMonthDate})}" aria-label="Next month" title="Next month">
-          <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
         </a>
       </div>
       <div class="week-strip-days week-strip-weekdays" aria-hidden="true">
@@ -122,7 +122,7 @@
   <!-- Second Row: 4 Metric Stat Cards -->
   <section class="dashboard-metrics-grid summary-metrics" aria-label="Task summary">
     <!-- Tasks today -->
-    <a class="metric-card metric-card-blue surface dashboard-card-link" th:href="@{/tasks(from=${selectedDate},to=${selectedDate})}"
+    <a class="metric-card metric-card-blue surface dashboard-card-link" href="#dashboard-work-heading"
        th:attr="aria-label=${isToday ? 'View tasks today in task list' : 'View tasks for ' + #temporals.format(selectedDate, 'd MMM') + ' in task list'}">
       <div class="metric-card-top">
         <div class="metric-icon-box icon-box-blue">
@@ -132,7 +132,7 @@
       <div class="metric-card-body">
         <span class="metric-card-label" th:text="${isToday ? 'Tasks today' : 'Tasks for ' + #temporals.format(selectedDate, 'd MMM')}">Tasks today</span>
         <div class="metric-card-value" th:text="${todayCount}">6</div>
-        <div class="metric-card-note" th:text="${isToday ? 'Planned for the current date' : 'Planned for ' + #temporals.format(selectedDate, 'EEEE, d MMMM')}">Planned for the current date</div>
+        <div class="metric-card-note" th:text="${isToday ? 'Includes unfinished carryovers' : 'Planned for ' + #temporals.format(selectedDate, 'EEEE, d MMMM')}">Includes unfinished carryovers</div>
       </div>
     </a>
 
@@ -190,8 +190,8 @@
             <svg><use th:href="@{/images/icons.svg#clipboard}"/></svg>
           </div>
           <div>
-            <h2 id="dashboard-work-heading" class="card-heading" th:text="${isToday ? 'Today’s work' : 'Work for ' + #temporals.format(selectedDate, 'd MMM')}">Today’s work</h2>
-            <p class="card-subheading" th:text="${isToday ? 'Tasks planned for or completed today.' : 'Tasks planned for or completed on ' + #temporals.format(selectedDate, 'EEEE, d MMMM yyyy') + '.'}">Tasks planned for or completed today.</p>
+            <h2 id="dashboard-work-heading" class="card-heading" th:text="${isToday ? 'Today’s work' : 'Work for ' + #temporals.format(selectedDate, 'd MMM yyyy')}">Today’s work</h2>
+            <p class="card-subheading" th:text="${isToday ? 'Open tasks through today and tasks completed today.' : 'Tasks planned for or completed on ' + #temporals.format(selectedDate, 'EEEE, d MMMM yyyy') + '.'}">Open tasks through today and tasks completed today.</p>
           </div>
         </div>
         <a th:href="${hasBoardModule == null or hasBoardModule} ? @{/board(date=${selectedDate},category='')} : @{/tasks(from=${selectedDate},to=${selectedDate})}" class="btn btn-outline-secondary btn-sm">
@@ -202,7 +202,7 @@
 
       <div id="dashboardTaskList" th:attr="data-is-today=${isToday}">
         <th:block th:if="${!todayTasks.isEmpty()}">
-          <div th:replace="~{fragments/task-table :: taskTable(${todayTasks}, @{/dashboard(date=${selectedDate})}, ${selectedDate}, 'dashboard-tasks', 0)}"></div>
+          <div th:replace="~{fragments/task-table :: taskTable(${todayTasks}, @{/dashboard(date=${selectedDate})}, ${selectedDate}, 'dashboard-tasks')}"></div>
           <footer class="tasks-pagination">
             <span id="dashboardTaskRange" aria-live="polite" th:text="|Showing 1–${todayTasks.size()} of ${todayTasks.size()} tasks|">Showing tasks</span>
             <div class="align-items-center gap-2 ms-auto" id="dashboardPaginationControls" hidden>
@@ -519,7 +519,7 @@
           <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + ${evening ? '#sun' : '#moon'}"/></svg>
           <span th:text="|Keep ${currentMode}|">Keep Light Mode</span>
         </button>
-        <button class="btn" th:classappend="${evening ? 'btn-dark' : 'btn-light'}" type="button"
+        <button class="btn" th:classappend="${evening ? 'btn-dark' : 'btn-outline-secondary'}" type="button"
                 data-bs-dismiss="modal" th:data-theme-prompt-apply="${target}">
           <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + ${evening ? '#moon' : '#sun'}"/></svg>
           <span th:text="|Use ${mode}|">Use Dark Mode</span>

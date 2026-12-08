@@ -35,7 +35,7 @@ public class FocusStorageWebConfiguration implements WebMvcConfigurer, HandlerIn
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         String path = requestPath(request);
         if (path.startsWith("/settings/data/")) {
-            if ("GET".equals(request.getMethod())) sync(request, null);
+            if ("GET".equals(request.getMethod()) && !path.equals("/settings/data/backup")) sync(request, null);
         } else {
             Long id = taskId(request);
             if (id != null && !path.contains("/timer")) sync(request, id);
@@ -47,7 +47,8 @@ public class FocusStorageWebConfiguration implements WebMvcConfigurer, HandlerIn
     public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler, ModelAndView view) {
         if (!"POST".equals(request.getMethod()) || response.getStatus() >= 400) return;
         String path = requestPath(request);
-        if (path.contains("/timer")) return;
+        if (path.contains("/timer") || path.equals("/settings/data/restore") &&
+                Boolean.TRUE.equals(request.getAttribute("fullAccountRestored"))) return;
         if (path.startsWith("/settings/data/") || path.endsWith("/undo-delete")) {
             sync(request, null);
             return;

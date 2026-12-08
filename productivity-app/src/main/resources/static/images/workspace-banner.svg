@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="900"
+     height="88"
+     viewBox="0 0 900 88"
+     preserveAspectRatio="xMaxYMid slice">
+
+  <defs>
+    <linearGradient id="background"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0F5FF"/>
+      <stop offset="100%" stop-color="#E4EDFC"/>
+    </linearGradient>
+
+    <linearGradient id="folderBack"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#BBD9FF"/>
+      <stop offset="100%" stop-color="#6297DF"/>
+    </linearGradient>
+
+    <linearGradient id="folderFront"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A6CCFF"/>
+      <stop offset="100%" stop-color="#487FD4"/>
+    </linearGradient>
+
+    <filter id="shadow" x="-50%" y="-50%"
+            width="200%" height="200%">
+      <feDropShadow dx="0" dy="4"
+                    stdDeviation="5"
+                    flood-color="#4076C5"
+                    flood-opacity="0.12"/>
+    </filter>
+
+    <clipPath id="bannerClip">
+      <rect width="900" height="88" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#bannerClip)">
+    <rect width="900" height="88"
+          fill="url(#background)"/>
+
+    <rect x="748" y="48"
+          width="62" height="85" rx="9"
+          transform="rotate(38 779 90)"
+          fill="#D6E4FA"
+          opacity="0.75"/>
+
+    <rect x="804" y="16"
+          width="64" height="85" rx="9"
+          transform="rotate(17 836 58)"
+          fill="url(#folderBack)"
+          stroke="#FFFFFF"
+          stroke-opacity="0.3"
+          filter="url(#shadow)"/>
+
+    <rect x="778" y="35"
+          width="65" height="88" rx="9"
+          transform="rotate(12 810 79)"
+          fill="url(#folderFront)"
+          stroke="#EDF5FF"
+          stroke-width="1.8"
+          filter="url(#shadow)"/>
+  </g>
+</svg>

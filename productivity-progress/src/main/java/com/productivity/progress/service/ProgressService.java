@@ -38,12 +38,13 @@ public class ProgressService {
 
     @Transactional
     public ProgressUpdate add(Long taskId, ProgressUpdate update) {
+        applyDetails(update, update.getDescription(), update.getReminder());
         Task task = tasks.get(taskId);
         update.setTask(task);
         if (update.getRecordedAt() == null) {
             update.setRecordedAt(LocalDateTime.now());
         }
-        update.setIteration(task.getIteration());
+        update.setIteration(resolveIteration(taskId, task, update.getRecordedAt()));
         return repository.save(update);
     }
 
@@ -58,6 +59,7 @@ public class ProgressService {
         applyDetails(update, description, reminder);
         if (recordedAt != null) {
             update.setRecordedAt(recordedAt);
+            update.setIteration(resolveIteration(taskId, update.getTask(), recordedAt));
         }
         repository.save(update);
     }
@@ -69,12 +71,20 @@ public class ProgressService {
         update.setRecordedAt(occurredAt != null ? occurredAt : LocalDateTime.now());
         Task task = tasks.get(taskId);
         update.setTask(task);
-        var iterations = tasks.iterationsForTask(taskId);
-        int iteration = iterations.stream()
-                .filter(item -> !item.getStartedAt().isAfter(update.getRecordedAt()))
-                .mapToInt(item -> item.getIterationNumber()).max().orElse(1);
-        update.setIteration(iterations.isEmpty() ? task.getIteration() : iteration);
+        update.setIteration(resolveIteration(taskId, task, update.getRecordedAt()));
         return repository.save(update);
+    }
+
+    private int resolveIteration(Long taskId, Task task, LocalDateTime at) {
+        var iterations = tasks.iterationsForTask(taskId);
+        if (iterations.isEmpty()) {
+            return task.getIteration();
+        }
+        return iterations.stream()
+                .filter(item -> item.getStartedAt() != null && !item.getStartedAt().isAfter(at))
+                .mapToInt(item -> item.getIterationNumber())
+                .max()
+                .orElse(1);
     }
 
     private void applyDetails(ProgressUpdate update, String description, String reminder) {

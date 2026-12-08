@@ -53,8 +53,8 @@
         </th:block>
         <li th:unless="${retainedTimeline == true}" th:classappend="${entry.tone}" data-timeline-card
             th:data-timeline-status="${entry.status?.name()}"
-            th:data-progress-edit-url="${entry.editPath != null} ? @{${entry.editPath}(_csrf=${_csrf})} : ''"
-            th:data-progress-delete-url="${entry.update != null} ? @{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${entry.update.id},_csrf=${_csrf})} : ''"
+            th:data-progress-edit-url="${entry.editPath != null} ? @{${entry.editPath}} : ''"
+            th:data-progress-delete-url="${entry.update != null} ? @{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${entry.update.id})} : ''"
             th:data-progress-id="${entry.update?.id}"
             th:data-progress-milestone="${entry.tone != 'PROGRESS'}"
             th:data-progress-recorded-at="${#temporals.format(entry.time, 'yyyy-MM-dd''T''HH:mm')}"

@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="480"
+     height="210"
+     viewBox="0 0 480 210">
+
+  <defs>
+    <!-- Background wave -->
+    <linearGradient id="waveDark"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#172338"/>
+      <stop offset="100%" stop-color="#1E3050"/>
+    </linearGradient>
+
+    <!-- Rear folder -->
+    <linearGradient id="folderBackDark"
+                    x1="0%" y1="0%"
+                    x2="60%" y2="100%">
+      <stop offset="0%" stop-color="#4A7FD1"/>
+      <stop offset="50%" stop-color="#2E63B8"/>
+      <stop offset="100%" stop-color="#1D4A96"/>
+    </linearGradient>
+
+    <!-- Front folder -->
+    <linearGradient id="folderFrontDark"
+                    x1="0%" y1="0%"
+                    x2="40%" y2="100%">
+      <stop offset="0%" stop-color="#5B93E8"/>
+      <stop offset="100%" stop-color="#2F66C2"/>
+    </linearGradient>
+
+    <!-- Download icon background -->
+    <linearGradient id="iconBackgroundDark"
+                    x1="0%" y1="0%"
+                    x2="40%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+
+    <!-- Ground shadow -->
+    <filter id="groundShadowDark"
+            x="-50%" y="-150%"
+            width="200%" height="400%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+
+    <!-- Folder shadow -->
+    <filter id="folderShadowDark"
+            x="-30%" y="-30%"
+            width="160%" height="160%">
+      <feDropShadow dx="0" dy="5"
+                    stdDeviation="6"
+                    flood-color="#020617"
+                    flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Decorative wave -->
+  <path d="M0 133
+           C100 70 136 177 237 160
+           S390 58 480 102
+           V210 H0Z"
+        fill="url(#waveDark)"
+        opacity="0.78"/>
+
+  <!-- Ground shadow -->
+  <ellipse cx="243" cy="181"
+           rx="81" ry="12"
+           fill="#020617"
+           opacity="0.45"
+           filter="url(#groundShadowDark)"/>
+
+  <!-- Folder illustration -->
+  <g transform="translate(165 40) rotate(7 75 70)"
+     filter="url(#folderShadowDark)">
+
+    <!-- Rear folder -->
+    <path d="M12 20
+             Q12 3 29 3
+             H57
+             Q68 3 76 13
+             L85 23
+             H136
+             Q153 23 153 40
+             V126
+             Q153 141 137 141
+             H28
+             Q12 141 12 125Z"
+          fill="url(#folderBackDark)"
+          stroke="#60A5FA"
+          stroke-opacity="0.35"
+          stroke-width="1"/>
+
+    <!-- Front folder -->
+    <path d="M0 37
+             Q0 21 17 21
+             H48
+             Q59 21 67 31
+             L76 40
+             H127
+             Q143 40 143 57
+             V137
+             Q143 153 127 153
+             H17
+             Q0 153 0 137Z"
+          fill="url(#folderFrontDark)"
+          stroke="#93C5FD"
+          stroke-opacity="0.45"
+          stroke-width="1.5"/>
+
+    <!-- Folder highlight -->
+    <path d="M10 30
+             Q13 24 22 24
+             H47
+             Q57 24 64 34
+             L73 43
+             H124"
+          fill="none"
+          stroke="#FFFFFF"
+          stroke-width="2"
+          stroke-linecap="round"
+          opacity="0.25"/>
+
+    <!-- Circular download badge -->
+    <circle cx="101" cy="111"
+            r="28"
+            fill="url(#iconBackgroundDark)"
+            stroke="#60A5FA"
+            stroke-opacity="0.3"
+            stroke-width="1.2"/>
+
+    <!-- Download icon -->
+    <g fill="none"
+       stroke="#60A5FA"
+       stroke-width="4"
+       stroke-linecap="round"
+       stroke-linejoin="round">
+
+      <path d="M101 94 V117"/>
+      <path d="M91 107 L101 117 L111 107"/>
+      <path d="M89 120 V126 H113 V120"/>
+
+    </g>
+  </g>
+
+  <!-- Decorative accent strokes -->
+  <g fill="none"
+     stroke="#60A5FA"
+     stroke-width="4"
+     stroke-linecap="round">
+
+    <path d="M315 33 V44"/>
+    <path d="M333 38 L326 48"/>
+    <path d="M343 54 L332 58"/>
+
+  </g>
+</svg>

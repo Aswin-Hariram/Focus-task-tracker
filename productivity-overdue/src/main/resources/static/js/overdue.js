@@ -1,10 +1,9 @@
 /* Overdue Module Script - Focus Productivity */
 (() => {
   const table = document.getElementById('overdueTasksTable');
-  if (!table) return;
 
   const tbody = document.getElementById('overdueTableBody');
-  const allRows = Array.from(tbody.querySelectorAll('.overdue-task-row'));
+  const allRows = Array.from(tbody?.querySelectorAll('.overdue-task-row') ?? []);
   const pillTabs = document.querySelectorAll('.overdue-pill-tab');
   const categorySelect = document.getElementById('filterCategory');
   const prioritySelect = document.getElementById('filterPrioritySelect');
@@ -20,7 +19,7 @@
   const pageSizeSelect = document.getElementById('overduePageSize');
   const pageNumbers = document.getElementById('overduePageNumbers');
   const completeSelectedButton = document.getElementById('completeSelectedOverdue');
-  const rowCheckboxes = Array.from(tbody.querySelectorAll('.task-row-checkbox'));
+  const rowCheckboxes = Array.from(tbody?.querySelectorAll('.task-row-checkbox') ?? []);
   const previousPageButton = document.getElementById('prevPageBtn');
   const nextPageButton = document.getElementById('nextPageBtn');
   const pageSizeControl = document.getElementById('overduePageSizeControl');
@@ -29,53 +28,6 @@
   let filteredRows = [];
   let currentPage = 1;
 
-  const OVERDUE_MEMORY_KEY = 'overdue';
-
-  const saveOverdueMemory = () => {
-    const isDefault = activePriority === 'ALL' &&
-      (!categorySelect || !categorySelect.value) &&
-      (!delaySelect || !delaySelect.value) &&
-      (!sortSelect || sortSelect.value === 'delay-desc');
-    if (window.FilterMemory) {
-      if (isDefault) {
-        window.FilterMemory.remove(OVERDUE_MEMORY_KEY);
-      } else {
-        window.FilterMemory.set(OVERDUE_MEMORY_KEY, {
-          priority: activePriority,
-          category: categorySelect ? categorySelect.value : '',
-          delay: delaySelect ? delaySelect.value : '',
-          sort: sortSelect ? sortSelect.value : 'delay-desc'
-        });
-      }
-    }
-  };
-
-  const loadOverdueMemory = () => {
-    if (!window.FilterMemory) return;
-    const data = window.FilterMemory.getJSON(OVERDUE_MEMORY_KEY);
-    if (!data) return;
-    if (data.priority) {
-      activePriority = data.priority;
-      pillTabs.forEach((tab) => {
-        const matches = (tab.dataset.priorityFilter || 'ALL') === activePriority;
-        tab.classList.toggle('active', matches);
-        tab.setAttribute('aria-pressed', String(matches));
-      });
-      if (prioritySelect) {
-        prioritySelect.value = activePriority === 'ALL' ? '' : activePriority;
-      }
-    }
-    if (categorySelect && data.category !== undefined) {
-      categorySelect.value = data.category;
-    }
-    if (delaySelect && data.delay !== undefined) {
-      delaySelect.value = data.delay;
-    }
-    if (sortSelect && data.sort !== undefined) {
-      sortSelect.value = data.sort;
-    }
-  };
-
   const priorityWeights = {
     HIGH: 3,
     MEDIUM: 2,
@@ -83,7 +35,7 @@
   };
 
   const visibleCheckboxes = () => rowCheckboxes.filter((checkbox) =>
-    !checkbox.disabled && checkbox.closest('tr').style.display !== 'none');
+    !checkbox.disabled && !checkbox.closest('tr').hidden && checkbox.closest('tr').style.display !== 'none');
 
   const updateSelection = () => {
     const checkboxes = visibleCheckboxes();
@@ -155,6 +107,7 @@
   });
 
   const applyFiltersAndSort = () => {
+    if (!table) return;
     const selectedCat = categorySelect ? categorySelect.value.trim().toLowerCase() : '';
     const selectedDelay = delaySelect ? parseInt(delaySelect.value, 10) : NaN;
     const selectedSort = sortSelect ? sortSelect.value : 'delay-desc';
@@ -206,7 +159,6 @@
 
     currentPage = 1;
     renderPage();
-    saveOverdueMemory();
   };
 
   // Pill tab click handler
@@ -262,9 +214,6 @@
   // Reset filters handler
   const resetFilters = () => {
     activePriority = 'ALL';
-    if (window.FilterMemory) {
-      window.FilterMemory.remove(OVERDUE_MEMORY_KEY);
-    }
     pillTabs.forEach((tab) => {
       const isAll = (tab.dataset.priorityFilter || 'ALL') === 'ALL';
       tab.classList.toggle('active', isAll);
@@ -286,8 +235,7 @@
     clearSearchFiltersBtn.addEventListener('click', resetFilters);
   }
 
-  // Restore overdue filters from memory on initial load
-  loadOverdueMemory();
+  // Apply initial overdue filters and sort
   applyFiltersAndSort();
 
   const completeTasks = async (forms) => {
@@ -308,6 +256,7 @@
 
     rows.forEach((row, index) => {
       row.classList.add('is-completed');
+      row.dataset.completed = 'true';
       const progressFill = row.querySelector('.table-progress-fill');
       const progressPct = row.querySelector('.table-progress-pct');
       if (progressFill) progressFill.style.width = '100%';
@@ -317,6 +266,7 @@
       checkbox.disabled = true;
       forms[index].querySelector('button[type="submit"]').disabled = true;
     });
+    window.syncGlobalTimer?.();
     updateSelection();
   };
 
@@ -351,14 +301,14 @@
 
   rowCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', updateSelection));
 
-  selectAllCheckbox.addEventListener('change', () => {
+  selectAllCheckbox?.addEventListener('change', () => {
     visibleCheckboxes().forEach((checkbox) => {
       checkbox.checked = selectAllCheckbox.checked;
     });
     updateSelection();
   });
 
-  completeSelectedButton.addEventListener('click', () => {
+  completeSelectedButton?.addEventListener('click', () => {
     const forms = visibleCheckboxes().filter((checkbox) => checkbox.checked)
       .map((checkbox) => checkbox.closest('tr').querySelector('[data-overdue-completion]'));
     confirmCompletion(forms);
@@ -369,7 +319,7 @@
     exportCsvBtn.addEventListener('click', () => {
       if (filteredRows.length === 0) {
         if (window.showToast) {
-          window.showToast('No overdue tasks to export.', 'warning');
+          window.showToast('No overdue tasks to export.', 'error');
         } else {
           alert('No overdue tasks to export.');
         }
@@ -391,7 +341,7 @@
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.setAttribute('href', url);
-      link.setAttribute('download', `overdue-tasks-${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `overdue-tasks-${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -399,7 +349,7 @@
     });
   }
 
-  tbody.querySelectorAll('[data-overdue-completion]').forEach((form) => {
+  tbody?.querySelectorAll('[data-overdue-completion]').forEach((form) => {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       confirmCompletion([form]);

@@ -69,7 +69,7 @@
       const startedTime = Number(startedStr);
       const accumulated = parseInt(item.dataset.timerAccumulated || '0', 10);
       const nextDay = Number(item.dataset.timerNextDayStart);
-      const crossedMidnight = now >= nextDay;
+      const crossedMidnight = nextDay > 0 && now >= nextDay;
       const dayStart = crossedMidnight ? nextDay : Number(item.dataset.timerDayStart);
       const baseToday = crossedMidnight ? 0 : Number(item.dataset.todayBaseSeconds);
       if (crossedMidnight) refreshTimerDay(now);
@@ -86,39 +86,200 @@
 
       const todayEl = item.querySelector('[data-board-today]');
       const beforeToday = Math.max(0, Math.floor((dayStart - startedTime) / 1000));
-      if (todayEl) todayEl.textContent = formatTimerDigits(baseToday + diff - beforeToday);
+      if (todayEl) todayEl.textContent = formatTimerDigits(baseToday + Math.max(0, diff - beforeToday));
     });
   };
 
   setInterval(updateBoardTimers, 1000);
   updateBoardTimers();
 
+  const dateNav = document.querySelector('.date-strip-nav');
   const dateForm = document.querySelector('.date-strip-picker');
-  if (dateForm) {
-    const dateInput = dateForm.querySelector('input[type="date"]');
-    const dateButton = dateForm.querySelector('button[type="button"]');
+  const categoryForm = document.querySelector('.category-filter-form');
+  let boardNavController = null;
 
-    dateInput.addEventListener('change', () => {
-      if (dateInput.value && dateInput.value !== dateInput.defaultValue) dateForm.requestSubmit();
-    });
+  const navigateBoard = async (targetUrl, push = true) => {
+    if (!targetUrl) return;
+    boardNavController?.abort();
+    const controller = new AbortController();
+    boardNavController = controller;
+    board.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(targetUrl, {
+        signal: controller.signal,
+        headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+        cache: 'no-store'
+      });
+      const resolvedUrl = response.url || targetUrl;
+      if (!response.ok || new URL(resolvedUrl, window.location.origin).pathname !== '/board') {
+        window.location.assign(targetUrl);
+        return;
+      }
+      const html = await response.text();
+      if (controller.signal.aborted) return;
 
-    if (typeof dateInput.showPicker === 'function') {
-      dateInput.tabIndex = -1;
-      dateForm.classList.add('date-strip-picker-enhanced');
-      dateButton.hidden = false;
-      dateButton.addEventListener('click', () => {
-        try {
-          dateInput.showPicker();
-        } catch {
-          // Use the native input directly if opening from a button is blocked.
-          dateForm.classList.remove('date-strip-picker-enhanced');
-          dateButton.hidden = true;
-          dateInput.removeAttribute('tabindex');
-          dateInput.focus();
+      const page = new DOMParser().parseFromString(html, 'text/html');
+      const nextKanban = page.querySelector('.kanban');
+      const nextDateNav = page.querySelector('.date-strip-nav');
+      if (!nextKanban || !nextDateNav) {
+        window.location.assign(resolvedUrl);
+        return;
+      }
+
+      if (push && resolvedUrl !== window.location.href) {
+        window.history.pushState(null, '', resolvedUrl);
+      }
+
+      cleanupDrag();
+      board.querySelectorAll('.dropdown [data-bs-toggle="dropdown"][aria-expanded="true"]').forEach((toggle) => {
+        bootstrap.Dropdown.getInstance(toggle)?.hide();
+      });
+      boardUpdatePending = false;
+
+      if (page.title) document.title = page.title;
+      board.dataset.date = nextKanban.dataset.date || '';
+
+      columns.forEach((col) => {
+        const status = col.dataset.status;
+        const nextCol = nextKanban.querySelector(`.kanban-column[data-status="${status}"]`);
+        if (!nextCol) return;
+        const badge = col.querySelector('.col-count-badge, .count-badge');
+        const nextBadge = nextCol.querySelector('.col-count-badge, .count-badge');
+        if (badge && nextBadge) badge.textContent = nextBadge.textContent;
+
+        const list = col.querySelector('.kanban-list');
+        const nextList = nextCol.querySelector('.kanban-list');
+        if (list && nextList) {
+          list.replaceChildren(...Array.from(nextList.childNodes, (node) => document.importNode(node, true)));
+        }
+
+        const addLink = col.querySelector('.board-add-task');
+        const nextAddLink = nextCol.querySelector('.board-add-task');
+        if (addLink && nextAddLink) {
+          addLink.setAttribute('href', nextAddLink.getAttribute('href') || '#');
         }
       });
+
+      if (dateNav) {
+        for (const label of ['Previous day', 'Next day']) {
+          const currentLink = dateNav.querySelector(`.date-strip-btn[aria-label="${label}"]`);
+          const nextLink = nextDateNav.querySelector(`.date-strip-btn[aria-label="${label}"]`);
+          if (currentLink && nextLink) {
+            currentLink.setAttribute('href', nextLink.getAttribute('href') || '#');
+          }
+        }
+
+        const nextDateForm = nextDateNav.querySelector('.date-strip-picker');
+        if (dateForm && nextDateForm) {
+          const currentBtnText = dateForm.querySelector('.date-strip-current span');
+          const nextBtnText = nextDateForm.querySelector('.date-strip-current span');
+          if (currentBtnText && nextBtnText) currentBtnText.textContent = nextBtnText.textContent;
+
+          const currentInput = dateForm.querySelector('.date-strip-input');
+          const nextInput = nextDateForm.querySelector('.date-strip-input');
+          if (currentInput && nextInput) {
+            currentInput.value = nextInput.value;
+            currentInput.defaultValue = nextInput.value;
+          }
+
+          const currentCat = dateForm.querySelector('input[name="category"]');
+          const nextCat = nextDateForm.querySelector('input[name="category"]');
+          if (nextCat) {
+            if (currentCat) {
+              currentCat.value = nextCat.value;
+            } else {
+              dateForm.prepend(document.importNode(nextCat, true));
+            }
+          } else {
+            currentCat?.remove();
+          }
+        }
+
+        const currentToday = dateNav.querySelector('.date-strip-today');
+        const nextToday = nextDateNav.querySelector('.date-strip-today');
+        if (nextToday) {
+          if (currentToday) {
+            currentToday.setAttribute('href', nextToday.getAttribute('href') || '/board');
+          } else {
+            dateNav.appendChild(document.importNode(nextToday, true));
+          }
+        } else if (currentToday) {
+          const hadFocus = currentToday === document.activeElement;
+          currentToday.remove();
+          if (hadFocus) dateForm?.querySelector('.date-strip-current')?.focus();
+        }
+      }
+
+      const nextCatForm = page.querySelector('.category-filter-form');
+      if (categoryForm && nextCatForm) {
+        const catDate = categoryForm.querySelector('input[name="date"]');
+        const nextCatDate = nextCatForm.querySelector('input[name="date"]');
+        if (catDate && nextCatDate) catDate.value = nextCatDate.value;
+
+        const catSelect = categoryForm.querySelector('select[name="category"]');
+        const nextCatSelect = nextCatForm.querySelector('select[name="category"]');
+        if (catSelect && nextCatSelect) catSelect.value = nextCatSelect.value;
+      }
+
+      const candidateDropdown = document.getElementById('boardTimerCandidateDropdown');
+      const nextCandidateDropdown = page.getElementById('boardTimerCandidateDropdown');
+      const candidateMenu = document.getElementById('boardTimerCandidateMenu');
+      const nextCandidateMenu = page.getElementById('boardTimerCandidateMenu');
+      if (candidateDropdown && nextCandidateDropdown) {
+        candidateDropdown.hidden = nextCandidateDropdown.hidden;
+      }
+      if (candidateMenu && nextCandidateMenu) {
+        candidateMenu.replaceChildren(...Array.from(nextCandidateMenu.childNodes, (node) => document.importNode(node, true)));
+      }
+
+      updateBoardTimers();
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      window.location.assign(targetUrl);
+    } finally {
+      if (boardNavController === controller) {
+        board.removeAttribute('aria-busy');
+      }
     }
+  };
+
+  dateNav?.addEventListener('click', (event) => {
+    const link = event.target.closest('a.date-strip-btn, a.date-strip-today');
+    if (!link || event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigateBoard(link.href, true);
+  });
+
+  if (dateForm) {
+    const dateInput = dateForm.querySelector('.date-strip-input');
+    dateInput?.addEventListener('change', () => {
+      if (dateInput.value && dateInput.value !== dateInput.defaultValue) {
+        dateForm.requestSubmit ? dateForm.requestSubmit() : navigateBoard(`${dateForm.action}?date=${encodeURIComponent(dateInput.value)}`, true);
+      }
+    });
+    dateForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const url = new URL(dateForm.action, window.location.origin);
+      url.search = new URLSearchParams(new FormData(dateForm)).toString();
+      navigateBoard(url.toString(), true);
+    });
   }
+
+  categoryForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const url = new URL(categoryForm.action, window.location.origin);
+    const params = new URLSearchParams(new FormData(categoryForm));
+    if (!params.get('category')) params.delete('category');
+    url.search = params.toString();
+    navigateBoard(url.toString(), true);
+  });
+
+  window.addEventListener('popstate', () => {
+    if (window.location.pathname === '/board') {
+      navigateBoard(window.location.href, false);
+    }
+  });
 
   const clearActiveTimer = (card, status, serverData = null) => {
     if (!card) return;
@@ -308,8 +469,7 @@
       container.hidden = activeTasks.length === 0;
       emptyMsg.hidden = activeTasks.length > 0;
       updateBoardTimers();
-      window.syncGlobalTimer?.();
-    } catch {
+    } finally {
       window.syncGlobalTimer?.();
     }
   };
@@ -379,7 +539,14 @@
     const alert = document.createElement('div');
     alert.className = `alert alert-${type === 'error' ? 'danger' : 'success'} alert-dismissible fade show`;
     alert.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    alert.innerHTML = `<span>${message}</span><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button>`;
+    const textSpan = document.createElement('span');
+    textSpan.textContent = message;
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'btn-close';
+    closeButton.setAttribute('data-bs-dismiss', 'alert');
+    closeButton.setAttribute('aria-label', 'Dismiss');
+    alert.append(textSpan, closeButton);
     stack.appendChild(alert);
     setTimeout(() => {
       alert.classList.remove('show');
@@ -878,7 +1045,9 @@
     if (res.status === 404) throw new Error('This task no longer exists.');
     if (!res.ok) {
       const data = await res.json().catch(() => null);
-      throw new Error(data?.error || 'Could not update the timer. Please try again.');
+      const error = new Error(data?.error || 'Could not update the timer. Please try again.');
+      error.status = res.status;
+      throw error;
     }
     return await res.json();
   };
@@ -887,6 +1056,9 @@
     const form = e.target.closest('.card-timer-ajax-form, .board-timer-action-form, .board-timer-quick-start-form');
     if (!form) return;
     e.preventDefault();
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     try {
       const timerStatus = form.closest('.task-card')?.dataset.timerStatus || form.dataset.timerStatus;
       const stopping = form.action.endsWith('/timer/stop');
@@ -898,7 +1070,6 @@
           candidate.dataset.timerStatus = data.timerStatus;
         }
       });
-      if (window.syncGlobalTimer) window.syncGlobalTimer();
       const card = form.closest('.task-card') || document.querySelector(`.task-card[data-task-id="${data.taskId}"]`);
       if (card) {
         syncCardTimerState(card, data);
@@ -908,9 +1079,12 @@
       await syncBoardActiveTimers();
     } catch (err) {
       console.error('Board timer error:', err);
-      showToast(err.message || 'Could not update the timer. Please try again.', 'error');
-      window.syncGlobalTimer?.();
+      if (err?.status !== 429) {
+        showToast(err.message || 'Could not update the timer. Please try again.', 'error');
+      }
       await syncBoardActiveTimers();
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 })();

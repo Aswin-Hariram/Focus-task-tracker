@@ -18,13 +18,13 @@ public class StarredService {
 
     public List<Task> find(Long categoryId, Priority priority, TaskStatus status, String sort) {
         Comparator<Task> comparator = switch (sort == null ? "recent" : sort) {
-            case "priority" -> Comparator.comparing(Task::getPriority, Comparator.reverseOrder())
+            case "priority" -> Comparator.comparing(Task::getPriority, Comparator.nullsLast(Comparator.reverseOrder()))
                     .thenComparing(Task::getStarredAt, Comparator.nullsLast(Comparator.reverseOrder()));
             case "due" -> Comparator.comparing(Task::getDeadline, Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(Task::getStarredAt, Comparator.nullsLast(Comparator.reverseOrder()));
             case "progress" -> Comparator.comparingInt(StarredService::progressPercent).reversed()
                     .thenComparing(Task::getStarredAt, Comparator.nullsLast(Comparator.reverseOrder()));
-            case "name" -> Comparator.comparing(t -> t.getName() == null ? "" : t.getName().toLowerCase());
+            case "name" -> Comparator.comparing(t -> t.getName() == null ? "" : t.getName().toLowerCase(java.util.Locale.ROOT));
             default -> Comparator.comparing(Task::getStarredAt, Comparator.nullsLast(Comparator.reverseOrder()))
                     .thenComparing(Task::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()));
         };

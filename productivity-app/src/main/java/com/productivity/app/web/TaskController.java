@@ -56,6 +56,8 @@ public class TaskController {
     private final TaskActivityRepository activity;
     private final BackupService workspaceData;
     private final TaskTimelineService taskTimelines;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
     public TaskController(TaskService tasks, TaskSearch taskSearch, CategoryService categories, ProgressService progress,
                           AttachmentService attachments, TaskActivityRepository activity,
@@ -243,6 +245,18 @@ public class TaskController {
             }
         }
         model.addAttribute("editedTaskLinks", editedLinks);
+        List<MultipartFile> taskAttachments = new ArrayList<>();
+        if (taskForm.getAttachments() != null) {
+            taskAttachments.addAll(taskForm.getAttachments());
+        }
+        if (taskForm.getAttachment() != null && !taskForm.getAttachment().isEmpty()) {
+            taskAttachments.add(taskForm.getAttachment());
+        }
+        try {
+            attachments.validateUploadSizes(taskAttachments);
+        } catch (IllegalArgumentException ex) {
+            result.reject("task.files.limit", ex.getMessage());
+        }
         if (result.hasErrors()) { prepareForm(model, taskForm.getId() == null ? "Create task" : "Edit task"); return "tasks/form"; }
         Task task = new Task();
         task.setId(taskForm.getId());
@@ -252,31 +266,9 @@ public class TaskController {
         try {
             TaskStatus status = taskForm.getId() == null ? TaskStatus.YET_TO_START : taskForm.getStatus();
             String completionNote = taskForm.getId() == null ? null : taskForm.getCompletionNote();
-            task = tasks.save(task, status, completionNote);
-            List<MultipartFile> taskAttachments = new ArrayList<>();
-            if (taskForm.getAttachments() != null) {
-                taskAttachments.addAll(taskForm.getAttachments());
-            }
-            if (taskForm.getAttachment() != null && !taskForm.getAttachment().isEmpty()) {
-                taskAttachments.add(taskForm.getAttachment());
-            }
-            for (MultipartFile f : taskAttachments) {
-                if (f != null && !f.isEmpty()) {
-                    attachments.store(task.getId(), f);
-                }
-            }
-            for (Map.Entry<Long, TaskLinkInput> entry : editedLinks.entrySet()) {
-                attachments.editLink(task.getId(), entry.getKey(), entry.getValue().label(), entry.getValue().url());
-            }
-            for (TaskLinkInput link : linksToSave) {
-                attachments.addLink(task.getId(), link.label(), link.url());
-            }
-            for (Long fileId : filesToRemove) {
-                attachments.deleteFile(task.getId(), fileId);
-            }
-            for (Long linkId : linksToRemove) {
-                attachments.deleteLink(task.getId(), linkId);
-            }
+            Task savedTask = persistSavedTask(task, status, completionNote, taskAttachments, editedLinks,
+                    linksToSave, filesToRemove, linksToRemove);
+            task = savedTask;
         } catch (IllegalArgumentException | IOException ex) {
             result.reject("task.invalid", ex.getMessage());
             prepareForm(model, taskForm.getId() == null ? "Create task" : "Edit task");
@@ -284,6 +276,61 @@ public class TaskController {
         }
         redirect.addFlashAttribute("success", taskForm.getId() == null ? "Task created" : "Task updated");
         return "redirect:/tasks/" + task.getId();
+    }
+
+    private Task persistSavedTask(Task task, TaskStatus status, String completionNote,
+                                 List<MultipartFile> taskAttachments, Map<Long, TaskLinkInput> editedLinks,
+                                 List<TaskLinkInput> linksToSave, List<Long> filesToRemove,
+                                 List<Long> linksToRemove) throws IOException {
+        if (transactionTemplate == null) {
+            return executeSaveWrites(task, status, completionNote, taskAttachments, editedLinks,
+                    linksToSave, filesToRemove, linksToRemove);
+        }
+        try {
+            return transactionTemplate.execute(txStatus -> {
+                try {
+                    return executeSaveWrites(task, status, completionNote, taskAttachments, editedLinks,
+                            linksToSave, filesToRemove, linksToRemove);
+                } catch (IOException ex) {
+                    txStatus.setRollbackOnly();
+                    throw new java.io.UncheckedIOException(ex);
+                }
+            });
+        } catch (java.io.UncheckedIOException ex) {
+            throw ex.getCause();
+        }
+    }
+
+    private Task executeSaveWrites(Task task, TaskStatus status, String completionNote,
+                                   List<MultipartFile> taskAttachments, Map<Long, TaskLinkInput> editedLinks,
+                                   List<TaskLinkInput> linksToSave, List<Long> filesToRemove,
+                                   List<Long> linksToRemove) throws IOException {
+        task = tasks.save(task, status, completionNote);
+        for (MultipartFile f : taskAttachments) {
+            if (f != null && !f.isEmpty()) {
+                attachments.store(task.getId(), f);
+            }
+        }
+        for (Map.Entry<Long, TaskLinkInput> entry : editedLinks.entrySet()) {
+            attachments.editLink(task.getId(), entry.getKey(), entry.getValue().label(), entry.getValue().url());
+        }
+        for (TaskLinkInput link : linksToSave) {
+            attachments.addLink(task.getId(), link.label(), link.url());
+        }
+        for (Long fileId : filesToRemove) {
+            attachments.deleteFile(task.getId(), fileId);
+        }
+        for (Long linkId : linksToRemove) {
+            attachments.deleteLink(task.getId(), linkId);
+        }
+        return task;
+    }
+
+    private Object mutationFailure(Long id, boolean ajax, RedirectAttributes redirect, String message) {
+        org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        if (ajax) return ResponseEntity.badRequest().body(Map.of("success", false, "error", message));
+        if (redirect != null) redirect.addFlashAttribute("error", message);
+        return "redirect:/tasks/" + id;
     }
 
     public record TaskLinkInput(String url, String label) {}
@@ -348,6 +395,7 @@ public class TaskController {
     }
 
     @PostMapping("/{id}/status")
+    @org.springframework.transaction.annotation.Transactional
     public Object status(@PathVariable Long id, @RequestParam TaskStatus status,
                          @RequestParam(required = false) String completionNote,
                          @RequestParam(required = false) List<MultipartFile> files,
@@ -359,25 +407,43 @@ public class TaskController {
                          @RequestParam(required = false) String redirectUrl,
                          HttpServletRequest request,
                          RedirectAttributes redirect) {
-        tasks.changeStatus(id, status, completionNote);
+        String accept = request != null ? request.getHeader("Accept") : null;
+        String requestedWith = request != null ? request.getHeader("X-Requested-With") : null;
+        boolean isAjax = "XMLHttpRequest".equalsIgnoreCase(requestedWith) || (accept != null && accept.contains("application/json"));
 
+        List<MultipartFile> allFiles = new java.util.ArrayList<>();
         if (status == TaskStatus.COMPLETED) {
-            List<MultipartFile> allFiles = new java.util.ArrayList<>();
             if (request instanceof org.springframework.web.multipart.MultipartHttpServletRequest multipartRequest) {
                 multipartRequest.getMultiFileMap().values().forEach(allFiles::addAll);
             } else {
                 if (files != null) allFiles.addAll(files);
                 if (file != null) allFiles.addAll(file);
             }
+            try {
+                attachments.validateUploadSizes(allFiles);
+            } catch (IllegalArgumentException ex) {
+                if (isAjax) {
+                    return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
+                }
+                if (redirect != null) {
+                    redirect.addFlashAttribute("error", ex.getMessage());
+                }
+                if (redirectUrl != null && !redirectUrl.isBlank()) {
+                    return "redirect:" + SecurityUtils.sanitizeRedirectUrl(redirectUrl, "/tasks/" + id);
+                }
+                return "redirect:/tasks/" + id;
+            }
+        }
 
+        tasks.changeStatus(id, status, completionNote);
+
+        if (status == TaskStatus.COMPLETED) {
             for (MultipartFile f : allFiles) {
                 if (f != null && !f.isEmpty()) {
                     try {
                         attachments.storeCompletionAttachment(id, f);
                     } catch (IOException | IllegalArgumentException ex) {
-                        if (redirect != null) {
-                            redirect.addFlashAttribute("error", "Error uploading file: " + ex.getMessage());
-                        }
+                        return mutationFailure(id, isAjax, redirect, "Error uploading file: " + ex.getMessage());
                     }
                 }
             }
@@ -404,17 +470,11 @@ public class TaskController {
                     try {
                         attachments.addLink(id, lbl, u.trim());
                     } catch (IllegalArgumentException ex) {
-                        if (redirect != null) {
-                            redirect.addFlashAttribute("error", "Error adding link: " + ex.getMessage());
-                        }
+                        return mutationFailure(id, isAjax, redirect, "Error adding link: " + ex.getMessage());
                     }
                 }
             }
         }
-
-        String accept = request != null ? request.getHeader("Accept") : null;
-        String requestedWith = request != null ? request.getHeader("X-Requested-With") : null;
-        boolean isAjax = "XMLHttpRequest".equalsIgnoreCase(requestedWith) || (accept != null && accept.contains("application/json"));
 
         if (isAjax) {
             return ResponseEntity.ok(Map.of(
@@ -453,10 +513,7 @@ public class TaskController {
             return ResponseEntity.ok(Map.of("id", updated.getId(), "starred", updated.isStarred()));
         }
         redirect.addFlashAttribute("success", updated.isStarred() ? "Added to Starred" : "Removed from Starred");
-        if (redirectUrl != null && redirectUrl.startsWith("/")) {
-            return "redirect:" + redirectUrl;
-        }
-        return "redirect:/tasks/" + id;
+        return "redirect:" + SecurityUtils.sanitizeRedirectUrl(redirectUrl, "/tasks/" + id);
     }
 
     @PostMapping("/{id}/delete")
@@ -633,6 +690,29 @@ public class TaskController {
             return "redirect:/tasks/" + id;
         }
 
+        List<MultipartFile> allFiles = new java.util.ArrayList<>();
+        if (request instanceof org.springframework.web.multipart.MultipartHttpServletRequest multipartRequest) {
+            multipartRequest.getMultiFileMap().values().forEach(allFiles::addAll);
+        } else {
+            if (files != null) allFiles.addAll(files);
+            if (file != null) allFiles.addAll(file);
+        }
+        try {
+            attachments.validateUploadSizes(allFiles);
+        } catch (IllegalArgumentException ex) {
+            org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            if (isAjax) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
+            }
+            if (redirect != null) {
+                redirect.addFlashAttribute("error", ex.getMessage());
+            }
+            if (redirectUrl != null && !redirectUrl.isBlank()) {
+                return "redirect:" + progressReturnTarget(redirectUrl, "/tasks/" + id);
+            }
+            return "redirect:/tasks/" + id;
+        }
+
         TaskActivity statusActivity = null;
         if (status != null) {
             String note = status == TaskStatus.COMPLETED && hasDescription ? description : null;
@@ -641,14 +721,6 @@ public class TaskController {
             } else {
                 statusActivity = tasks.updateStatus(id, status, note, recordedAt);
             }
-        }
-
-        List<MultipartFile> allFiles = new java.util.ArrayList<>();
-        if (request instanceof org.springframework.web.multipart.MultipartHttpServletRequest multipartRequest) {
-            multipartRequest.getMultiFileMap().values().forEach(allFiles::addAll);
-        } else {
-            if (files != null) allFiles.addAll(files);
-            if (file != null) allFiles.addAll(file);
         }
 
         boolean hasReminder = update.getReminder() != null && !update.getReminder().isBlank();
@@ -674,9 +746,7 @@ public class TaskController {
                 try {
                     attachments.storeProgressAttachment(id, savedUpdate.getId(), f);
                 } catch (IOException | IllegalArgumentException ex) {
-                    if (redirect != null) {
-                        redirect.addFlashAttribute("error", "Error uploading file: " + ex.getMessage());
-                    }
+                    return mutationFailure(id, isAjax, redirect, "Error uploading file: " + ex.getMessage());
                 }
             }
         }
@@ -703,9 +773,7 @@ public class TaskController {
                 try {
                     attachments.addProgressLink(id, savedUpdate.getId(), lbl, u.trim());
                 } catch (IllegalArgumentException ex) {
-                    if (redirect != null) {
-                        redirect.addFlashAttribute("error", "Error adding link: " + ex.getMessage());
-                    }
+                    return mutationFailure(id, isAjax, redirect, "Error adding link: " + ex.getMessage());
                 }
             }
         }
@@ -862,6 +930,14 @@ public class TaskController {
 
             var multipart = org.springframework.web.util.WebUtils.getNativeRequest(request,
                     org.springframework.web.multipart.MultipartHttpServletRequest.class);
+            if (multipart != null) {
+                attachments.validateUploadSizes(multipart.getFiles("files"));
+                multipart.getFileMap().forEach((paramName, uploaded) -> {
+                    if (paramName.startsWith("replaceFile.")) {
+                        attachments.validateUploadSize(uploaded);
+                    }
+                });
+            }
             boolean hasNewFiles = multipart != null && multipart.getFiles("files").stream().anyMatch(file -> !file.isEmpty());
             boolean dateOnly = event != null && progressId == null && description.isBlank()
                     && (reminder == null || reminder.isBlank()) && newLinks.isEmpty() && !hasNewFiles;
@@ -1003,6 +1079,7 @@ public class TaskController {
         boolean ajax = "XMLHttpRequest".equalsIgnoreCase(request.getHeader("X-Requested-With"));
         int count = 0;
         try {
+            attachments.validateUploadSizes(allFiles);
             for (MultipartFile f : allFiles) {
                 if (f != null && !f.isEmpty()) {
                     attachments.store(id, f);
@@ -1043,6 +1120,7 @@ public class TaskController {
                 if (file != null) allFiles.addAll(file);
             }
             int count = 0;
+            attachments.validateUploadSizes(allFiles);
             for (MultipartFile f : allFiles) {
                 if (f != null && !f.isEmpty()) {
                     attachments.storeProgressAttachment(taskId, progressId, f);
@@ -1262,8 +1340,16 @@ public class TaskController {
 
     private String refererOrDetail(HttpServletRequest request, Long id) {
         String referer = request.getHeader("Referer");
-        if (referer != null && !referer.isBlank() && (referer.contains("/tasks") || referer.contains("/board") || referer.contains("/dashboard"))) {
-            return referer;
+        if (referer != null) {
+            try {
+                java.net.URI uri = java.net.URI.create(referer);
+                String path = uri.getRawPath();
+                if (path != null && !path.isEmpty()) {
+                    return SecurityUtils.sanitizeRedirectUrl(path + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()), "/tasks/" + id);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Fall back to the task when the browser supplies a malformed URL.
+            }
         }
         return "/tasks/" + id;
     }

@@ -82,7 +82,9 @@ public class HistoryController {
         String search = query == null ? "" : query.strip();
         boolean invalidRange = from != null && to != null && to.isBefore(from);
         LocalDateTime start = from == null ? LocalDate.of(1, 1, 1).atStartOfDay() : from.atStartOfDay();
-        LocalDateTime end = to == null ? LocalDate.of(9999, 12, 31).atStartOfDay() : to.plusDays(1).atStartOfDay();
+        LocalDateTime end = (to == null || !to.isBefore(LocalDate.of(9999, 12, 31)))
+                ? LocalDate.of(9999, 12, 31).atTime(23, 59, 59, 999_999_999)
+                : to.plusDays(1).atStartOfDay();
         List<TaskActivity> matching = invalidRange
                 ? List.of()
                 : historyService.loadMatchingActivities(search, category, start, end);
@@ -181,8 +183,10 @@ public class HistoryController {
                 .orElse(false);
         LocalDateTime created = events.stream().filter(item -> item.getAction() == Action.CREATED)
                 .map(TaskActivity::getOccurredAt).findFirst().orElse(null);
-        LocalDateTime completed = events.stream().filter(item -> item.getAction() == Action.COMPLETED)
-                .map(TaskActivity::getOccurredAt).findFirst().orElse(null);
+        LocalDateTime completed = (selectedTask != null && selectedTask.getStatus() != TaskStatus.COMPLETED)
+                ? null
+                : events.stream().filter(item -> item.getAction() == Action.COMPLETED)
+                        .map(TaskActivity::getOccurredAt).findFirst().orElse(null);
         model.addAttribute("tab", switch (tab) {
             case "details", "related" -> tab;
             default -> "activity";

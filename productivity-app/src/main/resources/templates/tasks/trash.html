@@ -101,7 +101,7 @@
               </div>
             </div>
             <div class="trash-filters" id="trash-filters">
-              <label>Category<select class="form-select" name="category">
+              <label>Category<select data-category-search class="form-select" name="category">
                 <option value="">All categories</option>
                 <option th:each="name : ${categories}" th:value="${name}" th:text="${name}" th:selected="${name == category}"></option>
               </select></label>

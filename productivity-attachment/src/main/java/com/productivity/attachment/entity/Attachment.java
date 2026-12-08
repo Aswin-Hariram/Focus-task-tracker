@@ -36,8 +36,9 @@ public class Attachment extends AuditableEntity {
     public void setContentType(String contentType) { this.contentType = contentType; }
     public String getPreviewContentType() {
         if (contentType == null) return null;
-        if (PLAIN_TEXT_TYPES.contains(contentType)) return "text/plain";
-        return INLINE_TYPES.contains(contentType) ? contentType : null;
+        String normalized = contentType.toLowerCase(java.util.Locale.ROOT);
+        if (PLAIN_TEXT_TYPES.contains(normalized)) return "text/plain";
+        return INLINE_TYPES.contains(normalized) ? normalized : null;
     }
 
     public long getSizeBytes() { return sizeBytes; }

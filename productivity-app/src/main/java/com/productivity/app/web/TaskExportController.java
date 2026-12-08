@@ -25,12 +25,12 @@ public class TaskExportController {
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final TaskCsvExport exports;
     private final TaskExcelExport excel;
-    private final AttachmentService attachments;
+    private final com.productivity.app.service.FocusStorage storage;
 
-    public TaskExportController(TaskCsvExport exports, TaskExcelExport excel, AttachmentService attachments) {
+    public TaskExportController(TaskCsvExport exports, TaskExcelExport excel, com.productivity.app.service.FocusStorage storage) {
         this.exports = exports;
         this.excel = excel;
-        this.attachments = attachments;
+        this.storage = storage;
     }
 
     @GetMapping(value = "/tasks/{id}/export", produces = "text/csv")
@@ -49,11 +49,6 @@ public class TaskExportController {
                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         byte[] csv = exports.completed(query, category, from, to);
-        try {
-            attachments.saveExportFile("productivity-report-" + LocalDate.now() + ".csv", csv);
-        } catch (IOException | IllegalArgumentException ex) {
-            LOG.warn("Could not save a local copy of the CSV report", ex);
-        }
         return download("productivity-report.csv", csv, CSV);
     }
 
@@ -78,6 +73,11 @@ public class TaskExportController {
     }
 
     private ResponseEntity<byte[]> download(String filename, byte[] content, MediaType type) {
+        try {
+            storage.saveExport(filename, content);
+        } catch (IOException ex) {
+            LOG.warn("Could not save local export {}", filename, ex);
+        }
         return ResponseEntity.ok()
                 .contentType(type)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())

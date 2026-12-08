@@ -260,6 +260,7 @@
 .task-detail .section-heading { color: inherit; font-size: var(--section-heading-size); font-weight: var(--section-heading-weight); margin: 0; }
 .task-detail .section-caption { margin: .25rem 0 0; }
 .task-detail .timeline-copy { color: inherit; overflow-wrap: anywhere; }
+#taskNotes { min-height: 2.75rem; overflow-y: hidden; resize: none; }
 
 .task-detail-icon {
   display: inline-grid;

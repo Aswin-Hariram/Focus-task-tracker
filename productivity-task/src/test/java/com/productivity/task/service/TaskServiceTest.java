@@ -99,7 +99,7 @@ class TaskServiceTest {
         Task task = new Task();
         task.setId(1L);
         task.setArchived(false);
-        when(repository.findById(1L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(1L)).thenReturn(Optional.of(task));
 
         service.archive(1L);
         assertThat(task.isArchived()).isTrue();
@@ -122,7 +122,7 @@ class TaskServiceTest {
         task.setCompletionNote("First completion");
         task.setIteration(1);
 
-        when(repository.findById(10L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         LocalDate newPlanned = LocalDate.now();
@@ -149,7 +149,7 @@ class TaskServiceTest {
         task.setStatus(TaskStatus.COMPLETED);
         task.setIteration(1);
 
-        when(repository.findById(15L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(15L)).thenReturn(Optional.of(task));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Task reworked = service.startRework(15L, LocalDate.now(), null);
@@ -162,7 +162,7 @@ class TaskServiceTest {
     void testDeleteTask() {
         Task task = new Task();
         task.setId(5L);
-        when(repository.findById(5L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(5L)).thenReturn(Optional.of(task));
 
         service.delete(5L);
         verify(repository).delete(task);
@@ -324,18 +324,26 @@ class TaskServiceTest {
     }
 
     @Test
-    void testForBoardHistoricalDateDoesNotUseRollover() {
-        LocalDate oct12 = LocalDate.of(2026, 10, 12);
-        Task oct12Task = new Task();
-        oct12Task.setId(2L);
-        oct12Task.setName("Oct 12 task");
-        when(repository.findByPlannedDateAndArchivedFalseOrderByPriorityDescCreatedAtAsc(oct12))
-                .thenReturn(List.of(oct12Task));
+    void historicalBoardCarriesPendingTasksUntilCompletion() {
+        LocalDate day = LocalDate.now().minusDays(3);
+        Task pending = new Task();
+        pending.setId(1L);
+        pending.setPlannedDate(day.minusDays(1));
+        Task finishedLater = new Task();
+        finishedLater.setId(2L);
+        finishedLater.setPlannedDate(day.minusDays(1));
+        finishedLater.setStatus(TaskStatus.COMPLETED);
+        finishedLater.setCompletedAt(day.plusDays(1).atTime(12, 0));
+        when(repository.findByPlannedDateLessThanEqualAndArchivedFalseOrderByBoardPositionAscIdAsc(day.plusDays(2)))
+                .thenReturn(List.of(pending, finishedLater));
 
-        List<Task> boardTasks = service.forBoard(oct12);
-        assertThat(boardTasks).containsExactly(oct12Task);
-        verify(repository).findByPlannedDateAndArchivedFalseOrderByPriorityDescCreatedAtAsc(oct12);
-        verify(repository, never()).findForBoardWithRollover(any(), any(), any(), any(), any());
+        var boards = service.boardHistory(day, day.plusDays(2));
+        assertThat(boards.get(day)).extracting(Task::getStatus)
+                .containsExactly(TaskStatus.YET_TO_START, TaskStatus.YET_TO_START);
+        assertThat(boards.get(day.plusDays(1))).extracting(Task::getStatus)
+                .containsExactly(TaskStatus.YET_TO_START, TaskStatus.COMPLETED);
+        assertThat(boards.get(day.plusDays(2))).containsExactly(pending);
+        assertThat(finishedLater.getStatus()).isEqualTo(TaskStatus.COMPLETED);
     }
 
     @Test
@@ -477,7 +485,7 @@ class TaskServiceTest {
         task.setTimerStatus(TaskTimerStatus.RUNNING);
         task.setTimerStartedAt(java.time.LocalDateTime.now().minusSeconds(30));
         task.setTimerSessionStartedAt(task.getTimerStartedAt());
-        when(repository.findById(24L)).thenReturn(Optional.of(task));
+        when(repository.findByIdForUpdate(24L)).thenReturn(Optional.of(task));
         when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.delete(24L);

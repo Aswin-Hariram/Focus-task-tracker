@@ -55,7 +55,7 @@
         </span>
         <div class="starred-select-pill">
           <label class="visually-hidden" for="starredCategoryFilter">Category</label>
-          <select id="starredCategoryFilter" class="form-select form-select-sm starred-select" aria-label="Filter by category">
+          <select data-category-search id="starredCategoryFilter" class="form-select form-select-sm starred-select" aria-label="Filter by category">
             <option value="">Category</option>
             <option th:each="cat : ${categories}" th:value="${cat.id}" th:text="${cat.name}" th:selected="${selectedCategory == cat.id}">Category</option>
           </select>

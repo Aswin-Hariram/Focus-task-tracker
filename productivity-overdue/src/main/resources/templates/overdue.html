@@ -102,7 +102,7 @@
       <!-- Left side dropdown filters -->
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <div class="custom-select-wrapper">
-          <select class="form-select form-select-sm custom-select-pill" id="filterCategory" aria-label="Filter by category">
+          <select data-category-search class="form-select form-select-sm custom-select-pill" id="filterCategory" aria-label="Filter by category">
             <option value="">All categories</option>
             <option th:each="cat : ${categories}" th:value="${cat.name}" th:text="${cat.name}" th:selected="${cat.id == selectedCategory}">Category</option>
           </select>
@@ -337,6 +337,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/overdue.js(v='1.2.4')}"></script>
+<script th:src="@{/js/overdue.js(v='1.2.6')}"></script>
 </body>
 </html>

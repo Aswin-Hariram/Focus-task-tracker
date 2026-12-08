@@ -1,8 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
-<div class="table-responsive" th:fragment="taskTable(tasks, redirectUrl, selectedDate, tableKey, minimumRows)"
-     th:classappend="${minimumRows > tasks.size()} ? 'tasks-padded-table'">
+<div class="table-responsive" th:fragment="taskTable(tasks, redirectUrl, selectedDate, tableKey)">
   <table class="table data-table align-middle mb-0" role="table" th:attr="data-resizable-columns=${tableKey}">
     <thead role="rowgroup">
     <tr role="row">
@@ -95,12 +94,6 @@
         </div>
       </td>
     </tr>
-    <th:block th:if="${minimumRows > tasks.size()}">
-      <tr class="task-placeholder-row" aria-hidden="true"
-          th:each="row : ${#numbers.sequence(tasks.size() + 1, minimumRows)}">
-        <td colspan="8"></td>
-      </tr>
-    </th:block>
     </tbody>
   </table>
 </div>

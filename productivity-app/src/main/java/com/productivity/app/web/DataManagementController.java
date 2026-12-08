@@ -41,9 +41,13 @@ public class DataManagementController {
     }
 
     @PostMapping("/restore")
-    public String restore(@RequestParam("backup") MultipartFile backup, RedirectAttributes redirect) {
+    public String restore(@RequestParam("backup") MultipartFile backup, @RequestParam(required = false) String folder, jakarta.servlet.http.HttpServletRequest request, RedirectAttributes redirect) {
         try {
-            BackupService.RestoreResult result = backups.restore(backup);
+            if (folder != null) FocusStorageController.requireLocal(request);
+            if (folder != null && folder.isBlank()) throw new IllegalArgumentException("Choose a restore folder.");
+            BackupService.RestoreResult result = folder == null ? backups.restore(backup)
+                    : backups.restore(backup, java.nio.file.Path.of(folder.strip()));
+            request.setAttribute("fullAccountRestored", result.fullAccount());
             redirect.addFlashAttribute("success", "Backup restored: " + result.tasks() + " tasks, "
                     + result.progressUpdates() + " progress updates, and " + result.attachments() + " attachments");
         } catch (IOException | IllegalArgumentException | IllegalStateException ex) {

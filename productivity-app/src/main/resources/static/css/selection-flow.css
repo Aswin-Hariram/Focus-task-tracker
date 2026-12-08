@@ -1,0 +1,5 @@
+/* Anchor the moving highlight to the newly selected tab. */
+:is(.workspace-status-tabs, .analytics-tabs, .history-segments, .history-panel-tabs,
+    .category-view-toggle, .starred-view-toggle, .starred-pills-row) :is(a, button) {
+  position: relative;
+}

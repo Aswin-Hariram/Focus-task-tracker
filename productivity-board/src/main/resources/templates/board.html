@@ -136,7 +136,7 @@
       <form method="get" th:action="@{/board}" class="category-filter-form">
         <input type="hidden" name="date" th:value="${selectedDate}">
         <div class="category-select-wrapper">
-          <select class="form-select category-select" name="category" aria-label="Filter by category" onchange="this.form.submit()">
+          <select data-category-search class="form-select category-select" name="category" aria-label="Filter by category" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
             <option value="">All categories</option>
             <option th:each="item : ${categories}" th:value="${item.id}" th:selected="${item.id == selectedCategory}" th:text="${item.name}">Category</option>
           </select>
@@ -212,7 +212,7 @@
                   <span th:text="${task.category.name}">Category</span>
                 </span>
                 <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${#strings.capitalize(#strings.toLowerCase(task.priority))}">Priority</span>
-                <span th:if="${selectedDate.equals(today) and task.plannedDate != null and task.plannedDate.isBefore(today)}"
+                <span th:if="${task.plannedDate != null and task.plannedDate.isBefore(selectedDate)}"
                       class="rolled-over-pill"
                       th:title="'Originally planned for ' + ${#temporals.format(task.plannedDate, 'd MMM')}">Rolled over</span>
               </div>
@@ -377,6 +377,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.25')}"></script>
+<script th:src="@{/js/board.js(v='1.0.26')}"></script>
 </body>
 </html>

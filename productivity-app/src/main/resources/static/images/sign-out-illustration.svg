@@ -1,0 +1,244 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="360"
+     height="280"
+     viewBox="0 0 360 280">
+
+  <defs>
+    <!-- Circular background -->
+    <linearGradient id="halo"
+                    x1="0%" y1="0%"
+                    x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#BCD4FC"/>
+      <stop offset="100%" stop-color="#EAF2FF"
+            stop-opacity="0.2"/>
+    </linearGradient>
+
+    <!-- Laptop frame -->
+    <linearGradient id="frame"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8CB7FA"/>
+      <stop offset="50%" stop-color="#427DE0"/>
+      <stop offset="100%" stop-color="#2455B6"/>
+    </linearGradient>
+
+    <!-- Laptop screen -->
+    <linearGradient id="screen"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EDF5FF"/>
+      <stop offset="100%" stop-color="#A6C8FF"/>
+    </linearGradient>
+
+    <!-- Decorative leaves -->
+    <linearGradient id="leaf"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C0DAFF"/>
+      <stop offset="100%" stop-color="#649AF0"/>
+    </linearGradient>
+
+    <!-- Laptop base -->
+    <linearGradient id="base"
+                    x1="0%" y1="0%"
+                    x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EDF5FF"/>
+      <stop offset="100%" stop-color="#8EB8F5"/>
+    </linearGradient>
+
+    <!-- Sign-out badge -->
+    <linearGradient id="badge"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D5E7FF"/>
+    </linearGradient>
+
+    <!-- Soft ground shadow -->
+    <filter id="groundShadow"
+            x="-50%" y="-150%"
+            width="200%" height="400%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+
+    <!-- Object shadow -->
+    <filter id="objectShadow"
+            x="-40%" y="-40%"
+            width="180%" height="180%">
+      <feDropShadow dx="0" dy="5"
+                    stdDeviation="5"
+                    flood-color="#3975D8"
+                    flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <!-- Circular backdrop -->
+  <circle cx="180" cy="130" r="118"
+          fill="url(#halo)"/>
+
+  <!-- Ground shadow -->
+  <ellipse cx="181" cy="241"
+           rx="139" ry="12"
+           fill="#729FE5"
+           opacity="0.22"
+           filter="url(#groundShadow)"/>
+
+  <!-- Decorative leaves -->
+  <g fill="url(#leaf)">
+
+    <!-- Left leaves -->
+    <path d="M99 219
+             C54 189 26 143 46 132
+             C65 119 103 165 99 219Z"/>
+
+    <path d="M95 225
+             C55 220 15 184 32 174
+             C51 163 84 190 95 225Z"/>
+
+    <!-- Right leaves -->
+    <path d="M264 225
+             C266 175 297 131 313 148
+             C329 165 287 210 264 225Z"/>
+
+    <path d="M269 229
+             C290 185 332 175 337 191
+             C342 209 297 227 269 229Z"/>
+
+  </g>
+
+  <!-- Leaf veins -->
+  <g fill="none"
+     stroke="#6E9FE8"
+     stroke-width="1.5"
+     stroke-linecap="round">
+
+    <path d="M99 219 Q76 164 48 138"/>
+    <path d="M95 225 Q68 195 36 179"/>
+    <path d="M264 225 Q285 176 310 153"/>
+    <path d="M269 229 Q303 202 330 193"/>
+
+  </g>
+
+  <!-- Soft cloud-like ground -->
+  <path d="M19 239
+           Q41 213 66 226
+           Q90 196 122 226
+           Q161 205 192 229
+           Q224 207 254 228
+           Q286 205 311 225
+           Q338 222 351 247
+           H19Z"
+        fill="#DDEAFF"/>
+
+  <!-- Laptop -->
+  <g transform="translate(95 89) skewX(-6)"
+     filter="url(#objectShadow)">
+
+    <!-- Rear frame -->
+    <rect x="4" y="2"
+          width="180" height="132"
+          rx="13"
+          fill="#2459BD"/>
+
+    <!-- Front frame -->
+    <rect width="180" height="132"
+          rx="13"
+          fill="url(#frame)"/>
+
+    <!-- Display -->
+    <rect x="9" y="10"
+          width="162" height="111"
+          rx="4"
+          fill="url(#screen)"/>
+
+    <!-- Webcam -->
+    <circle cx="90" cy="5"
+            r="1.5"
+            fill="#D6E8FF"/>
+
+    <!-- Focus logo recreation -->
+    <g transform="translate(61 35)">
+
+      <rect width="58" height="58"
+            rx="13"
+            fill="#477FDC"/>
+
+      <!-- Upper-left shape -->
+      <path d="M10 24
+               V14 Q10 9 15 9
+               H25 V17 H18 V24Z"
+            fill="#D2E7FF"/>
+
+      <!-- Lower-right shape -->
+      <path d="M48 34
+               V44 Q48 49 43 49
+               H33 V41 H40 V34Z"
+            fill="#65E1D8"/>
+
+      <!-- Center diamond -->
+      <rect x="21" y="21"
+            width="17" height="17"
+            rx="2"
+            transform="rotate(45 29.5 29.5)"
+            fill="#FFE0A3"/>
+
+    </g>
+  </g>
+
+  <!-- Laptop bottom edge -->
+  <path d="M88 221
+           H265 L302 234
+           Q305 243 289 244
+           H54 Q43 244 45 235Z"
+        fill="url(#base)"/>
+
+  <!-- Laptop keyboard surface -->
+  <path d="M88 221
+           H265 L302 234
+           H45Z"
+        fill="#E2EEFF"/>
+
+  <!-- Trackpad -->
+  <path d="M143 226
+           H206 L214 231
+           H134Z"
+        fill="#ABC9F4"/>
+
+  <!-- Floating sign-out badge -->
+  <g transform="translate(225 174)
+                rotate(4 37 37)"
+     filter="url(#objectShadow)">
+
+    <!-- Badge depth -->
+    <rect x="2" y="4"
+          width="76" height="76"
+          rx="17"
+          fill="#9DBEF2"
+          opacity="0.4"/>
+
+    <!-- Badge surface -->
+    <rect width="76" height="76"
+          rx="17"
+          fill="url(#badge)"
+          stroke="#EDF5FF"/>
+
+    <!-- Sign-out icon -->
+    <g fill="none"
+       stroke="#125AD9"
+       stroke-width="4"
+       stroke-linecap="round"
+       stroke-linejoin="round">
+
+      <!-- Door outline -->
+      <path d="M34 22 H22
+               Q18 22 18 26
+               V50 Q18 54 22 54
+               H34"/>
+
+      <!-- Exit arrow -->
+      <path d="M31 38 H57"/>
+      <path d="M46 27 L57 38 L46 49"/>
+
+    </g>
+  </g>
+</svg>

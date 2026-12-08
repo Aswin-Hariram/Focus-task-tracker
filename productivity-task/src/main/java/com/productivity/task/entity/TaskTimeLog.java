@@ -22,6 +22,12 @@ public class TaskTimeLog extends AuditableEntity {
     @JoinColumn(name = "task_id", nullable = false)
     private Task task;
 
+    @Column(name = "progress_update_id")
+    private Long progressUpdateId;
+
+    public Long getProgressUpdateId() { return progressUpdateId; }
+    public void setProgressUpdateId(Long id) { this.progressUpdateId = id; }
+
     @NotNull
     @Column(name = "started_at", nullable = false)
     private LocalDateTime startedAt;
@@ -80,7 +86,7 @@ public class TaskTimeLog extends AuditableEntity {
     }
 
     public void setDailySeconds(Map<LocalDate, Long> totals) {
-        dailySeconds = Map.copyOf(totals);
+        dailySeconds = totals == null ? null : Map.copyOf(totals);
     }
 
     public long secondsOn(LocalDate day) {

@@ -7,7 +7,6 @@
   <workingdirectory>%BASE%\..\..\productivity-app</workingdirectory>
   <env name="APP_STORAGE_ROOT" value="%BASE%\..\..\productivity-app\storage"/>
   <env name="APP_POSTGRES_DATA_DIR" value="%BASE%\..\..\productivity-app\postgres-data"/>
-  <env name="APP_STORAGE_DEFAULT_LOCATION" value="%BASE%\..\..\productivity-app\storage"/>
   <startmode>Automatic</startmode>
   <delayedAutoStart/>
   <serviceaccount><domain>NT AUTHORITY</domain><user>LocalService</user></serviceaccount>

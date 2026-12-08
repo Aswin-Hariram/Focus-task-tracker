@@ -3,38 +3,155 @@ package com.productivity.app.web;
 import com.productivity.app.security.JwtService;
 import com.productivity.app.security.WorkspaceAccess;
 import com.productivity.app.service.Accounts;
+import com.productivity.app.service.BackupService;
+import com.productivity.app.service.FocusStorage;
+import com.productivity.core.security.Workspace;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @Controller
 public class AuthController {
     private final Accounts accounts;
     private final JwtService jwtService;
+    private final BackupService backups;
+    private final FocusStorage storage;
 
     public AuthController(Accounts accounts, JwtService jwtService) {
+        this(accounts, jwtService, null, null);
+    }
+
+    @Autowired
+    public AuthController(Accounts accounts, JwtService jwtService,
+                          @Autowired(required = false) BackupService backups,
+                          @Autowired(required = false) FocusStorage storage) {
         this.accounts = accounts;
         this.jwtService = jwtService;
+        this.backups = backups;
+        this.storage = storage;
     }
 
     @GetMapping("/login")
     public String login(Model model) {
         model.addAttribute("register", false);
+        model.addAttribute("restoreAccount", false);
         return "auth";
     }
 
     @GetMapping("/register")
     public String register(Model model) {
         model.addAttribute("register", true);
+        model.addAttribute("restoreAccount", false);
         return "auth";
+    }
+
+    @GetMapping("/restore-account")
+    public String restoreAccount(HttpServletRequest request, Model model) {
+        model.addAttribute("register", false);
+        model.addAttribute("restoreAccount", true);
+        boolean local = FocusStorageController.isLocal(request);
+        model.addAttribute("localStorageAccess", local);
+        model.addAttribute("nativeFolderPicker", local && FocusStorageController.supportsFolderPicker());
+        model.addAttribute("folderPathExample", System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+                ? "Full path (e.g. C:\\Users\\name\\Documents)" : "Full path to an existing folder");
+        if (local && !model.containsAttribute("folder")) {
+            String defaultFolder = "";
+            if (storage != null) {
+                try {
+                    Path loc = storage.location();
+                    if (loc != null) defaultFolder = loc.toString();
+                } catch (IOException ignored) {
+                    // Leave empty for user entry.
+                }
+            }
+            model.addAttribute("folder", defaultFolder);
+        }
+        return "auth";
+    }
+
+    @PostMapping("/restore-account/browse")
+    @ResponseBody
+    public Map<String, String> browseRestoreFolder(HttpServletRequest request) throws IOException, InterruptedException {
+        FocusStorageController.requireLocal(request);
+        if (!FocusStorageController.supportsFolderPicker()) {
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        }
+        return Map.of("folder", FocusStorageController.browseLocalFolder());
+    }
+
+    @PostMapping("/restore-account/users")
+    @ResponseBody
+    public org.springframework.http.ResponseEntity<?> backupUsers(@RequestParam("backup") MultipartFile backup) {
+        try {
+            return org.springframework.http.ResponseEntity.ok(backups.inspectBackupUsers(backup));
+        } catch (IOException | IllegalArgumentException ex) {
+            return org.springframework.http.ResponseEntity.badRequest().body(Map.of("error", "Could not read accounts from this Focus backup."));
+        }
+    }
+
+    @PostMapping("/restore-account")
+    public String restoreFromBackup(@RequestParam("backup") MultipartFile backup,
+                                    @RequestParam String email,
+                                    @RequestParam(required = false) String password,
+                                    @RequestParam(required = false) String fullName,
+                                    @RequestParam(required = false) String folder,
+                                    HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    Model model) {
+        model.addAttribute("email", email);
+        model.addAttribute("fullName", fullName);
+        if (folder != null) model.addAttribute("folder", folder);
+        try {
+            if (backups == null) {
+                throw new IllegalStateException("Backup restore is unavailable.");
+            }
+            if (folder != null) FocusStorageController.requireLocal(request);
+            if (folder != null && folder.isBlank()) throw new IllegalArgumentException("Choose a restore folder.");
+            Path destination = folder == null ? null : Path.of(folder.strip());
+
+            boolean remoteWithoutPassword = !FocusStorageController.isLocal(request)
+                    && (password == null || password.isBlank())
+                    && !backups.inspectBackupUsers(backup).isEmpty();
+            BackupService.ProvisionedAccount provisioned = backups.prepareAccountForRestore(
+                    backup, email, password, fullName, destination);
+            UUID previous = Workspace.current();
+            Workspace.enter(provisioned.id());
+            try {
+                if (destination == null) backups.restore(backup);
+                else backups.restore(backup, destination);
+            } catch (Exception ex) {
+                Workspace.leave();
+                accounts.delete(provisioned.id());
+                throw ex;
+            } finally {
+                if (previous != null) Workspace.enter(previous);
+                else Workspace.leave();
+            }
+            if (remoteWithoutPassword) {
+                accounts.prepare(provisioned.id());
+                return "redirect:/login";
+            }
+            return startSession(provisioned.id(), provisioned.fullName(), request, response);
+        } catch (IOException | IllegalArgumentException | IllegalStateException | DuplicateKeyException ex) {
+            model.addAttribute("authError", ex.getMessage());
+            return restoreAccount(request, model);
+        }
     }
 
     @PostMapping("/register")

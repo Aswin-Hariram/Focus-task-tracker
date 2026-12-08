@@ -78,7 +78,9 @@ public class AnalyticsService {
         var planned = new HashMap<LocalDate, List<Task>>();
         var completionDays = new HashMap<LocalDate, Long>();
         for (Task task : all) {
-            planned.computeIfAbsent(task.getPlannedDate(), date -> new ArrayList<>()).add(task);
+            if (task.getPlannedDate() != null) {
+                planned.computeIfAbsent(task.getPlannedDate(), date -> new ArrayList<>()).add(task);
+            }
             if (task.getStatus() == TaskStatus.COMPLETED && task.getCompletedAt() != null) {
                 LocalDate completedOn = task.getCompletedAt().toLocalDate();
                 if (!completedOn.isAfter(today)) {
@@ -160,7 +162,7 @@ public class AnalyticsService {
     }
 
     private static boolean inRange(LocalDate date, LocalDate from, LocalDate to) {
-        return !date.isBefore(from) && !date.isAfter(to);
+        return date != null && !date.isBefore(from) && !date.isAfter(to);
     }
 
     private static long completedCount(List<Task> tasks) {

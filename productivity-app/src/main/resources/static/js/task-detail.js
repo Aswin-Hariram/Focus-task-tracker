@@ -2,15 +2,50 @@
   const notes = document.getElementById('taskNotes');
   if (notes) {
     const status = document.getElementById('taskNotesSaveStatus');
-    const csrf = document.getElementById('taskNotesCsrf').value;
+    const getNotesCsrf = () => document.getElementById('taskNotesCsrf')?.value
+      || document.querySelector('meta[name="_csrf"]')?.content || '';
+    const csrf = getNotesCsrf();
     const count = document.getElementById('taskNotesCount');
     const refreshCount = () => { count.textContent = `${notes.value.length} / ${notes.maxLength}`; };
+    const resizeNotes = () => {
+      if (notes.getClientRects().length === 0) return;
+      const scrollX = window.scrollX;
+      const scrollY = window.scrollY;
+      const style = window.getComputedStyle(notes);
+      const borderHeight = style.boxSizing === 'border-box'
+        ? (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
+        : 0;
+      notes.style.height = 'auto';
+      if (notes.scrollHeight > 0) {
+        notes.style.height = `${notes.scrollHeight + borderHeight}px`;
+      }
+      if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
+        window.scrollTo(scrollX, scrollY);
+      }
+    };
     const showSaveStatus = (message, failed = false) => {
       status.textContent = message;
       status.classList.toggle('text-danger', failed);
     };
+    notes.rows = 1;
     refreshCount();
-    window.addEventListener('pageshow', refreshCount);
+    resizeNotes();
+    window.addEventListener('pageshow', () => {
+      refreshCount();
+      resizeNotes();
+    });
+    document.fonts?.ready?.then(resizeNotes);
+    if (typeof ResizeObserver === 'function') {
+      let lastWidth = notes.clientWidth;
+      new ResizeObserver(() => {
+        if (notes.clientWidth !== lastWidth) {
+          lastWidth = notes.clientWidth;
+          resizeNotes();
+        }
+      }).observe(notes);
+    } else {
+      window.addEventListener('resize', resizeNotes);
+    }
     let savedNotes = notes.value;
     let saveTimer;
     let saving = false;
@@ -24,9 +59,11 @@
       saving = true;
       showSaveStatus('Saving…');
       try {
+        const token = getNotesCsrf() || csrf;
         const response = await fetch(notes.dataset.saveUrl, {
           method: 'POST',
-          body: new URLSearchParams({ description, _csrf: csrf }),
+          headers: token ? { 'X-CSRF-TOKEN': token } : {},
+          body: new URLSearchParams({ description, _csrf: token }),
           keepalive: true
         });
         if (response.status !== 204 || response.redirected) throw new Error('Notes were not saved');
@@ -49,6 +86,7 @@
 
     notes.addEventListener('input', (event) => {
       refreshCount();
+      resizeNotes();
       if (!event.isComposing) scheduleSave();
     });
     notes.addEventListener('compositionend', scheduleSave);
@@ -286,10 +324,44 @@
       return await res.json();
     };
 
+    const postTimerAction = async (form) => {
+      const formData = new FormData(form);
+      const cookieMatch = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+      const csrf = form.querySelector('input[name="_csrf"]')?.value
+        || document.querySelector('meta[name="_csrf"]')?.content
+        || (cookieMatch ? decodeURIComponent(cookieMatch[1]) : '');
+      const res = await fetch(form.action, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': csrf || ''
+        },
+        body: formData
+      });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        const error = new Error(payload?.error || 'Timer request failed. Please try again.');
+        error.status = res.status;
+        throw error;
+      }
+      return await res.json();
+    };
+
+    const setTimerButtonsDisabled = (disabled) => {
+      [formStart, formPause, formStop].forEach((form) => {
+        const btn = form?.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = disabled;
+      });
+    };
+
     formStart?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = formStart.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       try {
         if (timerStatus === 'STOPPED' && !(await window.captureTimerNote(formStart, true))) return;
+        setTimerButtonsDisabled(true);
         const data = await postTimerAction(formStart);
         timerStarted = data.timerStartedAtMillis ?? Date.now();
         timerAccumulated = data.timerAccumulatedSeconds || 0;
@@ -301,18 +373,34 @@
         if (window.showToast) window.showToast('Timer started', 'success');
         if (window.syncGlobalTimer) window.syncGlobalTimer();
       } catch (err) {
-        window.showToast?.(err.message, 'error');
+        if (err?.status !== 429) window.showToast?.(err.message, 'error');
+      } finally {
+        setTimerButtonsDisabled(false);
       }
     });
 
     formStop?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = formStop.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       if (!(await window.captureTimerNote(formStop, false))) return;
-      formStop.submit();
+      setTimerButtonsDisabled(true);
+      try {
+        const data = await postTimerAction(formStop);
+        window.showToast?.(`Timer stopped. Total time: ${data.formattedTotalTime}`, 'success');
+        window.syncGlobalTimer?.();
+        window.location.reload();
+      } catch (err) {
+        setTimerButtonsDisabled(false);
+        if (err?.status !== 429) window.showToast?.(err.message || 'Could not stop timer. Please try again.', 'error');
+      }
     });
 
     formPause?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = formPause.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
+      setTimerButtonsDisabled(true);
       try {
         const data = await postTimerAction(formPause);
         timerStarted = null;
@@ -323,7 +411,9 @@
         if (window.syncGlobalTimer) window.syncGlobalTimer();
       } catch (err) {
         console.error('Error pausing timer:', err);
-        formPause.submit();
+        if (err?.status !== 429) window.showToast?.('Could not confirm the pause. Refresh to check the timer.', 'error');
+      } finally {
+        setTimerButtonsDisabled(false);
       }
     });
   }

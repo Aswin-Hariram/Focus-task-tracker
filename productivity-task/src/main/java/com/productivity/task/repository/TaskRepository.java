@@ -17,15 +17,18 @@ import org.springframework.data.repository.query.Param;
 
 public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findByPlannedDateAndArchivedFalseOrderByPriorityDescCreatedAtAsc(LocalDate date);
+    List<Task> findByPlannedDateLessThanEqualAndArchivedFalseOrderByBoardPositionAscIdAsc(LocalDate end);
     List<Task> findByPlannedDateBetweenAndArchivedFalse(LocalDate start, LocalDate end);
     List<Task> findByStatusAndArchivedFalseOrderByCompletedAtDesc(TaskStatus status);
     List<Task> findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(LocalDate date, java.util.Collection<TaskStatus> statuses);
     List<Task> findByDeadlineBeforeAndStatusNotAndArchivedFalseOrderByDeadlineAsc(LocalDate date, TaskStatus status);
     List<Task> findByStarredTrueAndArchivedFalseOrderByStarredAtDescCreatedAtDesc();
     List<Task> findByTimerStatus(TaskTimerStatus timerStatus);
+    List<Task> findByTimerStatusAndArchivedFalse(TaskTimerStatus timerStatus);
     @Query("""
             select task from Task task
-            where task.timerStatus <> :stopped
+            where task.archived = false
+              and task.timerStatus <> :stopped
               and (:category is null or task.category.id = :category)
               and (:query = '' or lower(task.name) like lower(concat('%', :query, '%'))
                    or lower(coalesce(task.description, '')) like lower(concat('%', :query, '%')))
@@ -51,7 +54,9 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     @Query("select distinct t.plannedDate from Task t where t.archived = false and t.plannedDate between :start and :end")
     List<LocalDate> findActivePlannedDates(@Param("start") LocalDate start, @Param("end") LocalDate end);
 
+    @Query("select count(t) from Task t where t.archived = false and t.completedAt >= :start and t.completedAt < :end")
     long countByCompletedAtBetween(LocalDateTime start, LocalDateTime end);
+    @Query("select count(t) from Task t where t.archived = false and t.createdAt >= :start and t.createdAt < :end")
     long countByCreatedAtBetweenAndArchivedFalse(LocalDateTime start, LocalDateTime end);
 
     @Query("select t from Task t where t.archived = false and " +

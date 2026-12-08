@@ -3,31 +3,35 @@
 <head th:fragment="head(title)">
   <script defer th:src="@{/js/maintenance-watch.js}" th:data-notice="@{/maintenance.html}"></script>
   <meta charset="UTF-8">
-  <script>
-    (function() {
-      try {
-        document.documentElement.classList.toggle('sidebar-collapsed', localStorage.getItem('focus-sidebar-collapsed') === 'true');
-        const saved = localStorage.getItem('focus-theme');
-        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        const theme = saved === 'dark' || (!saved && prefersDark) ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-theme', theme);
-        document.documentElement.setAttribute('data-bs-theme', theme);
-      } catch (e) {}
-    })();
-  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="workspace" th:content="${workspaceId}">
+  <meta name="workspace-theme" th:if="${workspaceTheme != null}" th:content="${workspaceTheme}">
+  <meta name="workspace-sidebar" th:if="${workspaceSidebarCollapsed != null}" th:content="${workspaceSidebarCollapsed}">
+  <meta name="workspace-ui-prefs" th:if="${workspaceUiPrefs != null}" th:content="${workspaceUiPrefs}">
+  <meta name="workspace-upload-limit" th:if="${workspaceMaxUploadBytes != null}" th:content="${workspaceMaxUploadBytes}">
   <meta name="_csrf" th:content="${_csrf}">
   <meta name="_csrf_header" content="X-CSRF-TOKEN">
+  <script>
+    (function() {
+      try {
+        var meta = document.querySelector('meta[name="workspace-sidebar"]');
+        var collapsed = meta ? meta.content === 'true' : localStorage.getItem('focus-sidebar-collapsed') === 'true';
+        if (meta) localStorage.setItem('focus-sidebar-collapsed', String(collapsed));
+        document.documentElement.classList.toggle('sidebar-collapsed', collapsed);
+      } catch (e) {}
+    })();
+  </script>
+  <script th:src="@{/js/focus-theme.js(v=3)}"></script>
   <title th:text="${(title != null ? title : 'Page not found') + ' · Focus'}">Focus</title>
   <link rel="icon" type="image/svg+xml" th:href="@{/images/focus-logo.svg}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
-  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.68')}">
-  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.4')}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.69')}">
+  <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
+  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.9')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.24')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.12')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.8')}">
@@ -36,14 +40,18 @@
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.7')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.14')}">
   <link th:if="${currentPath == '/instructions'}" rel="stylesheet" th:href="@{/css/instructions.css}">
-  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.1')}">
+  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.9')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='15')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='2')}">
-  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.24')}">
+  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.25')}">
   <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.14')}">
-  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.46')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.47')}">
 </head>
 <body>
+<button th:fragment="themeToggle" class="icon-button theme-toggle-btn" type="button" data-theme-toggle aria-label="Switch theme" title="Switch theme">
+  <svg class="theme-icon-light" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+  <svg class="theme-icon-dark" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+</button>
 <aside th:fragment="sidebar" class="app-sidebar" id="appSidebar" aria-label="Primary navigation">
   <div class="brand"><img class="brand-mark" th:src="@{/images/focus-logo.svg}" width="38" height="38" alt=""><span>Focus</span></div>
   <button class="icon-button sidebar-mobile-close" type="button" data-sidebar-close aria-label="Close sidebar">
@@ -72,7 +80,7 @@
 </aside>
 <header th:fragment="topbar" class="app-topbar">
   <button class="icon-button sidebar-toggle" type="button" data-sidebar-toggle aria-controls="appSidebar" aria-expanded="false" aria-label="Open sidebar"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#menu}"/></svg></button>
-  <div class="topbar-date"><span th:text="${#temporals.format(today != null ? today : T(java.time.LocalDate).now(), 'EEEE')}">Monday</span><strong th:text="${#temporals.format(today != null ? today : T(java.time.LocalDate).now(), 'd MMMM yyyy')}">1 January 2026</strong></div>
+  <div class="topbar-date" th:with="displayDate=${today ?: T(java.time.LocalDate).now()}"><span th:text="${#temporals.format(displayDate, 'EEEE')}">Monday</span><strong th:text="${#temporals.format(displayDate, 'd MMMM yyyy')}">1 January 2026</strong></div>
   <form class="topbar-search" th:action="@{/tasks}" th:data-suggestions-url="@{/tasks/search-preview}" method="get" role="search" aria-label="Workspace">
     <svg class="search-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
     <input type="search" name="query" th:value="${currentPath == '/tasks' ? query : null}" class="search-input"
@@ -162,10 +170,7 @@
         </ul>
       </div>
     </div>
-    <button class="icon-button theme-toggle-btn" type="button" data-theme-toggle aria-label="Toggle dark theme" title="Toggle dark / light theme">
-      <svg class="theme-icon-light"><use th:href="@{/images/icons.svg#sun}"/></svg>
-      <svg class="theme-icon-dark"><use th:href="@{/images/icons.svg#moon}"/></svg>
-    </button>
+    <button th:replace="~{fragments/layout :: themeToggle}"></button>
     <a class="btn btn-primary btn-sm topbar-create-task" th:href="@{/tasks/new}" aria-label="New task"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg><span>New task</span></a>
   </div>
 </header>
@@ -647,8 +652,10 @@
   </div>
 
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
-  <script th:src="@{/js/app.js(v='1.0.80')}"></script>
-  <script th:src="@{/js/datepicker.js(v='1.0.4')}"></script>
+  <script th:src="@{/js/selection-flow.js(v=3)}"></script>
+  <script th:src="@{/js/app.js(v='1.0.86')}"></script>
+  <script th:src="@{/js/category-search.js(v='2')}"></script>
+  <script th:src="@{/js/datepicker.js(v='1.0.10')}"></script>
 </th:block>
 
   <div th:fragment="progressStatusChoices(statusId, currentStatus)" class="mb-3">
@@ -684,7 +691,7 @@
             th:if="${inputId != 'attachmentFile'}" hidden>
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg>
       <span>Drag and drop files here, or <strong>click to browse</strong></span>
-      <small>PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types</small>
+      <small th:text="${workspaceMaxUploadBytes != null and workspaceMaxUploadBytes > 0 ? 'Max ' + workspaceMaxUploadLabel + ' per file · PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types' : 'PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types'}">PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types</small>
     </button>
     <ul class="supporting-files-list" aria-label="Selected files" aria-live="polite" hidden></ul>
     <template>

@@ -15,6 +15,30 @@ import static org.mockito.Mockito.mock;
 
 class FocusStorageTest {
     @Test
+    void upgradesExistingAccountLocationAndPreservesSubsequentChoice(@TempDir Path directory) throws Exception {
+        var account = java.util.UUID.randomUUID();
+        var documents = directory.resolve("Documents");
+        var storage = new FocusStorage(directory.toString(), documents.toString(), mock(TaskRepository.class),
+                mock(ProgressUpdateRepository.class), mock(TaskActivityRepository.class),
+                mock(AttachmentService.class), mock(ReferenceLinkRepository.class));
+        com.productivity.core.security.Workspace.enter(account);
+        try {
+            Path state = directory.resolve("workspaces").resolve(account.toString()).resolve("focus-location");
+            Path legacy = Files.createDirectories(state.resolve("files"));
+            Files.writeString(state.resolve("location.txt"), legacy.toRealPath().toString());
+            storage.syncAll();
+            assertThat(storage.location()).isEqualTo(documents.toRealPath());
+            assertThat(documents.resolve("focus/Users/User [" + account + "]")).isDirectory();
+            Path custom = Files.createDirectory(directory.resolve("Custom"));
+            storage.select(custom);
+            storage.syncAll();
+            assertThat(storage.location()).isEqualTo(custom.toRealPath());
+        } finally {
+            com.productivity.core.security.Workspace.leave();
+        }
+    }
+
+    @Test
     void createsDefaultFolderOnFirstSyncAndRemembersCustomSelection(@TempDir Path directory) throws Exception {
         Path documents = directory.resolve("Documents");
         Path state = directory.resolve("storage");
@@ -103,5 +127,49 @@ class FocusStorageTest {
         Path timelineFile = updateFolder.resolve("timeline.txt");
         assertThat(timelineFile).isRegularFile();
         assertThat(Files.readString(timelineFile)).contains("Task created", "Task completed");
+    }
+
+    @Test
+    void changingLocationMovesExistingFilesAndResetToDefaultRestoresOriginal(@TempDir Path directory) throws Exception {
+        var account = java.util.UUID.randomUUID();
+        Path defaultDocs = Files.createDirectory(directory.resolve("Documents"));
+        Path newLocation = Files.createDirectory(directory.resolve("NewDrive"));
+        Path state = directory.resolve("storage");
+        var storage = new FocusStorage(state.toString(), defaultDocs.toString(), mock(TaskRepository.class),
+                mock(ProgressUpdateRepository.class), mock(TaskActivityRepository.class),
+                mock(AttachmentService.class), mock(ReferenceLinkRepository.class));
+        com.productivity.core.security.Workspace.enter(account);
+        try {
+            storage.syncAll();
+            Path oldRoot = storage.workspaceFolder(storage.location());
+            Path exportFile = oldRoot.resolve("Exports/Tasks/report.csv");
+            Files.writeString(exportFile, "id,name\n1,Sample");
+            Path trashFile = oldRoot.resolve("Trash/deleted-note.txt");
+            Files.writeString(trashFile, "trashed content");
+
+            // Resolve full workspace folder path (as edited in UI) back to its base location
+            Path fullTarget = newLocation.resolve(storage.workspaceFolderSuffix());
+            Path resolved = storage.resolveBaseLocation(fullTarget);
+            assertThat(resolved).isEqualTo(newLocation);
+
+            storage.select(resolved);
+            assertThat(storage.location()).isEqualTo(newLocation.toRealPath());
+
+            Path newRoot = storage.workspaceFolder(storage.location());
+            assertThat(newRoot.resolve("Exports/Tasks/report.csv")).isRegularFile();
+            assertThat(Files.readString(newRoot.resolve("Exports/Tasks/report.csv"))).isEqualTo("id,name\n1,Sample");
+            assertThat(newRoot.resolve("Trash/deleted-note.txt")).isRegularFile();
+            assertThat(Files.exists(exportFile)).isFalse();
+            assertThat(Files.exists(trashFile)).isFalse();
+
+            // Reset to default moves files back to defaultDocs
+            storage.resetToDefault();
+            assertThat(storage.location()).isEqualTo(defaultDocs.toRealPath());
+            Path restoredRoot = storage.workspaceFolder(storage.location());
+            assertThat(restoredRoot.resolve("Exports/Tasks/report.csv")).isRegularFile();
+            assertThat(Files.exists(newRoot.resolve("Exports/Tasks/report.csv"))).isFalse();
+        } finally {
+            com.productivity.core.security.Workspace.leave();
+        }
     }
 }

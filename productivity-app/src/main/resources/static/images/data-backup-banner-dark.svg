@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="900"
+     height="120"
+     viewBox="0 0 900 120"
+     preserveAspectRatio="xMaxYMid slice">
+
+  <defs>
+    <!-- Background -->
+    <linearGradient id="backgroundDark" x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111C33"/>
+      <stop offset="100%" stop-color="#18294A"/>
+    </linearGradient>
+
+    <!-- Blue illustration gradient -->
+    <linearGradient id="blueDark" x1="0%" y1="0%"
+                    x2="40%" y2="100%">
+      <stop offset="0%" stop-color="#5B93E8"/>
+      <stop offset="100%" stop-color="#2F66C2"/>
+    </linearGradient>
+
+    <!-- Storage server gradient -->
+    <linearGradient id="serverDark" x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#264170"/>
+      <stop offset="100%" stop-color="#192D52"/>
+    </linearGradient>
+
+    <filter id="shadowDark" x="-40%" y="-40%"
+            width="180%" height="180%">
+      <feDropShadow dx="0" dy="4"
+                    stdDeviation="5"
+                    flood-color="#020617"
+                    flood-opacity="0.48"/>
+    </filter>
+
+    <clipPath id="bannerClip">
+      <rect width="900" height="120" rx="10"/>
+    </clipPath>
+
+    <!-- Reusable server component -->
+    <g id="serverUnitDark">
+
+      <!-- Side panel -->
+      <path d="M0 6 L20 -5 H105
+               Q113 -5 113 3
+               V23 L94 34 H0Z"
+            fill="#1D3866"/>
+
+      <!-- Top panel -->
+      <path d="M0 6 L20 -5 H105 L94 6Z"
+            fill="#32558F"/>
+
+      <!-- Front panel -->
+      <rect x="0" y="6"
+            width="94" height="28" rx="7"
+            fill="url(#serverDark)"
+            stroke="#60A5FA"
+            stroke-opacity="0.32"/>
+
+      <!-- Drive slot -->
+      <rect x="10" y="16"
+            width="44" height="7" rx="3.5"
+            fill="#3B6CB8"/>
+
+      <!-- Status indicators -->
+      <circle cx="69" cy="20" r="3.5"
+              fill="#60A5FA"/>
+
+      <circle cx="82" cy="20" r="3.5"
+              fill="#60A5FA"/>
+
+      <circle cx="68" cy="19" r="1.2"
+              fill="#DBEAFE"/>
+
+      <circle cx="81" cy="19" r="1.2"
+              fill="#DBEAFE"/>
+    </g>
+  </defs>
+
+  <g clip-path="url(#bannerClip)">
+
+    <!-- Main background -->
+    <rect width="900" height="120"
+          fill="url(#backgroundDark)"/>
+
+    <!-- Soft background waves -->
+    <path d="M410 120
+             Q500 76 570 102
+             T700 70
+             T900 54
+             V120Z"
+          fill="#172745"/>
+
+    <path d="M560 120
+             Q650 48 705 62
+             T810 91
+             T900 60
+             V120Z"
+          fill="#1E3359"
+          opacity="0.75"/>
+
+    <!-- Right-side illustration -->
+    <g transform="translate(720 5)">
+
+      <!-- Ground shadow -->
+      <ellipse cx="73" cy="108"
+               rx="85" ry="8"
+               fill="#020617"
+               opacity="0.45"/>
+
+      <!-- Stacked storage servers -->
+      <g filter="url(#shadowDark)">
+        <use href="#serverUnitDark" y="77"/>
+        <use href="#serverUnitDark" y="49"/>
+      </g>
+
+      <!-- Cloud back layer -->
+      <path d="M20 43
+               C-2 43 -2 17 19 15
+               C25 -7 57 -9 67 14
+               C94 7 108 44 81 44Z"
+            fill="#1D4A96"
+            transform="translate(5 -2)"/>
+
+      <!-- Cloud front layer -->
+      <path d="M20 43
+               C-2 43 -2 17 19 15
+               C25 -7 57 -9 67 14
+               C94 7 108 44 81 44Z"
+            fill="url(#blueDark)"
+            stroke="#93C5FD"
+            stroke-opacity="0.45"
+            stroke-width="0.8"/>
+
+      <!-- Upload arrow -->
+      <path d="M35 33 V15
+               M28 22 L35 15 L42 22"
+            fill="none"
+            stroke="#F8FAFC"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"/>
+
+      <!-- Download arrow -->
+      <path d="M53 17 V35
+               M46 28 L53 35 L60 28"
+            fill="none"
+            stroke="#F8FAFC"
+            stroke-width="5"
+            stroke-linecap="round"
+            stroke-linejoin="round"/>
+
+      <!-- Restore folder -->
+      <g transform="translate(-65 63)
+                    rotate(7 45 25)"
+         filter="url(#shadowDark)">
+
+        <!-- Folder back -->
+        <path d="M0 5
+                 Q0 0 7 0
+                 H29 L37 8 H82
+                 Q90 8 90 16
+                 V49 Q90 55 83 55
+                 H7 Q0 55 0 48Z"
+              fill="#1D4A96"/>
+
+        <!-- Folder front -->
+        <path d="M-8 13
+                 Q-8 7 0 7
+                 H24 L32 15 H74
+                 Q81 15 81 23
+                 V53 Q81 59 74 59
+                 H0 Q-8 59 -8 51Z"
+              fill="url(#blueDark)"
+              stroke="#93C5FD"
+              stroke-opacity="0.5"
+              stroke-width="1"/>
+
+        <!-- Restore clock -->
+        <g fill="none"
+           stroke="#F8FAFC"
+           stroke-width="3"
+           stroke-linecap="round"
+           stroke-linejoin="round">
+
+          <path d="M23 34
+                   A14 14 0 1 1 30 48"/>
+
+          <path d="M17 29 L23 35 L29 29"/>
+
+          <path d="M37 23 V35 L45 40"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

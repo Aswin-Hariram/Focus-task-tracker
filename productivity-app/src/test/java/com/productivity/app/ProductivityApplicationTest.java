@@ -198,8 +198,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(table)
                 .contains("data-resizable-columns=\"dashboard-tasks\"", ">Status</th>", ">Progress</th>",
                         ">Time spent</th>", ">Due date</th>", "Waiting to start", "Underway today",
-                        "Finished today", "Waiting on a dependency", "status-YET_TO_START",
-                        "status-IN_PROGRESS", "status-COMPLETED", "status-BLOCKED");
+                        "Finished today", "status-YET_TO_START",
+                        "status-IN_PROGRESS", "status-COMPLETED");
         assertThat(html).doesNotContain("data-status-group", "Tomorrow only");
     }
 
@@ -226,7 +226,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         // 1. Verify default /dashboard card links and filters
         mvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?from=" + today + "&amp;to=" + today + "\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"#dashboard-work-heading\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?status=IN_PROGRESS\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?status=COMPLETED\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/overdue\"")));
@@ -234,7 +234,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         // 2. Verify selecting custom date updates "Tasks for <date>" card link to that date
         mvc.perform(get("/dashboard").param("date", customDate.toString()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?from=" + customDate + "&amp;to=" + customDate + "\"")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"#dashboard-work-heading\"")));
 
         // 3. Verify navigating to the filtered tasks pages works correctly
         mvc.perform(get("/tasks").param("from", today.toString()).param("to", today.toString()))
@@ -314,10 +314,16 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("data-theme-toggle")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("focus-theme")));
 
-        mvc.perform(get("/settings"))
+        String settingsHtml = mvc.perform(get("/settings"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Color Theme")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-theme-set=\"dark\"")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-theme-set=\"dark\"")))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(settingsHtml.indexOf("id=\"application\""))
+                .isLessThan(settingsHtml.indexOf("id=\"appearance\""));
+        assertThat(settingsHtml.indexOf("id=\"appearance\""))
+                .isLessThan(settingsHtml.indexOf("id=\"reset\""));
     }
 
     @Test
@@ -334,7 +340,13 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 "/js/analytics.js", "/css/categories.css", "/js/categories.js", "/css/history.css",
                 "/images/history-banner.svg", "/images/history-banner-dark.svg", "/css/overdue.css",
                 "/js/overdue.js", "/css/trash.css", "/images/trash-banner-wave.svg",
-                "/images/trash-banner-wave-dark.svg", "/images/trash-banner-dark.svg")) {
+                "/images/trash-banner-wave-dark.svg", "/images/trash-banner-dark.svg",
+                "/css/settings.css", "/images/workspace-banner.svg", "/images/workspace-banner-dark.svg",
+                "/images/data-backup-banner.svg", "/images/data-backup-banner-dark.svg",
+                "/images/download-backup-illustration.svg", "/images/download-backup-illustration-dark.svg",
+                "/images/settings-banner.svg", "/images/settings-banner-dark.svg",
+                "/images/sign-out-illustration.svg", "/images/sign-out-illustration-dark.svg",
+                "/images/backup-progress-banner.svg", "/images/backup-progress-banner-dark.svg")) {
             mvc.perform(get(asset)).andExpect(status().isOk());
         }
 
@@ -720,7 +732,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(get("/history").param("from", pausedDay.toString()).param("to", pausedDay.toString()))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("workedTime", "0"))
-                .andExpect(model().attribute("workedDayCount", 1));
+                .andExpect(model().attribute("workedDayCount", 0));
         mvc.perform(get("/history").param("query", "no matching tasks"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("workedTime", "0"))
@@ -1091,13 +1103,20 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                     .andExpect(model().attribute("pageSize", size))
                     .andExpect(model().attribute("lastResult", 26));
         }
-        String paddedTable = mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", "500"))
+        String html = mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", "500"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("pageSize", 500))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(paddedTable).contains("Showing 1–26 of 26 tasks", "500 rows · 474 blank");
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(paddedTable, "class=\"task-placeholder-row\""))
-                .isEqualTo(474);
+        assertThat(html).contains("Showing 1–26 of 26 tasks").doesNotContain("474 blank");
+        int bodyStart = html.indexOf("<tbody", html.indexOf("data-resizable-columns=\"tasks\""));
+        String tableBody = html.substring(bodyStart, html.indexOf("</tbody>", bodyStart));
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(tableBody, "<tr")).isEqualTo(26);
+
+        mvc.perform(get("/tasks").param("query", "Pagination fixture missing").param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("pageSize", 500))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("No matching tasks")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("data-resizable-columns=\"tasks\""))));
 
         mvc.perform(get("/tasks").param("query", "Pagination fixture").param("size", "1000"))
                 .andExpect(status().isOk())
@@ -2052,6 +2071,22 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Finished work yesterday")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("rolled-over-pill"))));
 
+        Task carried = createTask("Still pending from two days ago", TaskStatus.YET_TO_START);
+        carried.setPlannedDate(yesterday.minusDays(1));
+        tasks.save(carried);
+        mvc.perform(get("/board").param("date", yesterday.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "<strong>" + LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern(
+                                "d MMMM yyyy", java.util.Locale.ENGLISH)) + "</strong></div>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "value=\"" + yesterday + "\" aria-label=\"Board date\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(carried.getName())))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("rolled-over-pill")));
+        mvc.perform(get("/dashboard").param("date", yesterday.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(carried.getName())));
+
         // 6. Complete the rolled-over task today: should stay on Today's board as completed today
         mvc.perform(post("/board/tasks/{id}/move", pendingFromYesterday.getId())
                         .param("status", "COMPLETED"))
@@ -2956,11 +2991,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     void taskTimerStartPauseStopLifecycle() throws Exception {
         Task task = createTask("Feature development task", TaskStatus.IN_PROGRESS);
 
-        // Verify task detail page displays the Task Timer section
+        // Verify task detail page displays the Progress timeline on the left and Task Timer above Notes and Resources
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "id=\"taskNotesTitle\"", "id=\"taskDetailTimerSection\"", "Progress timeline")))
+                        "Progress timeline", "id=\"taskDetailTimerSection\"", "id=\"taskNotesTitle\"", "id=\"taskResourcesTitle\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"timerTotalValue\">00:00:00")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"timerSessionsCount\">0")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("btn-timer-start")))
@@ -3545,7 +3580,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void dashboardShowsZeroTodayTasksWhenNonePlannedForTodayEvenWithPastTasks() throws Exception {
+    void dashboardIncludesUnfinishedPastTasksAndExcludesFutureTasks() throws Exception {
         LocalDate today = LocalDate.now();
         // Create an uncompleted task planned in the past (which used to roll over into forBoard)
         Task pastTask = createTask("Past uncompleted task", TaskStatus.IN_PROGRESS);
@@ -3559,16 +3594,12 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         tomorrowTask.setDeadline(today.plusDays(2));
         tasks.save(tomorrowTask);
 
-        // Verify dashboard displays 0 for today's planned tasks, does not list the past task in today's work,
-        // and displays the empty state for today's work.
         mvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("todayCount", 0))
-                .andExpect(model().attribute("todayTasks", org.hamcrest.Matchers.empty()))
+                .andExpect(model().attribute("todayCount", 1))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Tomorrow task"))))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Tasks today")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("No tasks in this view")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Past uncompleted task"))));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Past uncompleted task")));
     }
 
     @Test
@@ -3617,7 +3648,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         MvcResult dashboard = mvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("todayCompletedCount", 2))
-                .andExpect(model().attribute("todayCount", 4))
+                .andExpect(model().attribute("todayCount", 5))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"40\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("+60% vs prior week")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("<dd>67%</dd>")))
@@ -3630,11 +3661,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         @SuppressWarnings("unchecked")
         List<Task> dateTasks = (List<Task>) dashboard.getModelAndView().getModel().get("todayTasks");
         assertThat(dateTasks).extracting(Task::getId).containsExactlyInAnyOrder(
-                pending.getId(), active.getId(), todayCompleted.getId(), pastCompletedToday.getId(), blocked.getId());
+                pending.getId(), active.getId(), todayCompleted.getId(), pastCompletedToday.getId(), priorWeek.getId());
 
         mvc.perform(get("/dashboard").param("date", today.minusDays(5).toString()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"100\"")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-valuenow=\"50\"")));
     }
 
     @Test
@@ -3935,6 +3966,101 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .doesNotContain("download-menu-icon-only")
                 .contains("download-menu-chevron")
                 .contains("Download");
+    }
+
+    @Test
+    void userCanConfigureUploadLimitOrUnlimitedAndUploadsEnforceIt() throws Exception {
+        try {
+            String initialSettings = mvc.perform(get("/settings"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(initialSettings)
+                    .contains("id=\"uploadLimitSummary\">No limit</dd>")
+                    .contains("name=\"workspace-upload-limit\" content=\"-1\"");
+
+            // Invalid limits are rejected without changing the setting
+            mvc.perform(post("/settings/upload-limit")
+                            .param("mode", "limited")
+                            .param("limitValue", "0")
+                            .param("limitUnit", "MB"))
+                    .andExpect(redirectedUrl("/settings#application"))
+                    .andExpect(flash().attributeExists("error"));
+            assertThat(attachmentService.maxUploadBytes()).isEqualTo(-1L);
+
+            // Set a 1 KB per-file upload limit
+            mvc.perform(post("/settings/upload-limit")
+                            .param("mode", "limited")
+                            .param("limitValue", "1")
+                            .param("limitUnit", "KB"))
+                    .andExpect(redirectedUrl("/settings#application"))
+                    .andExpect(flash().attribute("success", "Upload limit set to 1 KB per file."));
+            assertThat(attachmentService.maxUploadBytes()).isEqualTo(1024L);
+
+            String limitedSettings = mvc.perform(get("/settings"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(limitedSettings)
+                    .contains("id=\"uploadLimitSummary\">1 KB per file</dd>")
+                    .contains("name=\"workspace-upload-limit\" content=\"1024\"")
+                    .contains("value=\"1\"");
+
+            Task task = createTask("Upload limit target", TaskStatus.IN_PROGRESS);
+            byte[] overLimitBytes = new byte[1500];
+            byte[] withinLimitBytes = new byte[512];
+            var oversizedFile = new MockMultipartFile("files", "too-big.bin", "application/octet-stream", overLimitBytes);
+            var validFile = new MockMultipartFile("files", "small.txt", "text/plain", withinLimitBytes);
+
+            // Direct task attachment upload rejects oversized file (AJAX & HTML)
+            mvc.perform(multipart("/tasks/{id}/attachments", task.getId()).file(oversizedFile)
+                            .header("X-Requested-With", "XMLHttpRequest"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.error").value("File \"too-big.bin\" exceeds the 1 KB upload limit."));
+            assertThat(attachments.findByTaskIdOrderByCreatedAtDesc(task.getId())).isEmpty();
+
+            // Progress update rejects oversized file without mutating status or adding progress
+            mvc.perform(multipart("/tasks/{id}/progress", task.getId()).file(oversizedFile)
+                            .param("status", "COMPLETED")
+                            .param("description", "Attempt with huge file")
+                            .header("X-Requested-With", "XMLHttpRequest"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.error").value("File \"too-big.bin\" exceeds the 1 KB upload limit."));
+            assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+            assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).isEmpty();
+
+            // Task creation rejects oversized file before saving task
+            long countBefore = tasks.count();
+            mvc.perform(multipart("/tasks/save")
+                            .file(new MockMultipartFile("attachments", "too-big.bin", "application/octet-stream", overLimitBytes))
+                            .param("name", "Should not save")
+                            .param("categoryId", category.getId().toString())
+                            .param("plannedDate", LocalDate.now().toString())
+                            .param("priority", "MEDIUM"))
+                    .andExpect(status().isOk());
+            assertThat(tasks.count()).isEqualTo(countBefore);
+
+            // Files within the 1 KB limit succeed
+            mvc.perform(multipart("/tasks/{id}/attachments", task.getId()).file(validFile)
+                            .header("X-Requested-With", "XMLHttpRequest"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true));
+            assertThat(attachments.findByTaskIdOrderByCreatedAtDesc(task.getId())).hasSize(1);
+
+            // Switch back to unlimited and verify previously rejected file now uploads
+            mvc.perform(post("/settings/upload-limit").param("mode", "unlimited"))
+                    .andExpect(redirectedUrl("/settings#application"))
+                    .andExpect(flash().attribute("success", "Upload limit set to unlimited (no limit)."));
+            assertThat(attachmentService.maxUploadBytes()).isEqualTo(-1L);
+
+            mvc.perform(multipart("/tasks/{id}/attachments", task.getId()).file(oversizedFile)
+                            .header("X-Requested-With", "XMLHttpRequest"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true));
+            assertThat(attachments.findByTaskIdOrderByCreatedAtDesc(task.getId())).hasSize(2);
+        } finally {
+            jdbc.update("update workspace_settings set max_upload_bytes = -1 where id = 1");
+        }
     }
 
     private List<Long> searchTaskIds(String query) throws Exception {

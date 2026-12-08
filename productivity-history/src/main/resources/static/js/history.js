@@ -121,14 +121,14 @@
     if (document.hidden || pending) return;
     window.clearTimeout(poll);
     pending = true;
-    let delay = 10000;
+    const delay = 30000;
     try {
       const response = await fetch(workedTime.dataset.summaryUrl, { cache: 'no-store' });
       if (response.ok) {
         const summary = await response.json();
         workedTime.textContent = summary.time;
         workedDays.textContent = summary.days;
-        if (summary.running) delay = 1000;
+
       }
     } catch {
       // Keep the last successful summary until the next refresh.

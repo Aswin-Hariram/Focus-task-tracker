@@ -240,11 +240,14 @@
         document.body.classList.toggle('sidebar-open');
       } else {
         const collapsed = root.classList.toggle('sidebar-collapsed');
+        const sidebarMeta = document.querySelector('meta[name="workspace-sidebar"]');
+        if (sidebarMeta) sidebarMeta.content = String(collapsed);
         try {
           localStorage.setItem(sidebarPreference, String(collapsed));
         } catch {
           // The toggle still works for this page when storage is unavailable.
         }
+        saveWorkspacePreference({ sidebarCollapsed: collapsed });
       }
       syncSidebar();
       if (mobileSidebar.matches && isOpen()) sidebar.querySelector('[data-sidebar-close]')?.focus();
@@ -280,20 +283,36 @@
     return cookieMatch ? decodeURIComponent(cookieMatch[1]) : (csrfToken || '');
   };
 
+  const saveWorkspacePreference = (payload) => {
+    if (!document.querySelector('meta[name="workspace-theme"]')) return;
+    const token = getCsrfToken();
+    if (!token || typeof fetch !== 'function') return;
+    fetch('/settings/preferences', {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-TOKEN': token
+      },
+      body: JSON.stringify(payload)
+    }).catch(() => {});
+  };
+
   const ensureCsrf = (form) => {
-    if (!csrfToken) return;
+    const token = getCsrfToken();
+    if (!token) return;
     const method = (form.getAttribute('method') || '').toUpperCase();
     if (method !== 'POST') return;
     if (!form.querySelector('input[name="_csrf"]')) {
       const input = document.createElement('input');
       input.type = 'hidden';
       input.name = '_csrf';
-      input.value = csrfToken;
+      input.value = token;
       form.appendChild(input);
     }
     if (form.enctype && form.enctype.includes('multipart') && form.action && !form.action.includes('_csrf=')) {
       const separator = form.action.includes('?') ? '&' : '?';
-      form.action += separator + '_csrf=' + encodeURIComponent(csrfToken);
+      form.action += separator + '_csrf=' + encodeURIComponent(token);
     }
   };
 
@@ -346,6 +365,8 @@
 
   window.sendFocusUpload = (url, formData) => {
     const headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' };
+    const token = getCsrfToken();
+    if (token) headers['X-CSRF-TOKEN'] = token;
     if (!hasUploadFiles(formData)) return fetch(url, { method: 'POST', headers, body: formData });
 
     const upload = startUploadNotice('Uploading files…');
@@ -381,290 +402,39 @@
   });
 
   /* ==========================================================
-   * Filter State Memory (Keeps all applied filters in memory)
+   * Filter State (Filters are not persisted across visits)
    * ========================================================== */
-  const filterPrefix = 'focus_filter_' + (document.querySelector('meta[name=workspace]')?.content || '') + '_';
-  const FilterMemory = {
-    get(key) {
-      try {
-        const sessionVal = sessionStorage.getItem(filterPrefix + key);
-        if (sessionVal !== null) return sessionVal;
-        return localStorage.getItem(filterPrefix + key);
-      } catch (e) {
-        return null;
-      }
-    },
-    getJSON(key) {
-      const raw = this.get(key);
-      if (!raw) return null;
-      try {
-        return JSON.parse(raw);
-      } catch (e) {
-        return null;
-      }
-    },
-    set(key, val) {
-      try {
-        if (val === null || val === undefined || val === '') {
-          this.remove(key);
-          return;
+  const clearStoredFilters = (storage) => {
+    try {
+      for (let i = storage.length - 1; i >= 0; i--) {
+        const key = storage.key(i);
+        if (key && key.startsWith('focus_filter_')) {
+          storage.removeItem(key);
         }
-        const s = typeof val === 'string' ? val : JSON.stringify(val);
-        sessionStorage.setItem(filterPrefix + key, s);
-        localStorage.setItem(filterPrefix + key, s);
-      } catch (e) {}
-    },
-    remove(key) {
-      try {
-        sessionStorage.removeItem(filterPrefix + key);
-        localStorage.removeItem(filterPrefix + key);
-      } catch (e) {}
-    }
+      }
+    } catch (e) {}
+  };
+  clearStoredFilters(sessionStorage);
+  clearStoredFilters(localStorage);
+
+  const FilterMemory = {
+    get() { return null; },
+    getJSON() { return null; },
+    set() {},
+    remove() {}
   };
 
   window.FilterMemory = FilterMemory;
 
-  const initTasksFilterMemory = () => {
-    const isTasksPage = window.location.pathname === '/tasks';
+  const stripClearFilterParam = () => {
+    const path = window.location.pathname;
+    if (path !== '/tasks' && path !== '/history') return;
     const params = new URLSearchParams(window.location.search);
-
-    if (isTasksPage) {
-      if (params.has('clear')) {
-        FilterMemory.remove('tasks');
-        const cleanParams = new URLSearchParams(window.location.search);
-        cleanParams.delete('clear');
-        const searchStr = cleanParams.toString();
-        window.history.replaceState(null, '', '/tasks' + (searchStr ? '?' + searchStr : ''));
-      } else {
-        const filterKeys = ['query', 'field', 'category', 'status', 'priority', 'from', 'to', 'sort'];
-        const activeParams = new URLSearchParams();
-        let hasCustomFilter = false;
-
-        filterKeys.forEach((k) => {
-          const val = params.get(k);
-          if (val !== null && val.trim() !== '') {
-            activeParams.set(k, val.trim());
-            if (k === 'sort' && val.trim() !== 'recent') hasCustomFilter = true;
-            if (k !== 'sort') hasCustomFilter = true;
-          }
-        });
-
-        if (hasCustomFilter) {
-          FilterMemory.set('tasks', activeParams.toString());
-        } else if (params.toString() !== '' && !hasCustomFilter) {
-          FilterMemory.remove('tasks');
-        } else if (!window.location.search) {
-          const saved = FilterMemory.get('tasks');
-          if (saved && saved.trim() !== '') {
-            window.location.replace('/tasks?' + saved);
-            return;
-          }
-        }
-      }
-    }
+    if (!params.has('clear')) return;
+    params.delete('clear');
+    const searchStr = params.toString();
+    window.history.replaceState(null, '', path + (searchStr ? '?' + searchStr : ''));
   };
-
-  const initBoardFilterMemory = () => {
-    const isBoardPage = window.location.pathname === '/board';
-    const params = new URLSearchParams(window.location.search);
-
-    if (isBoardPage) {
-      if (params.has('clear')) {
-        FilterMemory.remove('board_category');
-      } else if (params.has('category')) {
-        const cat = params.get('category');
-        const categorySelect = document.querySelector('.category-select');
-        const hasOption = !cat || !categorySelect || Array.from(categorySelect.options).some(opt => opt.value === cat.trim());
-        if (!hasOption) {
-          FilterMemory.remove('board_category');
-          params.delete('category');
-          const clean = params.toString();
-          window.location.replace('/board' + (clean ? '?' + clean : ''));
-          return;
-        }
-        if (cat && cat.trim() !== '') {
-          FilterMemory.set('board_category', cat.trim());
-        } else {
-          FilterMemory.remove('board_category');
-        }
-      } else {
-        const savedCat = FilterMemory.get('board_category');
-        if (savedCat && savedCat.trim() !== '') {
-          const categorySelect = document.querySelector('.category-select');
-          const hasOption = !categorySelect || Array.from(categorySelect.options).some(opt => opt.value === savedCat.trim());
-          if (!hasOption) {
-            FilterMemory.remove('board_category');
-            return;
-          }
-          params.set('category', savedCat.trim());
-          window.location.replace('/board?' + params.toString());
-          return;
-        }
-      }
-    }
-  };
-
-  const initHistoryFilterMemory = () => {
-    const isHistoryPage = window.location.pathname === '/history';
-    const params = new URLSearchParams(window.location.search);
-
-    if (isHistoryPage) {
-      if (params.has('clear')) {
-        FilterMemory.remove('history');
-        const retained = new URLSearchParams();
-        if (params.has('view')) retained.set('view', params.get('view'));
-        if (params.get('sort') === 'oldest') retained.set('sort', 'oldest');
-        const search = retained.toString();
-        window.history.replaceState(null, '', '/history' + (search ? '?' + search : ''));
-      } else {
-        const filterKeys = ['query', 'category', 'from', 'to', 'action', 'view', 'sort'];
-        const activeParams = new URLSearchParams();
-        let hasFilter = false;
-
-        filterKeys.forEach((k) => {
-          const val = params.get(k);
-          if (val !== null && val.trim() !== '') {
-            activeParams.set(k, val.trim());
-            if (k !== 'view' && k !== 'sort') hasFilter = true;
-          }
-        });
-
-        if (hasFilter) {
-          FilterMemory.set('history', activeParams.toString());
-        } else if (params.toString() !== '' && !hasFilter && !params.has('view')) {
-          FilterMemory.remove('history');
-        } else if (!window.location.search) {
-          const saved = FilterMemory.get('history');
-          if (saved && saved.trim() !== '') {
-            window.location.replace('/history?' + saved);
-            return;
-          }
-        }
-      }
-    }
-  };
-
-  const initCategoriesFilterMemory = () => {
-    const isCategoriesPage = window.location.pathname === '/categories';
-    const params = new URLSearchParams(window.location.search);
-
-    if (isCategoriesPage) {
-      if (params.has('clear')) {
-        FilterMemory.remove('categories');
-      } else if (params.has('filter')) {
-        const f = params.get('filter');
-        if (f === 'active' || f === 'archived') {
-          FilterMemory.set('categories', f);
-        } else {
-          FilterMemory.remove('categories');
-        }
-      } else if (!window.location.search && !document.querySelector('.category-dialog[open]')) {
-        const saved = FilterMemory.get('categories');
-        if (saved === 'active' || saved === 'archived') {
-          window.location.replace('/categories?filter=' + encodeURIComponent(saved));
-          return;
-        }
-      }
-    }
-  };
-
-  const initAnalyticsFilterMemory = () => {
-    const isAnalyticsPage = window.location.pathname === '/analytics';
-    const params = new URLSearchParams(window.location.search);
-
-    if (isAnalyticsPage) {
-      if (params.has('clear')) {
-        FilterMemory.remove('analytics');
-      } else if (params.has('period')) {
-        const p = params.get('period');
-        if (p && p !== 'week') {
-          const saveObj = { period: p };
-          if (p === 'custom') {
-            saveObj.from = params.get('from') || '';
-            saveObj.to = params.get('to') || '';
-          }
-          FilterMemory.set('analytics', saveObj);
-        } else {
-          FilterMemory.remove('analytics');
-        }
-      } else {
-        const saved = FilterMemory.getJSON('analytics');
-        if (saved && saved.period && saved.period !== 'week') {
-          let target = '/analytics?period=' + encodeURIComponent(saved.period);
-          if (saved.period === 'custom' && saved.from && saved.to) {
-            target += '&from=' + encodeURIComponent(saved.from) + '&to=' + encodeURIComponent(saved.to);
-          }
-          window.location.replace(target);
-          return;
-        }
-      }
-    }
-  };
-
-  const updateNavigationLinksWithFilterMemory = () => {
-    // Tasks
-    const savedTasks = FilterMemory.get('tasks');
-    if (savedTasks && savedTasks.trim() !== '') {
-      document.querySelectorAll('a[href="/tasks"], a[href^="/tasks?"]').forEach((link) => {
-        if (link.closest('.sidebar-nav') || link.closest('.tasks-view') || link.classList.contains('nav-link')) {
-          link.href = '/tasks?' + savedTasks;
-        }
-      });
-    }
-
-    // Board
-    const savedBoardCat = FilterMemory.get('board_category');
-    if (savedBoardCat && savedBoardCat.trim() !== '') {
-      document.querySelectorAll('a[href="/board"]').forEach((link) => {
-        if (link.closest('.sidebar-nav') || link.closest('.tasks-view')) {
-          link.href = '/board?category=' + encodeURIComponent(savedBoardCat);
-        }
-      });
-    }
-
-    // History
-    const savedHistory = FilterMemory.get('history');
-    if (savedHistory && savedHistory.trim() !== '') {
-      document.querySelectorAll('a[href="/history"]').forEach((link) => {
-        if (link.closest('.sidebar-nav')) {
-          link.href = '/history?' + savedHistory;
-        }
-      });
-    }
-
-    // Categories
-    const savedCatFilter = FilterMemory.get('categories');
-    if (savedCatFilter && savedCatFilter !== 'all') {
-      document.querySelectorAll('a[href="/categories"]').forEach((link) => {
-        if (link.closest('.sidebar-nav')) {
-          link.href = '/categories?filter=' + encodeURIComponent(savedCatFilter);
-        }
-      });
-    }
-
-    // Analytics
-    const savedAnalytics = FilterMemory.getJSON('analytics');
-    if (savedAnalytics && savedAnalytics.period && savedAnalytics.period !== 'week') {
-      let target = '/analytics?period=' + encodeURIComponent(savedAnalytics.period);
-      if (savedAnalytics.period === 'custom' && savedAnalytics.from && savedAnalytics.to) {
-        target += '&from=' + encodeURIComponent(savedAnalytics.from) + '&to=' + encodeURIComponent(savedAnalytics.to);
-      }
-      document.querySelectorAll('a[href="/analytics"]').forEach((link) => {
-        if (link.closest('.sidebar-nav')) {
-          link.href = target;
-        }
-      });
-    }
-  };
-
-  document.querySelectorAll('[data-clear-filter]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.clearFilter;
-      if (key) {
-        FilterMemory.remove(key);
-      }
-    });
-  });
 
   document.getElementById('taskPageSize')?.addEventListener('change', (event) => {
     event.target.form.requestSubmit();
@@ -689,12 +459,7 @@
     syncTaskSearch();
   }
 
-  initTasksFilterMemory();
-  initBoardFilterMemory();
-  initHistoryFilterMemory();
-  initCategoriesFilterMemory();
-  initAnalyticsFilterMemory();
-  updateNavigationLinksWithFilterMemory();
+  stripClearFilterParam();
 
   const greetingTitle = document.querySelector('.dashboard-container .greeting-title');
   if (greetingTitle) {
@@ -776,12 +541,24 @@
     }
   };
 
-  const switchDashboardPickerTab = (picker, tabName) => {
+  function flowBetweenControls(previous, next) {
+    if (previous && next && previous !== next) {
+      window.animateSelectionFlow(previous.getBoundingClientRect(), next);
+    }
+  }
+
+  document.addEventListener('shown.bs.tab', event => {
+    if (event.target.closest('.instructions-tabs')) flowBetweenControls(event.relatedTarget, event.target);
+  });
+
+  const switchDashboardPickerTab = (picker, tabName, animate = true) => {
     if (!picker) return;
     const monthsView = picker.querySelector('.week-picker-view-months');
     const yearsView = picker.querySelector('.week-picker-view-years');
     const tabBtns = picker.querySelectorAll('.week-picker-tab');
 
+    if (animate) flowBetweenControls(picker.querySelector('.week-picker-tab.active'),
+      Array.from(tabBtns).find(btn => btn.dataset.tab === tabName));
     tabBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
@@ -807,7 +584,7 @@
     if (event.target && event.target.id === 'dashboardMonthPicker') {
       const picker = document.querySelector('.week-month-picker');
       if (picker) {
-        switchDashboardPickerTab(picker, 'months');
+        switchDashboardPickerTab(picker, 'months', false);
         renderDashboardYears(picker);
       }
     }
@@ -884,8 +661,51 @@
     }
   });
 
+  let calendarRequest;
+  async function navigateCalendar(url, push) {
+    calendarRequest?.abort();
+    const request = new AbortController();
+    calendarRequest = request;
+    try {
+      const response = await fetch(url, { signal: request.signal, cache: 'no-store' });
+      if (!response.ok) throw new Error('Calendar request failed');
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (request.signal.aborted) return;
+      const regions = ['.week-strip-card', '.dashboard-metrics-grid', '.todays-work-card', '.completion-card', '.overdue-card']
+        .map(selector => [document.querySelector(selector), page.querySelector(selector)]);
+      if (regions.some(([current, next]) => !current || !next)) throw new Error('Missing dashboard content');
+      const oldGrid = document.getElementById('dashboardCalendarWeeks');
+      const selected = oldGrid.querySelector('.is-selected');
+      const origin = selected?.getBoundingClientRect();
+      const scrollTop = oldGrid.scrollTop;
+      const restoreFocus = regions[0][0].contains(document.activeElement);
+      completionRefresh?.abort();
+      for (const [current, next] of regions) current.replaceWith(next);
+      if (push && url !== location.href) history.pushState(null, '', url);
+      const calendar = regions[0][1];
+      window.FocusDatePicker?.init(calendar);
+      initDashboardTasks();
+      const next = calendar.querySelector('.week-day-number.is-selected');
+      const grid = calendar.querySelector('#dashboardCalendarWeeks');
+      if (selected?.dataset.date.slice(0, 7) === next?.dataset.date.slice(0, 7)) grid.scrollTop = scrollTop;
+      else scrollDashboardCalendar();
+      if (restoreFocus) next?.focus({ preventScroll: true });
+      window.animateSelectionFlow(origin, next);
+    } catch (error) {
+      if (!request.signal.aborted) location.assign(url);
+    }
+  }
+
+  document.addEventListener('click', event => {
+    const link = event.target.closest('.week-strip-card a[href]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigateCalendar(link.href, true);
+  });
+
   window.addEventListener('popstate', () => {
-    window.location.reload();
+    if (document.getElementById('dashboardCalendarWeeks')) navigateCalendar(location.href, false);
+    else window.location.reload();
   });
 
   const taskEditor = document.querySelector('.task-editor');
@@ -973,6 +793,13 @@
     }
     return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(size)} ${units[unit]}`;
   };
+
+  const maxUploadBytesMeta = document.querySelector('meta[name="workspace-upload-limit"]')?.content;
+  const maxUploadBytes = maxUploadBytesMeta ? Number(maxUploadBytesMeta) : -1;
+  const isFileOverUploadLimit = (file) =>
+    Number.isFinite(maxUploadBytes) && maxUploadBytes > 0 && file && file.size > maxUploadBytes;
+  const uploadLimitErrorMessage = (file) =>
+    `File "${file.name}" (${formatFileSize(file.size)}) exceeds the ${formatFileSize(maxUploadBytes)} upload limit.`;
 
   const selectedPreviewTemplate = document.getElementById('selectedFilePreviewButton');
   const selectedPreviewUrls = new WeakMap();
@@ -1096,6 +923,25 @@
         });
       };
 
+      const addFiles = (incoming) => {
+        const valid = [];
+        let firstError = null;
+        Array.from(incoming).forEach((file) => {
+          if (isFileOverUploadLimit(file)) {
+            if (!firstError) firstError = uploadLimitErrorMessage(file);
+          } else {
+            valid.push(file);
+          }
+        });
+        if (firstError) window.showToast?.(firstError, 'error');
+        if (!valid.length) {
+          setFiles(selected);
+          return;
+        }
+        setFiles([...selected, ...valid]);
+        render();
+      };
+
       upload.addEventListener('click', () => input.click());
       const dropTarget = input.id === 'progressModalFiles' ? picker : upload;
       if (dropTarget !== upload || upload.id === 'taskEditorDropzone' || upload.hasAttribute('data-file-drop') || upload.classList.contains('file-dropzone')) {
@@ -1110,14 +956,12 @@
           event.preventDefault();
           upload.classList.remove('is-dragover');
           if (!event.dataTransfer.files.length) return;
-          setFiles([...selected, ...event.dataTransfer.files]);
-          render();
+          addFiles(event.dataTransfer.files);
         });
       }
 
       input.addEventListener('change', () => {
-        setFiles([...selected, ...input.files]);
-        render();
+        addFiles(input.files);
       });
       input.form?.addEventListener('reset', () => {
         queueMicrotask(() => {
@@ -1184,6 +1028,12 @@
 
     const showUploadModal = (files) => {
       if (!files || !files.length) return;
+      const oversized = Array.from(files).find(isFileOverUploadLimit);
+      if (oversized) {
+        taskAttachmentInput.value = '';
+        window.showToast?.(uploadLimitErrorMessage(oversized), 'error');
+        return;
+      }
       resetModalState({ clearFiles: false });
 
       let totalBytes = 0;
@@ -1296,7 +1146,7 @@
         activeXhr = null;
       };
 
-      const csrf = taskAttachmentForm.querySelector('input[name="_csrf"]')?.value;
+      const csrf = taskAttachmentForm.querySelector('input[name="_csrf"]')?.value || getCsrfToken();
       xhr.open('POST', taskAttachmentForm.action);
       xhr.responseType = 'json';
       if (csrf) xhr.setRequestHeader('X-CSRF-TOKEN', csrf);
@@ -1339,6 +1189,7 @@
   let activeUndoHandler = null;
 
   window.showToast = function(message, type = 'success', options = {}) {
+    if (type === 'danger' || type === 'warning') type = 'error';
     let stack = document.querySelector('.flash-stack');
     if (!stack) {
       stack = document.createElement('div');
@@ -1369,12 +1220,12 @@
     let actionButtonHtml = '';
     if (actionText && typeof onAction === 'function') {
       actionButtonHtml = `
-        <button type="button" class="btn-undo-action" aria-label="${actionText} action">
+        <button type="button" class="btn-undo-action" >
           <svg class="undo-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 7v6h6"/>
             <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
           </svg>
-          <span>${actionText}</span>
+          <span></span>
         </button>
       `;
     }
@@ -1397,7 +1248,7 @@
       <div class="undo-toast-body">
         <div class="undo-toast-icon-wrap" aria-hidden="true">${iconSvg}</div>
         <div class="undo-toast-message">
-          <span class="undo-toast-text">${message}</span>
+          <span class="undo-toast-text"></span>
         </div>
       </div>
       <div class="undo-toast-actions">
@@ -1407,6 +1258,12 @@
       ${progressBarHtml}
     `;
 
+    toast.querySelector('.undo-toast-text').textContent = message;
+    const action = toast.querySelector('.btn-undo-action');
+    if (action) {
+      action.querySelector('span').textContent = actionText;
+      action.setAttribute('aria-label', actionText + ' action');
+    }
     stack.appendChild(toast);
 
     let dismissTimer = null;
@@ -1807,9 +1664,14 @@
           const contentType = this.getResponseHeader('Content-Type') || '';
           const retryAfterHeader = this.getResponseHeader('Retry-After');
           const resetHeader = this.getResponseHeader('X-RateLimit-Reset');
-          const bodyText = typeof this.response === 'object' && this.response !== null
-            ? JSON.stringify(this.response)
-            : (this.responseText || '');
+          const bodyText = typeof this.response === 'string'
+            ? this.response
+            : (typeof Blob !== 'undefined' && this.response instanceof Blob)
+              || (typeof ArrayBuffer !== 'undefined' && this.response instanceof ArrayBuffer)
+              ? ''
+              : this.response && typeof this.response === 'object'
+                ? JSON.stringify(this.response)
+                : (this.responseType === '' || this.responseType === 'text' ? (this.responseText || '') : '');
           window.showRateLimitModal(parseRateLimitPayload(bodyText, contentType, retryAfterHeader, resetHeader));
         } catch {
           window.showRateLimitModal();
@@ -1865,7 +1727,7 @@
         opener: form.querySelector('button[type="submit"]'),
         onComplete: async (body) => {
           if (!body.get('_csrf')) {
-            const csrf = form.elements.namedItem('_csrf')?.value;
+            const csrf = form.elements.namedItem('_csrf')?.value || getCsrfToken();
             if (csrf) body.set('_csrf', csrf);
           }
           body.set('keepCurrentStatus', 'true');
@@ -1874,7 +1736,7 @@
             if (response.status !== 429) {
               showToast('Could not change the task status. Please try again.', 'error');
             }
-            return;
+            return false;
           }
           window.location.href = form.elements.namedItem('redirectUrl')?.value || `/tasks/${taskId}`;
         },
@@ -1903,9 +1765,11 @@
       const action = form.getAttribute('action') || '';
       const row = form.closest('tr');
       if (action.match(/\/tasks\/\d+\/delete$/) && row && !row.closest('#dashboardTaskList')) {
+        if (row.dataset.deleting === 'true') return;
+        row.dataset.deleting = 'true';
         const taskId = action.match(/\/tasks\/(\d+)\/delete$/)[1];
         const taskName = row.querySelector('.tasks-name a, .task-title-link')?.textContent?.trim() || 'Task';
-        const csrf = form.querySelector('input[name="_csrf"]')?.value || csrfToken;
+        const csrf = form.querySelector('input[name="_csrf"]')?.value || getCsrfToken();
 
         try {
           const formData = new URLSearchParams();
@@ -1985,6 +1849,7 @@
           });
           return;
         } catch (err) {
+          delete row.dataset.deleting;
           delete form.dataset.confirmed;
           window.showToast(err.message || 'Could not delete the task.', 'error');
           return;
@@ -2037,10 +1902,20 @@
     showFormUpload(form);
     form.classList.add('is-submitting');
     form.setAttribute('aria-busy', 'true');
-    form.querySelectorAll('button[type="submit"]').forEach((button) => {
+    form.querySelectorAll('button[type="submit"]:enabled').forEach((button) => {
+      button.dataset.submitGuard = 'true';
       button.disabled = true;
-      if (!button.dataset.originalText) button.dataset.originalText = button.textContent.trim();
-      button.textContent = 'Working…';
+    });
+  });
+
+  window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form.is-submitting').forEach(form => {
+      form.classList.remove('is-submitting');
+      form.removeAttribute('aria-busy');
+      form.querySelectorAll('[data-submit-guard]').forEach(button => {
+        button.disabled = false;
+        delete button.dataset.submitGuard;
+      });
     });
   });
 
@@ -2049,48 +1924,7 @@
   planned?.addEventListener('change', () => { if (deadline) deadline.min = planned.value; });
 
   // Theme management
-  const THEME_KEY = 'focus-theme';
-
-  let themeTransitionTimeout;
-  const applyTheme = (theme, animate = false) => {
-    const effectiveTheme = (theme === 'auto' || !theme)
-      ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-      : theme;
-
-    const root = document.documentElement;
-    if (animate && root.dataset.theme !== effectiveTheme &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      root.classList.add('theme-transition');
-      clearTimeout(themeTransitionTimeout);
-      themeTransitionTimeout = setTimeout(() => root.classList.remove('theme-transition'), 250);
-    }
-    root.setAttribute('data-theme', effectiveTheme);
-    root.setAttribute('data-bs-theme', effectiveTheme);
-
-    const stored = localStorage.getItem(THEME_KEY) || 'auto';
-    document.querySelectorAll('[data-theme-set]').forEach((btn) => {
-      const selected = btn.dataset.themeSet === stored;
-      btn.classList.toggle('active', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-  };
-
-  const setTheme = (theme, animate = true) => {
-    if (theme === 'auto') {
-      localStorage.removeItem(THEME_KEY);
-    } else {
-      localStorage.setItem(THEME_KEY, theme);
-    }
-    applyTheme(theme, animate);
-  };
-
-  document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const current = document.documentElement.getAttribute('data-theme') || 'light';
-      const next = current === 'dark' ? 'light' : 'dark';
-      setTheme(next);
-    });
-  });
+  const setTheme = window.FocusTheme.set;
 
   document.querySelectorAll('[data-theme-set]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2098,19 +1932,7 @@
     });
   });
 
-  if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (!localStorage.getItem(THEME_KEY)) {
-        applyTheme('auto', true);
-      }
-    });
-  }
-
-  if (document.querySelector('[data-workspace-reset="true"]')) {
-    setTheme('auto', false);
-  } else {
-    applyTheme(localStorage.getItem(THEME_KEY) || 'auto');
-  }
+  if (document.querySelector('[data-workspace-reset="true"]')) setTheme('auto', false);
 
   const themePromptChecks = [];
   if (window.bootstrap?.Modal) {
@@ -2702,7 +2524,10 @@
       });
     };
 
-    buttons.forEach((button) => button.addEventListener('click', () => showPanel(button.dataset.materialTab)));
+    buttons.forEach((button) => button.addEventListener('click', () => {
+      flowBetweenControls(materialSwitch.querySelector('[aria-pressed="true"]'), button);
+      showPanel(button.dataset.materialTab);
+    }));
     linkPanel.addEventListener('invalid', () => showPanel('links'), true);
     materialSwitch.hidden = false;
     showPanel(document.getElementById('taskEditorLinkRows').hidden ? 'files' : 'links');
@@ -2892,6 +2717,11 @@
         replace.addEventListener('click', () => replacement.click());
         replacement.addEventListener('change', () => {
           const selected = replacement.files[0];
+          if (selected && isFileOverUploadLimit(selected)) {
+            replacement.value = '';
+            window.showToast?.(uploadLimitErrorMessage(selected), 'error');
+            return;
+          }
           preview.hidden = Boolean(selected) || file.dataset.previewable !== 'true';
           configureSelectedPreview(replacementPreview, selected);
           title.textContent = selected?.name || name;
@@ -3110,15 +2940,25 @@
         if (!confirmed) return;
         document.getElementById('progressModalConfirmedCompletion').value = reopenAfter;
       }
-      form.removeEventListener('submit', handleSubmit);
-      isSubmitted = true;
-      modal.hide();
-
+      const wasRecordedAtDisabled = recordedAtInput ? recordedAtInput.disabled : false;
       if (editUrl && recordedAtInput?.value === initialRecordedAt) recordedAtInput.disabled = true;
       const formData = new FormData(form);
       if (onComplete) {
-        await onComplete(formData);
-      } else {
+        try {
+          const result = await onComplete(formData);
+          if (result === false) {
+            if (recordedAtInput) recordedAtInput.disabled = wasRecordedAtDisabled;
+            return;
+          }
+        } catch {
+          if (recordedAtInput) recordedAtInput.disabled = wasRecordedAtDisabled;
+          return;
+        }
+      }
+      form.removeEventListener('submit', handleSubmit);
+      isSubmitted = true;
+      modal.hide();
+      if (!onComplete) {
         showFormUpload(form);
         form.submit();
       }
@@ -3154,164 +2994,174 @@
     modal.show(opener);
   };
 
-  const dashboardTaskList = document.getElementById('dashboardTaskList');
-  const dashboardRows = [...(dashboardTaskList?.querySelectorAll('tbody tr') ?? [])];
-  const dashboardPageSize = document.getElementById('dashboardPageSize');
-  const dashboardPrevPage = document.getElementById('dashboardPrevPage');
-  const dashboardNextPage = document.getElementById('dashboardNextPage');
-  let dashboardPage = 0;
-
-  function dashboardVisibleRows() {
-    return dashboardRows.filter((row) => row.dataset.removed !== 'true');
-  }
-
-  function renderDashboardPage() {
-    const rows = dashboardVisibleRows();
-    const pageSize = Number(dashboardPageSize.value);
-    const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-    dashboardPage = Math.min(dashboardPage, pageCount - 1);
-    const start = dashboardPage * pageSize;
-    const end = Math.min(start + pageSize, rows.length);
-    const pageRows = new Set(rows.slice(start, end));
-
-    dashboardRows.forEach((row) => { row.hidden = !pageRows.has(row); });
-    dashboardTaskList.querySelector('.table-responsive').hidden = rows.length === 0;
-    dashboardTaskList.querySelector('.tasks-pagination').hidden = rows.length === 0;
-    document.getElementById('dashboardEmptyState').hidden = rows.length > 0;
-    document.getElementById('dashboardTaskRange').textContent =
-      `Showing ${start + 1}–${end} of ${rows.length} tasks`;
-    dashboardPrevPage.hidden = dashboardNextPage.hidden = pageCount === 1;
-    dashboardPrevPage.disabled = dashboardPage === 0;
-    dashboardNextPage.disabled = dashboardPage === pageCount - 1;
-  }
-
-  if (dashboardPageSize) {
-    dashboardTaskList.querySelectorAll('[data-bs-toggle="dropdown"]').forEach((toggle) => {
-      window.bootstrap.Dropdown.getOrCreateInstance(toggle, {
-        popperConfig: (config) => ({ ...config, strategy: 'fixed' })
-      });
-    });
-    document.getElementById('dashboardPaginationControls').hidden = false;
-    dashboardPageSize.addEventListener('change', () => {
-      dashboardPage = 0;
-      renderDashboardPage();
-    });
-    dashboardPrevPage.addEventListener('click', () => {
-      dashboardPage -= 1;
-      renderDashboardPage();
-    });
-    dashboardNextPage.addEventListener('click', () => {
-      dashboardPage += 1;
-      renderDashboardPage();
-    });
-    renderDashboardPage();
-  }
-
   let completionRefresh;
-  async function refreshDashboardCompletion() {
-    completionRefresh?.abort();
-    const controller = new AbortController();
-    completionRefresh = controller;
-    try {
-      const response = await fetch(window.location.href, { signal: controller.signal, cache: 'no-store' });
-      if (!response.ok || controller.signal.aborted) return;
-      const html = await response.text();
-      if (controller.signal.aborted) return;
-      const updated = new DOMParser().parseFromString(html, 'text/html').querySelector('.completion-card');
-      if (updated) document.querySelector('.completion-card')?.replaceWith(updated);
-    } catch {
-      // The row and the completion totals have already been updated locally.
+  function initDashboardTasks() {
+    const dashboardTaskList = document.getElementById('dashboardTaskList');
+    const dashboardRows = [...(dashboardTaskList?.querySelectorAll('tbody tr') ?? [])];
+    const dashboardPageSize = document.getElementById('dashboardPageSize');
+    const dashboardPrevPage = document.getElementById('dashboardPrevPage');
+    const dashboardNextPage = document.getElementById('dashboardNextPage');
+    let dashboardPage = 0;
+
+    function dashboardVisibleRows() {
+      return dashboardRows.filter((row) => row.dataset.removed !== 'true');
     }
-  }
 
-  dashboardTaskList?.addEventListener('click', (event) => {
-    const btn = event.target.closest('[data-dashboard-toggle-status]');
-    if (!btn || btn.disabled) return;
-
-    const row = btn.closest('tr');
-    const taskId = row.dataset.taskId;
-    const taskName = row.querySelector('.tasks-name a').textContent.trim();
-    const previousStatus = row.dataset.status;
-    const nextStatus = previousStatus === 'COMPLETED' ? 'IN_PROGRESS' : 'COMPLETED';
-    const statusPill = row.querySelector('.status-pill');
-    const previousLabel = statusPill.textContent;
-    const progress = row.querySelector('.tasks-progress progress');
-    const progressLabel = row.querySelector('.tasks-progress span');
-    const previousProgress = progress.value;
-
-    function updateRow(status) {
-      const completed = status === 'COMPLETED';
-      const percent = status === previousStatus ? previousProgress : completed ? 100 : 50;
-      row.dataset.status = status;
-      row.dataset.removed = row.dataset.plannedForDate !== 'true'
-        && !(completed && dashboardTaskList.dataset.isToday === 'true');
-      statusPill.className = `status-pill status-${status}`;
-      statusPill.textContent = status === previousStatus ? previousLabel : completed ? 'Completed' : 'In progress';
-      btn.textContent = completed ? 'Reopen task' : 'Mark completed';
-      progress.value = percent;
-      progress.classList.toggle('is-completed', completed);
-      progressLabel.textContent = `${percent}%`;
-      renderDashboardPage();
-
+    function renderDashboardPage() {
       const rows = dashboardVisibleRows();
-      const completedCount = rows.filter((taskRow) => taskRow.dataset.status === 'COMPLETED').length;
-      const activeCount = rows.filter((taskRow) => taskRow.dataset.status === 'IN_PROGRESS').length;
-      const completedMetric = document.querySelector('.metric-card-green .metric-card-value');
-      if (completedMetric) completedMetric.textContent = completedCount;
+      const pageSize = Number(dashboardPageSize.value);
+      const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+      dashboardPage = Math.min(dashboardPage, pageCount - 1);
+      const start = dashboardPage * pageSize;
+      const end = Math.min(start + pageSize, rows.length);
+      const pageRows = new Set(rows.slice(start, end));
 
-      const card = document.querySelector('.completion-card');
-      if (!card) return;
-      const rate = rows.length ? Math.round(completedCount * 100 / rows.length) : 0;
-      const activeRate = rows.length ? Math.min(100 - rate, Math.round(activeCount * 100 / rows.length)) : 0;
-      card.querySelector('.completion-rate-value').textContent = `${rate}%`;
-      card.querySelector('.progress-track').setAttribute('aria-valuenow', rate);
-      card.querySelector('.progress-fill-green').style.flexBasis = `${rate}%`;
-      card.querySelector('.completion-fill-active').style.flexBasis = `${activeRate}%`;
-      card.querySelector('[data-completion-count="completed"]').textContent = completedCount;
-      card.querySelector('[data-completion-count="active"]').textContent = activeCount;
-      card.querySelector('[data-completion-count="remaining"]').textContent = rows.length - completedCount - activeCount;
-      refreshDashboardCompletion();
+      dashboardRows.forEach((row) => { row.hidden = !pageRows.has(row); });
+      dashboardTaskList.querySelector('.table-responsive').hidden = rows.length === 0;
+      dashboardTaskList.querySelector('.tasks-pagination').hidden = rows.length === 0;
+      document.getElementById('dashboardEmptyState').hidden = rows.length > 0;
+      document.getElementById('dashboardTaskRange').textContent =
+        `Showing ${start + 1}–${end} of ${rows.length} tasks`;
+      dashboardPrevPage.hidden = dashboardNextPage.hidden = pageCount === 1;
+      dashboardPrevPage.disabled = dashboardPage === 0;
+      dashboardNextPage.disabled = dashboardPage === pageCount - 1;
     }
 
-    async function saveStatus(status, formData = new FormData(), offerUndo = false) {
-      btn.disabled = true;
-      formData.set('status', status);
-      if (csrfToken) formData.set('_csrf', csrfToken);
+    if (dashboardPageSize) {
+      dashboardTaskList.querySelectorAll('[data-bs-toggle="dropdown"]').forEach((toggle) => {
+        window.bootstrap.Dropdown.getOrCreateInstance(toggle, {
+          popperConfig: (config) => ({ ...config, strategy: 'fixed' })
+        });
+      });
+      document.getElementById('dashboardPaginationControls').hidden = false;
+      dashboardPageSize.addEventListener('change', () => {
+        dashboardPage = 0;
+        renderDashboardPage();
+      });
+      dashboardPrevPage.addEventListener('click', () => {
+        dashboardPage -= 1;
+        renderDashboardPage();
+      });
+      dashboardNextPage.addEventListener('click', () => {
+        dashboardPage += 1;
+        renderDashboardPage();
+      });
+      renderDashboardPage();
+    }
+
+    async function refreshDashboardCompletion() {
+      completionRefresh?.abort();
+      const controller = new AbortController();
+      completionRefresh = controller;
       try {
-        const response = await window.sendFocusUpload(`/tasks/${taskId}/status`, formData);
-        if (!response.ok) throw new Error('Task status update failed');
-        updateRow(status);
-        const message = status === 'COMPLETED' ? 'marked as completed' : 'updated';
-        window.showToast?.(`Task "${taskName}" ${message}`, 'success', offerUndo ? {
-          actionText: 'Undo',
-          onAction: () => {
-            if (!btn.disabled && row.dataset.status === status) {
-              return saveStatus(previousStatus);
-            }
-          }
-        } : {});
+        const response = await fetch(window.location.href, { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok || controller.signal.aborted) return;
+        const html = await response.text();
+        if (controller.signal.aborted) return;
+        const updated = new DOMParser().parseFromString(html, 'text/html').querySelector('.completion-card');
+        if (updated) document.querySelector('.completion-card')?.replaceWith(updated);
       } catch {
-        window.showToast?.('Could not update task status', 'error');
-      } finally {
-        btn.disabled = false;
+        // The row and the completion totals have already been updated locally.
       }
     }
 
-    if (nextStatus === 'COMPLETED') {
-      window.promptProgressUpdate({
-        taskId,
-        taskName,
-        moveStatus: nextStatus,
-        onComplete: (formData) => {
-          const description = formData.get('description');
-          if (description) formData.set('completionNote', description);
-          return saveStatus(nextStatus, formData, true);
+    dashboardTaskList?.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-dashboard-toggle-status]');
+      if (!btn || btn.disabled) return;
+
+      const row = btn.closest('tr');
+      const taskId = row.dataset.taskId;
+      const taskName = row.querySelector('.tasks-name a').textContent.trim();
+      const previousStatus = row.dataset.status;
+      const nextStatus = previousStatus === 'COMPLETED' ? 'IN_PROGRESS' : 'COMPLETED';
+      const statusPill = row.querySelector('.status-pill');
+      const previousLabel = statusPill.textContent;
+      const progress = row.querySelector('.tasks-progress progress');
+      const progressLabel = row.querySelector('.tasks-progress span');
+      const previousProgress = progress.value;
+
+      function updateRow(status) {
+        if (!dashboardTaskList.isConnected) return;
+        const completed = status === 'COMPLETED';
+        const percent = status === previousStatus ? previousProgress : completed ? 100 : 50;
+        row.dataset.status = status;
+        row.dataset.removed = row.dataset.plannedForDate !== 'true'
+          && dashboardTaskList.dataset.isToday !== 'true';
+        statusPill.className = `status-pill status-${status}`;
+        statusPill.textContent = status === previousStatus ? previousLabel : completed ? 'Completed' : 'In progress';
+        btn.textContent = completed ? 'Reopen task' : 'Mark completed';
+        progress.value = percent;
+        progress.classList.toggle('is-completed', completed);
+        progressLabel.textContent = `${percent}%`;
+        renderDashboardPage();
+
+        const rows = dashboardVisibleRows();
+        const completedCount = rows.filter((taskRow) => taskRow.dataset.status === 'COMPLETED').length;
+        const activeCount = rows.filter((taskRow) => taskRow.dataset.status === 'IN_PROGRESS').length;
+        const completedMetric = document.querySelector('.metric-card-green .metric-card-value');
+        if (completedMetric) completedMetric.textContent = completedCount;
+
+        const card = document.querySelector('.completion-card');
+        if (!card) return;
+        const rate = rows.length ? Math.round(completedCount * 100 / rows.length) : 0;
+        const activeRate = rows.length ? Math.min(100 - rate, Math.round(activeCount * 100 / rows.length)) : 0;
+        card.querySelector('.completion-rate-value').textContent = `${rate}%`;
+        card.querySelector('.progress-track').setAttribute('aria-valuenow', rate);
+        card.querySelector('.progress-fill-green').style.flexBasis = `${rate}%`;
+        card.querySelector('.completion-fill-active').style.flexBasis = `${activeRate}%`;
+        card.querySelector('[data-completion-count="completed"]').textContent = completedCount;
+        card.querySelector('[data-completion-count="active"]').textContent = activeCount;
+        card.querySelector('[data-completion-count="remaining"]').textContent = rows.length - completedCount - activeCount;
+        refreshDashboardCompletion();
+      }
+
+      async function saveStatus(status, formData = new FormData(), offerUndo = false) {
+        btn.disabled = true;
+        formData.set('status', status);
+        const token = getCsrfToken();
+        if (token) formData.set('_csrf', token);
+        try {
+          const response = await window.sendFocusUpload(`/tasks/${taskId}/status`, formData);
+          const data = await response.json().catch(() => null);
+          if (!response.ok || (data && data.success === false)) {
+            throw new Error(data?.error || 'Could not update task status');
+          }
+          updateRow(status);
+          const message = status === 'COMPLETED' ? 'marked as completed' : 'updated';
+          window.showToast?.(`Task "${taskName}" ${message}`, 'success', offerUndo ? {
+            actionText: 'Undo',
+            onAction: () => {
+              if (!btn.disabled && row.dataset.status === status) {
+                return saveStatus(previousStatus);
+              }
+            }
+          } : {});
+          return true;
+        } catch (err) {
+          window.showToast?.(err?.message || 'Could not update task status', 'error');
+          return false;
+        } finally {
+          btn.disabled = false;
         }
-      });
-    } else {
-      saveStatus(nextStatus, new FormData(), true);
-    }
-  });
+      }
+
+      if (nextStatus === 'COMPLETED') {
+        window.promptProgressUpdate({
+          taskId,
+          taskName,
+          moveStatus: nextStatus,
+          onComplete: (formData) => {
+            const description = formData.get('description');
+            if (description) formData.set('completionNote', description);
+            return saveStatus(nextStatus, formData, true);
+          }
+        });
+      } else {
+        saveStatus(nextStatus, new FormData(), true);
+      }
+    });
+  }
+  initDashboardTasks();
 
   // ==========================================================
   // Global Topbar Active Timer Manager
@@ -3371,27 +3221,76 @@
             if (multiCountEl) multiCountEl.textContent = `${activeCount} active timers`;
             if (multiListEl && data.activeTasks) {
               const csrf = getCsrfToken();
-              multiListEl.innerHTML = data.activeTasks.map((t) => `
-                <li class="p-2 border-bottom last-border-0" data-multi-task-id="${t.taskId}">
-                  <div class="d-flex justify-content-between align-items-center gap-2">
-                    <a href="/tasks/${t.taskId}" class="fw-semibold text-decoration-none small text-truncate" style="max-width: 140px;">${t.taskName}</a>
-                    <div class="d-flex align-items-center gap-1">
-                      <form action="/tasks/${t.taskId}/timer/pause" method="post" class="d-inline">
-                        <input type="hidden" name="_csrf" value="${csrf}">
-                        <button type="submit" class="icon-button topbar-timer-btn" title="Pause">
-                          <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-                        </button>
-                      </form>
-                      <form action="/tasks/${t.taskId}/timer/stop" method="post" class="d-inline" data-session-note="${(t.timerSessionNote || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">
-                        <input type="hidden" name="_csrf" value="${csrf}">
-                        <button type="submit" class="icon-button topbar-timer-btn topbar-timer-btn-stop" title="Stop">
-                          <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                </li>
-              `).join('');
+              const svgNs = 'http://www.w3.org/2000/svg';
+              const makeTimerForm = (actionUrl, label, cls, note, shapeFn) => {
+                const form = document.createElement('form');
+                form.action = actionUrl;
+                form.method = 'post';
+                form.className = 'd-inline';
+                if (note !== null) form.dataset.sessionNote = note;
+                if (csrf) {
+                  const hidden = document.createElement('input');
+                  hidden.type = 'hidden';
+                  hidden.name = '_csrf';
+                  hidden.value = csrf;
+                  form.appendChild(hidden);
+                }
+                const button = document.createElement('button');
+                button.type = 'submit';
+                button.className = cls;
+                button.title = label;
+                button.setAttribute('aria-label', `${label} timer`);
+                const svg = document.createElementNS(svgNs, 'svg');
+                svg.setAttribute('viewBox', '0 0 24 24');
+                svg.setAttribute('width', '10');
+                svg.setAttribute('height', '10');
+                svg.setAttribute('fill', 'currentColor');
+                shapeFn(svg, svgNs);
+                button.appendChild(svg);
+                form.appendChild(button);
+                return form;
+              };
+              const items = data.activeTasks.map((t) => {
+                const taskNum = Number(t.taskId);
+                const li = document.createElement('li');
+                li.className = 'p-2 border-bottom last-border-0';
+                li.dataset.multiTaskId = String(taskNum);
+                const row = document.createElement('div');
+                row.className = 'd-flex justify-content-between align-items-center gap-2';
+                const link = document.createElement('a');
+                link.href = `/tasks/${taskNum}`;
+                link.className = 'fw-semibold text-decoration-none small text-truncate';
+                link.style.maxWidth = '140px';
+                link.textContent = t.taskName || '';
+                const actions = document.createElement('div');
+                actions.className = 'd-flex align-items-center gap-1';
+                actions.appendChild(makeTimerForm(`/tasks/${taskNum}/timer/pause`, 'Pause',
+                  'icon-button topbar-timer-btn', null, (svg, ns) => {
+                    for (const x of [6, 14]) {
+                      const rect = document.createElementNS(ns, 'rect');
+                      rect.setAttribute('x', String(x));
+                      rect.setAttribute('y', '4');
+                      rect.setAttribute('width', '4');
+                      rect.setAttribute('height', '16');
+                      rect.setAttribute('rx', '1');
+                      svg.appendChild(rect);
+                    }
+                  }));
+                actions.appendChild(makeTimerForm(`/tasks/${taskNum}/timer/stop`, 'Stop',
+                  'icon-button topbar-timer-btn topbar-timer-btn-stop', t.timerSessionNote || '', (svg, ns) => {
+                    const rect = document.createElementNS(ns, 'rect');
+                    rect.setAttribute('x', '5');
+                    rect.setAttribute('y', '5');
+                    rect.setAttribute('width', '14');
+                    rect.setAttribute('height', '14');
+                    rect.setAttribute('rx', '2');
+                    svg.appendChild(rect);
+                  }));
+                row.append(link, actions);
+                li.appendChild(row);
+                return li;
+              });
+              multiListEl.replaceChildren(...items);
             }
           } else {
             if (multiContainer) multiContainer.style.display = 'none';
@@ -3450,14 +3349,14 @@
         }
         await window.syncGlobalTimer();
         document.dispatchEvent(new CustomEvent('focus:timer-updated', { detail: data }));
-        if (window.location.pathname.includes('/tasks/')) {
+        if (/\/tasks\/\d+\/?$/.test(window.location.pathname)) {
           setTimeout(() => window.location.reload(), 300);
         } else if (document.querySelector('.board-active-timer') && !window.syncBoardActiveTimers) {
           setTimeout(() => window.location.reload(), 300);
         }
       } catch (err) {
         console.error('Topbar timer error:', err);
-        form.submit();
+        window.showToast?.('Could not confirm the timer change. Refresh to check its status.', 'error');
       }
     });
   }

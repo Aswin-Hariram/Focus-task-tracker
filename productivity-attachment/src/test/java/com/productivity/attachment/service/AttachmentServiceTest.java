@@ -182,4 +182,22 @@ class AttachmentServiceTest {
         assertThat(stored.getOriginalName()).isEqualTo("large-document.pdf");
         assertThat(stored.getSizeBytes()).isEqualTo(100L * 1024 * 1024);
     }
+
+    @Test
+    void testEnforcesConfiguredUploadLimitAndAllowsUnlimitedWhenDisabled() throws IOException {
+        java.util.concurrent.atomic.AtomicLong limit = new java.util.concurrent.atomic.AtomicLong(2048L);
+        AttachmentService limitedService = new AttachmentService(attachmentRepo, linkRepo, tempDir.toString(), limit::get);
+
+        MockMultipartFile oversized = new MockMultipartFile("file", "oversized.bin", "application/octet-stream", new byte[2049]);
+        assertThatThrownBy(() -> limitedService.store(10L, oversized))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("exceeds the 2 KB upload limit");
+
+        when(attachmentRepo.save(any(Attachment.class))).thenAnswer(i -> i.getArgument(0));
+        MockMultipartFile withinLimit = new MockMultipartFile("file", "exact.bin", "application/octet-stream", new byte[2048]);
+        assertThat(limitedService.store(10L, withinLimit).getSizeBytes()).isEqualTo(2048L);
+
+        limit.set(-1L);
+        assertThat(limitedService.store(10L, oversized).getSizeBytes()).isEqualTo(2049L);
+    }
 }

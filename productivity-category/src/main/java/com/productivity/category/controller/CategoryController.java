@@ -60,6 +60,9 @@ public class CategoryController {
                         @RequestParam(defaultValue = "asc") String sort,
                        @RequestParam(defaultValue = "1") int page,
                        Model model, RedirectAttributes redirect) {
+        if (category.getIcon() != null && category.getIcon().isBlank()) {
+            category.setIcon(null);
+        }
         if (category.getIcon() != null && !CategoryIcon.isKnown(category.getIcon())) {
             result.rejectValue("icon", "unknown", "Choose an icon from the category icon pack");
         }
@@ -75,6 +78,8 @@ public class CategoryController {
                 return redirectToList(filter, query, view, sort, page, redirect);
             } catch (IllegalArgumentException ex) {
                 result.rejectValue("name", "duplicate", ex.getMessage());
+            } catch (DataIntegrityViolationException ex) {
+                result.rejectValue("name", "duplicate", "A category with this name already exists");
             }
         }
         model.addAttribute("showCategoryDialog", true);
@@ -133,6 +138,7 @@ public class CategoryController {
                           @RequestParam(defaultValue = "asc") String sort,
                          @RequestParam(defaultValue = "1") int page,
                          RedirectAttributes redirect) {
+        categories.get(id);
         boolean deleted;
         try {
             deleted = categories.deleteUnused(id);

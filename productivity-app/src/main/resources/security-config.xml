@@ -14,7 +14,7 @@
         <rule id="safe-filename" pattern="^[a-zA-Z0-9_\-. ]+$" description="Sanitized attachment filename"/>
         <rule id="safe-redirect" pattern="^/(?!/|\\)[a-zA-Z0-9\-._~:/?#\[\]@!$&amp;'()*+,;=]*$" description="Safe relative application redirect"/>
         <rule id="csv-formula-injection" pattern="^[=+\-@\t\r].*" description="Leading spreadsheet formula injection operators"/>
-        <rule id="backup-entry" pattern="^(focus-backup\.json|attachments/\d+\.bin)$" description="Whitelisted backup ZIP entry paths"/>
+        <rule id="backup-entry" pattern="^(focus-backup\.json|attachments/\d+\.bin|trash-attachments/\d+-\d+\.bin|exports/\d+\.bin)$" description="Whitelisted backup ZIP entry paths"/>
     </regex-rules>
 
     <!-- 2. HTTP Security Filter & Defensive Headers (Anthropic Skill: performing-security-headers-audit) -->
@@ -50,6 +50,8 @@
         <rules>
             <rule path="/login" method="POST" limit="20" window-seconds="60" description="Account sign-in"/>
             <rule path="/register" method="POST" limit="20" window-seconds="60" description="Account registration"/>
+            <rule path="/restore-account/users" method="POST" limit="5" window-seconds="60" description="Backup account preview"/>
+            <rule path="/restore-account" method="POST" limit="5" window-seconds="60" description="Account restoration from backup"/>
             <!-- Heavy export and backup operations -->
             <rule path="/settings/data/backup" method="GET" limit="5" window-seconds="60" description="Full workspace backup archive generation"/>
             <rule path="/settings/data/restore" method="POST" limit="3" window-seconds="60" description="Full workspace backup restoration"/>

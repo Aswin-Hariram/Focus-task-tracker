@@ -633,3 +633,32 @@ input[data-datepicker-enhanced]::-webkit-calendar-picker-indicator {
 [data-bs-theme="dark"] .fdp-footer {
   border-color: #27272a;
 }
+
+/* Calendar numerals share colors across the dashboard and popover. */
+[data-day-kind="weekend"] { --calendar-ink: #204bb3; --calendar-pale-ink: #d9edff; }
+[data-day-kind="holiday"] { --calendar-ink: #a22138; --calendar-pale-ink: #ffe2de; }
+:is([data-theme="dark"], [data-bs-theme="dark"]) [data-day-kind="weekend"] { --calendar-ink: #99c3ff; }
+:is([data-theme="dark"], [data-bs-theme="dark"]) [data-day-kind="holiday"] { --calendar-ink: #ffa4aa; }
+
+:is(.dashboard-container .week-day-number, .fdp-day)[data-day-kind] {
+  color: var(--calendar-ink) !important;
+}
+:is(.dashboard-container .week-day-number.is-today, .week-day-number.is-selected, .fdp-day.is-selected)[data-day-kind] {
+  color: var(--calendar-pale-ink) !important;
+}
+
+.week-day-number, .fdp-day, .instructions-tabs .nav-link,
+.week-picker-tab, .task-editor-material-switch button { position: relative; }
+.instructions-tabs, .week-picker-tabs, .task-editor-material-switch { overflow: clip; overflow-clip-margin: 3px; }
+.fdp-days-grid { overflow: clip; overflow-clip-margin: 2px; }
+.selection-flow-marker {
+  position: absolute;
+  left: calc(50% - var(--flow-size) / 2);
+  top: calc(50% - var(--flow-size) / 2);
+  width: var(--flow-size);
+  height: var(--flow-size);
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 35% 30%, #9edfff, var(--color-primary, #2563eb) 75%);
+  pointer-events: none;
+}

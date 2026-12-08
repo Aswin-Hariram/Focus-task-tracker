@@ -39,14 +39,27 @@ public class CategoryService {
     public Category update(Long id, String name, String color, String icon) {
         Category category = get(id);
         String trimmedName = name == null ? "" : name.trim();
+        if (trimmedName.isEmpty() || trimmedName.length() > 60) {
+            throw new IllegalArgumentException("Enter a category name (up to 60 characters)");
+        }
         repository.findByNameIgnoreCase(trimmedName)
                 .filter(existing -> !java.util.Objects.equals(existing.getId(), id))
                 .ifPresent(existing -> { throw new IllegalArgumentException("A category with this name already exists"); });
         category.setName(trimmedName);
         if (color != null && !color.isBlank()) {
-            category.setColor(color.trim());
+            String trimmedColor = color.trim();
+            if (!trimmedColor.matches("^#[0-9A-Fa-f]{6}$")) {
+                throw new IllegalArgumentException("Choose a valid hex color");
+            }
+            category.setColor(trimmedColor);
         }
-        if (icon != null) category.setIcon(icon);
+        if (icon != null) {
+            String trimmedIcon = icon.isBlank() ? null : icon.trim();
+            if (trimmedIcon != null && !com.productivity.category.entity.CategoryIcon.isKnown(trimmedIcon)) {
+                throw new IllegalArgumentException("Choose an icon from the category icon pack");
+            }
+            category.setIcon(trimmedIcon);
+        }
         return repository.save(category);
     }
 

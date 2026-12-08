@@ -1,14 +1,18 @@
 package com.productivity.app.security;
 
+import com.productivity.app.service.BackupService;
 import com.productivity.core.security.Workspace;
 import jakarta.servlet.http.Cookie;
+import java.io.ByteArrayOutputStream;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -24,6 +28,7 @@ class AccountWorkspaceTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwtService;
+    @Autowired BackupService backups;
 
     private record AuthenticatedClient(MockHttpSession session, Cookie jwtCookie, UUID accountId) {}
 
@@ -131,6 +136,26 @@ class AccountWorkspaceTest {
     }
 
     @Test
+    void authPagesUseBlackBasedDarkThemeAssets() throws Exception {
+        var loginHtml = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var registerHtml = mvc.perform(get("/register")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(loginHtml).contains("focus-theme.js", "auth.css?v=", "data-theme-toggle");
+        assertThat(registerHtml).contains("focus-theme.js", "auth.css?v=", "data-theme-toggle");
+
+        var css = mvc.perform(get("/css/auth.css")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(css).contains(
+                "[data-theme=\"dark\"] body { background: #09090b",
+                "[data-theme=\"dark\"] aside",
+                "side-banner-dark.svg",
+                "[data-theme=\"dark\"] section { background: #141416; border-color: #27272a",
+                "[data-theme=\"dark\"] :is(input:not([type=hidden]), select.plain-input) { background: #111113; border-color: #27272a");
+
+        mvc.perform(get("/images/auth/side-banner-dark.svg"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("#000000")));
+    }
+
+    @Test
     void dashboardWelcomeTextUsesAuthenticatedUserName() throws Exception {
         var priya = submit("/register", "priya@example.org", "Priya Sharma");
         var alex = submit("/register", "alex@example.org", "Alex Morgan");
@@ -178,5 +203,134 @@ class AccountWorkspaceTest {
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("Cache-Control"))
                 .andExpect(header().doesNotExist("X-RateLimit-Limit"));
+    }
+
+    @Test
+    void workspacePreferencesSyncRemoteRestoreAndRestoreAccountFlowWorkAcrossDevices() throws Exception {
+        var source = submit("/register", "portable@example.org", "Portable User");
+        var settingsPage = mvc.perform(get("/settings").cookie(source.jwtCookie()))
+                .andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) settingsPage.getRequest().getSession(false);
+        var csrf = (String) settingsPage.getRequest().getAttribute("_csrf");
+
+        // Preferences persist per workspace and render in layout meta tags
+        mvc.perform(post("/settings/preferences").session(session).cookie(source.jwtCookie())
+                        .param("_csrf", csrf)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"themePreference\":\"dark\",\"sidebarCollapsed\":true,\"filterKey\":\"tasks\",\"filterValue\":\"{\\\"status\\\":\\\"TODO\\\"}\"}"))
+                .andExpect(status().isNoContent());
+
+        var dashboardHtml = mvc.perform(get("/dashboard").cookie(source.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(dashboardHtml)
+                .contains("<meta name=\"workspace-theme\" content=\"dark\">")
+                .contains("<meta name=\"workspace-sidebar\" content=\"true\">")
+                .contains("workspace-ui-prefs");
+
+        // Remote request to /settings omits local folder field and allows restore without 403
+        var remoteSettings = mvc.perform(get("/settings").cookie(source.jwtCookie())
+                        .with(req -> {
+                            req.setServerName("focus.example.com");
+                            req.setRemoteAddr("203.0.113.10");
+                            return req;
+                        }))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(remoteSettings.getResponse().getContentAsString())
+                .contains("Workspace folder", "workspace-banner")
+                .doesNotContain("id=\"workspace-parent\"")
+                .doesNotContain("id=\"restoreFolder\"")
+                .doesNotContain("id=\"openWorkspaceFolder\"");
+        var remoteSession = (MockHttpSession) remoteSettings.getRequest().getSession(false);
+        var remoteCsrf = (String) remoteSettings.getRequest().getAttribute("_csrf");
+
+        mvc.perform(post("/settings/storage").session(remoteSession).cookie(source.jwtCookie())
+                        .param("_csrf", remoteCsrf).param("folder", "/tmp")
+                        .with(req -> {
+                            req.setServerName("focus.example.com");
+                            req.setRemoteAddr("203.0.113.10");
+                            return req;
+                        }))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/settings/storage/reset").session(remoteSession).cookie(source.jwtCookie())
+                        .param("_csrf", remoteCsrf)
+                        .with(req -> {
+                            req.setServerName("focus.example.com");
+                            req.setRemoteAddr("203.0.113.10");
+                            return req;
+                        }))
+                .andExpect(status().isForbidden());
+
+        // Local settings exposes single Workspace folder input, copy, edit, restore, and save controls without open button
+        String localSettingsHtml = settingsPage.getResponse().getContentAsString();
+        assertThat(localSettingsHtml)
+                .contains("id=\"workspaceFolderInput\"", "id=\"copyWorkspaceFolder\"",
+                        "id=\"editWorkspaceFolder\"", "id=\"restoreWorkspaceFolder\"",
+                        "id=\"saveWorkspaceFolder\"")
+                .doesNotContain("id=\"openWorkspaceFolder\"")
+                .doesNotContain("id=\"workspace-parent\"");
+
+        // Create a task and move it to Trash so v3 non-account backup preserves Trash too
+        Workspace.enter(source.accountId());
+        try {
+            jdbc.update("insert into categories(id,name,color,created_at,updated_at) values (99,'TrashCat','#2563eb',current_timestamp,current_timestamp)");
+            jdbc.update("insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at) values (199,'Trashed Portable Task',current_date,'YET_TO_START','MEDIUM',99,current_timestamp,current_timestamp)");
+            backups.deleteTask(199L);
+        } finally {
+            Workspace.leave();
+        }
+
+        // Download backup from source workspace (H2 writes focus-backup.json v3)
+        byte[] backupBytes = mvc.perform(get("/settings/data/backup").cookie(source.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var backupPart = new MockMultipartFile("backup", "focus-backup.zip", "application/zip", backupBytes);
+
+        // Remote restore without folder succeeds instead of returning 403
+        mvc.perform(multipart("/settings/data/restore?_csrf=" + remoteCsrf).file(backupPart)
+                        .session(remoteSession).cookie(source.jwtCookie())
+                        .with(req -> {
+                            req.setServerName("focus.example.com");
+                            req.setRemoteAddr("203.0.113.10");
+                            return req;
+                        }))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/settings"));
+
+        // Unauthenticated /restore-account page and flow creates a fresh account and logs in
+        var loginHtml = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(loginHtml).contains("/restore-account");
+        var restorePage = mvc.perform(get("/restore-account")).andExpect(status().isOk()).andReturn().getRequest();
+        var restoreSession = (MockHttpSession) restorePage.getSession();
+        var restoreCsrf = (String) restorePage.getAttribute("_csrf");
+
+        // Duplicate email is rejected
+        mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)
+                        .session(restoreSession)
+                        .param("email", "portable@example.org")
+                        .param("password", "Private123")
+                        .param("fullName", "New Device User"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("authError", "This email is already registered. Sign in and restore from Settings."));
+
+        // Fresh email succeeds and issues JWT cookie
+        var restoredLogin = mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)
+                        .session(restoreSession)
+                        .param("email", "newdevice@example.org")
+                        .param("password", "Private123")
+                        .param("fullName", "New Device User"))
+                .andExpect(redirectedUrl("/"))
+                .andReturn();
+        Cookie restoredJwt = restoredLogin.getResponse().getCookie(JwtService.COOKIE_NAME);
+        assertThat(restoredJwt).isNotNull();
+        var restoredDashboard = mvc.perform(get("/dashboard").cookie(restoredJwt))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(restoredDashboard)
+                .contains(", New Device User! 👋")
+                .contains("<meta name=\"workspace-theme\" content=\"dark\">")
+                .contains("<meta name=\"workspace-sidebar\" content=\"true\">");
+
+        var restoredTrash = mvc.perform(get("/trash").cookie(restoredJwt))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(restoredTrash).contains("Trashed Portable Task");
     }
 }

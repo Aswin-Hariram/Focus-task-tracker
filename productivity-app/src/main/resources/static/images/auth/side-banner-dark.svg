@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 620" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#000000"/><stop offset=".65" stop-color="#09090B"/><stop offset="1" stop-color="#18181B"/>
+    </linearGradient>
+    <linearGradient id="mountain" x2="1" y2="1">
+      <stop stop-color="#3F3F46"/><stop offset="1" stop-color="#27272A"/>
+    </linearGradient>
+    <path id="pine" d="M0 -80 L-15 -48 H-8 L-22 -24 H-13 L-25 0 H25 L13 -24 H22 L8 -48 H15 Z"/>
+  </defs>
+  <rect width="440" height="620" fill="url(#sky)"/>
+  <circle cx="330" cy="430" r="54" fill="#E4E4E7" opacity=".88"/>
+  <path d="M0 405 Q55 380 100 347 Q115 336 133 354 L180 390 Q200 400 220 399 L330 460 L440 425 V620 H0 Z" fill="url(#mountain)"/>
+  <path d="M115 345 L150 400 L220 425 L330 460 L220 399 L180 390 Z" fill="#52525B" opacity=".35"/>
+  <path d="M0 425 L65 395 Q80 388 85 410 L115 388 Q130 380 160 410 L300 465 L440 430 V620 H0 Z" fill="#27272A"/>
+  <path d="M0 480 Q70 500 170 465 T330 440 Q380 405 400 418 L440 430 V620 H0 Z" fill="#1F1F23"/>
+  <path d="M0 505 Q100 515 190 525 Q300 470 440 490 V620 H0 Z" fill="#141416"/>
+  <g fill="#09090B">
+    <use href="#pine" transform="translate(28 495) scale(.88)"/>
+    <use href="#pine" transform="translate(66 500) scale(1.06)"/>
+    <use href="#pine" transform="translate(112 512) scale(.69)"/>
+    <use href="#pine" transform="translate(148 530) scale(.48)"/>
+    <use href="#pine" transform="translate(368 506) scale(.44)"/>
+    <use href="#pine" transform="translate(387 506) scale(.36)"/>
+    <use href="#pine" transform="translate(411 506) scale(.61)"/>
+    <use href="#pine" transform="translate(436 506) scale(.5)"/>
+  </g>
+  <path d="M0 493 Q100 510 220 550 T440 582 V620 H0 Z" fill="#09090B"/>
+  <path d="M0 493 Q110 510 230 545 T440 560 L440 582 Q330 575 210 545 Z" fill="#18181B"/>
+  <g fill="none" stroke="#A1A1AA" stroke-width="2.5" stroke-linecap="round">
+    <path d="M240 330 Q247 326 251 333 Q257 326 263 330 M301 304 Q309 300 315 307 Q322 300 329 304 M276 346 Q282 342 287 349 Q293 342 299 346"/>
+  </g>
+</svg>

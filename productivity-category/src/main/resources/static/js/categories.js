@@ -136,7 +136,14 @@
     const button = form.querySelector('button');
     const toggle = async () => {
       const response = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
-      if (!response.ok) throw new Error('Category toggle failed');
+      if (response.redirected && new URL(response.url, window.location.origin).pathname === '/login') {
+        throw new Error('Session expired. Please sign in again.');
+      }
+      if (!response.ok) {
+        const error = new Error('Category toggle failed');
+        error.status = response.status;
+        throw error;
+      }
     };
 
     form.addEventListener('submit', async (event) => {
@@ -154,15 +161,15 @@
             try {
               await toggle();
               setArchiveState(form, !archived);
-            } catch {
-              window.showToast('Could not undo the category change', 'danger');
+            } catch (err) {
+              if (err?.status !== 429) window.showToast('Could not undo the category change', 'error');
             } finally {
               button.disabled = false;
             }
           }
         });
-      } catch {
-        window.showToast('Could not update category status', 'danger');
+      } catch (err) {
+        if (err?.status !== 429) window.showToast(err?.message || 'Could not update category status', 'error');
       } finally {
         button.disabled = false;
       }

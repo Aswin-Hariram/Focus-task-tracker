@@ -143,19 +143,28 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Periodic light cleanup of stale buckets if size grows
+        // Periodic cleanup of stale buckets if size grows
         if (requestBuckets.size() > 5000) {
-            requestBuckets.entrySet().removeIf(entry -> entry.getValue().values().stream().allMatch(Deque::isEmpty));
+            long staleCutoff = now - Math.max(windowMillis, 300_000L);
+            requestBuckets.entrySet().removeIf(entry -> {
+                Map<String, Deque<Long>> rules = entry.getValue();
+                rules.entrySet().removeIf(ruleEntry -> {
+                    Deque<Long> q = ruleEntry.getValue();
+                    synchronized (q) {
+                        while (!q.isEmpty() && q.peekFirst() <= staleCutoff) {
+                            q.pollFirst();
+                        }
+                        return q.isEmpty();
+                    }
+                });
+                return rules.isEmpty();
+            });
         }
 
         filterChain.doFilter(request, response);
     }
 
     private String resolveClientKey(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
         return request.getRemoteAddr();
     }
 

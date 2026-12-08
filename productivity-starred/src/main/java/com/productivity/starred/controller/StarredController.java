@@ -1,14 +1,18 @@
 package com.productivity.starred.controller;
 
 import com.productivity.category.service.CategoryService;
+import com.productivity.core.exception.ResourceNotFoundException;
+import com.productivity.core.security.SecurityUtils;
 import com.productivity.starred.service.StarredService;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -65,19 +69,47 @@ public class StarredController {
 
     @PostMapping("/starred/{id}/toggle")
     public Object toggle(@PathVariable Long id, HttpServletRequest request, RedirectAttributes redirect) {
-        Task updated = starredService.toggleStar(id);
-        if (isAjax(request)) {
-            return ResponseEntity.ok(Map.of("id", updated.getId(), "starred", updated.isStarred()));
+        try {
+            Task updated = starredService.toggleStar(id);
+            if (isAjax(request)) {
+                return ResponseEntity.ok(Map.of("id", updated.getId(), "starred", updated.isStarred()));
+            }
+            redirect.addFlashAttribute("flashMessage", updated.isStarred() ? "Task starred." : "Task removed from starred.");
+            return "redirect:" + refererOrStarred(request);
+        } catch (ResourceNotFoundException ex) {
+            if (isAjax(request)) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", ex.getMessage()));
+            }
+            redirect.addFlashAttribute("error", ex.getMessage());
+            return "redirect:" + refererOrStarred(request);
         }
-        redirect.addFlashAttribute("flashMessage", updated.isStarred() ? "Task starred." : "Task removed from starred.");
-        return "redirect:/starred";
     }
 
     @PostMapping("/starred/{id}/unstar")
     @ResponseBody
     public Object unstar(@PathVariable Long id, HttpServletRequest request) {
-        Task updated = starredService.unstar(id);
-        return ResponseEntity.ok(Map.of("id", updated.getId(), "starred", updated.isStarred()));
+        try {
+            Task updated = starredService.unstar(id);
+            return ResponseEntity.ok(Map.of("id", updated.getId(), "starred", updated.isStarred()));
+        } catch (ResourceNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", ex.getMessage()));
+        }
+    }
+
+    private String refererOrStarred(HttpServletRequest request) {
+        String referer = request == null ? null : request.getHeader("Referer");
+        if (referer != null) {
+            try {
+                URI uri = URI.create(referer);
+                String path = uri.getRawPath();
+                if (path != null && !path.isEmpty()) {
+                    return SecurityUtils.sanitizeRedirectUrl(path + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()), "/starred");
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Fall back to the starred list when the browser sends an invalid referer.
+            }
+        }
+        return "/starred";
     }
 
     private boolean isAjax(HttpServletRequest request) {

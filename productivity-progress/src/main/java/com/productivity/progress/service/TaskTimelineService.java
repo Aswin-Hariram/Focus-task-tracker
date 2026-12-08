@@ -56,10 +56,18 @@ public class TaskTimelineService {
         List<TaskActivity> taskEvents = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id);
         Map<Long, java.util.List<Attachment>> progressFiles = new LinkedHashMap<>();
         Map<Long, List<ReferenceLink>> progressLinks = new LinkedHashMap<>();
-        allUpdates.forEach(update -> {
-            progressFiles.put(update.getId(), attachments.filesForProgress(update.getId()));
-            progressLinks.put(update.getId(), attachments.linksForProgress(update.getId()));
-        });
+        if (!allUpdates.isEmpty()) {
+            Map<Long, List<Attachment>> filesByProgress = attachments.allFilesForTask(id).stream()
+                    .filter(file -> file.getProgressUpdateId() != null)
+                    .collect(Collectors.groupingBy(Attachment::getProgressUpdateId));
+            Map<Long, List<ReferenceLink>> linksByProgress = attachments.findAllLinksForTask(id).stream()
+                    .filter(link -> link.getProgressUpdateId() != null)
+                    .collect(Collectors.groupingBy(ReferenceLink::getProgressUpdateId));
+            allUpdates.forEach(update -> {
+                progressFiles.put(update.getId(), filesByProgress.getOrDefault(update.getId(), List.of()));
+                progressLinks.put(update.getId(), linksByProgress.getOrDefault(update.getId(), List.of()));
+            });
+        }
 
         var storedIterations = tasks.iterationsForTask(id);
         Map<Integer, LocalDateTime> iterationStarts = new LinkedHashMap<>();
@@ -87,7 +95,7 @@ public class TaskTimelineService {
             if (completedAt != null && entries.stream().noneMatch(entry ->
                     Action.COMPLETED.name().equals(entry.tone()) && completedAt.equals(entry.time()))) {
                 entries.add(new TimelineEntry(completedAt, Action.COMPLETED.getTitle(), Action.COMPLETED.getIcon(),
-                        Action.COMPLETED.name(), null, null, null, TaskStatus.COMPLETED));
+                        Action.COMPLETED.name(), completionNote, null, null, TaskStatus.COMPLETED));
                 entries.sort(Comparator.comparing(TimelineEntry::time).reversed());
             }
             pastHistory.add(new PastIterationView(i, completedAt, completionNote,
@@ -113,7 +121,7 @@ public class TaskTimelineService {
             for (TimelineEntry entry : timeline) {
                 boolean milestone = entry.status() != null || Action.CREATED.name().equals(entry.tone());
                 boolean completionDuringSession = entry.status() == TaskStatus.COMPLETED
-                        && session.getStartedAt().isBefore(entry.time());
+                        && !session.getStartedAt().isAfter(entry.time());
                 if (milestone && !completionDuringSession && !entry.time().isAfter(session.getEndedAt())) break;
                 position++;
             }

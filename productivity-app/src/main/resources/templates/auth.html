@@ -4,9 +4,11 @@
   <script defer th:src="@{/js/maintenance-watch.js}" th:data-notice="@{/maintenance.html}"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title th:text="${register ? 'Create your account · Focus' : 'Sign in · Focus'}">Focus</title>
-  <link rel="stylesheet" th:href="@{/css/auth.css}">
-  <script defer th:src="@{/js/auth.js}"></script>
+  <meta name="_csrf" th:content="${_csrf}">
+  <title th:text="${restoreAccount ? 'Restore from backup · Focus' : (register ? 'Create your account · Focus' : 'Sign in · Focus')}">Focus</title>
+  <script th:src="@{/js/focus-theme.js(v=3)}"></script>
+  <link rel="stylesheet" th:href="@{/css/auth.css(v=7)}">
+  <script defer th:src="@{/js/auth.js(v=3)}"></script>
 </head>
 <body>
 <aside>
@@ -14,12 +16,14 @@
   <div class="intro"><h2>Focus on<br>what matters.</h2><p>A unified workspace to plan, track, and deliver work with clarity and control.</p></div>
 </aside>
 <main>
-  <section th:classappend="${register ? 'register' : ''}">
+  <div class="auth-theme-control"><button th:replace="~{fragments/layout :: themeToggle}"></button></div>
+  <section th:classappend="${(register or restoreAccount) ? 'register' : ''}">
     <div class="brand"><img th:src="@{/images/auth/focus-logo.svg}" alt=""> Focus</div>
-    <h1 th:text="${register ? 'Create your account' : 'Welcome back'}"></h1>
-    <p class="subtitle" th:text="${register ? 'Get started with a new Focus workspace.' : 'Sign in to your Focus workspace'}"></p>
+    <h1 th:text="${restoreAccount ? 'Restore from backup' : (register ? 'Create your account' : 'Welcome back')}"></h1>
+    <p class="subtitle" th:text="${restoreAccount ? 'Recreate your account and workspace on this device from a Focus backup ZIP.' : (register ? 'Get started with a new Focus workspace.' : 'Sign in to your Focus workspace')}"></p>
     <p role="alert" th:if="${authError}" th:text="${authError}"></p>
-    <form method="post" th:action="${register} ? @{/register} : @{/login}">
+
+    <form th:if="${!restoreAccount}" method="post" th:action="${register} ? @{/register} : @{/login}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
       <div class="identity">
         <label th:if="${register}">Full name<span class="field user"><input name="fullName" required autocomplete="name" maxlength="120" placeholder="Enter your full name" th:value="${fullName}"></span></label>
@@ -34,8 +38,42 @@
       </label>
       <button class="primary" type="submit" th:attr="data-loading-text=${register ? 'Creating account…' : 'Signing in…'}"><span th:text="${register ? 'Create account' : 'Sign in'}"></span><i></i></button>
     </form>
+
+    <form th:if="${restoreAccount}" method="post" enctype="multipart/form-data" th:action="@{/restore-account}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <label>Focus backup ZIP
+        <input class="file-input" id="restoreBackupFile" th:data-users-url="@{/restore-account/users}" name="backup" type="file" accept=".zip,application/zip" required>
+      </label>
+      <p id="backupUserStatus" class="auth-hint" aria-live="polite">Choose a backup to see its users.</p>
+      <label id="backupUserLabel" style="display:none">User to import
+        <select class="plain-input" id="backupUser" name="email" required disabled></select>
+      </label>
+      <fieldset id="legacyBackupIdentity" class="identity" style="display:none" disabled>
+        <label>Email address<span class="field email"><input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="Email for your new account" th:value="${email}"></span></label>
+        <label>Password
+          <span class="field secret"><input type="password" id="restorePassword" name="password" required maxlength="256" autocomplete="new-password" placeholder="Create a password"><button type="button" aria-label="Show password" aria-controls="restorePassword" class="eye"></button></span>
+        </label>
+        <label>Full name <small class="auth-hint">(only needed for legacy backups without account details)</small>
+          <span class="field user"><input name="fullName" required autocomplete="name" maxlength="120" placeholder="Enter your full name" th:value="${fullName}"></span>
+        </label>
+      </fieldset>
+      <th:block th:if="${localStorageAccess}">
+        <label>Workspace folder on this device
+          <div class="restore-folder-row">
+            <input class="plain-input" id="authRestoreFolder" name="folder" type="text" th:value="${folder}" th:placeholder="${folderPathExample}" required>
+            <button th:if="${nativeFolderPicker}" id="chooseAuthRestoreFolder" type="button" class="secondary folder-btn" th:data-url="@{/restore-account/browse}">Choose…</button>
+          </div>
+          <small id="authRestoreFolderHint" class="auth-hint" aria-live="polite">Choose an existing folder where Focus will restore your workspace files.</small>
+        </label>
+      </th:block>
+      <p th:if="${!localStorageAccess}" class="auth-hint">Restored files will be stored in the server’s configured workspace folder.</p>
+      <button class="primary" type="submit" data-loading-text="Restoring backup…"><span>Import selected user</span><i></i></button>
+    </form>
+
     <div class="divider">or</div>
-    <a class="secondary" th:href="${register} ? @{/login} : @{/register}"><img th:src="${register} ? @{/images/auth/sign-in.svg} : @{/images/auth/user-plus.svg}" alt=""><span th:text="${register ? 'Already have an account? Sign in' : 'Create account'}"></span></a>
+    <a class="secondary" th:if="${!restoreAccount}" th:href="${register} ? @{/login} : @{/register}"><img th:src="${register} ? @{/images/auth/sign-in.svg} : @{/images/auth/user-plus.svg}" alt=""><span th:text="${register ? 'Already have an account? Sign in' : 'Create account'}"></span></a>
+    <a class="secondary secondary-restore" th:if="${!restoreAccount}" th:href="@{/restore-account}"><span>Restore account from backup</span></a>
+    <a class="secondary" th:if="${restoreAccount}" th:href="@{/login}"><img th:src="@{/images/auth/sign-in.svg}" alt=""><span>Back to sign in</span></a>
   </section>
 </main>
 </body>

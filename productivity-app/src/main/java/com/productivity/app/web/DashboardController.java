@@ -4,7 +4,9 @@ import com.productivity.app.service.Accounts;
 import com.productivity.core.common.DateTimeUtils;
 import com.productivity.core.security.Workspace;
 import com.productivity.task.entity.Task;
+import com.productivity.task.entity.TimerDailySeconds;
 import com.productivity.task.enums.TaskStatus;
+import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.service.TaskService;
@@ -19,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Month;
 import java.time.format.DateTimeFormatter;
@@ -95,7 +98,7 @@ public class DashboardController {
         LocalDate openingEnd = openingWeek.plusDays(13);
         if (openingEnd.isAfter(end)) end = openingEnd;
         Set<LocalDate> scheduledDates = taskRepository == null ? Set.of()
-                : Set.copyOf(taskRepository.findActivePlannedDates(monthStart, monthEnd));
+                : Set.copyOf(taskRepository.findActivePlannedDates(start, end));
 
         List<List<DayView>> calendarWeeks = new ArrayList<>();
         for (LocalDate monday = start; !monday.isAfter(end); monday = monday.plusWeeks(1)) {
@@ -118,7 +121,16 @@ public class DashboardController {
 
         LocalDate trendStart = selectedDate.minusDays(6);
         LocalDate priorStart = trendStart.minusWeeks(1);
-        List<Task> plannedTasks = tasks != null ? tasks.forDate(selectedDate) : List.of();
+        List<Task> plannedTasks = tasks == null ? List.of() : tasks.forBoard(selectedDate);
+        if (isToday) {
+            plannedTasks = plannedTasks.stream()
+                    .filter(task -> task.getStatus() == TaskStatus.YET_TO_START || task.getStatus() == TaskStatus.IN_PROGRESS)
+                    .toList();
+        } else {
+            plannedTasks = plannedTasks.stream()
+                    .filter(task -> task.getStatus() != TaskStatus.BLOCKED)
+                    .toList();
+        }
         List<Task> completedTasks = tasks != null ? tasks.completed("", null, priorStart, selectedDate) : List.of();
         var completionsByDate = completedTasks.stream()
                 .collect(Collectors.groupingBy(task -> task.getCompletedAt().toLocalDate()));
@@ -126,6 +138,7 @@ public class DashboardController {
         var plannedByDate = taskRepository == null
                 ? Map.<LocalDate, List<Task>>of()
                 : taskRepository.findByPlannedDateBetweenAndArchivedFalse(priorStart, selectedDate.minusDays(1)).stream()
+                        .filter(task -> task.getStatus() != TaskStatus.BLOCKED)
                         .collect(Collectors.groupingBy(Task::getPlannedDate));
 
         List<TrendPoint> history = new ArrayList<>(14);
@@ -147,6 +160,20 @@ public class DashboardController {
         long focusSeconds = timeLogs.findOverlapping(trendStart.atStartOfDay(), selectedDate.plusDays(1).atStartOfDay()).stream()
                 .mapToLong(log -> trendStart.datesUntil(selectedDate.plusDays(1)).mapToLong(log::secondsOn).sum())
                 .sum();
+        if (taskRepository != null) {
+            LocalDateTime now = LocalDateTime.now();
+            for (Task openTask : taskRepository.findOpenTimerTasks("", null, TaskTimerStatus.STOPPED)) {
+                Map<LocalDate, Long> daily = openTask.getTimerDailySeconds();
+                for (LocalDate day = trendStart; !day.isAfter(selectedDate); day = day.plusDays(1)) {
+                    if (daily != null) {
+                        focusSeconds += daily.getOrDefault(day, 0L);
+                    }
+                    if (openTask.getTimerStatus() == TaskTimerStatus.RUNNING && openTask.getTimerStartedAt() != null) {
+                        focusSeconds += TimerDailySeconds.onDay(openTask.getTimerStartedAt(), now, day);
+                    }
+                }
+            }
+        }
         long active = dateTasks.stream().filter(task -> task.getStatus() == TaskStatus.IN_PROGRESS).count();
 
         model.addAttribute("summary", buildSummary(selectedDay.rate()));
@@ -155,7 +182,7 @@ public class DashboardController {
                 trend, average, change, delivered.isEmpty() ? null : percent(onTime, delivered.size()),
                 Task.formatCompactSeconds(focusSeconds)));
         model.addAttribute("todayTasks", dateTasks);
-        model.addAttribute("todayCount", plannedTasks.size());
+        model.addAttribute("todayCount", dateTasks.size());
         model.addAttribute("todayCompletedCount", (int) selectedDay.completed());
         model.addAttribute("overduePreview", buildOverduePreview(today));
         return "dashboard";

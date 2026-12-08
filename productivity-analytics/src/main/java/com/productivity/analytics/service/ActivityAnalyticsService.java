@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ActivityAnalyticsService {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH);
+    private static final DateTimeFormatter MONTH_YEAR = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
     private static final List<String> CATEGORY_COLORS = List.of("#2276f5", "#9858e9", "#18a967", "#e0a421", "#7d8ca5");
     private static final List<String> WEEKDAYS = List.of("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun");
     private static final List<String> SESSION_RANGES = List.of("< 5 min", "5–<15 min", "15–<30 min", "30–60 min", "> 60 min");
@@ -48,10 +49,13 @@ public class ActivityAnalyticsService {
 
     @Transactional(readOnly = true)
     public ActivityReport report(LocalDate start, LocalDate end, LocalDate previousStart) {
-        var events = activity.search("", null, previousStart.atStartOfDay(), end.plusDays(1).atStartOfDay());
+        var events = TaskActivity.deduplicate(activity.search("", null, previousStart.atStartOfDay(), end.plusDays(1).atStartOfDay()));
         var current = events.stream().filter(event -> !event.getOccurredAt().toLocalDate().isBefore(start)).toList();
         var previous = events.stream().filter(event -> event.getOccurredAt().toLocalDate().isBefore(start)).toList();
-        var sessions = logs.findOverlapping(previousStart.atStartOfDay(), end.plusDays(1).atStartOfDay());
+        var sessions = logs.findOverlapping(previousStart.atStartOfDay(), end.plusDays(1).atStartOfDay()).stream()
+                .sorted(Comparator.comparing(TaskTimeLog::getEndedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(TaskTimeLog::getId, Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
         var sessionTimes = sessions.stream().map(TaskTimeLog::getEndedAt)
                 .filter(time -> inRange(time.toLocalDate(), previousStart, end)).toList();
         var currentSessionTimes = sessionTimes.stream()
@@ -83,7 +87,7 @@ public class ActivityAnalyticsService {
                 secondsByCategory.merge(name, periodSeconds, Long::sum);
                 recent.add(new Session(log.getTask().getId(), log.getTask().getName(), name,
                         log.getEndedAt().format(SESSION_END),
-                        duration(periodSeconds)));
+                        duration(log.getDurationSeconds())));
             }
         }
 
@@ -179,6 +183,9 @@ public class ActivityAnalyticsService {
         List<CategoryFocus> trendSeries = List.copyOf(focus);
         var trend = new ArrayList<CategoryPoint>();
         long days = ChronoUnit.DAYS.between(start, end) + 1;
+        DateTimeFormatter bucketFormatter = days > 90
+                ? (start.getYear() != end.getYear() ? MONTH_YEAR : MONTH)
+                : DAY;
         for (LocalDate date = start; !trendSeries.isEmpty() && !date.isAfter(end); ) {
             LocalDate next = nextTrendBucket(date, days);
             var values = new ArrayList<CategoryValue>();
@@ -190,7 +197,7 @@ public class ActivityAnalyticsService {
                 }
                 values.add(new CategoryValue(seconds, duration(seconds)));
             }
-            trend.add(new CategoryPoint((days > 90 ? MONTH : DAY).format(date), values));
+            trend.add(new CategoryPoint(bucketFormatter.format(date), values));
             date = next;
         }
         return new CategoryAnalytics(focus, String.join(", ", stops), trendSeries, trend, comparisons);
@@ -266,6 +273,9 @@ public class ActivityAnalyticsService {
     private static List<SessionPoint> sessionTrend(LocalDate start, LocalDate end, Map<LocalDate, Long> endCounts,
                                                    Map<LocalDate, Long> secondsByDay) {
         long days = ChronoUnit.DAYS.between(start, end) + 1;
+        DateTimeFormatter bucketFormatter = days > 90
+                ? (start.getYear() != end.getYear() ? MONTH_YEAR : MONTH)
+                : DAY;
         var points = new ArrayList<SessionPoint>();
         for (LocalDate date = start; !date.isAfter(end); ) {
             LocalDate next = nextTrendBucket(date, days);
@@ -275,7 +285,7 @@ public class ActivityAnalyticsService {
                 count += endCounts.getOrDefault(day, 0L);
                 seconds += secondsByDay.getOrDefault(day, 0L);
             }
-            points.add(new SessionPoint((days > 90 ? MONTH : DAY).format(date), count, seconds, duration(seconds)));
+            points.add(new SessionPoint(bucketFormatter.format(date), count, seconds, duration(seconds)));
             date = next;
         }
         return points;

@@ -47,7 +47,7 @@
       <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
       <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
       <label class="tasks-filter-field tasks-filter-select">Category
-        <select class="form-select" name="category">
+        <select data-category-search class="form-select" name="category">
           <option value="">All categories</option>
           <option th:each="item : ${categories}" th:value="${item.id}" th:selected="${item.id == selectedCategory}" th:text="${item.name}">Category</option>
         </select>
@@ -93,13 +93,12 @@
         <a th:unless="${invalidRange}" class="btn btn-primary btn-sm" th:href="@{/tasks/new}">Create task</a>
       </div>
 
-      <th:block th:if="${!tasks.isEmpty() or pageSize == 500}">
-        <div th:replace="~{fragments/task-table :: taskTable(${tasks}, @{/tasks}, ${null}, 'tasks', ${pageSize == 500 ? 500 : 0})}"></div>
+      <th:block th:if="${!tasks.isEmpty()}">
+        <div th:replace="~{fragments/task-table :: taskTable(${tasks}, @{/tasks}, ${null}, 'tasks')}"></div>
       </th:block>
 
       <footer class="tasks-pagination">
         <span th:unless="${tasks.isEmpty()}" th:text="|Showing ${firstResult}–${lastResult} of ${resultCount} tasks|">Showing tasks</span>
-        <span th:if="${pageSize == 500 and tasks.size() < 500}" th:text="|500 rows · ${500 - tasks.size()} blank|">500 rows</span>
         <form class="d-flex align-items-center gap-2 ms-auto" method="get" th:action="@{/tasks}">
           <input th:if="${query != null}" type="hidden" name="query" th:value="${query}">
           <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">

@@ -23,7 +23,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class WorkspaceAccess extends OncePerRequestFilter {
     public static final String WORKSPACE_ID_ATTRIBUTE = "workspaceId";
     private static final Set<String> PUBLIC = Set.of(
-            "/login", "/register", "/maintenance", "/maintenance.html", "/css/auth.css", "/js/auth.js", "/js/maintenance-watch.js");
+            "/login", "/register", "/restore-account", "/restore-account/browse", "/restore-account/users",
+            "/favicon.ico", "/css/app.css", "/maintenance", "/maintenance.html", "/css/auth.css", "/js/auth.js", "/js/focus-theme.js", "/js/maintenance-watch.js");
     private static final Pattern ART = Pattern.compile("/images/auth/[a-z-]+\\.svg");
 
     private final JwtService jwtService;
@@ -57,8 +58,8 @@ public class WorkspaceAccess extends OncePerRequestFilter {
         }
 
         if (PUBLIC.contains(path) || ART.matcher(path).matches()) {
-            if (claims != null && (path.equals("/login") || path.equals("/register"))) {
-                response.sendRedirect(request.getContextPath() + "/");
+            if (claims != null && (path.equals("/login") || path.equals("/register") || path.equals("/restore-account"))) {
+                response.sendRedirect(request.getContextPath() + (path.equals("/restore-account") ? "/settings#data-backup" : "/"));
                 return;
             }
             chain.doFilter(request, response);
@@ -78,6 +79,9 @@ public class WorkspaceAccess extends OncePerRequestFilter {
         }
 
         UUID id = claims.accountId();
+        if (accounts != null) {
+            accounts.ensurePrepared(id);
+        }
         request.setAttribute("workspaceActive", true);
         request.setAttribute(WORKSPACE_ID_ATTRIBUTE, id);
         Workspace.enter(id);

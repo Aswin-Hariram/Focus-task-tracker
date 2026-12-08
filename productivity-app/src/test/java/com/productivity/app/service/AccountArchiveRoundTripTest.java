@@ -1,0 +1,198 @@
+package com.productivity.app.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.productivity.core.security.Workspace;
+import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest(classes = com.productivity.app.ProductivityApplication.class)
+class AccountArchiveRoundTripTest {
+    private static final EmbeddedPostgres DB;
+    private static final Path ROOT;
+    static {
+        try {
+            DB = EmbeddedPostgres.builder().setPort(0).start();
+            ROOT = Files.createTempDirectory("focus-archive-test-");
+        } catch (IOException ex) { throw new ExceptionInInitializerError(ex); }
+    }
+    @DynamicPropertySource
+    static void configure(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> DB.getJdbcUrl("postgres","postgres"));
+        registry.add("spring.datasource.username", () -> "postgres");
+        registry.add("spring.datasource.password", () -> "");
+        registry.add("app.storage.root", () -> ROOT.resolve("private").toString());
+        registry.add("app.storage.default-location", () -> ROOT.resolve("Documents").toString());
+    }
+    @Autowired Accounts accounts;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired FocusStorage storage;
+    @Autowired BackupService backups;
+    @Autowired WorkspacePreferencesService preferences;
+    @Autowired ObjectMapper mapper;
+
+    @Test
+    void restoresStableIdsTrashSettingsAndFinderFilesAcrossAccounts() throws Exception {
+        UUID source = accounts.create("Source", "source@test.invalid", "Password123");
+        UUID target = accounts.create("Target", "target@test.invalid", "Password123");
+        accounts.prepare(source);
+        accounts.prepare(target);
+        Workspace.enter(source);
+        try {
+            storage.syncAll();
+            jdbc.update("insert into categories(id,name,color,created_at,updated_at) values(42,'Work','#123456',now(),now())");
+            jdbc.update("insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at) values (71,'Test task',current_date,'IN_PROGRESS','HIGH',42,now(),now())");
+            jdbc.update("insert into progress_updates(id,task_id,description,recorded_at,created_at,updated_at) values(74,71,'Update',now(),now(),now())");
+            jdbc.update("insert into attachments(id,task_id,progress_update_id,original_name,stored_name,content_type,size_bytes,created_at,updated_at) values (77,71,74,'note.txt','note.txt','text/plain',5,now(),now())");
+            Path blobs = Workspace.directory(ROOT.resolve("private/progress-attachments"));
+            Files.createDirectories(blobs);
+            Files.writeString(blobs.resolve("note.txt"), "hello");
+            jdbc.update("insert into trash_operations(action,task_count) values('PURGED',7)");
+            jdbc.update("update workspace_settings set purged_reset_after_id=123");
+            preferences.update("dark", true, "tasks", "{\"status\":\"IN_PROGRESS\"}");
+            preferences.updateUploadLimit(25L * 1024L * 1024L);
+            Path file = storage.workspaceFolder(storage.location()).resolve("Exports/Tasks/edited.txt");
+            Files.writeString(file,"Edited directly in Finder");
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            backups.createBackup(bytes);
+            Workspace.enter(target);
+            storage.syncAll();
+            var result = backups.restore(new MockMultipartFile("backup",bytes.toByteArray()));
+            assertThat(result.fullAccount()).isTrue();
+            assertThat(jdbc.queryForObject("select progress_update_id from attachments where id=77", Long.class)).isEqualTo(74L);
+            assertThat(Files.readString(Workspace.directory(ROOT.resolve("private/progress-attachments")).resolve("note.txt"))).isEqualTo("hello");
+            assertThat(jdbc.queryForObject("select name from categories where id=42",String.class)).isEqualTo("Work");
+            assertThat(jdbc.queryForObject("select sum(task_count) from trash_operations",Integer.class)).isEqualTo(7);
+            assertThat(jdbc.queryForObject("select purged_reset_after_id from workspace_settings",Integer.class)).isEqualTo(123);
+            assertThat(preferences.current().themePreference()).isEqualTo("dark");
+            assertThat(preferences.current().sidebarCollapsed()).isTrue();
+            assertThat(preferences.current().uiPreferences()).contains("IN_PROGRESS");
+            assertThat(preferences.current().maxUploadBytes()).isEqualTo(25L * 1024L * 1024L);
+            assertThat(Files.readString(storage.workspaceFolder(storage.location()).resolve("Exports/Tasks/edited.txt")))
+                    .isEqualTo("Edited directly in Finder");
+        } finally { Workspace.leave(); }
+    }
+
+    @Test
+    void restoresOlderSchemaArchiveMissingNewColumnsAndSupportsOneStepNewDeviceAccountRestore() throws Exception {
+        UUID original = accounts.create("Device A User", "devicea@test.invalid", "Password123");
+        accounts.prepare(original);
+        byte[] archiveBytes;
+        Workspace.enter(original);
+        try {
+            storage.syncAll();
+            jdbc.update("insert into categories(id,name,color,created_at,updated_at) values(10,'Migration','#2563eb',now(),now())");
+            jdbc.update("insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at) values (20,'Portable Task',current_date,'YET_TO_START','MEDIUM',10,now(),now())");
+            preferences.update("light", true, null, null);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            backups.createBackup(out);
+            archiveBytes = out.toByteArray();
+        } finally {
+            Workspace.leave();
+        }
+
+        // Preview exposes the archived identity before provisioning
+        var backupFile = new MockMultipartFile("backup", "focus-backup.zip", "application/zip", archiveBytes);
+        assertThat(backups.inspectBackupUsers(backupFile)).containsExactly(new BackupService.BackupUser("devicea@test.invalid", "Device A User"));
+        assertThatThrownBy(() -> backups.prepareAccountForRestore(backupFile, "devicea@test.invalid", "Password123", null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("already registered");
+
+        // Simulate switching to Device B where original account does not exist yet
+        accounts.delete(original);
+        assertThatThrownBy(() -> backups.prepareAccountForRestore(backupFile, "other@test.invalid", null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not match");
+
+        Path deviceBFolder = Files.createDirectories(ROOT.resolve("DeviceB-Docs"));
+        assertThatThrownBy(() -> backups.prepareAccountForRestore(backupFile, "devicea@test.invalid", "incorrect", null, deviceBFolder))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("password");
+        var provisioned = backups.prepareAccountForRestore(backupFile, "devicea@test.invalid", "Password123", null, deviceBFolder);
+        assertThat(provisioned.id()).isEqualTo(original);
+        assertThat(provisioned.fullName()).isEqualTo("Device A User");
+
+        Workspace.enter(provisioned.id());
+        try {
+            var res = backups.restore(backupFile, deviceBFolder);
+            assertThat(res.fullAccount()).isTrue();
+            assertThat(jdbc.queryForObject("select name from tasks where id=20", String.class)).isEqualTo("Portable Task");
+            assertThat(preferences.current().themePreference()).isEqualTo("light");
+            assertThat(preferences.current().sidebarCollapsed()).isTrue();
+        } finally {
+            Workspace.leave();
+        }
+
+        // Simulate an older v3 archive where workspace_settings lacks V21 columns and has an unknown future column
+        Path tmpArchive = Files.createTempFile("older-v3-", ".zip");
+        Path rewrittenArchive = Files.createTempFile("older-v3-rewritten-", ".zip");
+        try {
+            Files.write(tmpArchive, archiveBytes);
+            try (ZipFile zip = new ZipFile(tmpArchive.toFile());
+                 ZipOutputStream outZip = new ZipOutputStream(Files.newOutputStream(rewrittenArchive))) {
+                ObjectNode manifest = null;
+                var entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry e = entries.nextElement();
+                    if (e.getName().equals(AccountArchive.MANIFEST)) {
+                        manifest = mapper.readValue(zip.getInputStream(e), ObjectNode.class);
+                    } else if (!e.getName().equals("manifest.sha256")) {
+                        outZip.putNextEntry(new ZipEntry(e.getName()));
+                        zip.getInputStream(e).transferTo(outZip);
+                        outZip.closeEntry();
+                    }
+                }
+                manifest.put("schemaVersion", 19);
+                ObjectNode wsRow = (ObjectNode) ((ArrayNode) manifest.path("tables").path("workspace_settings")).get(0);
+                wsRow.remove("theme_preference");
+                wsRow.remove("sidebar_collapsed");
+                wsRow.remove("ui_preferences");
+                wsRow.remove("max_upload_bytes");
+                wsRow.put("unknown_future_col", "ignored");
+                ((ObjectNode) manifest.path("tables")).remove("trash_file_cleanup");
+                byte[] bytes = mapper.writeValueAsBytes(manifest);
+                outZip.putNextEntry(new ZipEntry("manifest.sha256"));
+                outZip.write(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+                outZip.closeEntry();
+                outZip.putNextEntry(new ZipEntry(AccountArchive.MANIFEST));
+                outZip.write(bytes);
+                outZip.closeEntry();
+            }
+            var compatFile = new MockMultipartFile("backup", "compat.zip", "application/zip", Files.readAllBytes(rewrittenArchive));
+            Workspace.enter(provisioned.id());
+            try {
+                backups.restore(compatFile, deviceBFolder);
+                assertThat(preferences.current().themePreference()).isEqualTo("auto");
+                assertThat(preferences.current().sidebarCollapsed()).isFalse();
+                assertThat(preferences.current().maxUploadBytes()).isEqualTo(-1L);
+            } finally {
+                Workspace.leave();
+            }
+        } finally {
+            Files.deleteIfExists(tmpArchive);
+            Files.deleteIfExists(rewrittenArchive);
+        }
+    }
+
+    @Test
+    void sanitizesCrossOsWindowsPathsWithoutThrowing() {
+        assertThat(AccountArchive.sanitizeRelativePathForWindows("Exports/Tasks/my:report?.txt"))
+                .isEqualTo("Exports/Tasks/my_report_.txt");
+        assertThat(AccountArchive.sanitizeRelativePathForWindows("Exports/CON.txt"))
+                .isEqualTo("Exports/_CON.txt");
+    }
+}

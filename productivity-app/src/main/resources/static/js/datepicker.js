@@ -36,7 +36,7 @@
     const day = parseInt(dtMatch[3], 10);
     const hour = dtMatch[4] !== undefined ? parseInt(dtMatch[4], 10) : 0;
     const minute = dtMatch[5] !== undefined ? parseInt(dtMatch[5], 10) : 0;
-    if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+    if (month < 0 || month > 11 || day < 1 || day > new Date(year, month + 1, 0).getDate() || hour > 23 || minute > 59) return null;
     return { year, month, day, hour, minute };
   }
 
@@ -49,6 +49,26 @@
 
   function formatIsoDate(year, month, day) {
     return `${year}-${pad(month + 1)}-${pad(day)}`;
+  }
+
+  // Tamil Nadu state office holidays: G.O. 708 (2026), G.O. 613 (2027),
+  // plus the statewide assembly election on 2026-04-23. April 1 is bank-only.
+  const stateHolidays = new Set(`
+    2026-01-01 2026-01-15 2026-01-16 2026-01-17 2026-01-26 2026-02-01
+    2026-03-19 2026-03-21 2026-03-31 2026-04-03 2026-04-14 2026-04-23
+    2026-05-01 2026-05-28 2026-06-26 2026-08-15 2026-08-26 2026-09-04
+    2026-09-14 2026-10-02 2026-10-19 2026-10-20 2026-11-08 2026-12-25
+    2027-01-01 2027-01-15 2027-01-16 2027-01-17 2027-01-22 2027-01-26
+    2027-03-10 2027-03-26 2027-04-07 2027-04-14 2027-04-19 2027-05-01
+    2027-05-17 2027-06-15 2027-08-15 2027-08-25 2027-09-04 2027-10-02
+    2027-10-08 2027-10-09 2027-10-28 2027-12-25
+  `.trim().split(/\s+/));
+
+  function markCalendarDay(element, date) {
+    const isoDate = formatIsoDate(date.getFullYear(), date.getMonth(), date.getDate());
+    if (stateHolidays.has(isoDate)) element.dataset.dayKind = 'holiday';
+    else if ([0, 6].includes(date.getDay())) element.dataset.dayKind = 'weekend';
+    else delete element.dataset.dayKind;
   }
 
   function formatIsoDateTime(year, month, day, hour, minute) {
@@ -86,7 +106,7 @@
       el.className = 'focus-datepicker-popover';
       el.inert = true;
       el.setAttribute('role', 'dialog');
-      el.setAttribute('aria-modal', 'true');
+      el.setAttribute('aria-modal', 'false');
       el.setAttribute('aria-label', 'Calendar date picker');
       el.innerHTML = `
         <div class="fdp-header">
@@ -297,15 +317,7 @@
       p.querySelector('.fdp-now-btn').addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const now = new Date();
-        this.selectedYear = now.getFullYear();
-        this.selectedMonth = now.getMonth();
-        this.selectedDay = now.getDate();
-        this.selectedHour = now.getHours();
-        this.selectedMinute = now.getMinutes();
-        this.viewYear = this.selectedYear;
-        this.viewMonth = this.selectedMonth;
-        this.applyValueAndClose();
+        this.selectToday();
       });
 
       // Footer actions
@@ -545,6 +557,7 @@
 
       // Check min/max boundary (normalized to midnight)
       const thisDate = new Date(year, month, day, 0, 0, 0, 0);
+      markCalendarDay(btn, thisDate);
       if (this.minDate && thisDate < this.minDate) {
         btn.classList.add('is-disabled');
         btn.disabled = true;
@@ -561,22 +574,28 @@
     }
 
     selectDate(year, month, day) {
+      const previous = this.popover.querySelector('.fdp-day.is-today');
+      const origin = (this.popover.querySelector('.fdp-day.is-selected') || previous)?.getBoundingClientRect();
       this.selectedYear = year;
       this.selectedMonth = month;
       this.selectedDay = day;
 
       if (this.mode === 'date') {
+        window.animateSelectionFlow(origin, this.popover.querySelector(`.fdp-day[data-year="${year}"][data-month="${month}"][data-day="${day}"]`));
         this.applyValueAndClose();
       } else {
         // datetime: keep open so user can adjust time or click Done
         this.viewYear = year;
         this.viewMonth = month;
         this.renderCalendar();
+        window.animateSelectionFlow(origin, this.popover.querySelector('.fdp-day.is-selected'));
       }
     }
 
     selectToday() {
       const now = new Date();
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if ((this.minDate && day < this.minDate) || (this.maxDate && day > this.maxDate)) return;
       this.selectedYear = now.getFullYear();
       this.selectedMonth = now.getMonth();
       this.selectedDay = now.getDate();
@@ -599,6 +618,11 @@
     applyValueAndClose() {
       if (!this.activeInput) return;
       if (this.selectedYear != null && this.selectedMonth != null && this.selectedDay != null) {
+        const chosen = new Date(this.selectedYear, this.selectedMonth, this.selectedDay);
+        if ((this.minDate && chosen < this.minDate) || (this.maxDate && chosen > this.maxDate)) {
+          this.close();
+          return;
+        }
         if (this.mode === 'datetime') {
           const hoursSelect = this.popover.querySelector('.fdp-hours');
           const minSelect = this.popover.querySelector('.fdp-minutes');
@@ -722,6 +746,9 @@
 
     // Enhance all date inputs under root element
     enhanceAll(root = document) {
+      root.querySelectorAll('.week-day-number[data-date]').forEach((element) => {
+        markCalendarDay(element, parseDateBound(element.dataset.date));
+      });
       const selector = 'input[type="date"], input[type="datetime-local"], input[data-datepicker]';
       const inputs = root.querySelectorAll(selector);
       inputs.forEach((input) => this.enhanceInput(input));
@@ -747,6 +774,7 @@
 
         const openHandler = (e) => {
           e.preventDefault();
+          input.value = input.defaultValue;
           this.open(input, boardBtn || input);
         };
 

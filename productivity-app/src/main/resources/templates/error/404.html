@@ -8,11 +8,11 @@
 <main class="page-shell">
   <div class="page-container" style="max-width: 48rem; margin: 3rem auto;">
     <section class="surface text-center p-5 shadow-sm rounded-3">
-      <div class="d-inline-flex align-items-center justify-content-center bg-light rounded-circle mb-4" style="width: 5rem; height: 5rem;">
-        <svg style="width: 2.5rem; height: 2.5rem; color: var(--color-muted);"><use th:href="@{/images/icons.svg#search}"/></svg>
+      <div class="d-inline-flex align-items-center justify-content-center bg-body-tertiary rounded-circle mb-4" style="width: 5rem; height: 5rem;">
+        <svg style="width: 2.5rem; height: 2.5rem; color: var(--color-muted);" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
       </div>
 
-      <div class="badge bg-light text-secondary border px-3 py-1 mb-3 fs-6 tabular-nums">404 · Not Found</div>
+      <div class="badge bg-body-tertiary text-secondary border px-3 py-1 mb-3 fs-6 tabular-nums">404 · Not Found</div>
 
       <h1 class="page-title mb-2">Page or Record Not Found</h1>
       
@@ -23,10 +23,10 @@
 
       <div class="d-flex flex-wrap justify-content-center gap-2 mb-4">
         <a class="btn btn-primary px-4" th:href="@{/dashboard}">
-          <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#grid}"/></svg>Go to Dashboard
+          <svg class="btn-icon me-1" aria-hidden="true"><use th:href="@{/images/icons.svg#grid}"/></svg>Go to Dashboard
         </a>
         <a class="btn btn-outline-secondary px-4" th:href="@{/tasks}">
-          <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#check-square}"/></svg>View All Tasks
+          <svg class="btn-icon me-1" aria-hidden="true"><use th:href="@{/images/icons.svg#check-square}"/></svg>View All Tasks
         </a>
         <a class="btn btn-outline-secondary px-4" th:if="${hasBoardModule == null or hasBoardModule}" th:href="@{/board}">
           <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#board}"/></svg>Daily Board

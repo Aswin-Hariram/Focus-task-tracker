@@ -37,10 +37,28 @@ public class CsrfProtectionFilter extends OncePerRequestFilter {
     public static final String XSRF_HEADER = "X-XSRF-TOKEN";
 
     private final boolean csrfEnabled;
+    private final boolean cookieSecure;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public CsrfProtectionFilter(@Value("${app.security.csrf.enabled:true}") boolean csrfEnabled) {
+    public CsrfProtectionFilter(
+            @Value("${app.security.csrf.enabled:true}") boolean csrfEnabled,
+            @Value("${app.security.jwt.cookie-secure:${SESSION_COOKIE_SECURE:false}}") boolean cookieSecure) {
         this.csrfEnabled = csrfEnabled;
+        this.cookieSecure = cookieSecure;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String method = request.getMethod();
+        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
+            return false;
+        }
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
+        }
+        return RateLimitingFilter.isStaticAssetPath(path);
     }
 
     @Override
@@ -70,7 +88,9 @@ public class CsrfProtectionFilter extends OncePerRequestFilter {
         Cookie xsrfCookie = new Cookie(cookieName, token);
         xsrfCookie.setPath("/");
         xsrfCookie.setHttpOnly(false); // Accessible to JavaScript
-        xsrfCookie.setSecure(request.isSecure());
+        xsrfCookie.setSecure(cookieSecure || request.isSecure()
+                || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto")));
+        xsrfCookie.setAttribute("SameSite", "Strict");
         response.addCookie(xsrfCookie);
 
         // Safe methods do not modify server state

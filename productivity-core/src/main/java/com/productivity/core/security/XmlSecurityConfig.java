@@ -179,7 +179,7 @@ public final class XmlSecurityConfig {
         regexPatterns.put("safe-redirect", Pattern.compile("^/(?!/|\\\\)[a-zA-Z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=]*$"));
         regexPatterns.put("csv-formula-injection", Pattern.compile("^[=+\\-@\\t\\r].*"));
         regexPatterns.put("safe-filename", Pattern.compile("^[a-zA-Z0-9_\\-. ]+$"));
-        regexPatterns.put("backup-entry", Pattern.compile("^(focus-backup\\.json|attachments/\\d+\\.bin)$"));
+        regexPatterns.put("backup-entry", Pattern.compile("^(focus-backup\\.json|attachments/\\d+\\.bin|trash-attachments/\\d+-\\d+\\.bin|exports/\\d+\\.bin)$"));
     }
 
     public Pattern getRegexPattern(String ruleId) {

@@ -3759,3 +3759,21 @@ svg.rate-limit-illustration {
 @media (prefers-reduced-motion: reduce) and (max-width: 991.98px) {
   .app-sidebar, .sidebar-backdrop { transition: none; }
 }
+
+.category-search-panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: .5rem;
+  overflow: hidden;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .5rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  box-shadow: 0 .5rem 1.25rem rgba(0, 0, 0, .15);
+}
+.category-search-panel:popover-open { display: flex; flex-direction: column; gap: .35rem; }
+.category-search-panel [role="listbox"] { overflow-y: auto; max-height: 15rem; }
+.category-search-panel [role="option"] { padding: .35rem .5rem; border-radius: .25rem; cursor: pointer; }
+.category-search-panel [role="option"]:is(.active, :hover) { background: var(--bs-secondary-bg); }
+.category-search-panel [aria-selected="true"] { font-weight: 600; }

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Under maintenance · Focus</title>
   <link rel="icon" href="/images/auth/focus-logo.svg">
+  <script src="/js/focus-theme.js"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -45,6 +46,10 @@
     }
     .estimate svg { flex: 0 0 2.2em; width: 2.2em; }
     strong { display: block; margin-top: .15em; color: #0b173b; font-size: 1.2em; }
+    [data-theme="dark"] body { background: #101a2a; color: #e8effa; }
+    [data-theme="dark"] p { color: #bdcce0; }
+    [data-theme="dark"] .estimate { background: #19273c; border-color: #415573; color: #bdcce0; }
+    [data-theme="dark"] strong { color: #e8effa; }
   </style>
 </head>
 <body>

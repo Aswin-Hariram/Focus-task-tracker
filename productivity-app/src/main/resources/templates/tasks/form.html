@@ -16,7 +16,7 @@
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
       <span aria-current="page" th:text="${pageTitle}">Create task</span>
     </nav>
-    <form class="surface task-editor" th:classappend="${taskForm.id == null} ? 'task-editor-create'" method="post" enctype="multipart/form-data" th:action="@{/tasks/save(_csrf=${_csrf})}" th:object="${taskForm}"
+    <form class="surface task-editor" th:classappend="${taskForm.id == null} ? 'task-editor-create'" method="post" enctype="multipart/form-data" th:action="@{/tasks/save}" th:object="${taskForm}"
           th:attr="data-confirm=${taskForm.id != null ? 'Save modifications to this task?' : null},data-status-confirm=${taskForm.id != null},data-original-status=${taskForm.status}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
       <div class="task-editor-hero-frame">
@@ -66,7 +66,7 @@
                 </div>
                 <div class="task-editor-select">
                   <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#tag}"/></svg>
-                  <select class="form-select" id="categoryId" th:field="*{categoryId}" required
+                  <select data-category-search class="form-select" id="categoryId" th:field="*{categoryId}" required
                           th:attr="data-quick-create-url=@{/categories/quick-create}"
                           th:classappend="${#fields.hasErrors('categoryId')} ? ' is-invalid'">
                     <option value="">Choose category</option>
@@ -136,7 +136,7 @@
               <button type="button" class="file-dropzone task-editor-dropzone" id="taskEditorDropzone" data-file-drop="true" hidden>
                 <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg>
                 <span>Drag and drop files here, or <strong>click to browse</strong></span>
-                <small>PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types</small>
+                <small th:text="${workspaceMaxUploadBytes != null and workspaceMaxUploadBytes > 0 ? 'Max ' + workspaceMaxUploadLabel + ' per file · PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types' : 'PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types'}">PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types</small>
               </button>
               <div th:replace="~{fragments/layout :: supportingFiles('attachmentFile', 'attachments')}"></div>
               <ul class="task-editor-saved-items" th:unless="${savedFiles.isEmpty()}">

@@ -11,7 +11,7 @@ public class TaskStatusConverter implements Converter<String, TaskStatus> {
         if (source == null || source.isBlank()) {
             return null;
         }
-        String val = source.trim().toUpperCase().replace('/', '_').replace('-', '_').replace(' ', '_');
+        String val = source.trim().toUpperCase(java.util.Locale.ROOT).replace('/', '_').replace('-', '_').replace(' ', '_');
         if ("BLOCKED".equals(val) || "CLOSED".equals(val) || "BLOCKED_CLOSED".equals(val)) {
             return TaskStatus.BLOCKED;
         }

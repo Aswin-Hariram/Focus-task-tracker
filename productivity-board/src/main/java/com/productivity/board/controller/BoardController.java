@@ -2,6 +2,7 @@ package com.productivity.board.controller;
 
 import com.productivity.board.service.BoardService;
 import com.productivity.category.service.CategoryService;
+import com.productivity.core.exception.ResourceNotFoundException;
 import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TimerDailySeconds;
 import com.productivity.task.enums.TaskStatus;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -37,7 +39,9 @@ public class BoardController {
     public String board(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                         @RequestParam(required = false) Long category,
                         Model model) {
-        LocalDate selected = date == null ? LocalDate.now() : date;
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+        LocalDate selected = date == null ? today : date;
         var dayBoard = board.board(selected, category);
         int totalTasks = dayBoard.values().stream().mapToInt(java.util.List::size).sum();
         long completedTasks = dayBoard.getOrDefault(TaskStatus.COMPLETED, java.util.List.of()).stream()
@@ -50,18 +54,17 @@ public class BoardController {
         model.addAttribute("boardActiveTimers", activeTimers);
         model.addAttribute("boardActiveCount", activeTimers.size());
 
-        LocalDateTime now = LocalDateTime.now();
         java.util.List<ActiveBoardTimerView> activeTimerViews = activeTimers.stream().map(t -> {
             long session = t.getActiveSessionSeconds(now);
-            long todayBase = tasks.timerDayBaseSeconds(t, now.toLocalDate());
-            long todaySeconds = todayBase + TimerDailySeconds.onDay(t.getTimerStartedAt(), now, now.toLocalDate());
+            long todayBase = tasks.timerDayBaseSeconds(t, today);
+            long todaySeconds = todayBase + TimerDailySeconds.onDay(t.getTimerStartedAt(), now, today);
             return new ActiveBoardTimerView(t, session, todaySeconds, todayBase,
                     Task.formatTimerDigits(session), Task.formatTimerDigits(todaySeconds));
         }).toList();
         model.addAttribute("boardActiveTimerViews", activeTimerViews);
         ZoneId zone = ZoneId.systemDefault();
-        model.addAttribute("timerDayStart", now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli());
-        model.addAttribute("timerNextDayStart", now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
+        model.addAttribute("timerDayStart", today.atStartOfDay(zone).toInstant().toEpochMilli());
+        model.addAttribute("timerNextDayStart", today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
 
         java.util.Set<Long> runningIds = activeTimers.stream().map(Task::getId).collect(java.util.stream.Collectors.toSet());
         model.addAttribute("boardTimerCandidates", dayBoard.entrySet().stream()
@@ -80,7 +83,7 @@ public class BoardController {
 
         model.addAttribute("pageTitle", "Daily board");
         model.addAttribute("selectedDate", selected);
-        model.addAttribute("today", LocalDate.now());
+        model.addAttribute("today", today);
         model.addAttribute("selectedCategory", category);
         model.addAttribute("categories", categories.findActive());
         model.addAttribute("board", dayBoard);
@@ -106,8 +109,24 @@ public class BoardController {
             @PathVariable Long id,
             @RequestParam TaskStatus status,
             @RequestParam(required = false) String completionNote) {
-        tasks.changeStatus(id, status, completionNote);
+        try {
+            tasks.changeStatus(id, status, completionNote);
+        } catch (ResourceNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", ex.getMessage()));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
+        }
         return moved(id, status);
+    }
+
+    public ResponseEntity<Map<String, Object>> placeTask(
+            Long id,
+            LocalDate date,
+            TaskStatus status,
+            Long before,
+            Long after,
+            CompletionTransition completionTransition) {
+        return placeTask(id, date, status, before, after, completionTransition, null);
     }
 
     @PostMapping(path = "/board/tasks/{id}/move", params = "date")
@@ -118,13 +137,18 @@ public class BoardController {
             @RequestParam TaskStatus status,
             @RequestParam(required = false) Long before,
             @RequestParam(required = false) Long after,
-            @RequestParam(required = false) CompletionTransition completionTransition) {
+            @RequestParam(required = false) CompletionTransition completionTransition,
+            @RequestParam(required = false) String completionNote) {
         try {
-            if (completionTransition == null) {
+            if (completionTransition == null && completionNote == null) {
                 tasks.placeOnBoard(id, date, status, before, after);
-            } else {
+            } else if (completionNote == null) {
                 tasks.placeOnBoard(id, date, status, before, after, completionTransition);
+            } else {
+                tasks.placeOnBoard(id, date, status, before, after, completionTransition, completionNote, null);
             }
+        } catch (ResourceNotFoundException ex) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", ex.getMessage()));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
         }

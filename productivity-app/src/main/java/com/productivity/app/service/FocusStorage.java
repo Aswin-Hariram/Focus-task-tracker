@@ -34,6 +34,13 @@ import org.springframework.stereotype.Service;
 public class FocusStorage {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private Accounts accounts;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.productivity.task.repository.TaskTimeLogRepository sessions;
+    @org.springframework.beans.factory.annotation.Autowired
+    private BackupService backups;
+
     private final Path state;
     private final Path defaultLocation;
     private final TaskRepository tasks;
@@ -62,23 +69,147 @@ public class FocusStorage {
     }
 
     public synchronized void select(Path directory) throws IOException {
-        if (Workspace.current() != null && !directory.equals(defaultLocation())) {
-            throw new IllegalArgumentException("Account files use the private workspace directory.");
-        }
         if (!directory.isAbsolute() || !Files.isDirectory(directory)) {
             throw new IllegalArgumentException("Select an existing folder using its full path.");
         }
 
         Path selected = directory.toRealPath();
-        Path root = selected.resolve("focus");
-        boolean reconcileDeletions = Files.exists(locationFile()) && selected.equals(location())
-                && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS);
+        Path root = workspaceFolder(selected);
+        Path previous = Files.exists(locationFile()) ? location() : null;
+        if (previous != null && Files.exists(previous)) {
+            previous = previous.toRealPath();
+        }
+        boolean sameLocation = previous != null && selected.equals(previous);
+        boolean reconcileDeletions = sameLocation && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS);
+
+        if (previous != null && !sameLocation) {
+            Path oldRoot = workspaceFolder(previous);
+            if (Files.isDirectory(oldRoot, LinkOption.NOFOLLOW_LINKS)
+                    && (root.startsWith(oldRoot) || oldRoot.startsWith(root))) {
+                throw new IllegalArgumentException("Choose a folder outside the current workspace folder.");
+            }
+        }
+
         ensureDirectory(root);
+        if (Workspace.current() != null) {
+            for (String section : List.of("Tasks", "Exports/Tasks", "Exports/Analytics", "Trash"))
+                ensureDirectory(managedPath(root, section));
+        }
         Path probe = Files.createTempFile(root, ".focus-write-", ".tmp");
         Files.delete(probe);
+
+        if (previous != null && !sameLocation) {
+            moveWorkspaceContents(previous, selected, root);
+        }
+
         syncAll(selected, reconcileDeletions);
         Files.createDirectories(state());
+        if (Workspace.current() != null) {
+            Files.createDirectories(indexDirectory(selected));
+            replace(indexDirectory(selected).resolve("initialized"), "1");
+        }
         replace(locationFile(), selected.toString());
+    }
+
+    public synchronized Path resetToDefault() throws IOException {
+        Path fallback = defaultLocation();
+        if (fallback == null) {
+            throw new IllegalStateException("No default workspace folder is configured.");
+        }
+        Files.createDirectories(fallback);
+        select(fallback);
+        return location();
+    }
+
+    public Path resolveBaseLocation(Path input) throws IOException {
+        Path normalized = input.toAbsolutePath().normalize();
+        if (Workspace.current() != null) {
+            Path suffix = Path.of(workspaceFolderSuffix());
+            if (normalized.getNameCount() > suffix.getNameCount() && normalized.endsWith(suffix)) {
+                Path candidate = normalized;
+                for (int i = 0; i < suffix.getNameCount(); i++) {
+                    candidate = candidate.getParent();
+                }
+                return candidate;
+            }
+        } else {
+            Path current = location();
+            if (current != null && normalized.equals(workspaceFolder(current).normalize())) {
+                return current;
+            }
+        }
+        return normalized;
+    }
+
+    public String workspaceFolderSuffix() {
+        if (Workspace.current() == null) return "focus";
+        String name = accounts == null ? "User" : accounts.fullName(Workspace.current());
+        return "focus/Users/" + fileComponent(name) + " [" + Workspace.current() + "]";
+    }
+
+    private void moveWorkspaceContents(Path oldLocation, Path newLocation, Path newRoot) throws IOException {
+        Path oldRoot = workspaceFolder(oldLocation);
+        if (Files.isDirectory(oldRoot, LinkOption.NOFOLLOW_LINKS) && !Files.isSameFile(oldRoot, newRoot)) {
+            try (var walk = Files.walk(oldRoot)) {
+                for (Path src : walk.toList()) {
+                    if (Files.isSymbolicLink(src) || src.equals(oldRoot)) continue;
+                    Path relative = oldRoot.relativize(src);
+                    Path target = newRoot.resolve(relative).normalize();
+                    if (!target.startsWith(newRoot)) throw new IOException("Invalid Focus storage path.");
+                    if (Files.isDirectory(src, LinkOption.NOFOLLOW_LINKS)) {
+                        ensureDirectory(target);
+                    } else if (Files.isRegularFile(src, LinkOption.NOFOLLOW_LINKS)) {
+                        ensureDirectory(target.getParent());
+                        Files.move(src, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+            try (var cleanup = Files.walk(oldRoot)) {
+                for (Path dir : cleanup.sorted(Comparator.reverseOrder()).toList()) {
+                    if (Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+                        try { Files.deleteIfExists(dir); } catch (java.nio.file.DirectoryNotEmptyException ignored) {}
+                    }
+                }
+            }
+            if (Files.isDirectory(oldLocation, LinkOption.NOFOLLOW_LINKS)
+                    && oldRoot.getParent() != null && oldRoot.getParent().startsWith(oldLocation)) {
+                removeEmptyParents(oldLocation, oldRoot.getParent());
+            }
+        }
+        Path oldIndex = indexDirectory(oldLocation);
+        Path newIndex = indexDirectory(newLocation);
+        if (Files.isDirectory(oldIndex, LinkOption.NOFOLLOW_LINKS) && !oldIndex.equals(newIndex)) {
+            Files.createDirectories(newIndex);
+            try (var entries = Files.list(oldIndex)) {
+                for (Path entry : entries.toList()) {
+                    if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+                        Files.move(entry, newIndex.resolve(entry.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+            try { Files.deleteIfExists(oldIndex); } catch (java.nio.file.DirectoryNotEmptyException ignored) {}
+        }
+    }
+
+    synchronized void rememberRestoreFolder(Path destination, boolean rebuild) throws IOException {
+        Path config = locationFile();
+        String previous = Files.exists(config) ? Files.readString(config) : null;
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    public void afterCompletion(int status) {
+                        if (status != STATUS_ROLLED_BACK) return;
+                        try {
+                            if (previous == null) Files.deleteIfExists(config);
+                            else replace(config, previous);
+                        } catch (IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                    }
+                });
+        Files.createDirectories(config.getParent());
+        if (rebuild) {
+            ensureDirectory(workspaceFolder(destination));
+            syncAll(destination, false);
+        }
+        replace(config, destination.toString());
     }
 
     public synchronized void syncAll() throws IOException {
@@ -106,14 +237,26 @@ public class FocusStorage {
     }
 
     private boolean initializeDefault() throws IOException {
-        if (defaultLocation() == null || !Files.notExists(locationFile())) return false;
+        if (defaultLocation() == null) return false;
+        if (Files.exists(locationFile())) {
+            Path legacy = state().resolve("files");
+            Path selected = location();
+            if (Workspace.current() != null && Files.isDirectory(selected) && !(Files.exists(legacy) && Files.isSameFile(selected, legacy))
+                    && Files.notExists(indexDirectory(selected).resolve("initialized"))) {
+                select(selected);
+                return true;
+            }
+            if (Workspace.current() == null || !Files.isDirectory(legacy)
+                    || !Files.exists(location()) || !Files.isSameFile(legacy, location())
+                    || defaultLocation().equals(location())) return false;
+        }
         Files.createDirectories(defaultLocation());
         select(defaultLocation());
         return true;
     }
 
     private void sync(Path selected, long id, boolean reconcileDeletions) throws IOException {
-        Path root = selected.resolve("focus");
+        Path root = workspaceFolder(selected);
         if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("The selected Focus folder is unavailable.");
         }
@@ -130,6 +273,23 @@ public class FocusStorage {
         Properties current = new Properties();
         if (task != null) {
             syncTask(root, previous, current, task, reconcileDeletions);
+        } else if (Workspace.current() != null && !previous.isEmpty()) {
+            var item = backups.deletedTaskSummary(id);
+            if (item != null) {
+                String prefix = "Trash/" + item.deletedAt().toLocalDate() + " - " + fileComponent(item.name())
+                        + " [" + id + "]/";
+                for (String key : previous.stringPropertyNames()) {
+                    String old = previous.getProperty(key);
+                    String dest = old.startsWith("Tasks/") ? prefix + old.substring(6) : old;
+                    Path source = managedPath(root, old);
+                    Path target = managedPath(root, dest);
+                    if (!source.equals(target) && Files.isRegularFile(source)) {
+                        ensureDirectory(target.getParent());
+                        Files.move(source, target);
+                    }
+                    if (Files.exists(target)) current.setProperty(key, dest);
+                }
+            }
         }
 
         for (String key : previous.stringPropertyNames()) {
@@ -162,7 +322,8 @@ public class FocusStorage {
     private void syncTask(Path root, Properties previous, Properties current, Task task,
                           boolean reconcileDeletions) throws IOException {
         Long id = task.getId();
-        String folder = fileComponent(task.getName()) + " [" + id + "]/";
+        boolean account = Workspace.current() != null;
+        String folder = (account ? "Tasks/" : "") + fileComponent(task.getName()) + " [" + id + "]/";
         Map<Long, String> updateFolders = new HashMap<>();
         Map<Long, String> updateMessages = new HashMap<>();
         List<TimelineMessage> messages = new ArrayList<>();
@@ -170,6 +331,8 @@ public class FocusStorage {
         messages.add(new TimelineMessage(task.getCreatedAt(), "Task created", description));
         for (var update : progress.findByTaskIdOrderByRecordedAtDesc(id)) {
             String updateFolder = folder + "Progress update - " + STAMP.format(update.getRecordedAt()) + " [" + update.getId() + "]/";
+            if (account) updateFolder = folder + "Progress Updates/" + update.getRecordedAt().toLocalDate() + " - "
+                    + fileComponent(update.getDescription()) + " [" + update.getId() + "]/";
             updateFolders.put(update.getId(), updateFolder);
             String message = update.getDescription();
             if (update.getReminder() != null && !update.getReminder().isBlank()) {
@@ -180,6 +343,18 @@ public class FocusStorage {
         }
 
         String created = folder + "Task created - " + STAMP.format(task.getCreatedAt()) + "/";
+        if (account) {
+            created = folder;
+            for (String section : List.of("Attachments", "Progress Updates", "Work Sessions", "Completion"))
+                ensureDirectory(managedPath(root, folder + section));
+            for (var session : sessions.findByTaskIdOrderByStartedAtDesc(id)) {
+                String title = session.getNote() == null || session.getNote().isBlank() ? "Work session" : session.getNote();
+                String path = folder + "Work Sessions/" + session.getStartedAt().toLocalDate() + " - "
+                        + fileComponent(title) + " [" + session.getId() + "]/session.txt";
+                writeText(root, current, "session-" + session.getId(), path, title + "\n" + session.getFormattedDuration());
+            }
+        }
+        final String taskFiles = created;
         var events = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id);
         events.stream()
                 .filter(event -> event.getAction() != TaskActivity.Action.CREATED && event.getProgressUpdateId() == null)
@@ -189,7 +364,7 @@ public class FocusStorage {
         if (task.getCompletedAt() != null) {
             String completion = task.getCompletionNote() == null ? "" : task.getCompletionNote();
             writeText(root, current, "completed",
-                    folder + "Task completed - " + STAMP.format(task.getCompletedAt()) + "/message.txt", completion);
+                    (account ? folder + "Completion/message.txt" : folder + "Task completed - " + STAMP.format(task.getCompletedAt()) + "/message.txt"), completion);
             if (events.stream().noneMatch(event -> event.getAction() == TaskActivity.Action.COMPLETED
                     && event.getProgressUpdateId() == null && event.getOccurredAt().equals(task.getCompletedAt()))) {
                 messages.add(new TimelineMessage(task.getCompletedAt(), "Task completed", completion));
@@ -216,12 +391,26 @@ public class FocusStorage {
         for (var attachment : attachments.allFilesForTask(id)) {
             String key = "file-" + attachment.getStoredName();
             String oldPath = previous.getProperty(key);
-            if (reconcileDeletions && oldPath != null && Files.notExists(managedPath(root, oldPath))) {
+            Path oldFile = oldPath == null ? null : managedPath(root, oldPath);
+            if (reconcileDeletions && oldFile != null && Files.isDirectory(oldFile.getParent(), LinkOption.NOFOLLOW_LINKS)
+                    && Files.notExists(oldFile, LinkOption.NOFOLLOW_LINKS)) {
                 attachments.deleteFile(id, attachment.getId());
                 continue;
             }
             String targetFolder = updateFolders.getOrDefault(attachment.getProgressUpdateId(), created);
             String relativePath = targetFolder + "attachments/" + attachment.getId() + " - " + attachmentName(attachment.getOriginalName());
+            if (account) {
+                String parent = attachment.getProgressUpdateId() == null ? folder + "Attachments/" : targetFolder;
+                String name = attachmentName(attachment.getOriginalName());
+                relativePath = parent + name;
+                int n = 2;
+                while (current.containsValue(relativePath) || (Files.exists(managedPath(root, relativePath))
+                        && !relativePath.equals(oldPath))) {
+                    int dot = name.lastIndexOf('.');
+                    relativePath = parent + (dot <= 0 ? name : name.substring(0, dot)) + " (" + n++ + ")"
+                            + (dot <= 0 ? "" : name.substring(dot));
+                }
+            }
             Path target = managedPath(root, relativePath);
             ensureDirectory(target.getParent());
             if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
@@ -241,13 +430,15 @@ public class FocusStorage {
         }
 
         Map<String, List<ReferenceLink>> linksByFolder = links.findByTaskIdOrderByCreatedAtDesc(id).stream()
-                .collect(Collectors.groupingBy(link -> updateFolders.getOrDefault(link.getProgressUpdateId(), created)));
+                .collect(Collectors.groupingBy(link -> updateFolders.getOrDefault(link.getProgressUpdateId(), taskFiles)));
         for (var group : linksByFolder.entrySet()) {
             List<ReferenceLink> references = group.getValue();
             Long updateId = references.get(0).getProgressUpdateId();
             String key = updateId == null ? "links-created" : "links-" + updateId;
             String oldPath = previous.getProperty(key);
-            if (reconcileDeletions && oldPath != null && Files.notExists(managedPath(root, oldPath))) {
+            Path oldLinkFile = oldPath == null ? null : managedPath(root, oldPath);
+            if (reconcileDeletions && oldLinkFile != null && Files.isDirectory(oldLinkFile.getParent(), LinkOption.NOFOLLOW_LINKS)
+                    && Files.notExists(oldLinkFile, LinkOption.NOFOLLOW_LINKS)) {
                 links.deleteAll(references);
                 continue;
             }
@@ -257,11 +448,33 @@ public class FocusStorage {
         }
     }
 
+    public synchronized void saveExport(String filename, byte[] content) throws IOException {
+        initializeDefault();
+        Path selected = location();
+        if (selected == null) return;
+        Path root = workspaceFolder(selected);
+        String section = filename.startsWith("productivity-report") ? "Analytics" : "Tasks";
+        Path dir = managedPath(root, "Exports/" + section);
+        ensureDirectory(dir);
+        String base = java.time.LocalDate.now() + " - " + attachmentName(filename);
+        for (int n = 1; ; n++) {
+            int dot = base.lastIndexOf('.');
+            String name = n == 1 ? base : (dot <= 0 ? base + " (" + n + ")"
+                    : base.substring(0, dot) + " (" + n + ")" + base.substring(dot));
+            try {
+                Files.write(dir.resolve(name), content, java.nio.file.StandardOpenOption.CREATE_NEW);
+                return;
+            } catch (java.nio.file.FileAlreadyExistsException occupied) {
+                // Keep earlier exports.
+            }
+        }
+    }
+
     private record TimelineMessage(LocalDateTime time, String title, String text) {}
 
-    private Path indexDirectory(Path selected) {
+    Path indexDirectory(Path selected) {
         var key = UUID.nameUUIDFromBytes(selected.toString().getBytes(StandardCharsets.UTF_8));
-        return state().resolve(key.toString());
+        return Workspace.current() == null ? state().resolve(key.toString()) : state().resolve("users-layout").resolve(key.toString());
     }
 
     private static void writeText(Path root, Properties current, String key, String relative, String text) throws IOException {
@@ -290,7 +503,8 @@ public class FocusStorage {
     }
 
     private static String fileComponent(String name) {
-        String clean = name.replaceAll("[\\p{Cntrl}<>:\"/\\\\|?*]", "_").strip().replaceAll("[. ]+$", "");
+        if (name == null || name.isBlank()) return "Untitled";
+        String clean = name.lines().findFirst().orElse("").replaceAll("[\\p{Cntrl}<>:\"/\\\\|?*]", "_").strip().replaceAll("[. ]+$", "");
         if (clean.isEmpty()) return "Untitled";
         int length = clean.codePointCount(0, clean.length());
         return clean.substring(0, clean.offsetByCodePoints(0, Math.min(55, length)));
@@ -321,5 +535,13 @@ public class FocusStorage {
     }
     private Path state() { return Workspace.directory(state); }
     private Path locationFile() { return state().resolve("location.txt"); }
-    private Path defaultLocation() { return Workspace.current() == null ? defaultLocation : state().resolve("files"); }
+    private Path defaultLocation() { return defaultLocation; }
+
+    public Path workspaceFolder(Path selected) throws IOException {
+        Path root = selected.resolve("focus");
+        if (Workspace.current() == null) return root;
+        if (Files.isSymbolicLink(root)) throw new IOException("Choose a folder without symbolic links.");
+        String name = accounts == null ? "User" : accounts.fullName(Workspace.current());
+        return managedPath(root, "Users/" + fileComponent(name) + " [" + Workspace.current() + "]");
+    }
 }

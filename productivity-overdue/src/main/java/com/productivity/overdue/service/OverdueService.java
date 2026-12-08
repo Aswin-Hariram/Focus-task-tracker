@@ -12,9 +12,10 @@ public class OverdueService {
     private final TaskService tasks;
     public OverdueService(TaskService tasks) { this.tasks = tasks; }
     public List<OverdueTask> find(Long categoryId) {
+        LocalDate today = LocalDate.now();
         return tasks.overdue().stream()
-                .filter(task -> categoryId == null || task.getCategory().getId().equals(categoryId))
-                .map(task -> new OverdueTask(task, DateTimeUtils.daysOverdue(task.getDeadline(), LocalDate.now())))
+                .filter(task -> categoryId == null || (task.getCategory() != null && categoryId.equals(task.getCategory().getId())))
+                .map(task -> new OverdueTask(task, DateTimeUtils.daysOverdue(task.getDeadline(), today)))
                 .toList();
     }
     public record OverdueTask(Task task, long daysOverdue) {}

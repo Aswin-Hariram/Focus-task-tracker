@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="900"
+     height="88"
+     viewBox="0 0 900 88"
+     preserveAspectRatio="xMaxYMid slice">
+
+  <defs>
+    <linearGradient id="backgroundDark"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111C33"/>
+      <stop offset="100%" stop-color="#18294A"/>
+    </linearGradient>
+
+    <linearGradient id="folderBackDark"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B72C9"/>
+      <stop offset="100%" stop-color="#1D4A96"/>
+    </linearGradient>
+
+    <linearGradient id="folderFrontDark"
+                    x1="0%" y1="0%"
+                    x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5B93E8"/>
+      <stop offset="100%" stop-color="#2F66C2"/>
+    </linearGradient>
+
+    <filter id="shadowDark" x="-50%" y="-50%"
+            width="200%" height="200%">
+      <feDropShadow dx="0" dy="4"
+                    stdDeviation="5"
+                    flood-color="#020617"
+                    flood-opacity="0.45"/>
+    </filter>
+
+    <clipPath id="bannerClip">
+      <rect width="900" height="88" rx="10"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#bannerClip)">
+    <rect width="900" height="88"
+          fill="url(#backgroundDark)"/>
+
+    <rect x="748" y="48"
+          width="62" height="85" rx="9"
+          transform="rotate(38 779 90)"
+          fill="#1F365E"
+          opacity="0.85"/>
+
+    <rect x="804" y="16"
+          width="64" height="85" rx="9"
+          transform="rotate(17 836 58)"
+          fill="url(#folderBackDark)"
+          stroke="#60A5FA"
+          stroke-opacity="0.35"
+          filter="url(#shadowDark)"/>
+
+    <rect x="778" y="35"
+          width="65" height="88" rx="9"
+          transform="rotate(12 810 79)"
+          fill="url(#folderFrontDark)"
+          stroke="#93C5FD"
+          stroke-opacity="0.45"
+          stroke-width="1.8"
+          filter="url(#shadowDark)"/>
+  </g>
+</svg>

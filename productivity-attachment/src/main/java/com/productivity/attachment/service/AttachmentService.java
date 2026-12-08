@@ -6,13 +6,16 @@ import com.productivity.attachment.entity.ReferenceLink;
 import com.productivity.attachment.repository.AttachmentRepository;
 import com.productivity.attachment.repository.ReferenceLinkRepository;
 import com.productivity.core.common.AppConstants;
+import com.productivity.core.common.UploadLimitProvider;
 import com.productivity.core.exception.ResourceNotFoundException;
 import com.productivity.core.security.SecurityUtils;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.*;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -34,11 +37,20 @@ public class AttachmentService {
     private final Path taskStorageRoot;
     private final Path progressStorageRoot;
     private final Path exportsStorageRoot;
+    private final UploadLimitProvider uploadLimitProvider;
 
     public AttachmentService(AttachmentRepository attachments, ReferenceLinkRepository links,
                              @Value("${app.storage.root:./storage}") String storageRoot) {
+        this(attachments, links, storageRoot, null);
+    }
+
+    @Autowired
+    public AttachmentService(AttachmentRepository attachments, ReferenceLinkRepository links,
+                             @Value("${app.storage.root:./storage}") String storageRoot,
+                             @Autowired(required = false) UploadLimitProvider uploadLimitProvider) {
         this.attachments = attachments;
         this.links = links;
+        this.uploadLimitProvider = uploadLimitProvider;
         Path base = Path.of(storageRoot).toAbsolutePath().normalize();
         this.taskStorageRoot = base.resolve(AppConstants.TASK_ATTACHMENTS_DIR);
         this.progressStorageRoot = base.resolve(AppConstants.PROGRESS_ATTACHMENTS_DIR);
@@ -58,9 +70,41 @@ public class AttachmentService {
     public List<Attachment> allFilesForTask(Long taskId) { return attachments.findByTaskIdOrderByCreatedAtDesc(taskId); }
     public List<Attachment> filesForProgress(Long progressUpdateId) { return attachments.findByProgressUpdateIdOrderByCreatedAtDesc(progressUpdateId); }
     public List<ReferenceLink> linksForTask(Long taskId) { return links.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(taskId); }
+    public List<ReferenceLink> findAllLinksForTask(Long taskId) { return links.findByTaskIdOrderByCreatedAtDesc(taskId); }
     public List<ReferenceLink> linksForProgress(Long progressUpdateId) { return links.findByProgressUpdateIdOrderByCreatedAtDesc(progressUpdateId); }
     public Attachment get(Long id) { return attachments.findById(id).orElseThrow(() -> new ResourceNotFoundException("Attachment not found")); }
     public ReferenceLink getLink(Long id) { return links.findById(id).orElseThrow(() -> new ResourceNotFoundException("Reference link not found")); }
+
+    public long maxUploadBytes() {
+        if (uploadLimitProvider == null) {
+            return AppConstants.MAX_ATTACHMENT_BYTES;
+        }
+        long limit = uploadLimitProvider.maxUploadBytes();
+        return limit > 0 ? limit : AppConstants.MAX_ATTACHMENT_BYTES;
+    }
+
+    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
+    public void validateUploadSize(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return;
+        }
+        long maxBytes = maxUploadBytes();
+        if (maxBytes > 0 && file.getSize() > maxBytes) {
+            String original = SecurityUtils.sanitizeFilename(file.getOriginalFilename());
+            throw new IllegalArgumentException("File \"" + original + "\" exceeds the "
+                    + UploadLimitProvider.formatBytes(maxBytes) + " upload limit.");
+        }
+    }
+
+    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
+    public void validateUploadSizes(Collection<MultipartFile> files) {
+        if (files == null || files.isEmpty()) {
+            return;
+        }
+        for (MultipartFile file : files) {
+            validateUploadSize(file);
+        }
+    }
 
     @Transactional
     public Attachment store(Long taskId, MultipartFile file) throws IOException {
@@ -79,7 +123,8 @@ public class AttachmentService {
 
     @Transactional
     public Attachment store(Long taskId, Long progressUpdateId, MultipartFile file) throws IOException {
-        if (file.isEmpty()) throw new IllegalArgumentException("Choose a file to upload");
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Choose a file to upload");
+        validateUploadSize(file);
         String contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
         String suppliedType = file.getContentType();
         if (suppliedType != null && !suppliedType.isBlank()) {
@@ -92,12 +137,24 @@ public class AttachmentService {
         }
         if (contentType.length() > 120) contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
         String original = SecurityUtils.sanitizeFilename(file.getOriginalFilename());
+        if (original.length() > 255) {
+            int dot = original.lastIndexOf('.');
+            if (dot > 0 && original.length() - dot <= 32) {
+                String ext = original.substring(dot);
+                original = original.substring(0, 255 - ext.length()) + ext;
+            } else {
+                original = original.substring(0, 255);
+            }
+        }
 
         Path targetDir = progressUpdateId != null ? progressStorageRoot() : taskStorageRoot();
         Files.createDirectories(targetDir);
 
-        String extension = original.contains(".") ? original.substring(original.lastIndexOf('.')) : "";
-        String stored = UUID.randomUUID() + extension.toLowerCase();
+        String extension = original.contains(".") ? original.substring(original.lastIndexOf('.')).toLowerCase(java.util.Locale.ROOT) : "";
+        if (extension.length() > 32) {
+            extension = extension.substring(0, 32);
+        }
+        String stored = UUID.randomUUID() + extension;
         Path targetPath = SecurityUtils.validatePathWithinRoot(targetDir.resolve(stored), targetDir);
         boolean transactional = TransactionSynchronizationManager.isSynchronizationActive();
         if (transactional) {
@@ -147,6 +204,9 @@ public class AttachmentService {
         if (newName == null || newName.isBlank()) {
             throw new IllegalArgumentException("File name cannot be blank");
         }
+        if (taskId == null) {
+            throw new IllegalArgumentException("Attachment does not belong to this task");
+        }
         Attachment attachment = get(id);
         if (!taskId.equals(attachment.getTaskId())) {
             throw new IllegalArgumentException("Attachment does not belong to this task");
@@ -154,10 +214,14 @@ public class AttachmentService {
         String sanitized = SecurityUtils.sanitizeFilename(newName);
         String existing = attachment.getOriginalName();
         int dot = existing != null ? existing.lastIndexOf('.') : -1;
-        if (dot > 0 && !sanitized.contains(".")) {
-            sanitized = sanitized + existing.substring(dot);
-        }
-        if (sanitized.length() > 255) {
+        String ext = dot > 0 && existing.length() - dot <= 32 ? existing.substring(dot) : "";
+        if (!ext.isEmpty() && !sanitized.toLowerCase(java.util.Locale.ROOT).endsWith(ext.toLowerCase(java.util.Locale.ROOT))) {
+            int maxBase = Math.max(1, 255 - ext.length());
+            if (sanitized.length() > maxBase) {
+                sanitized = sanitized.substring(0, maxBase);
+            }
+            sanitized = sanitized + ext;
+        } else if (sanitized.length() > 255) {
             sanitized = sanitized.substring(0, 255);
         }
         attachment.setOriginalName(sanitized);
@@ -177,12 +241,13 @@ public class AttachmentService {
     @Transactional
     public void deleteAllForTask(Long taskId) throws IOException {
         List<Attachment> taskFiles = allFilesForTask(taskId);
+        List<Path> paths = new java.util.ArrayList<>();
         for (Attachment att : taskFiles) {
-            Path taskPath = SecurityUtils.validatePathWithinRoot(taskStorageRoot().resolve(att.getStoredName()), taskStorageRoot());
-            Path progressPath = SecurityUtils.validatePathWithinRoot(progressStorageRoot().resolve(att.getStoredName()), progressStorageRoot());
+            paths.add(SecurityUtils.validatePathWithinRoot(taskStorageRoot().resolve(att.getStoredName()), taskStorageRoot()));
+            paths.add(SecurityUtils.validatePathWithinRoot(progressStorageRoot().resolve(att.getStoredName()), progressStorageRoot()));
             attachments.delete(att);
-            removeAfterCommit(List.of(taskPath, progressPath));
         }
+        removeAfterCommit(paths);
         List<ReferenceLink> taskLinks = links.findByTaskIdOrderByCreatedAtDesc(taskId);
         links.deleteAll(taskLinks);
     }
@@ -254,7 +319,7 @@ public class AttachmentService {
     @Transactional
     public ReferenceLink editLink(Long taskId, Long linkId, String label, String url) {
         ReferenceLink link = getLink(linkId);
-        if (!taskId.equals(link.getTaskId()) || link.getProgressUpdateId() != null) {
+        if (taskId == null || !taskId.equals(link.getTaskId()) || link.getProgressUpdateId() != null) {
             throw new IllegalArgumentException("Reference link does not belong to this task");
         }
         ReferenceLink values = validatedLink(label, url);
@@ -266,7 +331,7 @@ public class AttachmentService {
     @Transactional
     public void editProgressLink(Long taskId, Long progressId, Long linkId, String label, String url) {
         ReferenceLink link = getLink(linkId);
-        if (!taskId.equals(link.getTaskId()) || !progressId.equals(link.getProgressUpdateId())) {
+        if (taskId == null || progressId == null || !taskId.equals(link.getTaskId()) || !progressId.equals(link.getProgressUpdateId())) {
             throw new IllegalArgumentException("Reference link does not belong to this progress update");
         }
         ReferenceLink values = validatedLink(label, url);
@@ -274,13 +339,14 @@ public class AttachmentService {
         link.setUrl(values.getUrl());
     }
 
+    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
     public void validateLink(String label, String url) {
         validatedLink(label, url);
     }
 
     private ReferenceLink validatedLink(String label, String url) {
         URI uri;
-        try { uri = URI.create(url.trim()); } catch (IllegalArgumentException ex) { throw new IllegalArgumentException("Enter a valid URL"); }
+        try { uri = URI.create(url == null ? "" : url.trim()); } catch (IllegalArgumentException ex) { throw new IllegalArgumentException("Enter a valid URL"); }
         if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) || uri.getHost() == null) {
             throw new IllegalArgumentException("URL must start with http:// or https://");
         }

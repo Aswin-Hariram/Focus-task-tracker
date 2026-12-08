@@ -14,7 +14,8 @@ public interface TaskTimeLogRepository extends JpaRepository<TaskTimeLog, Long> 
     Optional<TaskTimeLog> findByIdAndTaskId(Long id, Long taskId);
     @Query("""
             select log from TaskTimeLog log join log.task task
-            where (:category is null or task.category.id = :category)
+            where task.archived = false
+              and (:category is null or task.category.id = :category)
               and (:query = '' or lower(task.name) like lower(concat('%', :query, '%'))
                    or lower(coalesce(task.description, '')) like lower(concat('%', :query, '%')))
             """)

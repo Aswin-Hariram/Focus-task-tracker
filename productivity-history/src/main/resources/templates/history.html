@@ -102,7 +102,7 @@
           <label for="historyTo">To<input class="form-control form-control-sm" id="historyTo" name="to" type="date" th:value="${to}"></label>
         </div>
         <label class="history-filter-field" for="historyCategory">Category
-          <select class="form-select form-select-sm" id="historyCategory" name="category">
+          <select data-category-search class="form-select form-select-sm" id="historyCategory" name="category">
             <option value="">All categories</option>
             <option th:each="item : ${categories}" th:value="${item.id}" th:selected="${item.id == selectedCategory}"
                     th:text="${item.name + (item.archived ? ' (archived)' : '')}">Work</option>
@@ -228,7 +228,7 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.20')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.21')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 <script th:src="@{/js/history.js(v='1.1.10')}"></script>
 

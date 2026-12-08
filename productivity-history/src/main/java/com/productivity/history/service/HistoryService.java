@@ -92,9 +92,10 @@ public class HistoryService {
     }
 
     public List<TaskActivity> loadMatchingActivities(String search, Long category, LocalDateTime start, LocalDateTime end) {
-        List<TaskActivity> matching = new ArrayList<>(activity != null ? activity.search(search, category, start, end) : List.of());
+        String normalizedSearch = search == null ? "" : search.strip();
+        List<TaskActivity> matching = new ArrayList<>(activity != null ? activity.search(normalizedSearch, category, start, end) : List.of());
         if (timeLogs != null) {
-            for (TaskTimeLog log : timeLogs.findForWorkSummary(search, category)) {
+            for (TaskTimeLog log : timeLogs.findForWorkSummary(normalizedSearch, category)) {
                 LocalDateTime endedAt = log.getEndedAt();
                 if (endedAt != null && !endedAt.isBefore(start) && endedAt.isBefore(end)) {
                     Task t = log.getTask();
@@ -105,10 +106,15 @@ public class HistoryService {
             }
         }
         if (tasks != null) {
-            for (Task t : tasks.search(search, category)) {
+            for (Task t : tasks.search(normalizedSearch, category)) {
                 LocalDateTime statusTime = inferredStatusTime(t, matching);
                 if (statusTime != null && !statusTime.isBefore(start) && statusTime.isBefore(end)) {
-                    matching.add(buildInferredStatusActivity(t, 0L, "General", "#64748b", statusTime));
+                    List<TaskActivity> fullHistory = activity == null || t.getId() == null
+                            ? matching
+                            : activity.findByTaskIdOrderByOccurredAtDescIdDesc(t.getId());
+                    if (inferredStatusTime(t, fullHistory) != null) {
+                        matching.add(buildInferredStatusActivity(t, 0L, "General", "#64748b", statusTime));
+                    }
                 }
             }
         }
@@ -151,11 +157,12 @@ public class HistoryService {
 
     public WorkSummary summarizeWork(String query, Long category, LocalDate from, LocalDate to) {
         if (from != null && to != null && to.isBefore(from)) return new WorkSummary("0", 0, false);
+        String normalizedQuery = query == null ? "" : query.strip();
 
         Map<LocalDate, Long> totals = new HashMap<>();
         List<TimerInterval> intervals = new ArrayList<>();
         if (timeLogs != null) {
-            for (TaskTimeLog log : timeLogs.findForWorkSummary(query, category)) {
+            for (TaskTimeLog log : timeLogs.findForWorkSummary(normalizedQuery, category)) {
                 Map<LocalDate, Long> recordedDays = log.getDailySeconds();
                 LocalDateTime end = log.getEndedAt();
                 List<TimerInterval> recordedIntervals = log.getTimerIntervals();
@@ -176,8 +183,9 @@ public class HistoryService {
         LocalDateTime now = LocalDateTime.now();
         boolean running = false;
         if (tasks != null) {
-            for (Task task : tasks.findOpenTimerTasks(query, category)) {
-                Map<LocalDate, Long> sessionDays = task.getTimerDailySeconds();
+            for (Task task : tasks.findOpenTimerTasks(normalizedQuery, category)) {
+                Map<LocalDate, Long> sessionDays = new HashMap<>(task.getTimerDailySeconds() == null
+                        ? Map.of() : task.getTimerDailySeconds());
                 intervals.addAll(task.recordedTimerIntervals());
                 LocalDateTime sessionStart = task.getTimerSessionStartedAt();
                 if (sessionStart != null) sessionDays.putIfAbsent(sessionStart.toLocalDate(), 0L);
@@ -219,11 +227,20 @@ public class HistoryService {
                 if (combinedLogs.size() > 1) {
                     combinedLogs.sort(Comparator.comparing(TaskTimeLog::getStartedAt));
                     long totalSeconds = combinedLogs.stream().mapToLong(TaskTimeLog::getDurationSeconds).sum();
-                    current.setSessions(combinedLogs);
-                    current.setSessionDuration(Task.formatSeconds(totalSeconds));
-                    current.setSessionStartedAt(combinedLogs.get(0).getStartedAt());
+                    TaskActivity grouped = new TaskActivity(
+                            current.getTaskId(), current.getTaskName(), current.getCategoryId(),
+                            current.getCategoryName(), current.getCategoryColor(), current.getAction(),
+                            current.getStatus(), current.getPreviousStatus(), current.getOccurredAt(),
+                            current.getNote());
+                    grouped.setId(current.getId());
+                    grouped.setProgressUpdateId(current.getProgressUpdateId());
+                    grouped.setSessions(combinedLogs);
+                    grouped.setSessionDuration(Task.formatSeconds(totalSeconds));
+                    grouped.setSessionStartedAt(combinedLogs.get(0).getStartedAt());
+                    result.add(grouped);
+                } else {
+                    result.add(current);
                 }
-                result.add(current);
                 i = j;
             } else {
                 result.add(current);
@@ -252,7 +269,7 @@ public class HistoryService {
 
     private void mergeWorkedDays(Map<LocalDate, Long> totals, Map<LocalDate, Long> sessionDays, LocalDate from, LocalDate to) {
         sessionDays.forEach((day, seconds) -> {
-            if (seconds >= 0 && (from == null || !day.isBefore(from)) && (to == null || !day.isAfter(to))) {
+            if (seconds > 0 && (from == null || !day.isBefore(from)) && (to == null || !day.isAfter(to))) {
                 totals.merge(day, seconds, Long::sum);
             }
         });

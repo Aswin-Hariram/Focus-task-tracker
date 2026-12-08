@@ -383,7 +383,8 @@
   border: 2px solid #fff;
   background-clip: padding-box;
 }
-.dashboard-container .week-day-dot { width: .35rem; height: .35rem; }
+.dashboard-container .week-day-dot { width: .35rem; height: .35rem; transform: translateY(-.85rem); pointer-events: none; }
+.dashboard-container .week-day-number:is(.is-today, .is-selected) + .week-day-dot.has-tasks { background: #fff; }
 
 .dashboard-container .card-title-icon { border-radius: 50%; width: 3rem; height: 3rem; }
 .dashboard-container .card-title-icon svg { width: 1.65rem; height: 1.65rem; }
