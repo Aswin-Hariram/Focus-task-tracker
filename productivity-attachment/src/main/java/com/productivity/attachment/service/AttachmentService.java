@@ -8,7 +8,7 @@ import com.productivity.attachment.repository.ReferenceLinkRepository;
 import com.productivity.core.common.AppConstants;
 import com.productivity.core.common.UploadLimitProvider;
 import com.productivity.core.exception.ResourceNotFoundException;
-import com.productivity.core.security.SecurityUtils;
+import com.productivity.framework.security.SecurityUtils;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.*;

@@ -1,5 +1,6 @@
 package com.productivity.app.security;
 
+import com.productivity.framework.security.WorkspaceAccess;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

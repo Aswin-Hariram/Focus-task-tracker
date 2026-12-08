@@ -27,6 +27,16 @@
         </dependency>
         <dependency>
             <groupId>com.productivity</groupId>
+            <artifactId>productivity-framework</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.productivity</groupId>
+            <artifactId>productivity-settings-backup</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.productivity</groupId>
             <artifactId>productivity-category</artifactId>
             <version>${project.version}</version>
         </dependency>

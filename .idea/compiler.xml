@@ -9,13 +9,15 @@
         <module name="productivity-board" />
         <module name="productivity-app" />
         <module name="productivity-attachment" />
-        <module name="productivity-category" />
         <module name="productivity-task" />
+        <module name="productivity-core" />
+        <module name="productivity-overdue" />
+        <module name="productivity-settings-backup" />
+        <module name="productivity-category" />
         <module name="productivity-progress" />
         <module name="productivity-analytics" />
-        <module name="productivity-core" />
         <module name="productivity-history" />
-        <module name="productivity-overdue" />
+        <module name="productivity-framework" />
         <module name="productivity-starred" />
       </profile>
     </annotationProcessing>
@@ -28,9 +30,11 @@
       <module name="productivity-board" options="-parameters" />
       <module name="productivity-category" options="-parameters" />
       <module name="productivity-core" options="-parameters" />
+      <module name="productivity-framework" options="-parameters" />
       <module name="productivity-history" options="-parameters" />
       <module name="productivity-overdue" options="-parameters" />
       <module name="productivity-progress" options="-parameters" />
+      <module name="productivity-settings-backup" options="-parameters" />
       <module name="productivity-starred" options="-parameters" />
       <module name="productivity-task" options="-parameters" />
     </option>

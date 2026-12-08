@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://productivity.com/schema/security-filter"
+           xmlns="http://productivity.com/schema/security-filter"
+           elementFormDefault="qualified">
+
+    <xs:element name="security-filter-policy">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="regex-rules" type="RegexRulesType" minOccurs="0"/>
+                <xs:element name="payload-rules" type="PayloadRulesType" minOccurs="0"/>
+                <xs:element name="security-filter" type="SecurityFilterType" minOccurs="0"/>
+                <xs:element name="rate-limiting" type="RateLimitingType" minOccurs="0"/>
+                <xs:element name="endpoints" type="EndpointsType" minOccurs="0"/>
+            </xs:sequence>
+            <xs:attribute name="module" type="ModuleNameType" use="required"/>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:simpleType name="ModuleNameType">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[a-z0-9][a-z0-9\-]{1,48}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="RuleIdType">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[a-zA-Z0-9][a-zA-Z0-9._:-]{0,80}"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:complexType name="RegexRulesType">
+        <xs:sequence>
+            <xs:element name="rule" maxOccurs="unbounded" minOccurs="0">
+                <xs:complexType>
+                    <xs:attribute name="id" type="RuleIdType" use="required"/>
+                    <xs:attribute name="pattern" type="xs:string" use="required"/>
+                    <xs:attribute name="max-length" type="xs:positiveInteger" use="optional"/>
+                    <xs:attribute name="mode" use="optional" default="full">
+                        <xs:simpleType>
+                            <xs:restriction base="xs:string">
+                                <xs:enumeration value="full"/>
+                                <xs:enumeration value="search"/>
+                            </xs:restriction>
+                        </xs:simpleType>
+                    </xs:attribute>
+                    <xs:attribute name="description" type="xs:string" use="optional"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="PayloadRulesType">
+        <xs:sequence>
+            <xs:element name="payload-rule" maxOccurs="unbounded" minOccurs="0">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="field" maxOccurs="unbounded" minOccurs="0">
+                            <xs:complexType>
+                                <xs:attribute name="name" type="xs:string" use="required"/>
+                                <xs:attribute name="type" use="required">
+                                    <xs:simpleType>
+                                        <xs:restriction base="xs:string">
+                                            <xs:enumeration value="string"/>
+                                            <xs:enumeration value="boolean"/>
+                                            <xs:enumeration value="integer"/>
+                                            <xs:enumeration value="number"/>
+                                            <xs:enumeration value="object"/>
+                                            <xs:enumeration value="array"/>
+                                        </xs:restriction>
+                                    </xs:simpleType>
+                                </xs:attribute>
+                                <xs:attribute name="required" type="xs:boolean" use="optional" default="false"/>
+                                <xs:attribute name="nullable" type="xs:boolean" use="optional" default="true"/>
+                                <xs:attribute name="min-length" type="xs:nonNegativeInteger" use="optional"/>
+                                <xs:attribute name="max-length" type="xs:positiveInteger" use="optional"/>
+                                <xs:attribute name="min" type="xs:long" use="optional"/>
+                                <xs:attribute name="max" type="xs:long" use="optional"/>
+                                <xs:attribute name="max-items" type="xs:positiveInteger" use="optional"/>
+                                <xs:attribute name="regex-ref" type="RuleIdType" use="optional"/>
+                                <xs:attribute name="enum" type="xs:string" use="optional"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="id" type="RuleIdType" use="required"/>
+                    <xs:attribute name="max-body-bytes" type="xs:positiveInteger" use="optional" default="65536"/>
+                    <xs:attribute name="max-json-depth" type="xs:positiveInteger" use="optional" default="8"/>
+                    <xs:attribute name="allow-unknown-fields" type="xs:boolean" use="optional" default="false"/>
+                    <xs:attribute name="reject-duplicate-keys" type="xs:boolean" use="optional" default="true"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="SecurityFilterType">
+        <xs:sequence>
+            <xs:element name="headers" minOccurs="0">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="header" maxOccurs="unbounded" minOccurs="0">
+                            <xs:complexType>
+                                <xs:attribute name="name" type="xs:string" use="required"/>
+                                <xs:attribute name="value" type="xs:string" use="required"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="cache-control-paths" minOccurs="0">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="path" maxOccurs="unbounded" minOccurs="0">
+                            <xs:complexType>
+                                <xs:attribute name="pattern" type="xs:string" use="required"/>
+                                <xs:attribute name="value" type="xs:string" use="required"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="csrf" minOccurs="0">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="header-name" type="xs:string" minOccurs="0"/>
+                        <xs:element name="param-name" type="xs:string" minOccurs="0"/>
+                        <xs:element name="cookie-name" type="xs:string" minOccurs="0"/>
+                        <xs:element name="safe-methods" type="xs:string" minOccurs="0"/>
+                    </xs:sequence>
+                    <xs:attribute name="enabled" type="xs:boolean" use="optional" default="true"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="enabled" type="xs:boolean" use="optional" default="true"/>
+    </xs:complexType>
+
+    <xs:complexType name="RateLimitingType">
+        <xs:sequence>
+            <xs:element name="defaults" minOccurs="0">
+                <xs:complexType>
+                    <xs:attribute name="limit" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="window-seconds" type="xs:positiveInteger" use="required"/>
+                    <xs:attribute name="anonymous-limit" type="xs:positiveInteger" use="optional"/>
+                    <xs:attribute name="anonymous-window-seconds" type="xs:positiveInteger" use="optional"/>
+                    <xs:attribute name="max-buckets" type="xs:positiveInteger" use="optional" default="10000"/>
+                    <xs:attribute name="description" type="xs:string" use="optional"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="rules" minOccurs="0">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="rule" maxOccurs="unbounded" minOccurs="0">
+                            <xs:complexType>
+                                <xs:attribute name="id" type="RuleIdType" use="optional"/>
+                                <xs:attribute name="path" type="xs:string" use="required"/>
+                                <xs:attribute name="method" type="xs:string" use="optional" default="*"/>
+                                <xs:attribute name="limit" type="xs:positiveInteger" use="required"/>
+                                <xs:attribute name="window-seconds" type="xs:positiveInteger" use="required"/>
+                                <xs:attribute name="description" type="xs:string" use="optional"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+        <xs:attribute name="enabled" type="xs:boolean" use="optional" default="true"/>
+    </xs:complexType>
+
+    <xs:complexType name="EndpointsType">
+        <xs:sequence>
+            <xs:element name="endpoint" maxOccurs="unbounded" minOccurs="0">
+                <xs:complexType>
+                    <xs:sequence>
+                        <xs:element name="path-var" maxOccurs="unbounded" minOccurs="0">
+                            <xs:complexType>
+                                <xs:attribute name="name" type="xs:string" use="required"/>
+                                <xs:attribute name="regex-ref" type="RuleIdType" use="required"/>
+                                <xs:attribute name="max-length" type="xs:positiveInteger" use="optional" default="64"/>
+                            </xs:complexType>
+                        </xs:element>
+                        <xs:element name="param" maxOccurs="unbounded" minOccurs="0">
+                            <xs:complexType>
+                                <xs:attribute name="name" type="xs:string" use="required"/>
+                                <xs:attribute name="required" type="xs:boolean" use="optional" default="false"/>
+                                <xs:attribute name="regex-ref" type="RuleIdType" use="optional"/>
+                                <xs:attribute name="max-length" type="xs:positiveInteger" use="optional"/>
+                                <xs:attribute name="allow-multiple" type="xs:boolean" use="optional" default="false"/>
+                            </xs:complexType>
+                        </xs:element>
+                        <xs:element name="header" maxOccurs="unbounded" minOccurs="0">
+                            <xs:complexType>
+                                <xs:attribute name="name" type="xs:string" use="required"/>
+                                <xs:attribute name="required" type="xs:boolean" use="optional" default="false"/>
+                                <xs:attribute name="regex-ref" type="RuleIdType" use="optional"/>
+                                <xs:attribute name="max-length" type="xs:positiveInteger" use="optional" default="256"/>
+                            </xs:complexType>
+                        </xs:element>
+                    </xs:sequence>
+                    <xs:attribute name="id" type="RuleIdType" use="required"/>
+                    <xs:attribute name="path" type="xs:string" use="required"/>
+                    <xs:attribute name="methods" type="xs:string" use="required"/>
+                    <xs:attribute name="auth" use="optional" default="required">
+                        <xs:simpleType>
+                            <xs:restriction base="xs:string">
+                                <xs:enumeration value="required"/>
+                                <xs:enumeration value="public"/>
+                            </xs:restriction>
+                        </xs:simpleType>
+                    </xs:attribute>
+                    <xs:attribute name="workspace-required" type="xs:boolean" use="optional" default="true"/>
+                    <xs:attribute name="local-only" type="xs:boolean" use="optional" default="false"/>
+                    <xs:attribute name="csrf" use="optional" default="required">
+                        <xs:simpleType>
+                            <xs:restriction base="xs:string">
+                                <xs:enumeration value="required"/>
+                                <xs:enumeration value="exempt"/>
+                            </xs:restriction>
+                        </xs:simpleType>
+                    </xs:attribute>
+                    <xs:attribute name="content-types" type="xs:string" use="optional"/>
+                    <xs:attribute name="max-body-bytes" type="xs:long" use="optional"/>
+                    <xs:attribute name="max-json-depth" type="xs:positiveInteger" use="optional"/>
+                    <xs:attribute name="allow-unknown-fields" type="xs:boolean" use="optional"/>
+                    <xs:attribute name="payload-rule-ref" type="RuleIdType" use="optional"/>
+                    <xs:attribute name="rate-limit-ref" type="RuleIdType" use="optional"/>
+                    <xs:attribute name="cache-control" type="xs:string" use="optional"/>
+                    <xs:attribute name="concurrency-limit" type="xs:positiveInteger" use="optional"/>
+                    <xs:attribute name="description" type="xs:string" use="optional"/>
+                </xs:complexType>
+            </xs:element>
+        </xs:sequence>
+    </xs:complexType>
+</xs:schema>

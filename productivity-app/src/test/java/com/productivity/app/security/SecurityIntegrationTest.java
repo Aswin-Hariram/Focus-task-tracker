@@ -1,6 +1,7 @@
 package com.productivity.app.security;
 
 import com.productivity.category.entity.Category;
+import com.productivity.framework.security.CsrfProtectionFilter;
 import com.productivity.category.repository.CategoryRepository;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.Priority;

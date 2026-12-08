@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="progress">
+
+    <regex-rules>
+        <rule id="timeline-action" pattern="^[A-Za-z0-9_-]{1,40}$" max-length="40" mode="full" description="Task timeline action identifier"/>
+    </regex-rules>
+
+    <endpoints>
+        <endpoint id="progress-add" path="/tasks/{id}/progress" methods="POST" description="Add progress update with optional attachments and links">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="progress-activity-edit" path="/tasks/{taskId}/progress/activity/{activityId}/edit" methods="POST" max-body-bytes="32768" description="Edit task activity timestamp/note">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="activityId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="progress-event-edit" path="/tasks/{taskId}/progress/event/{action}/edit" methods="POST" max-body-bytes="32768" description="Edit synthetic timeline event timestamp">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="action" regex-ref="timeline-action" max-length="40"/>
+        </endpoint>
+        <endpoint id="progress-edit" path="/tasks/{taskId}/progress/{progressId}/edit" methods="POST" description="Edit existing progress update">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="progressId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="progress-delete" path="/tasks/{taskId}/progress/{progressId}/delete" methods="POST" max-body-bytes="8192" description="Delete progress update">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="progressId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="attachment-progress-upload" path="/tasks/{taskId}/progress/{progressId}/attachments" methods="POST" description="Upload attachments to a progress entry">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="progressId" regex-ref="common:positive-id"/>
+        </endpoint>
+    </endpoints>
+
+</security-filter-policy>

@@ -176,7 +176,10 @@ public class DashboardController {
         }
         long active = dateTasks.stream().filter(task -> task.getStatus() == TaskStatus.IN_PROGRESS).count();
 
-        model.addAttribute("summary", buildSummary(selectedDay.rate()));
+        List<Task> overdueTasks = tasks == null
+                ? (taskRepository == null ? List.of() : taskRepository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(today, TaskService.NON_OVERDUE_STATUSES))
+                : tasks.overdue();
+        model.addAttribute("summary", buildSummary(selectedDay.rate(), overdueTasks.size()));
         model.addAttribute("completion", new CompletionView(selectedDay.completed(), active,
                 selectedDay.total() - selectedDay.completed() - active, Math.min(100 - selectedDay.rate(), percent(active, selectedDay.total())),
                 trend, average, change, delivered.isEmpty() ? null : percent(onTime, delivered.size()),
@@ -184,7 +187,7 @@ public class DashboardController {
         model.addAttribute("todayTasks", dateTasks);
         model.addAttribute("todayCount", dateTasks.size());
         model.addAttribute("todayCompletedCount", (int) selectedDay.completed());
-        model.addAttribute("overduePreview", buildOverduePreview(today));
+        model.addAttribute("overduePreview", buildOverduePreview(overdueTasks, today));
         return "dashboard";
     }
 
@@ -213,34 +216,23 @@ public class DashboardController {
                 .body(app);
     }
 
-    @GetMapping("/settings")
-    public String settings(Model model) {
-        model.addAttribute("pageTitle", "Settings");
-        model.addAttribute("supportsFolderPicker", FocusStorageController.supportsFolderPicker());
-        return "settings";
-    }
-
     private String resolveUserName() {
         if (accounts == null) return null;
         UUID accountId = Workspace.current();
         return accounts.fullName(accountId);
     }
 
-    private SummaryView buildSummary(int completionRate) {
+    private SummaryView buildSummary(int completionRate, int overdueCount) {
         long inProgress = taskRepository == null ? 0
                 : taskRepository.countByStatusAndArchivedFalse(TaskStatus.IN_PROGRESS);
-        long overdue = tasks != null ? tasks.overdue().size()
-                : taskRepository == null ? 0
-                : taskRepository.findByDeadlineBeforeAndStatusNotInAndArchivedFalseOrderByDeadlineAsc(
-                        LocalDate.now(), TaskService.NON_OVERDUE_STATUSES).size();
-        return new SummaryView(inProgress, overdue, completionRate);
+        return new SummaryView(inProgress, overdueCount, completionRate);
     }
 
-    private List<OverdueItem> buildOverduePreview(LocalDate today) {
-        if (tasks == null) {
+    private List<OverdueItem> buildOverduePreview(List<Task> overdueTasks, LocalDate today) {
+        if (overdueTasks.isEmpty()) {
             return List.of();
         }
-        return tasks.overdue().stream()
+        return overdueTasks.stream()
                 .limit(5)
                 .map(task -> new OverdueItem(task, DateTimeUtils.daysOverdue(task.getDeadline(), today)))
                 .toList();

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="starred">
+
+    <endpoints>
+        <endpoint id="starred-list" path="/starred" methods="GET" description="Starred tasks view">
+            <param name="q" required="false" regex-ref="common:search-query" max-length="500"/>
+            <param name="category" required="false" regex-ref="common:positive-id" max-length="19"/>
+        </endpoint>
+        <endpoint id="starred-toggle" path="/starred/{id}/toggle" methods="POST" max-body-bytes="8192" description="Toggle task star status">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="starred-unstar" path="/starred/{id}/unstar" methods="POST" max-body-bytes="8192" description="Unstar task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+    </endpoints>
+
+</security-filter-policy>

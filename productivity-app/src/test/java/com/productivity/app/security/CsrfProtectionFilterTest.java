@@ -1,5 +1,6 @@
 package com.productivity.app.security;
 
+import com.productivity.framework.security.CsrfProtectionFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;

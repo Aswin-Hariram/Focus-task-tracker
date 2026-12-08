@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="task">
+
+    <rate-limiting>
+        <rules>
+            <rule id="task-export-csv" path="/tasks/*/export" method="GET" limit="10" window-seconds="60" description="Task CSV export"/>
+            <rule id="task-export-xlsx" path="/tasks/*/export.xlsx" method="GET" limit="10" window-seconds="60" description="Task Excel export"/>
+        </rules>
+    </rate-limiting>
+
+    <endpoints>
+        <endpoint id="task-list" path="/tasks" methods="GET" description="List and filter tasks">
+            <param name="q" required="false" regex-ref="common:search-query" max-length="500"/>
+            <param name="category" required="false" regex-ref="common:positive-id" max-length="19"/>
+        </endpoint>
+        <endpoint id="task-search-preview" path="/tasks/search-preview" methods="GET" description="Quick search preview dropdown">
+            <param name="q" required="false" regex-ref="common:search-query" max-length="500"/>
+        </endpoint>
+        <endpoint id="task-suggestions" path="/tasks/suggestions" methods="GET" description="Task title autocomplete suggestions">
+            <param name="q" required="false" regex-ref="common:search-query" max-length="500"/>
+        </endpoint>
+        <endpoint id="task-new" path="/tasks/new" methods="GET" description="New task creation form"/>
+        <endpoint id="task-edit" path="/tasks/{id}/edit" methods="GET" description="Edit task form">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-save" path="/tasks/save" methods="POST" max-body-bytes="20971520" description="Create or update task with optional attachments"/>
+        <endpoint id="task-detail" path="/tasks/{id}" methods="GET" description="Task detail workspace">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-notes" path="/tasks/{id}/notes" methods="POST" max-body-bytes="65536" description="Update task completion notes">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-duplicate" path="/tasks/{id}/duplicate" methods="POST" max-body-bytes="8192" description="Duplicate task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-rework" path="/tasks/{id}/rework" methods="POST" max-body-bytes="16384" description="Rework completed task into new iteration">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-complete-selected" path="/tasks/complete-selected" methods="POST" max-body-bytes="32768" description="Complete selected tasks in bulk"/>
+        <endpoint id="task-status" path="/tasks/{id}/status" methods="POST" max-body-bytes="16384" description="Update task status">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-archive" path="/tasks/{id}/archive" methods="POST" max-body-bytes="8192" description="Archive task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-star" path="/tasks/{id}/star" methods="POST" max-body-bytes="8192" description="Toggle task star flag">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-delete" path="/tasks/{id}/delete" methods="POST" max-body-bytes="8192" description="Soft-delete task to trash">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-undo-delete" path="/tasks/{id}/undo-delete" methods="POST" max-body-bytes="8192" description="Undo task soft-delete">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+
+        <endpoint id="task-timer-start" path="/tasks/{id}/timer/start" methods="POST" max-body-bytes="4096" description="Start task work timer">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-timer-pause" path="/tasks/{id}/timer/pause" methods="POST" max-body-bytes="4096" description="Pause task work timer">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-timer-stop" path="/tasks/{id}/timer/stop" methods="POST" max-body-bytes="16384" description="Stop task work timer">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-timer-session-note" path="/tasks/{id}/timer/sessions/{sessionId}/note" methods="POST" max-body-bytes="32768" description="Update timer session note">
+            <path-var name="id" regex-ref="common:positive-id"/>
+            <path-var name="sessionId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-timer-session-edit" path="/tasks/{id}/timer/sessions/{sessionId}/edit" methods="POST" max-body-bytes="32768" description="Edit timer session">
+            <path-var name="id" regex-ref="common:positive-id"/>
+            <path-var name="sessionId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-iteration-edit" path="/tasks/{taskId}/iterations/{iterationNumber}/edit" methods="POST" max-body-bytes="32768" description="Edit task iteration metadata">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="iterationNumber" regex-ref="common:positive-int"/>
+        </endpoint>
+        <endpoint id="task-timer-status" path="/tasks/{id}/timer/status" methods="GET" description="Fetch task timer status">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-timer-active" path="/tasks/timer/active" methods="GET" description="List active running timers"/>
+
+        <endpoint id="task-export-csv" path="/tasks/{id}/export" methods="GET" rate-limit-ref="task-export-csv" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="4" description="Export single task as CSV">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="task-export-xlsx" path="/tasks/{id}/export.xlsx" methods="GET" rate-limit-ref="task-export-xlsx" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="4" description="Export single task as Excel workbook">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+
+        <endpoint id="trash-list" path="/trash" methods="GET" description="Deleted tasks trash view"/>
+        <endpoint id="trash-detail" path="/trash/{id}" methods="GET" description="Trashed task detail view">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="trash-file-download" path="/trash/{id}/files/{fileId}" methods="GET" cache-control="no-cache, no-store, must-revalidate, max-age=0" description="Download archived file of trashed task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+            <path-var name="fileId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="trash-activity" path="/trash/activity" methods="GET" description="Trash retention and purge activity log"/>
+        <endpoint id="trash-restore-one" path="/trash/{id}/restore" methods="POST" max-body-bytes="8192" description="Restore single trashed task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="trash-restore-many" path="/trash/restore" methods="POST" max-body-bytes="32768" description="Restore selected trashed tasks"/>
+        <endpoint id="trash-undo-restore" path="/trash/undo-restore" methods="POST" max-body-bytes="16384" description="Undo task restore"/>
+        <endpoint id="trash-review" path="/trash/review" methods="POST" max-body-bytes="16384" description="Mark trash deletion review complete"/>
+        <endpoint id="trash-purge" path="/trash/purge" methods="POST" max-body-bytes="32768" concurrency-limit="2" description="Permanently delete selected trashed tasks"/>
+        <endpoint id="trash-retry-cleanup" path="/trash/retry-cleanup" methods="POST" max-body-bytes="8192" concurrency-limit="1" description="Retry pending trash storage cleanup"/>
+        <endpoint id="trash-reset-count" path="/trash/reset-permanently-deleted" methods="POST" max-body-bytes="4096" description="Reset permanently deleted counter"/>
+    </endpoints>
+
+</security-filter-policy>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="settings-backup">
+
+    <payload-rules>
+        <payload-rule id="workspace-preferences" max-body-bytes="8192" max-json-depth="4" allow-unknown-fields="false" reject-duplicate-keys="true">
+            <field name="themePreference" type="string" required="false" nullable="true" max-length="16" regex-ref="common:theme-preference"/>
+            <field name="sidebarCollapsed" type="boolean" required="false" nullable="true"/>
+            <field name="filterKey" type="string" required="false" nullable="true" max-length="64" regex-ref="common:filter-key"/>
+            <field name="filterValue" type="string" required="false" nullable="true" max-length="128"/>
+            <field name="maxUploadBytes" type="integer" required="false" nullable="true" min="-1" max="10737418240"/>
+        </payload-rule>
+    </payload-rules>
+
+    <rate-limiting>
+        <rules>
+            <rule id="data-backup" path="/settings/data/backup" method="GET" limit="5" window-seconds="60" description="Full workspace backup archive generation"/>
+            <rule id="data-restore" path="/settings/data/restore" method="POST" limit="3" window-seconds="60" description="Full workspace archive restore"/>
+            <rule id="data-tasks-csv" path="/settings/data/tasks.csv" method="GET" limit="10" window-seconds="60" description="All tasks CSV export"/>
+            <rule id="data-tasks-xlsx" path="/settings/data/tasks.xlsx" method="GET" limit="10" window-seconds="60" description="All tasks Excel export"/>
+        </rules>
+    </rate-limiting>
+
+    <endpoints>
+        <endpoint id="settings-page" path="/settings" methods="GET" description="Workspace settings and backup console"/>
+        <endpoint id="settings-preferences-update" path="/settings/preferences" methods="POST" content-types="application/json" payload-rule-ref="workspace-preferences" description="Persist workspace UI and theme preferences"/>
+        <endpoint id="settings-upload-limit" path="/settings/upload-limit" methods="POST" max-body-bytes="4096" description="Update workspace file upload size limit"/>
+
+        <endpoint id="data-backup" path="/settings/data/backup" methods="GET" rate-limit-ref="data-backup" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="2" description="Download workspace JSON+attachments backup ZIP"/>
+        <endpoint id="data-restore" path="/settings/data/restore" methods="POST" content-types="multipart/form-data" rate-limit-ref="data-restore" concurrency-limit="1" description="Restore workspace data from backup ZIP"/>
+        <endpoint id="data-reset" path="/settings/data/reset" methods="POST" max-body-bytes="4096" concurrency-limit="1" description="Reset all workspace data"/>
+        <endpoint id="data-tasks-csv" path="/settings/data/tasks.csv" methods="GET" rate-limit-ref="data-tasks-csv" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="4" description="Export all workspace tasks as CSV"/>
+        <endpoint id="data-tasks-xlsx" path="/settings/data/tasks.xlsx" methods="GET" rate-limit-ref="data-tasks-xlsx" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="4" description="Export all workspace tasks as Excel workbook"/>
+
+        <endpoint id="storage-materials" path="/tasks/{id}/storage-materials" methods="GET" description="Inspect workspace storage folder materials for a task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="storage-select" path="/settings/storage" methods="POST" local-only="true" max-body-bytes="8192" description="Configure local workspace storage directory"/>
+        <endpoint id="storage-reset" path="/settings/storage/reset" methods="POST" local-only="true" max-body-bytes="4096" description="Reset workspace storage directory to default"/>
+        <endpoint id="storage-open" path="/settings/storage/open" methods="POST" local-only="true" max-body-bytes="4096" description="Open local workspace storage folder in OS file manager"/>
+        <endpoint id="storage-browse" path="/settings/storage/browse" methods="POST" local-only="true" max-body-bytes="4096" description="Invoke native host folder picker dialog"/>
+    </endpoints>
+
+</security-filter-policy>

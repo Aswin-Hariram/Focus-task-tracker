@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="history">
+
+    <endpoints>
+        <endpoint id="history-list" path="/history" methods="GET" description="Completed tasks history view">
+            <param name="q" required="false" regex-ref="common:search-query" max-length="500"/>
+            <param name="category" required="false" regex-ref="common:positive-id" max-length="19"/>
+            <param name="from" required="false" regex-ref="common:iso-date" max-length="10"/>
+            <param name="to" required="false" regex-ref="common:iso-date" max-length="10"/>
+        </endpoint>
+        <endpoint id="history-work-summary" path="/history/work-summary" methods="GET" description="Daily completed work summary modal">
+            <param name="date" required="false" regex-ref="common:iso-date" max-length="10"/>
+        </endpoint>
+    </endpoints>
+
+</security-filter-policy>

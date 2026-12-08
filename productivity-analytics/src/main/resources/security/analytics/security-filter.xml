@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="analytics">
+
+    <rate-limiting>
+        <rules>
+            <rule id="analytics-export-csv" path="/analytics/export" method="GET" limit="10" window-seconds="60" description="Analytics CSV data export"/>
+            <rule id="analytics-export-xlsx" path="/analytics/export.xlsx" method="GET" limit="10" window-seconds="60" description="Analytics Excel data export"/>
+        </rules>
+    </rate-limiting>
+
+    <endpoints>
+        <endpoint id="analytics-view" path="/analytics" methods="GET" description="Analytics overview page"/>
+        <endpoint id="analytics-export-csv" path="/analytics/export" methods="GET" rate-limit-ref="analytics-export-csv" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="4" description="Export completed tasks CSV"/>
+        <endpoint id="analytics-export-xlsx" path="/analytics/export.xlsx" methods="GET" rate-limit-ref="analytics-export-xlsx" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="4" description="Export completed tasks Excel workbook"/>
+    </endpoints>
+
+</security-filter-policy>

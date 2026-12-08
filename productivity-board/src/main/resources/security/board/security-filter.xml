@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="board">
+
+    <endpoints>
+        <endpoint id="board-view" path="/board" methods="GET" description="Planner board workspace">
+            <param name="date" required="false" regex-ref="common:iso-date" max-length="10"/>
+            <param name="q" required="false" regex-ref="common:search-query" max-length="500"/>
+        </endpoint>
+        <endpoint id="board-task-move" path="/board/tasks/{id}/move" methods="POST" max-body-bytes="8192" description="Move task status or planned date on board">
+            <path-var name="id" regex-ref="common:positive-id"/>
+            <param name="date" required="false" regex-ref="common:iso-date" max-length="10"/>
+        </endpoint>
+    </endpoints>
+
+</security-filter-policy>

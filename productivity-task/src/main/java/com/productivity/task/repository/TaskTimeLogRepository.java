@@ -5,12 +5,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface TaskTimeLogRepository extends JpaRepository<TaskTimeLog, Long> {
     List<TaskTimeLog> findByTaskIdOrderByStartedAtDesc(Long taskId);
+    List<TaskTimeLog> findByTaskIdInOrderByStartedAtDesc(Collection<Long> taskIds);
     Optional<TaskTimeLog> findByIdAndTaskId(Long id, Long taskId);
     @Query("""
             select log from TaskTimeLog log join log.task task

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="overdue">
+
+    <endpoints>
+        <endpoint id="overdue-list" path="/overdue" methods="GET" description="Overdue tasks view">
+            <param name="q" required="false" regex-ref="common:search-query" max-length="500"/>
+            <param name="category" required="false" regex-ref="common:positive-id" max-length="19"/>
+        </endpoint>
+    </endpoints>
+
+</security-filter-policy>

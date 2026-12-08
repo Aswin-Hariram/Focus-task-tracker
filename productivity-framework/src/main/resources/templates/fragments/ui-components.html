@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="pageHeader(title, subtitle)" class="page-head">
+  <div>
+    <h1 th:text="${title}">Page Title</h1>
+    <p th:if="${subtitle != null}" class="muted mb-0" th:text="${subtitle}">Subtitle</p>
+  </div>
+</header>
+
+<section th:fragment="emptyState(title, message)" class="framework-empty-state">
+  <h2 class="framework-empty-state-title" th:text="${title}">Nothing here yet</h2>
+  <p class="framework-empty-state-desc" th:text="${message}">Items will appear here once created.</p>
+</section>
+
+<span th:fragment="statusBadge(status)" class="status-badge"
+      th:classappend="'status-' + ${#strings.toLowerCase(status)}"
+      th:text="${status}">STATUS</span>
+
+<article th:fragment="metricCard(label, value, detail)" class="metric-card">
+  <span class="metric-label" th:text="${label}">Metric</span>
+  <strong class="metric-value tabular-nums" th:text="${value}">0</strong>
+  <small th:if="${detail != null}" class="muted" th:text="${detail}">Details</small>
+</article>
+</body>
+</html>

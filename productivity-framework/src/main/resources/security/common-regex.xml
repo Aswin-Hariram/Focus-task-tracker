@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter security-filter.xsd"
+                        module="common">
+
+    <regex-rules>
+        <rule id="positive-id" pattern="^[1-9][0-9]{0,18}$" max-length="19" mode="full" description="Positive 64-bit database identifier"/>
+        <rule id="positive-int" pattern="^[1-9][0-9]{0,8}$" max-length="9" mode="full" description="Positive bounded integer"/>
+        <rule id="non-negative-int" pattern="^[0-9]{1,9}$" max-length="9" mode="full" description="Non-negative bounded integer"/>
+        <rule id="boolean-flag" pattern="^(?i)(true|false)$" max-length="5" mode="full" description="Boolean parameter"/>
+        <rule id="iso-date" pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" max-length="10" mode="full" description="ISO-8601 date YYYY-MM-DD"/>
+        <rule id="iso-datetime" pattern="^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,9})?)?$" max-length="32" mode="full" description="ISO-8601 local date-time"/>
+        <rule id="category-color" pattern="^#[0-9A-Fa-f]{6}$" max-length="7" mode="full" description="Hexadecimal color format (#RRGGBB)"/>
+        <rule id="task-name" pattern="^[^\p{Cntrl}]{1,140}$" max-length="140" mode="full" description="Task title allowing Unicode free text without control characters"/>
+        <rule id="reference-url" pattern="^https?://[^\s\p{Cntrl}]{1,990}$" max-length="1000" mode="full" description="HTTP/HTTPS reference URL"/>
+        <rule id="safe-filename" pattern="^[a-zA-Z0-9_\-. ]{1,255}$" max-length="255" mode="full" description="Sanitized attachment filename"/>
+        <rule id="safe-redirect" pattern="^/(?!/|\\)[a-zA-Z0-9\-._~:/?#\[\]@!$&amp;'()*+,;=]{0,1024}$" max-length="1025" mode="full" description="Safe relative application redirect"/>
+        <rule id="csv-formula-injection" pattern="^[=+\-@\t\r].*" mode="search" description="Leading spreadsheet formula injection operators"/>
+        <rule id="backup-entry" pattern="^(focus-backup\.json|attachments/[0-9]+\.bin|trash-attachments/[0-9]+-[0-9]+\.bin|exports/[0-9]+\.bin)$" max-length="255" mode="full" description="Whitelisted backup ZIP entry paths"/>
+        <rule id="search-query" pattern="^[^\p{Cntrl}]{0,500}$" max-length="500" mode="search" description="Free-text search query without control characters"/>
+        <rule id="sort-key" pattern="^[a-zA-Z0-9_-]{1,32}$" max-length="32" mode="full" description="Sort or view selector identifier"/>
+        <rule id="filter-key" pattern="^[a-zA-Z0-9_-]{1,64}$" max-length="64" mode="full" description="UI preference filter key"/>
+        <rule id="theme-preference" pattern="^(?i)(auto|light|dark)$" max-length="16" mode="full" description="Theme preference value"/>
+        <rule id="email" pattern="^[^@\s\p{Cntrl}]+@[^@\s\p{Cntrl}]+\.[^@\s\p{Cntrl}]+$" max-length="254" mode="full" description="Email address"/>
+        <rule id="uuid-token" pattern="^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" max-length="36" mode="full" description="UUID identifier"/>
+        <rule id="free-text-short" pattern="^[^\p{Cntrl}]{0,255}$" max-length="255" mode="full" description="Short text input without control characters"/>
+        <rule id="free-text-medium" pattern="^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F]{0,2000}$" max-length="2000" mode="search" description="Medium multi-line text without unsafe control characters"/>
+        <rule id="free-text-long" pattern="^[^\x00-\x08\x0B\x0C\x0E-\x1F\x7F]{0,5000}$" max-length="5000" mode="search" description="Long multi-line text without unsafe control characters"/>
+    </regex-rules>
+
+</security-filter-policy>

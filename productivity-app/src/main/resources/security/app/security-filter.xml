@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="app">
+
+    <rate-limiting>
+        <rules>
+            <rule id="login-limit" path="/login" method="POST" limit="20" window-seconds="60" description="Account login"/>
+            <rule id="register-limit" path="/register" method="POST" limit="20" window-seconds="60" description="Account registration"/>
+            <rule id="restore-account-limit" path="/restore-account" method="POST" limit="10" window-seconds="60" description="Account restore lookup"/>
+        </rules>
+    </rate-limiting>
+
+    <endpoints>
+        <endpoint id="app-root" path="/" methods="GET" description="Application root dashboard"/>
+        <endpoint id="app-dashboard" path="/dashboard" methods="GET" description="Main workspace dashboard"/>
+        <endpoint id="app-instructions" path="/instructions" methods="GET" description="Application guide and shortcuts"/>
+        <endpoint id="app-instructions-mac" path="/instructions/mac/download" methods="GET" description="Download macOS launcher archive"/>
+        <endpoint id="app-maintenance" path="/maintenance" methods="GET" auth="public" workspace-required="false" csrf="exempt" description="Maintenance status page"/>
+        <endpoint id="app-error" path="/error" methods="GET,HEAD,POST" auth="public" workspace-required="false" csrf="exempt" description="Spring Boot error dispatcher"/>
+
+        <endpoint id="auth-login-page" path="/login" methods="GET" auth="public" workspace-required="false" csrf="exempt" description="Workspace login form"/>
+        <endpoint id="auth-login-submit" path="/login" methods="POST" auth="public" workspace-required="false" rate-limit-ref="login-limit" max-body-bytes="16384" description="Authenticate workspace session">
+            <param name="email" required="false" regex-ref="common:free-text-short" max-length="254"/>
+        </endpoint>
+        <endpoint id="auth-register-page" path="/register" methods="GET" auth="public" workspace-required="false" csrf="exempt" description="Workspace registration form"/>
+        <endpoint id="auth-register-submit" path="/register" methods="POST" auth="public" workspace-required="false" rate-limit-ref="register-limit" max-body-bytes="16384" description="Register new workspace account">
+            <param name="email" required="false" regex-ref="common:free-text-short" max-length="254"/>
+            <param name="fullName" required="false" regex-ref="common:free-text-short" max-length="255"/>
+        </endpoint>
+        <endpoint id="auth-restore-page" path="/restore-account" methods="GET" auth="public" workspace-required="false" csrf="exempt" description="Restore account page"/>
+        <endpoint id="auth-restore-submit" path="/restore-account" methods="POST" auth="public" workspace-required="false" rate-limit-ref="restore-account-limit" max-body-bytes="20971520" description="Restore workspace from archive"/>
+        <endpoint id="auth-restore-browse" path="/restore-account/browse" methods="POST" auth="public" workspace-required="false" local-only="true" max-body-bytes="16384" description="Browse local host directory for account restore"/>
+        <endpoint id="auth-restore-users" path="/restore-account/users" methods="POST" auth="public" workspace-required="false" max-body-bytes="20971520" description="Inspect archive accounts for restore"/>
+        <endpoint id="auth-logout" path="/logout" methods="POST" max-body-bytes="4096" description="Sign out and revoke workspace JWT"/>
+    </endpoints>
+
+</security-filter-policy>

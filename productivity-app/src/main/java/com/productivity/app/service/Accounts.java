@@ -1,5 +1,6 @@
 package com.productivity.app.service;
 
+import com.productivity.core.port.AccountPort;
 import com.productivity.core.security.Workspace;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -17,7 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
-public class Accounts {
+public class Accounts implements AccountPort {
     private final JdbcTemplate jdbc;
     private final DataSource database;
     private final SecureRandom random = new SecureRandom();
@@ -174,8 +175,6 @@ public class Accounts {
             if (previous != null) Workspace.enter(previous);
         }
     }
-
-    public record AccountRecord(UUID id, String email, String fullName, String salt, String passwordHash) {}
 
     private record Credential(UUID id, byte[] salt, byte[] hash) {}
 

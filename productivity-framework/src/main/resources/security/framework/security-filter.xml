@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="framework">
+
+    <security-filter enabled="true">
+        <headers>
+            <header name="Content-Security-Policy" value="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"/>
+            <header name="X-Frame-Options" value="DENY"/>
+            <header name="X-Content-Type-Options" value="nosniff"/>
+            <header name="Referrer-Policy" value="strict-origin-when-cross-origin"/>
+            <header name="Permissions-Policy" value="camera=(), microphone=(), geolocation=(), payment=(), usb=()"/>
+            <header name="Cross-Origin-Opener-Policy" value="same-origin"/>
+            <header name="Cross-Origin-Resource-Policy" value="same-origin"/>
+            <header name="Strict-Transport-Security" value="max-age=31536000; includeSubDomains; preload"/>
+        </headers>
+
+        <cache-control-paths>
+            <path pattern="/settings/data/backup" value="no-cache, no-store, must-revalidate, max-age=0"/>
+            <path pattern="/settings/data/tasks.csv" value="no-cache, no-store, must-revalidate, max-age=0"/>
+            <path pattern="/settings/data/tasks.xlsx" value="no-cache, no-store, must-revalidate, max-age=0"/>
+            <path pattern="/analytics/export" value="no-cache, no-store, must-revalidate, max-age=0"/>
+            <path pattern="/analytics/export.xlsx" value="no-cache, no-store, must-revalidate, max-age=0"/>
+            <path pattern="/tasks/*/attachments/*" value="no-cache, no-store, must-revalidate, max-age=0"/>
+            <path pattern="/tasks/*/export*" value="no-cache, no-store, must-revalidate, max-age=0"/>
+            <path pattern="/trash/*/files/*" value="no-cache, no-store, must-revalidate, max-age=0"/>
+        </cache-control-paths>
+
+        <csrf enabled="true">
+            <header-name>X-CSRF-TOKEN</header-name>
+            <param-name>_csrf</param-name>
+            <cookie-name>XSRF-TOKEN</cookie-name>
+            <safe-methods>GET,HEAD,OPTIONS,TRACE</safe-methods>
+        </csrf>
+    </security-filter>
+
+    <rate-limiting enabled="true">
+        <defaults limit="120" window-seconds="60" anonymous-limit="60" anonymous-window-seconds="60" max-buckets="10000" description="Global default rate limit"/>
+    </rate-limiting>
+
+    <endpoints>
+        <endpoint id="framework-public-css-tokens" path="/css/tokens.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Shared design tokens CSS"/>
+        <endpoint id="framework-public-css-components" path="/css/components.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Shared UI components CSS"/>
+        <endpoint id="framework-public-css-app" path="/css/app.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="App shell CSS"/>
+        <endpoint id="framework-public-css-auth" path="/css/auth.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth page CSS"/>
+        <endpoint id="framework-public-js-theme" path="/js/focus-theme.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Theme initializer JS"/>
+        <endpoint id="framework-public-js-ui" path="/js/framework-ui.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Shared UI helpers JS"/>
+        <endpoint id="framework-public-js-auth" path="/js/auth.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth script JS"/>
+        <endpoint id="framework-public-js-maint" path="/js/maintenance-watch.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Maintenance watcher JS"/>
+        <endpoint id="framework-public-images-auth" path="/images/auth/*" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth artwork SVGs"/>
+        <endpoint id="framework-static-css" path="/css/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Protected module CSS assets"/>
+        <endpoint id="framework-static-js" path="/js/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Protected module JS assets"/>
+        <endpoint id="framework-static-images" path="/images/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Protected SVG/image assets"/>
+        <endpoint id="framework-webjars" path="/webjars/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Webjars static libraries"/>
+        <endpoint id="framework-favicon" path="/favicon.ico" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Application favicon"/>
+    </endpoints>
+
+</security-filter-policy>

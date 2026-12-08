@@ -2,7 +2,7 @@ package com.productivity.starred.controller;
 
 import com.productivity.category.service.CategoryService;
 import com.productivity.core.exception.ResourceNotFoundException;
-import com.productivity.core.security.SecurityUtils;
+import com.productivity.framework.security.SecurityUtils;
 import com.productivity.starred.service.StarredService;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.Priority;

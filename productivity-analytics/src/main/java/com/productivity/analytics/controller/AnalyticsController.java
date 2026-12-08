@@ -2,13 +2,24 @@ package com.productivity.analytics.controller;
 
 import com.productivity.analytics.service.AnalyticsService;
 import com.productivity.analytics.service.ActivityAnalyticsService;
+import com.productivity.core.port.ExportArchivePort;
+import com.productivity.framework.port.TaskSpreadsheetPort;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,13 +28,62 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Controller
 @ConditionalOnProperty(name = "focus.modules.analytics", havingValue = "true", matchIfMissing = true)
 public class AnalyticsController {
+    private static final Logger LOG = LoggerFactory.getLogger(AnalyticsController.class);
+    private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final AnalyticsService analytics;
     private final ActivityAnalyticsService activity;
+    private final TaskSpreadsheetPort spreadsheets;
+    private final ExportArchivePort exportArchive;
     private static final List<String> VIEWS = List.of("Overview", "Tasks", "Time", "Work sessions", "Categories");
 
     public AnalyticsController(AnalyticsService analytics, ActivityAnalyticsService activity) {
+        this(analytics, activity, null, null);
+    }
+
+    @Autowired
+    public AnalyticsController(
+            AnalyticsService analytics,
+            ActivityAnalyticsService activity,
+            @Autowired(required = false) TaskSpreadsheetPort spreadsheets,
+            @Autowired(required = false) ExportArchivePort exportArchive) {
         this.analytics = analytics;
         this.activity = activity;
+        this.spreadsheets = spreadsheets;
+        this.exportArchive = exportArchive;
+    }
+
+    @GetMapping(value = "/analytics/export", produces = "text/csv")
+    public ResponseEntity<byte[]> report(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Long category,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return download("productivity-report.csv", spreadsheets.completedCsv(query, category, from, to), CSV);
+    }
+
+    @GetMapping(value = "/analytics/export.xlsx", produces = XLSX)
+    public ResponseEntity<byte[]> reportExcel(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Long category,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) throws IOException {
+        return download("productivity-report.xlsx", spreadsheets.completedXlsx(query, category, from, to),
+                MediaType.parseMediaType(XLSX));
+    }
+
+    private ResponseEntity<byte[]> download(String filename, byte[] content, MediaType type) {
+        if (exportArchive != null) {
+            try {
+                exportArchive.saveExport(filename, content);
+            } catch (IOException ex) {
+                LOG.warn("Could not save local export {}", filename, ex);
+            }
+        }
+        return ResponseEntity.ok()
+                .contentType(type)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
+                .body(content);
     }
 
     @GetMapping("/analytics")

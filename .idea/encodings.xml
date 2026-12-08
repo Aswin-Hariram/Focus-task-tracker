@@ -14,12 +14,16 @@
     <file url="file://$PROJECT_DIR$/productivity-category/src/main/resources" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-core/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-core/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/productivity-framework/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/productivity-framework/src/main/resources" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-history/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-history/src/main/resources" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-overdue/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-overdue/src/main/resources" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-progress/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-progress/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/productivity-settings-backup/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/productivity-settings-backup/src/main/resources" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-starred/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-starred/src/main/resources" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/productivity-task/src/main/java" charset="UTF-8" />

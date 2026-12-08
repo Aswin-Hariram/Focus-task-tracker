@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
     List<Attachment> findByTaskIdOrderByCreatedAtDesc(Long taskId);
+    List<Attachment> findByTaskIdInOrderByCreatedAtDesc(Collection<Long> taskIds);
     List<Attachment> findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(Long taskId);
     List<Attachment> findByProgressUpdateIdOrderByCreatedAtDesc(Long progressUpdateId);
     long countByTaskId(Long taskId);

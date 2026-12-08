@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xsi:schemaLocation="http://productivity.com/schema/security-filter ../security-filter.xsd"
+                        module="attachment">
+
+    <endpoints>
+        <endpoint id="attachment-task-upload" path="/tasks/{id}/attachments" methods="POST" description="Upload attachments directly to task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="attachment-download" path="/tasks/{taskId}/attachments/{attachmentId}" methods="GET" cache-control="no-cache, no-store, must-revalidate, max-age=0" description="Download attachment safely">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="attachmentId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="attachment-rename" path="/tasks/{taskId}/attachments/{attachmentId}/rename" methods="POST" max-body-bytes="8192" description="Rename attachment display name">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="attachmentId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="attachment-delete" path="/tasks/{taskId}/attachments/{attachmentId}/delete" methods="POST" max-body-bytes="8192" description="Delete attachment">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="attachmentId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="attachment-link-add" path="/tasks/{id}/links" methods="POST" max-body-bytes="16384" description="Add reference link to task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="attachment-link-edit" path="/tasks/{taskId}/links/{linkId}/edit" methods="POST" max-body-bytes="16384" description="Edit task reference link">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="linkId" regex-ref="common:positive-id"/>
+        </endpoint>
+        <endpoint id="attachment-link-delete" path="/tasks/{taskId}/links/{linkId}/delete" methods="POST" max-body-bytes="8192" description="Delete task reference link">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="linkId" regex-ref="common:positive-id"/>
+        </endpoint>
+    </endpoints>
+
+</security-filter-policy>

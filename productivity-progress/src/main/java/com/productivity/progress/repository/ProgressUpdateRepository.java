@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProgressUpdateRepository extends JpaRepository<ProgressUpdate, Long> {
     List<ProgressUpdate> findByTaskIdOrderByRecordedAtDesc(Long taskId);
+    List<ProgressUpdate> findByTaskIdInOrderByRecordedAtDesc(Collection<Long> taskIds);
     List<ProgressUpdate> findByTaskIdAndIterationOrderByRecordedAtDesc(Long taskId, int iteration);
     long countByTaskId(Long taskId);
 
