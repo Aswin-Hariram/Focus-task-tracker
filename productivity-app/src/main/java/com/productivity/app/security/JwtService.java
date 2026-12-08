@@ -134,8 +134,8 @@ public class JwtService {
                 return null;
             }
 
-            byte[] expectedSignature = sign(parts[0] + "." + parts[1]);
-            byte[] providedSignature = URL_DECODER.decode(parts[2]);
+            byte[] expectedSignature = URL_ENCODER.encode(sign(parts[0] + "." + parts[1]));
+            byte[] providedSignature = parts[2].getBytes(StandardCharsets.US_ASCII);
             if (!MessageDigest.isEqual(expectedSignature, providedSignature)) {
                 return null;
             }

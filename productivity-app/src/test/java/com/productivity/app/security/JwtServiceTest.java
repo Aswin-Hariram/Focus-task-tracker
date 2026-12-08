@@ -57,6 +57,8 @@ class JwtServiceTest {
         String tamperedSig = parts[2].substring(0, parts[2].length() - 1) + (parts[2].endsWith("A") ? "B" : "A");
         assertThat(jwtService.verify(parts[0] + "." + parts[1] + "." + tamperedSig)).isNull();
 
+        assertThat(jwtService.verify(token + "=")).isNull();
+
         String algNoneHeader = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString("{\"alg\":\"none\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
         assertThat(jwtService.verify(algNoneHeader + "." + parts[1] + "." + parts[2])).isNull();
