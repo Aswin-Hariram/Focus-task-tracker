@@ -7,6 +7,12 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'service-common.ps1')
 . (Join-Path $PSScriptRoot 'maintenance.ps1')
 
+trap {
+    Write-FocusErrorLog "Focus updater failed: $($_.Exception.Message)"
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
+}
+
 $defaultRepoUrl = $env:FOCUS_UPDATE_REPO
 $defaultBranch = if ($env:FOCUS_UPDATE_BRANCH) { $env:FOCUS_UPDATE_BRANCH } else { '' }
 
@@ -215,6 +221,7 @@ try {
     }
     Write-Host "Focus is running at http://localhost:$port."
 } catch {
+    Write-FocusErrorLog "Focus updater ($Action) failed: $($_.Exception.Message)"
     [Console]::Error.WriteLine($_.Exception.Message)
     if ($restoreRunningService -and -not $published) {
         Stop-FocusMaintenance $maintenance

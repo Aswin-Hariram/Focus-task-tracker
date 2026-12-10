@@ -25,6 +25,14 @@ jobs:
       - name: Build and test
         shell: cmd
         run: mvn -B -Pwindows-x64 clean verify
+      - name: Check Windows command error logging
+        shell: cmd
+        run: |
+          call focus.bat invalid-command >NUL 2>&1
+          if not errorlevel 1 exit /b 1
+          findstr /L /C:"Unknown action 'invalid-command'" bin\windows\logs\error.log >NUL
+          if errorlevel 1 exit /b 1
+          del bin\windows\logs\error.log
       - name: Install and smoke-test the Windows service
         shell: powershell
         run: |
@@ -61,7 +69,7 @@ jobs:
             throw 'Focus did not serve the dashboard after starting the service.'
           }
 
-          Invoke-FocusCommand 'focus' @('start')
+          Invoke-FocusCommand 'focus' @('install')
           Wait-ForDashboard
           $pidFile = '.\productivity-app\postgres-data\postmaster.pid'
           $oldPostgres = Get-Content -LiteralPath $pidFile

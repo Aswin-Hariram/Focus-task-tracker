@@ -6,6 +6,17 @@ $script:BackupJarPath = Join-Path $script:RepoRoot 'bin\focus.jar.bak'
 $script:ConfigPath = Join-Path $PSScriptRoot 'FocusService.xml'
 $script:PostgresDataDir = Join-Path $script:RepoRoot 'productivity-app\postgres-data'
 $script:ArtifactPath = Join-Path $script:RepoRoot 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
+$script:ErrorLogPath = Join-Path $PSScriptRoot 'logs\error.log'
+
+function Write-FocusErrorLog([string]$Message) {
+    try {
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $script:ErrorLogPath)) | Out-Null
+        $entry = '[{0}] {1}{2}' -f [DateTimeOffset]::Now.ToString('o'), $Message, [Environment]::NewLine
+        [IO.File]::AppendAllText($script:ErrorLogPath, $entry)
+    } catch {
+        [Console]::Error.WriteLine("Could not write $($script:ErrorLogPath): $($_.Exception.Message)")
+    }
+}
 
 function Get-FocusService {
     Get-Service -Name $script:ServiceName -ErrorAction SilentlyContinue
@@ -73,8 +84,20 @@ function Build-FocusJarFromDirectory([string]$BuildRoot, [string]$ExpectedArtifa
     Write-Host 'Building the Windows Focus JAR.'
     Push-Location -LiteralPath $BuildRoot
     try {
-        & $maven.Source -B -Pwindows-x64 -DskipTests clean package
-        if ($LASTEXITCODE -ne 0) { throw "Maven build failed with exit code $LASTEXITCODE." }
+        $buildOutput = [Collections.Generic.List[string]]::new()
+        # Windows PowerShell wraps redirected native stderr in error records.
+        $ErrorActionPreference = 'Continue'
+        & $maven.Source -B -Pwindows-x64 -DskipTests clean package 2>&1 | ForEach-Object {
+            $line = $_.ToString()
+            $buildOutput.Add($line)
+            Write-Host $line
+        }
+        $buildExitCode = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        if ($buildExitCode -ne 0) {
+            Write-FocusErrorLog ("Maven output from $BuildRoot" + [Environment]::NewLine + ($buildOutput -join [Environment]::NewLine))
+            throw "Maven build failed with exit code $buildExitCode. See $($script:ErrorLogPath)."
+        }
     } finally {
         Pop-Location
     }

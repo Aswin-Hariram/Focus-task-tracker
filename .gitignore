@@ -27,6 +27,7 @@ storage/exports/*
 
 # Local Windows service dependencies and module settings
 /bin/windows/FocusService.exe
+/bin/windows/logs/error.log
 /bin/windows/focus-modules.properties
 /bin/windows/focus-modules.properties.*
 /bin/windows/FocusService.exe.bootstrap.lock

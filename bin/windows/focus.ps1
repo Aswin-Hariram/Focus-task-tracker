@@ -1,5 +1,4 @@
 param(
-    [ValidateSet('install', 'start', 'stop', 'refresh', 'restart', 'status', 'uninstall', 'help')]
     [string]$Action = 'start'
 )
 
@@ -7,6 +6,9 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'service-common.ps1')
 
 try {
+    if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'uninstall', 'help') {
+        throw "Unknown action '$Action'. Run focus.bat help for usage."
+    }
     if ($Action -eq 'help') {
         Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|uninstall|help]'
         Write-Output '       focus.bat update [--branch <branch>] [--repo <url>] [--no-restart]'
@@ -76,6 +78,7 @@ try {
     $service.Refresh()
     Write-Output "$($script:ServiceName): $($service.Status)"
 } catch {
+    Write-FocusErrorLog "focus.bat $Action failed: $($_.Exception.Message)"
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
 } finally {

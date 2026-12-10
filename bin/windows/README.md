@@ -51,6 +51,9 @@ The status command should report
 `FocusTracker: Running`. Open [Focus](http://localhost:8484) once the app has
 started.
 
+If installation, startup, or an update fails, check
+`bin\windows\logs\error.log`. The file includes Maven output for failed builds.
+
 If the service reports `Running` but the page does not load, check
 `bin\windows\logs\focus.log` and `bin\windows\logs\FocusService.err.log`.
 The default ports are `8484` for the app and `5436` for bundled PostgreSQL.
