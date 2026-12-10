@@ -131,8 +131,15 @@ jobs:
                 if ($LASTEXITCODE -eq 0 -and $message -match '(?m)^HTTP/[\d.]+ 503\b' -and
                     $message -match '(?m)^Retry-After:[ \t]*[1-9]\d*\s*$' -and
                     $message -match '(?m)^X-Focus-Maintenance:[ \t]*1\s*$' -and
-                    $message -match 'Estimated time') {
-                  return 'new maintenance page seen'
+                    $message -match '<time id="return-time">' -and
+                    $message -match 'src="/images/auth/maintenance\.svg"') {
+                  $image = & curl.exe --silent --show-error --include --max-time 2 'http://127.0.0.1:8484/images/auth/maintenance.svg'
+                  $imageResponse = $image -join "`n"
+                  if ($LASTEXITCODE -eq 0 -and $imageResponse -match '(?m)^HTTP/[\d.]+ 200\b' -and
+                      $imageResponse -match '(?im)^Content-Type: image/svg\+xml\b' -and
+                      $imageResponse -match '<svg\b') {
+                    return 'new maintenance page seen'
+                  }
                 }
               } catch {
                 # The service may be transitioning before the maintenance listener is ready.

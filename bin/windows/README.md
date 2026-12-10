@@ -63,3 +63,10 @@ For everyday commands and module settings, see the
 run `focus update` to fetch the latest source, stop the website, serve its
 maintenance page at `/maintenance`, build the source, and restart the existing
 Windows service.
+
+If an older checkout shows a plain maintenance page without the illustration or
+estimated return time, update the Git checkout in the installed Focus directory
+first (`git pull --ff-only` on its tracked branch). Then run `focus update` again.
+The update command replaces the service JAR. Its PowerShell scripts still run
+from the installed checkout, so those scripts need the Git pull to pick up
+changes to the maintenance listener.
