@@ -75,7 +75,7 @@ Usage:
 Options:
   --repo <url>         Source repository (default: this checkout's origin)
   --branch <branch>    Source branch to clone (default: remote default branch)
-  --rollback           Restore bin\focus.jar from bin\focus.jar.bak
+  --rollback           Restore the previous JAR and its matching database snapshot
   --no-restart         Install update without starting the FocusTracker service
   -h, --help           Show this help message
 "@
@@ -98,14 +98,89 @@ function Remove-TempDirectory([string]$Path) {
 function Stop-ServiceForJarUpdate {
     $service = Get-FocusService
     if ($service) {
-        $registration = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($script:ServiceName)'"
-        $actual = [Environment]::ExpandEnvironmentVariables($registration.PathName).Trim()
-        $expected = [IO.Path]::GetFullPath($script:WrapperPath)
-        if ($actual -ne $expected -and $actual -ne ('"{0}"' -f $expected)) {
-            throw "FocusTracker points to another wrapper: $actual. Run the updater from the installed Focus directory."
-        }
+        Assert-FocusServiceCheckout
         Set-FocusServiceState $service $false
         $service.Dispose()
+    }
+}
+
+function Copy-FocusDatabase([string]$Source, [string]$Destination) {
+    if (-not [IO.File]::Exists((Join-Path $Source 'PG_VERSION'))) {
+        throw "Could not verify a bundled PostgreSQL cluster at $Source."
+    }
+    $links = Get-ChildItem -LiteralPath $Source -Force -Attributes ReparsePoint
+    $tablespaces = Get-ChildItem -LiteralPath (Join-Path $Source 'pg_tblspc') -Force
+    if ($links -or $tablespaces) { throw "Cannot snapshot PostgreSQL with relocated files or tablespaces at $Source." }
+    [IO.Directory]::CreateDirectory($Destination) | Out-Null
+    & robocopy.exe $Source $Destination /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:1 /XF postmaster.pid | Out-Host
+    if ($LASTEXITCODE -ge 8) { throw "PostgreSQL copy failed with Robocopy exit code $LASTEXITCODE." }
+}
+
+function Save-FocusUpdateSnapshot {
+    Test-FocusJarArchive $script:JarPath
+    $id = '{0}-{1}' -f [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfffffff'), [Guid]::NewGuid().ToString('N')
+    $snapshot = Join-Path $snapshotRoot $id
+    $staging = "$snapshot.partial"
+    try {
+        [IO.Directory]::CreateDirectory($staging) | Out-Null
+        [IO.File]::Copy($script:JarPath, (Join-Path $staging 'focus.jar'))
+        Write-Host 'Backing up the stopped PostgreSQL database.'
+        Copy-FocusDatabase $script:PostgresDataDir (Join-Path $staging 'postgres-data')
+        [IO.Directory]::Move($staging, $snapshot)
+        return $snapshot
+    } finally {
+        Remove-TempDirectory $staging
+    }
+}
+
+function Restore-FocusUpdateSnapshot([string]$Snapshot) {
+    $jar = Join-Path $Snapshot 'focus.jar'
+    Test-FocusJarArchive $jar
+    $database = Join-Path $Snapshot 'postgres-data'
+    if (-not [IO.Directory]::Exists($database)) { throw "Database snapshot is missing: $database" }
+
+    $id = [Guid]::NewGuid().ToString('N')
+    $staging = "$($script:PostgresDataDir).restore-$id"
+    $displaced = Join-Path $snapshotRoot "displaced-$id"
+    $movedDatabase = $false
+    $installedDatabase = $false
+    try {
+        Copy-FocusDatabase $database $staging
+        & icacls.exe $staging /grant '*S-1-5-19:(OI)(CI)M' /T /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService access to $staging." }
+        if ([IO.Directory]::Exists($script:PostgresDataDir)) {
+            [IO.Directory]::Move($script:PostgresDataDir, $displaced)
+            $movedDatabase = $true
+        }
+        [IO.Directory]::Move($staging, $script:PostgresDataDir)
+        $installedDatabase = $true
+        Publish-FocusJar -SourcePath $jar
+    } catch {
+        if ($installedDatabase) { [IO.Directory]::Move($script:PostgresDataDir, $staging) }
+        if ($movedDatabase) { [IO.Directory]::Move($displaced, $script:PostgresDataDir) }
+        throw
+    } finally {
+        Remove-TempDirectory $staging
+    }
+    if ($movedDatabase) { Write-Host "Preserved the replaced database at $displaced." }
+}
+
+function Complete-FocusUpdate {
+    if ($Action -eq 'rollback') {
+        [IO.File]::Delete($rollbackPointer)
+        return
+    }
+
+    $temporary = "$rollbackPointer.$PID.tmp"
+    try {
+        [IO.File]::WriteAllText($temporary, (Split-Path -Leaf $recoverySnapshot))
+        if ([IO.File]::Exists($rollbackPointer)) {
+            [IO.File]::Replace($temporary, $rollbackPointer, [NullString]::Value)
+        } else {
+            [IO.File]::Move($temporary, $rollbackPointer)
+        }
+    } finally {
+        [IO.File]::Delete($temporary)
     }
 }
 
@@ -128,6 +203,9 @@ $lock = $null
 $maintenance = $null
 $restoreRunningService = $false
 $published = $false
+$snapshotRoot = $script:PostgresBackupDir
+$rollbackPointer = Join-Path $snapshotRoot 'rollback.txt'
+$recoverySnapshot = $null
 
 try {
     if ($Action -eq 'help') {
@@ -144,6 +222,7 @@ try {
         $bakState = if (Test-Path -LiteralPath $script:BackupJarPath -PathType Leaf) { 'Present' } else { 'Missing' }
         Write-Output "Active JAR: $jarState ($($script:JarPath))"
         Write-Output "Backup JAR: $bakState ($($script:BackupJarPath))"
+        Write-Output "Database snapshots: $snapshotRoot"
         exit 0
     }
 
@@ -161,11 +240,16 @@ try {
         if (-not [IO.File]::Exists($script:ConfigPath)) { throw "Missing service configuration: $($script:ConfigPath)" }
         [xml]$config = Get-Content -LiteralPath $script:ConfigPath -Raw
         Get-FocusJava $config.service.executable | Out-Null
-    } else {
-        Test-FocusJarArchive $script:BackupJarPath
     }
 
     $lock = [IO.File]::Open("$($script:WrapperPath).bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    if ($Action -eq 'rollback') {
+        if (-not [IO.File]::Exists($rollbackPointer)) { throw 'No paired JAR and database snapshot is available for rollback.' }
+        $snapshotId = [IO.File]::ReadAllText($rollbackPointer)
+        if ($snapshotId -notmatch '^\d{21}-[0-9a-f]{32}$') { throw "Invalid rollback snapshot ID in $rollbackPointer." }
+        $rollbackSnapshot = Join-Path $snapshotRoot $snapshotId
+        Test-FocusJarArchive (Join-Path $rollbackSnapshot 'focus.jar')
+    }
     if (-not [IO.File]::Exists($script:WrapperPath)) { Install-FocusWrapper }
     $port = Get-FocusPort
     $service = Get-FocusService
@@ -198,9 +282,11 @@ try {
         $artifact = Join-Path $cloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
         Build-FocusJarFromDirectory -BuildRoot $cloneDir -ExpectedArtifact $artifact
         Test-FocusJarArchive $artifact
+        $recoverySnapshot = Save-FocusUpdateSnapshot
         Publish-FocusJar -SourcePath $artifact -CreateBackup
     } else {
-        Publish-FocusJar -SourcePath $script:BackupJarPath
+        $recoverySnapshot = Save-FocusUpdateSnapshot
+        Restore-FocusUpdateSnapshot $rollbackSnapshot
     }
     $published = $true
 
@@ -211,6 +297,7 @@ try {
     Stop-FocusMaintenance $maintenance
     $maintenance = $null
     if ($NoRestart) {
+        Complete-FocusUpdate
         Write-Host 'JAR installed. Run focus.bat refresh to start Focus.'
         exit 0
     }
@@ -219,25 +306,33 @@ try {
     if (-not (Wait-FocusHealth -Port $port -TimeoutSeconds 60)) {
         throw "Focus did not respond after starting on port $port. Check bin\windows\logs\focus.log."
     }
+    Complete-FocusUpdate
     Write-Host "Focus is running at http://localhost:$port."
 } catch {
     Write-FocusErrorLog "Focus updater ($Action) failed: $($_.Exception.Message)"
     [Console]::Error.WriteLine($_.Exception.Message)
-    if ($restoreRunningService -and -not $published) {
+    if ($restoreRunningService -or $published) {
         Stop-FocusMaintenance $maintenance
         $maintenance = $null
         try {
+            if ($published) {
+                Stop-ServiceForJarUpdate
+                Stop-FocusPostgres
+                Restore-FocusUpdateSnapshot $recoverySnapshot
+                Write-Warning 'Restored the pre-operation JAR and PostgreSQL database.'
+            }
             $service = Get-FocusService
-            if ($service) {
+            if ($restoreRunningService -and $service) {
                 Set-FocusServiceState $service $true
                 if (Wait-FocusHealth -Port $port -TimeoutSeconds 60) {
-                    Write-Warning 'The update failed before installation. The previous Focus version is running again.'
+                    Write-Warning 'The previous Focus version is running again.'
                 } else {
                     Write-Warning 'The previous Focus service started but did not pass its health check.'
                 }
             }
         } catch {
-            Write-Warning "Could not restart the previous Focus service: $($_.Exception.Message)"
+            Write-FocusErrorLog "Focus recovery failed: $($_.Exception.Message)"
+            Write-Warning "Focus recovery failed: $($_.Exception.Message)"
         }
     }
     exit 1

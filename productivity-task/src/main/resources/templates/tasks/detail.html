@@ -245,7 +245,7 @@
             <h2 class="section-heading" id="taskNotesTitle">Notes</h2>
           </div>
           <div class="surface-body">
-            <textarea class="form-control" id="taskNotes" rows="2" placeholder="Add notes"
+            <textarea class="form-control" data-markdown-editor id="taskNotes" rows="2" placeholder="Add notes"
                       aria-labelledby="taskNotesTitle" aria-describedby="taskNotesSaveStatus taskNotesCount"
                       th:maxlength="${maxDescriptionLength}" th:data-save-url="@{/tasks/{id}/notes(id=${task.id})}"
                       th:text="${task.description}"></textarea>
@@ -256,7 +256,7 @@
             </div>
             <div class="mt-3 pt-2 border-top" th:if="${!#strings.isEmpty(task.completionNote)}">
               <strong class="text-success small d-block mb-1">Completion note:</strong>
-              <p class="timeline-copy mb-0" th:text="${task.completionNote}">Completion note</p>
+              <div data-markdown-view class="timeline-copy mb-0" th:text="${task.completionNote}">Completion note</div>
             </div>
           </div>
         </section>

@@ -20,7 +20,7 @@
           <div class="mb-3 p-2 bg-body-tertiary rounded d-flex justify-content-between align-items-start gap-2">
             <div class="min-w-0 flex-grow-1">
               <strong class="text-success small d-block mb-1">Completion note:</strong>
-              <p class="mb-0 small" th:if="${!#strings.isEmpty(past.completionNote)}" th:text="${past.completionNote}">Note</p>
+              <div data-markdown-view class="mb-0 small" th:if="${!#strings.isEmpty(past.completionNote)}" th:text="${past.completionNote}">Note</div>
               <p class="mb-0 small muted" th:if="${#strings.isEmpty(past.completionNote)}">No completion note recorded.</p>
             </div>
             <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
@@ -67,7 +67,7 @@
               <span class="timeline-entry-badge" th:if="${entry.status != null}" th:text="${entry.status.label}">Status</span>
               <span class="timeline-entry-badge timeline-entry-badge-progress" th:if="${entry.status == null and entry.tone == 'PROGRESS'}">Update</span>
             </div>
-            <p th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy" th:text="${entry.description}">Details</p>
+            <div data-markdown-view th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy" th:text="${entry.description}">Details</div>
           </div>
           <div class="dropdown task-detail-entry-actions" th:if="${entry.editPath != null}" th:with="update=${entry.update}">
             <button class="timeline-more" type="button" data-bs-toggle="dropdown" aria-expanded="false"
@@ -96,7 +96,7 @@
                th:with="update=${entry.update},files=${progressFiles[entry.update.id]},links=${progressLinks[entry.update.id]}">
             <div class="timeline-reminder-box" th:if="${!#strings.isEmpty(update.reminder)}">
               <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#info}"/></svg>
-              <div><strong>Remember:</strong> <span th:text="${update.reminder}">Reminder</span></div>
+              <div><strong>Remember:</strong> <div data-markdown-view th:text="${update.reminder}">Reminder</div></div>
             </div>
             <div th:replace="~{fragments/layout :: timelineMaterials(${task.id}, ${files}, ${links})}"></div>
           </div>
@@ -149,7 +149,7 @@
             <button th:replace="~{fragments/task-timeline :: editSessionButton(${task.id}, ${workLog}, ${item.count})}"></button>
           </th:block>
         </div>
-        <p class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</p>
+        <div data-markdown-view class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</div>
       </li>
     </ol>
   </li>
@@ -210,7 +210,7 @@
       </div>
       <div class="modal-body">
         <label class="form-label" for="editIterationNoteInput">Completion note</label>
-        <textarea class="form-control" id="editIterationNoteInput" name="completionNote" rows="4" maxlength="2000"
+        <textarea class="form-control" data-markdown-editor id="editIterationNoteInput" name="completionNote" rows="4" maxlength="2000"
                   placeholder="Summarize what was completed in this iteration"></textarea>
       </div>
       <div class="modal-footer">
@@ -233,13 +233,13 @@
       <span class="timeline-entry-badge timeline-entry-badge-progress" th:if="${event.status == null and event.tone == 'PROGRESS'}">Update</span>
     </div>
     <p class="timeline-copy" th:unless="${#strings.isEmpty(event.detail)}" th:text="${event.detail}"></p>
-    <p class="timeline-copy" th:unless="${#strings.isEmpty(event.notes)}" th:text="${event.notes}"></p>
+    <div data-markdown-view class="timeline-copy" th:unless="${#strings.isEmpty(event.notes)}" th:text="${event.notes}"></div>
   </div>
   <div class="task-detail-entry-extras"
        th:if="${!#strings.isEmpty(event.reminder) or !event.files.isEmpty() or !event.links.isEmpty()}">
     <div class="timeline-reminder-box" th:unless="${#strings.isEmpty(event.reminder)}">
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#info}"/></svg>
-      <div><strong>Remember:</strong> <span th:text="${event.reminder}"></span></div>
+      <div><strong>Remember:</strong> <div data-markdown-view th:text="${event.reminder}"></div></div>
     </div>
     <th:block th:with="retainedMaterials=${true}">
       <div th:replace="~{fragments/layout :: timelineMaterials(${taskId}, ${event.files}, ${event.links})}"></div>

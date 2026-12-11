@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="analytics-heat-scroll" th:fragment="heatmap(rows)">
+  <div class="analytics-heatmap" role="table" aria-labelledby="analytics-heatmap-title">
+    <div class="analytics-heat-row" role="row" th:each="row, loop : ${rows}">
+      <span role="rowheader" th:text="${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'}[loop.index]}">Mon</span>
+      <span role="cell" class="analytics-heat-cell" th:each="cell : ${row}" th:style="|--analytics-intensity:${cell.intensity}%|"
+            th:title="${cell.label}" th:aria-label="${cell.label}"></span>
+    </div>
+    <div class="analytics-heat-hours" aria-hidden="true"><span>12 AM</span><span>4 AM</span><span>8 AM</span><span>12 PM</span><span>4 PM</span><span>8 PM</span></div>
+  </div>
+</div>
+</body>
+</html>

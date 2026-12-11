@@ -1,16 +1,19 @@
 param(
-    [string]$Action = 'start'
+    [string]$Action = 'start',
+    [switch]$All
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'service-common.ps1')
 
 try {
-    if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'uninstall', 'help') {
+    if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'unregister', 'uninstall', 'help') {
         throw "Unknown action '$Action'. Run focus.bat help for usage."
     }
+    if ($All -and $Action -ne 'uninstall') { throw 'Use -all only with focus.bat uninstall.' }
     if ($Action -eq 'help') {
-        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|uninstall|help]'
+        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|unregister|help]'
+        Write-Output '       focus.bat uninstall [-all]'
         Write-Output '       focus.bat update [--branch <branch>] [--repo <url>] [--no-restart]'
         Write-Output '       focus.bat update [status|rollback|help]'
         exit 0
@@ -30,12 +33,25 @@ try {
     if (-not (Test-IsAdministrator)) {
         $powerShell = Join-Path $PSHOME 'powershell.exe'
         $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Action {1}' -f $PSCommandPath, $Action
+        if ($All) { $arguments += ' -All' }
         $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
         exit $process.ExitCode
     }
 
     $lock = [IO.File]::Open("$($script:WrapperPath).bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
     $service = Get-FocusService
+    if ($Action -in 'unregister', 'uninstall') {
+        if ($service) { Remove-FocusService $service }
+        if ($Action -eq 'uninstall') {
+            Remove-FocusInstallation -All:$All
+            Write-Output "$($script:ServiceName): Uninstalled"
+        } elseif ($service) {
+            Write-Output "$($script:ServiceName): Unregistered"
+        } else {
+            Write-Output "$($script:ServiceName): Not installed"
+        }
+        exit 0
+    }
     if ($Action -in 'install', 'start') {
         $publishJar = $Action -eq 'start' -or -not [IO.File]::Exists($script:JarPath)
         if ($publishJar) {
@@ -54,7 +70,7 @@ try {
         $service = Get-FocusService
     }
     if (-not $service) {
-        if ($Action -in 'stop', 'uninstall') {
+        if ($Action -eq 'stop') {
             Write-Output "$($script:ServiceName): Not installed"
             exit 0
         }
@@ -67,11 +83,6 @@ try {
         { $_ -in 'refresh', 'restart' } {
             Set-FocusServiceState $service $false
             Set-FocusServiceState $service $true
-        }
-        'uninstall' {
-            Remove-FocusService $service
-            Write-Output "$($script:ServiceName): Uninstalled"
-            exit 0
         }
     }
 

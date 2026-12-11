@@ -50,7 +50,7 @@
                 <strong class="timeline-work-duration" th:text="${workLog.formattedDuration}">0s</strong>
                 <button th:replace="~{fragments/task-timeline :: editSessionButton(${item.taskId}, ${workLog}, ${sItem.count})}"></button>
               </div>
-              <p class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</p>
+              <div data-markdown-view class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</div>
             </li>
           </ol>
           <div class="timeline-work-list" th:if="${item.sessions.isEmpty()}">
@@ -68,7 +68,7 @@
                 </div>
               </div>
               <strong class="timeline-work-duration" th:text="${item.sessionDuration != null ? item.sessionDuration : item.label}">0s</strong>
-              <p class="timeline-work-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}">Session note</p>
+              <div data-markdown-view class="timeline-work-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}">Session note</div>
             </div>
           </div>
           <div class="history-timeline-footer">
@@ -106,7 +106,7 @@
               <span class="history-category"><i th:style="'--category-color:' + ${item.categoryColor}"></i><span th:text="${item.categoryName}">Work</span></span>
             </div>
           </div>
-          <p class="history-timeline-note" th:if="${!#strings.isEmpty(item.note)}" th:text="${item.note}">Note</p>
+          <div data-markdown-view class="history-timeline-note" th:if="${!#strings.isEmpty(item.note)}" th:text="${item.note}">Note</div>
           <div class="history-timeline-footer">
             <time class="history-timeline-time" th:datetime="${item.occurredAt}">
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>

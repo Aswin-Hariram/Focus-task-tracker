@@ -110,7 +110,7 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 ./focus.sh modules {list|hide <module>|show <module>}
 
 # Windows Service (Command Prompt or PowerShell):
-.\bin\windows\focus.bat {install|start|stop|refresh|status|uninstall}
+.\bin\windows\focus.bat {install|start|stop|refresh|status|unregister|uninstall}
 .\bin\windows\modules.bat {list|hide <module>|show <module>}
 
 # Standalone Updaters:
@@ -119,7 +119,8 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 
 # Standalone Uninstallers (from the repository root):
 ./uninstall.sh           # macOS or Linux, prompts before removal
-.\uninstall.bat          # Windows, unregisters the Focus service
+.\uninstall.bat          # Windows, removes Focus and its database, keeps attachments
+.\uninstall.bat -all     # Windows, also removes local attachments and exports
 ./bin/uninstall          # macOS & Linux auto-dispatcher
 ./bin/mac/Focus-Uninstall # Native universal Mach-O binary (macOS)
 ```

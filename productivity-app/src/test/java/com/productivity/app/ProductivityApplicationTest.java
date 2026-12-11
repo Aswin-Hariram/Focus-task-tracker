@@ -1989,7 +1989,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<p class=\"timeline-copy\">Review finished</p>")).isEqualTo(1);
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy\">Review finished</div>")).isEqualTo(1);
         assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(2); // Task created + Marked as completed
         assertThat(detailHtml).doesNotContain(">Progress update<");
 

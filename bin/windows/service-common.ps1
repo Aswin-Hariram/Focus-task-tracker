@@ -5,6 +5,8 @@ $script:JarPath = Join-Path $script:RepoRoot 'bin\focus.jar'
 $script:BackupJarPath = Join-Path $script:RepoRoot 'bin\focus.jar.bak'
 $script:ConfigPath = Join-Path $PSScriptRoot 'FocusService.xml'
 $script:PostgresDataDir = Join-Path $script:RepoRoot 'productivity-app\postgres-data'
+$script:PostgresBackupDir = "$($script:PostgresDataDir).backups"
+$script:StorageDir = Join-Path $script:RepoRoot 'productivity-app\storage'
 $script:ArtifactPath = Join-Path $script:RepoRoot 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
 $script:ErrorLogPath = Join-Path $PSScriptRoot 'logs\error.log'
 
@@ -166,8 +168,8 @@ function Install-FocusWrapper {
     }
 }
 
-function Stop-FocusPostgres {
-    $pidFile = Join-Path $script:PostgresDataDir 'postmaster.pid'
+function Stop-FocusPostgres([string]$DataDirectory = $script:PostgresDataDir) {
+    $pidFile = Join-Path $DataDirectory 'postmaster.pid'
     try {
         $lines = [IO.File]::ReadAllLines($pidFile)
     } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {
@@ -177,7 +179,7 @@ function Stop-FocusPostgres {
     $startedAt = 0L
     if ($lines.Length -lt 3 -or -not [int]::TryParse($lines[0], [ref]$postgresPid) -or
         $postgresPid -le 0 -or -not [long]::TryParse($lines[2], [ref]$startedAt) -or
-        [IO.Path]::GetFullPath($lines[1]) -ne [IO.Path]::GetFullPath($script:PostgresDataDir)) {
+        [IO.Path]::GetFullPath($lines[1]) -ne [IO.Path]::GetFullPath($DataDirectory)) {
         throw "Could not verify the PostgreSQL instance recorded in $pidFile."
     }
 
@@ -188,7 +190,7 @@ function Stop-FocusPostgres {
 
     $pgCtl = Join-Path (Split-Path -Parent $postgres.Path) 'pg_ctl.exe'
     Write-Host 'Stopping the PostgreSQL instance for this Focus checkout.'
-    & $pgCtl stop -D $script:PostgresDataDir -m fast -w -t 60
+    & $pgCtl stop -D $DataDirectory -m fast -w -t 60
     if ($LASTEXITCODE -ne 0) { throw "Bundled PostgreSQL did not stop. See $pidFile." }
 }
 
@@ -207,7 +209,17 @@ function Set-FocusServiceState([System.ServiceProcess.ServiceController]$Service
     }
 }
 
+function Assert-FocusServiceCheckout {
+    $registration = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($script:ServiceName)'"
+    $actual = [Environment]::ExpandEnvironmentVariables($registration.PathName).Trim()
+    $expected = [IO.Path]::GetFullPath($script:WrapperPath)
+    if ($actual -ne $expected -and $actual -ne ('"{0}"' -f $expected)) {
+        throw "FocusTracker points to another wrapper: $actual. Run this command from the installed Focus directory."
+    }
+}
+
 function Remove-FocusService([System.ServiceProcess.ServiceController]$Service) {
+    Assert-FocusServiceCheckout
     Set-FocusServiceState $Service $false
     $Service.Dispose()
     Stop-FocusPostgres
@@ -218,6 +230,31 @@ function Remove-FocusService([System.ServiceProcess.ServiceController]$Service) 
         $registered.Dispose()
         if ([DateTime]::UtcNow -ge $deadline) { throw 'Windows has not released the old FocusTracker registration.' }
         Start-Sleep -Milliseconds 250
+    }
+}
+
+function Remove-FocusInstallation([switch]$All) {
+    Stop-FocusPostgres
+    $legacyDatabase = Join-Path $script:StorageDir 'postgres-data'
+    Stop-FocusPostgres $legacyDatabase
+
+    $directories = @($script:PostgresDataDir, $script:PostgresBackupDir)
+    if ($All) {
+        $directories += $script:StorageDir
+    } else {
+        $directories += $legacyDatabase
+        $directories += Join-Path $script:StorageDir 'security'
+    }
+    $directories += @(Get-ChildItem -LiteralPath (Split-Path -Parent $script:PostgresDataDir) -Directory -Filter 'postgres-data.restore-*' |
+        Where-Object { $_.Name -match '^postgres-data\.restore-[0-9a-f]{32}$' } |
+        ForEach-Object { $_.FullName })
+
+    foreach ($directory in $directories) {
+        if ([IO.Directory]::Exists($directory)) { [IO.Directory]::Delete($directory, $true) }
+    }
+    $modules = Join-Path $PSScriptRoot 'focus-modules.properties'
+    foreach ($file in @($script:JarPath, $script:BackupJarPath, $script:WrapperPath, $modules)) {
+        [IO.File]::Delete($file)
     }
 }
 

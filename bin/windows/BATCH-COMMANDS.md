@@ -17,12 +17,16 @@ without elevation.
 | `focus.bat refresh` | Stops and starts the installed service to reload the existing JAR and saved module settings. `restart` is an alias. |
 | `focus.bat status` | Reports the current service state or whether it is uninstalled. |
 | `focus.bat install` | Installs and starts the service if needed, building the JAR when it is missing. |
-| `focus.bat uninstall` | Stops the service and removes its registration. PostgreSQL data and attachments are preserved. |
+| `focus.bat unregister` | Stops Focus and its bundled PostgreSQL instance and removes the Windows service registration. Keeps the installation files and data. |
+| `focus.bat uninstall` | Unregisters Focus and deletes the installed JARs, WinSW, bundled PostgreSQL data, and database snapshots. Keeps local attachment files. |
+| `focus.bat uninstall -all` | Also deletes the checkout's local storage directory, including attachments and exports stored there. |
 | `focus.bat update` | Serves a maintenance page, builds the Git source, replaces the installed JAR, and starts and checks the Windows service. |
 | `focus.bat help` | Prints the available commands. |
 
 After pulling changes, run `focus.bat start` to rebuild and replace the service.
-Uninstall the service before moving the checkout to a different path.
+Unregister the service before moving the checkout to a different path.
+Uninstall also works after unregistering. `uninstall.bat` accepts the same
+`-all` switch. Workspace copies outside the checkout stay in their folders.
 
 ## update.bat
 
@@ -38,14 +42,21 @@ atomically, and restarts the existing `FocusTracker` service. The checkout's
 | --- | --- |
 | `focus.bat update --branch <name>` | Builds from the named source branch. |
 | `focus.bat update --repo <url>` | Builds from another Git repository. |
-| `focus.bat update --no-restart` | Installs the JAR and leaves the service stopped. Use `focus.bat refresh` to start it. |
-| `focus.bat update rollback` | Restores the previous JAR from `bin\focus.jar.bak` and restarts the service. |
+| `focus.bat update --no-restart` | Installs the JAR and saves a rollback snapshot. Use `focus.bat refresh` to start it later and `focus.bat update rollback` if startup fails. |
+| `focus.bat update rollback` | Restores the previous JAR and the bundled PostgreSQL snapshot taken with it, then restarts the service. |
 | `focus.bat update status` | Reports service and active/backup JAR status. |
 
-The updater leaves the database, attachments, and configuration in their
-existing locations. If the fetch or build fails before the replacement, it
-attempts to bring the previously running version back online. A JAR backup
-does not roll back database migrations.
+Before replacing the JAR, the updater snapshots the stopped bundled PostgreSQL
+cluster and the installed JAR in `productivity-app\postgres-data.backups`.
+The new release starts with the existing database and can apply schema migrations.
+If the build fails, the updater attempts to restart the previous service. If
+installation or startup fails after replacement, it first restores the saved
+JAR and database. Attachments and configuration stay in their existing locations.
+
+Manual rollback returns the live database to its pre-update state. The newer
+database, including any writes after the update, is retained in a `displaced-*`
+directory alongside the snapshots. This workflow covers the bundled PostgreSQL
+cluster. External databases require a separate backup and recovery process.
 
 ## modules.bat
 

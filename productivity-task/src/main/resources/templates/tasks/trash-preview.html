@@ -56,7 +56,7 @@
         <dt>Recorded at</dt><dd th:text="${#temporals.format(item.deletedAt, 'd MMM yyyy, hh:mm a')}"></dd>
         <dt>Status at the time</dt><dd th:text="${item.task.status.label}"></dd>
         <th:block th:unless="${#strings.isEmpty(item.task.description)}">
-          <dt>Note</dt><dd class="history-event-note" th:text="${item.task.description}"></dd>
+          <dt>Note</dt><dd data-markdown-view class="history-event-note" th:text="${item.task.description}"></dd>
         </th:block>
       </dl>
       <div id="trash-related">

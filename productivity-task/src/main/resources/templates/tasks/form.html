@@ -52,7 +52,7 @@
               </div>
               <div class="form-span-2">
                 <label class="form-label" for="description">Description <span class="muted">(optional)</span></label>
-                <textarea class="form-control" id="description" th:field="*{description}" th:classappend="${#fields.hasErrors('description')} ? ' is-invalid'" maxlength="3000" aria-describedby="task-description-count" rows="3" placeholder="Add context, acceptance criteria, or instructions"></textarea>
+                <textarea class="form-control" data-markdown-editor id="description" th:field="*{description}" th:classappend="${#fields.hasErrors('description')} ? ' is-invalid'" maxlength="3000" aria-describedby="task-description-count" rows="3" placeholder="Add context, acceptance criteria, or instructions"></textarea>
                 <div class="invalid-feedback" th:errors="*{description}">Error</div>
                 <div id="task-description-count" class="form-text text-end" th:text="|${taskForm.description == null ? 0 : #strings.length(taskForm.description)} / 3000|">0 / 3000</div>
               </div>
@@ -107,7 +107,7 @@
                 </div>
                 <div>
                   <label class="form-label" for="completionNote">Completion note <span class="muted">(optional)</span></label>
-                  <input class="form-control" id="completionNote" th:field="*{completionNote}" maxlength="2000" placeholder="What was completed or decided">
+                  <textarea class="form-control" data-markdown-editor id="completionNote" th:field="*{completionNote}" rows="2" maxlength="2000" placeholder="What was completed or decided"></textarea>
                 </div>
               </th:block>
 

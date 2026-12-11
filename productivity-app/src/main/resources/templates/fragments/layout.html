@@ -32,12 +32,13 @@
   <link rel="stylesheet" th:href="@{/css/tokens.css(v='1.0.0')}">
   <link rel="stylesheet" th:href="@{/css/components.css(v='1.0.1')}">
   <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.70')}">
+  <link rel="stylesheet" th:href="@{/css/notes-markdown.css}">
   <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
   <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.9')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.33')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.12')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.8')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.35')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.36')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/starred')}" rel="stylesheet" th:href="@{/css/starred.css(v='1.0.7')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.7')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.14')}">
@@ -303,7 +304,7 @@
               </span>
               <div class="progress-dialog-field-content">
                 <label for="progressModalDescription" class="form-label fw-semibold small"><span id="progressModalDetailsLabel">Progress details</span> <span id="progressModalOptionalDetails" class="text-muted fw-normal">(optional)</span><span id="progressModalRequiredDetails" class="text-danger" hidden>*</span></label>
-                <textarea class="form-control" id="progressModalDescription" name="description" rows="3" maxlength="3000" placeholder="Describe work completed, milestones achieved, or blockers solved..."></textarea>
+                <textarea class="form-control" data-markdown-editor id="progressModalDescription" name="description" rows="3" maxlength="3000" placeholder="Describe work completed, milestones achieved, or blockers solved..."></textarea>
                 <div class="progress-dialog-count" data-count-for="progressModalDescription">0 / 3000</div>
               </div>
             </div>
@@ -317,7 +318,7 @@
               </span>
               <div class="progress-dialog-field-content">
                 <label for="progressModalReminder" class="form-label fw-semibold small">Things to remember / next steps <span class="text-muted fw-normal">(optional)</span></label>
-                <textarea class="form-control" id="progressModalReminder" name="reminder" rows="3" maxlength="1500" placeholder="Add notes, next steps or key points…"></textarea>
+                <textarea class="form-control" data-markdown-editor id="progressModalReminder" name="reminder" rows="3" maxlength="1500" placeholder="Add notes, next steps or key points…"></textarea>
                 <div class="progress-dialog-count" data-count-for="progressModalReminder">0 / 1500</div>
               </div>
             </div>
@@ -586,7 +587,7 @@
             </div>
           </div>
           <label class="form-label" for="workSessionNote">Session note <span class="muted">(optional)</span></label>
-          <textarea class="form-control" id="workSessionNote" name="note" rows="3" maxlength="500"></textarea>
+          <textarea class="form-control" data-markdown-editor id="workSessionNote" name="note" rows="3" maxlength="500"></textarea>
           <p class="form-text mb-0" id="workSessionStopHint" hidden>Leave this blank to keep the note you entered when starting. The timer stops when you select Stop and save.</p>
         </div>
         <div class="modal-footer">
@@ -654,6 +655,8 @@
   </div>
 
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+  <script th:src="@{/webjars/markdown-it/15.0.3/dist/browser/markdown-it.umd.min.js}"></script>
+  <script th:src="@{/js/notes-markdown.js}"></script>
   <script th:src="@{/js/framework-ui.js(v='1.0.1')}"></script>
   <script th:src="@{/js/selection-flow.js(v=3)}"></script>
   <script th:src="@{/js/app.js(v='1.0.88')}"></script>

@@ -1,14 +1,18 @@
-name: Windows build and service check
+name: Windows build and end-to-end tests
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   windows:
+    name: Windows Server 2025 (x64, Java 17)
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: Focus Windows
@@ -16,16 +20,20 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: Focus Windows
+          persist-credentials: false
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
           cache-dependency-path: 'Focus Windows/**/pom.xml'
-      - name: Build and test
+
+      - name: Build and run Maven tests
         shell: cmd
         run: mvn -B -Pwindows-x64 clean verify
-      - name: Check Windows command error logging
+
+      - name: Verify command failures create error.log
         shell: cmd
         run: |
           call focus.bat invalid-command >NUL 2>&1
@@ -33,170 +41,34 @@ jobs:
           findstr /L /C:"Unknown action 'invalid-command'" bin\windows\logs\error.log >NUL
           if errorlevel 1 exit /b 1
           del bin\windows\logs\error.log
-      - name: Install and smoke-test the Windows service
+
+      - name: Exercise the installed app and Windows service lifecycle
+        shell: powershell
+        run: .\.github\scripts\windows-e2e.ps1
+
+      - name: Capture Windows service status
+        if: failure()
         shell: powershell
         run: |
-          function Invoke-FocusCommand([string]$Script, [string[]]$Arguments) {
-            & ".\bin\windows\$Script.bat" @Arguments
-            if ($LASTEXITCODE -ne 0) {
-              throw "$Script $Arguments failed with exit code $LASTEXITCODE."
-            }
-          }
+          $log = 'bin\windows\logs\ci-service-status.log'
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $log) | Out-Null
+          Get-CimInstance Win32_Service -Filter "Name='FocusTracker'" |
+            Select-Object Name, State, StartName, PathName, ExitCode, ProcessId |
+            Format-List | Out-String | Set-Content -LiteralPath $log
 
-          function Wait-ForDashboard($Session = $null) {
-            for ($attempt = 0; $attempt -lt 60; $attempt++) {
-              $response = $null
-              try {
-                $params = @{
-                  UseBasicParsing = $true
-                  Uri             = 'http://127.0.0.1:8484/dashboard'
-                  TimeoutSec      = 5
-                }
-                if ($Session) { $params.WebSession = $Session }
-                $response = Invoke-WebRequest @params
-              } catch {
-                Start-Sleep -Seconds 2
-                continue
-              }
-              if ($response.StatusCode -eq 200) {
-                if ($Session -and $response.BaseResponse.ResponseUri.AbsolutePath -ne '/dashboard') {
-                  throw "Expected /dashboard after authentication, got $($response.BaseResponse.ResponseUri.AbsolutePath)."
-                }
-                return
-              }
-              Start-Sleep -Seconds 2
-            }
-            throw 'Focus did not serve the dashboard after starting the service.'
-          }
-
-          Invoke-FocusCommand 'focus' @('install')
-          Wait-ForDashboard
-          $pidFile = '.\productivity-app\postgres-data\postmaster.pid'
-          $oldPostgres = Get-Content -LiteralPath $pidFile
-          if ($oldPostgres[3] -ne '5436') { throw 'Expected bundled PostgreSQL on port 5436.' }
-          Invoke-FocusCommand 'focus' @('start')
-          Wait-ForDashboard
-          $newPostgres = Get-Content -LiteralPath $pidFile
-          if ($newPostgres[0] -eq $oldPostgres[0] -or $newPostgres[3] -ne '5436') {
-            throw 'The replacement service did not start a new PostgreSQL process on port 5436.'
-          }
-          $registerPage = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/register' -SessionVariable session -TimeoutSec 10
-          if ($registerPage.Content -notmatch 'name="_csrf"\s+value="([^"]+)"') {
-            throw 'Registration page did not include a CSRF token.'
-          }
-          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/register' -WebSession $session -Method Post -Body @{
-            _csrf           = $Matches[1]
-            fullName        = 'Focus CI'
-            email           = 'ci@example.com'
-            password        = 'FocusCi123'
-            confirmPassword = 'FocusCi123'
-          } -TimeoutSec 10 | Out-Null
-          $jwtCookie = $session.Cookies.GetCookies('http://127.0.0.1:8484')['FOCUS_JWT']
-          if (-not $jwtCookie -or -not $jwtCookie.Value) {
-            throw 'Registration did not issue a workspace JWT cookie.'
-          }
-          $board = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/board' -WebSession $session -TimeoutSec 10
-          if ($board.BaseResponse.ResponseUri.AbsolutePath -ne '/board') {
-            throw "Expected /board to render when authenticated, got $($board.BaseResponse.ResponseUri.AbsolutePath)."
-          }
-          $settings = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings' -WebSession $session -TimeoutSec 10
-          if ($settings.BaseResponse.ResponseUri.AbsolutePath -ne '/settings') {
-            throw "Expected /settings to render when authenticated, got $($settings.BaseResponse.ResponseUri.AbsolutePath)."
-          }
-          $folderInput = [regex]::Match($settings.Content, '<input\b[^>]*\bid="workspaceFolderInput"[^>]*>').Value
-          $folderValue = [regex]::Match($folderInput, '\svalue="([^"]+)"').Groups[1].Value
-          if ($folderInput -notmatch '\sreadonly\b' -or
-              $folderValue -notmatch '\\focus\\Users\\Focus CI \[[0-9a-f-]{36}\]$' -or
-              $settings.Content -match 'id="chooseWorkspaceFolder"') {
-            throw 'Expected the private Focus CI workspace path in a read-only field and no native folder picker.'
-          }
-          $export = Join-Path $env:RUNNER_TEMP 'focus-tasks.xlsx'
-          Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings/data/tasks.xlsx' -WebSession $session -TimeoutSec 10 -OutFile $export
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $workbook = [IO.Compression.ZipFile]::OpenRead($export)
-          try {
-            if (-not $workbook.GetEntry('xl/workbook.xml')) { throw 'The Excel export is missing its workbook.' }
-          } finally {
-            $workbook.Dispose()
-          }
-
-          Invoke-FocusCommand 'focus' @('update', 'help')
-          git branch focus-ci-source-update HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Could not create the local source update branch.' }
-          $sourceRepo = (Get-Location).Path
-          $previousHash = (Get-FileHash -LiteralPath '.\bin\focus.jar').Hash
-          $serviceProcessBefore = (Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId
-          $dataDirectoryBefore = (Get-Content -LiteralPath $pidFile)[1]
-          $storageMarker = '.\productivity-app\storage\ci-update-marker.txt'
-          Set-Content -LiteralPath $storageMarker -Value 'Preserve this file during update.'
-
-          # Observe the HTTP 503 response while the updater runs.
-          $maintenanceProbe = Start-Job -ScriptBlock {
-            for ($i = 0; $i -lt 90; $i++) {
-              try {
-                $response = & curl.exe --silent --show-error --include --max-time 2 'http://127.0.0.1:8484/maintenance' 2>$null
-                $message = $response -join "`n"
-                if ($LASTEXITCODE -eq 0 -and $message -match '(?m)^HTTP/[\d.]+ 503\b' -and
-                    $message -match '(?m)^Retry-After:[ \t]*[1-9]\d*\s*$' -and
-                    $message -match '(?m)^X-Focus-Maintenance:[ \t]*1\s*$' -and
-                    $message -match '<time id="return-time">' -and
-                    $message -match 'src="/images/auth/maintenance\.svg"') {
-                  $image = & curl.exe --silent --show-error --include --max-time 2 'http://127.0.0.1:8484/images/auth/maintenance.svg'
-                  $imageResponse = $image -join "`n"
-                  if ($LASTEXITCODE -eq 0 -and $imageResponse -match '(?m)^HTTP/[\d.]+ 200\b' -and
-                      $imageResponse -match '(?im)^Content-Type: image/svg\+xml\b' -and
-                      $imageResponse -match '<svg\b') {
-                    return 'new maintenance page seen'
-                  }
-                }
-              } catch {
-                # The service may be transitioning before the maintenance listener is ready.
-              }
-              Start-Sleep -Seconds 1
-            }
-          }
-          try {
-            & '.\focus.bat' update --repo $sourceRepo --branch focus-ci-source-update
-            if ($LASTEXITCODE -ne 0) { throw "Source update failed with exit code $LASTEXITCODE." }
-            Wait-ForDashboard $session
-            Wait-Job -Job $maintenanceProbe -Timeout 15 | Out-Null
-            if ((Receive-Job -Job $maintenanceProbe) -notcontains 'new maintenance page seen') {
-              throw 'The updater did not serve the redesigned maintenance page.'
-            }
-          } finally {
-            Remove-Job -Job $maintenanceProbe -Force
-          }
-          if ((Get-FileHash -LiteralPath '.\bin\focus.jar.bak').Hash -ne $previousHash) {
-            throw 'The updater did not preserve the previous JAR.'
-          }
-          if ((Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId -eq $serviceProcessBefore) {
-            throw 'FocusTracker did not restart after the Git source update.'
-          }
-          $updatedPostgres = Get-Content -LiteralPath $pidFile
-          if ($updatedPostgres[1] -ne $dataDirectoryBefore -or $updatedPostgres[3] -ne '5436') {
-            throw 'The updated service did not start using the existing PostgreSQL location.'
-          }
-          if ((Get-Content -LiteralPath $storageMarker) -ne 'Preserve this file during update.') {
-            throw 'The update changed the existing storage directory.'
-          }
-
-          Invoke-FocusCommand 'modules' @('hide', 'board')
-          Invoke-FocusCommand 'modules' @('hide', 'history')
-          Invoke-FocusCommand 'focus' @('refresh')
-          Wait-ForDashboard $session
-          foreach ($route in 'board', 'history') {
-            $status = curl.exe --silent --show-error --output NUL --write-out '%{http_code}' --max-time 10 -H "Authorization: Bearer $($jwtCookie.Value)" "http://127.0.0.1:8484/$route"
-            if ($LASTEXITCODE -ne 0 -or $status -ne '404') {
-              throw "Expected /$route to return 404 after disabling it. Received $status."
-            }
-          }
-      - name: Collect service logs
+      - name: Upload failure logs and test reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: focus-windows-service-logs
-          path: 'Focus Windows/bin/windows/logs/*.log'
+          name: focus-windows-diagnostics
+          path: |
+            Focus Windows/bin/windows/logs/*.log*
+            Focus Windows/**/target/surefire-reports/
+            Focus Windows/**/target/failsafe-reports/
+
       - name: Remove the test service
         if: always()
         shell: cmd
-        run: bin\windows\focus.bat uninstall
+        working-directory: ${{ github.workspace }}
+        run: |
+          if exist "Focus Windows\focus.bat" call "Focus Windows\focus.bat" unregister

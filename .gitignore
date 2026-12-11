@@ -8,6 +8,8 @@ storage/productivity.trace.db
 storage/postgres-data/
 postgres-data/
 **/postgres-data/
+/productivity-app/postgres-data.backups/
+/productivity-app/postgres-data.restore-*/
 storage/task-attachments/*
 storage/progress-attachments/*
 storage/exports/*

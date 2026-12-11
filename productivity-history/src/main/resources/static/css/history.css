@@ -263,6 +263,11 @@
   border-radius: inherit;
 }
 
+.history-timeline-card [data-markdown-view] a {
+  position: relative;
+  z-index: 2;
+}
+
 .history-timeline-select:focus-visible {
   outline: 2px solid var(--history-accent);
   outline-offset: 2px;

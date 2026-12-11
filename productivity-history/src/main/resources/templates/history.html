@@ -204,7 +204,7 @@
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
               <span th:text="${#temporals.format(item.occurredAt, 'd MMM, hh:mm a')}">22 Nov, 10:24 AM</span>
             </time>
-            <p class="history-event-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}"></p>
+            <div data-markdown-view class="history-event-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}"></div>
           </li>
         </ol>
         <dl class="history-details" th:if="${tab == 'details'}">
@@ -214,7 +214,7 @@
           <th:block th:if="${selected.status != null}"><dt>Status at the time</dt><dd th:text="${selected.status.label}">Completed</dd></th:block>
           <th:block th:unless="${#strings.isEmpty(selected.note)}">
             <dt th:text="${selected.action?.name() == 'SESSION' ? 'Session note' : (selected.action?.name() == 'COMPLETED' ? 'Completion note' : 'Note')}">Note</dt>
-            <dd class="history-event-note" th:text="${selected.note}">Note</dd>
+            <dd data-markdown-view class="history-event-note" th:text="${selected.note}">Note</dd>
           </th:block>
         </dl>
         <th:block th:if="${tab == 'related'}">
