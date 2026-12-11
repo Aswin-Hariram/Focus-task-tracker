@@ -50,13 +50,14 @@
       </label>
       <fieldset id="legacyBackupIdentity" class="identity" style="display:none" disabled>
         <label>Email address<span class="field email"><input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="Email for your new account" th:value="${email}"></span></label>
-        <label>Password
-          <span class="field secret"><input type="password" id="restorePassword" name="password" required maxlength="256" autocomplete="new-password" placeholder="Create a password"><button type="button" aria-label="Show password" aria-controls="restorePassword" class="eye"></button></span>
-        </label>
         <label>Full name <small class="auth-hint">(only needed for legacy backups without account details)</small>
           <span class="field user"><input name="fullName" required autocomplete="name" maxlength="120" placeholder="Enter your full name" th:value="${fullName}"></span>
         </label>
       </fieldset>
+      <label id="restorePasswordLabel" style="display:none">
+        <span id="restorePasswordTitle">Original account password</span>
+        <span class="field secret"><input type="password" id="restorePassword" name="password" required disabled maxlength="256" autocomplete="current-password" placeholder="Enter the original account password"><button type="button" aria-label="Show password" aria-controls="restorePassword" class="eye"></button></span>
+      </label>
       <th:block th:if="${localStorageAccess}">
         <label>Workspace folder on this device
           <div class="restore-folder-row">

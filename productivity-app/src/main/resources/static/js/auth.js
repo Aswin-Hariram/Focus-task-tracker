@@ -99,6 +99,9 @@ if (backupInput) {
   const select = document.getElementById('backupUser');
   const label = document.getElementById('backupUserLabel');
   const legacy = document.getElementById('legacyBackupIdentity');
+  const password = document.getElementById('restorePassword');
+  const passwordLabel = document.getElementById('restorePasswordLabel');
+  const passwordTitle = document.getElementById('restorePasswordTitle');
   const status = document.getElementById('backupUserStatus');
   const submit = backupInput.form.querySelector('[type="submit"]');
   let revision = 0;
@@ -107,8 +110,11 @@ if (backupInput) {
     const current = ++revision;
     const file = backupInput.files[0];
     select.replaceChildren(new Option('Select a user', ''));
-    select.disabled = legacy.disabled = submit.disabled = true;
-    label.style.display = legacy.style.display = 'none';
+    select.disabled = legacy.disabled = password.disabled = submit.disabled = true;
+    label.style.display = legacy.style.display = passwordLabel.style.display = 'none';
+    password.value = '';
+    password.type = 'password';
+    passwordLabel.querySelector('.eye').setAttribute('aria-label', 'Show password');
     status.textContent = file ? 'Reading backup users…' : 'Choose a backup to see its users.';
     if (!file) return;
     try {
@@ -129,14 +135,22 @@ if (backupInput) {
         for (const user of users) select.add(new Option(user.fullName ? user.fullName + ' (' + user.email + ')' : user.email, user.email));
         select.disabled = false;
         label.style.display = '';
-        status.textContent = 'Select the user whose workspace you want to import.';
+        passwordTitle.textContent = 'Original account password';
+        password.placeholder = 'Enter the original account password';
+        password.autocomplete = 'current-password';
+        status.textContent = 'Select the user whose workspace you want to import and enter their original account password.';
         submit.querySelector('span').textContent = 'Import selected user';
       } else {
         legacy.disabled = false;
         legacy.style.display = '';
+        passwordTitle.textContent = 'Create a password';
+        password.placeholder = 'Create a password';
+        password.autocomplete = 'new-password';
         status.textContent = 'This legacy backup has no user details. Create an account for the imported workspace.';
         submit.querySelector('span').textContent = 'Import workspace';
       }
+      password.disabled = false;
+      passwordLabel.style.display = '';
       submit.disabled = false;
     } catch {
       if (current === revision) status.textContent = 'Could not read this backup. Choose a valid Focus backup ZIP.';

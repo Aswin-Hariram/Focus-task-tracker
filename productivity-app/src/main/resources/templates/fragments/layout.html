@@ -35,7 +35,7 @@
   <link rel="stylesheet" th:href="@{/css/notes-markdown.css}">
   <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
   <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.9')}">
-  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/board')}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.33')}">
+  <link th:if="${(currentPath != null and #strings.startsWith(currentPath, '/board')) or rollbackStatuses != null}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.33')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.12')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.8')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.36')}">

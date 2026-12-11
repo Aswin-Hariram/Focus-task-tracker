@@ -104,11 +104,15 @@
     const detailTrigger = event.target.closest('[data-detail-progress-trigger]');
     if (detailTrigger) {
       const task = detailTrigger.closest('[data-timeline-root]');
+      const toggle = detailTrigger.closest('.dropdown').querySelector('[data-bs-toggle="dropdown"]');
+      bootstrap.Dropdown.getInstance(toggle)?.hide();
       window.promptProgressUpdate?.({
         taskId: task.dataset.taskId,
         taskName: task.dataset.taskName,
-        chooseStatus: true,
-        opener: detailTrigger
+        boardStatus: task.dataset.taskStatus,
+        rollbackStatuses: task.dataset.rollbackStatuses || '',
+        moveStatus: detailTrigger.dataset.progressStatus,
+        opener: toggle
       });
       return;
     }
@@ -304,25 +308,6 @@
     };
 
     updateUIState(timerStatus);
-
-    const postTimerAction = async (form) => {
-      const formData = new FormData(form);
-      const csrf = form.querySelector('input[name="_csrf"]')?.value;
-      const res = await fetch(form.action, {
-        method: 'POST',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          'Accept': 'application/json',
-          'X-CSRF-TOKEN': csrf || ''
-        },
-        body: formData
-      });
-      if (!res.ok) {
-        const payload = await res.json().catch(() => null);
-        throw new Error(payload?.error || 'Timer request failed. Please try again.');
-      }
-      return await res.json();
-    };
 
     const postTimerAction = async (form) => {
       const formData = new FormData(form);

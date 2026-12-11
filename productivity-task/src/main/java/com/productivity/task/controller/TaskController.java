@@ -370,6 +370,9 @@ public class TaskController {
         model.addAttribute("pageTitle", "Task details");
         Task task = tasks.get(id);
         model.addAttribute("task", task);
+        model.addAttribute("rollbackStatuses", task.getStatus() == TaskStatus.COMPLETED
+                ? tasks.rollbackTargets(id).stream().map(Enum::name).collect(java.util.stream.Collectors.joining(","))
+                : "");
         model.addAttribute("maxDescriptionLength", Task.MAX_DESCRIPTION_LENGTH);
 
         taskTimelines.populateTaskDetailTimeline(id, model);

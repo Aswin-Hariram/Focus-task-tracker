@@ -8,7 +8,7 @@
 
 <main class="page-shell">
   <div class="page-container task-detail" data-timeline-root th:attr="data-task-id=${task.id},data-storage-materials=@{/tasks/{id}/storage-materials(id=${task.id})},
-                 data-completed-at=${task.completedAt?.toString()},data-iteration=${task.iteration},data-task-name=${task.name}">
+                 data-completed-at=${task.completedAt?.toString()},data-iteration=${task.iteration},data-task-name=${task.name},data-task-status=${task.status.name()},data-rollback-statuses=${rollbackStatuses}">
     <div class="task-detail-toolbar">
       <nav aria-label="Breadcrumb" class="task-detail-breadcrumb">
         <a class="icon-button" th:href="@{/tasks}" aria-label="Back to tasks"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-left}"/></svg></a>
@@ -16,9 +16,25 @@
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
         <span aria-current="page">View task</span>
       </nav>
-      <button class="btn btn-primary btn-sm task-detail-toolbar-add" type="button" data-detail-progress-trigger aria-haspopup="dialog">
-        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>Add progress update
-      </button>
+      <div class="dropdown">
+        <button class="btn btn-primary btn-sm task-detail-toolbar-add dropdown-toggle" id="taskProgressToggle"
+                type="button" data-bs-toggle="dropdown" aria-expanded="false">
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>Add progress update
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end task-detail-actions" aria-labelledby="taskProgressToggle">
+          <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock'},
+                                      {'IN_PROGRESS', 'In progress', 'hourglass'},
+                                      {'COMPLETED', 'Complete', 'check'},
+                                      {'BLOCKED', 'Blocked/Closed', 'slash'},
+                                      {'', 'Progress update only', 'message-square'} } }">
+            <button class="dropdown-item" type="button" data-detail-progress-trigger
+                    th:data-progress-status="${choice[0]}" aria-haspopup="dialog">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
+              <span th:text="${choice[1]}">Progress action</span>
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
 
     <div class="detail-grid">
@@ -419,7 +435,7 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.21')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.22')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 </body>
 </html>
