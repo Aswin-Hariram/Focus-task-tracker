@@ -316,9 +316,32 @@ try {
         $maintenance = $null
         try {
             if ($published) {
-                Stop-ServiceForJarUpdate
-                Stop-FocusPostgres
-                Restore-FocusUpdateSnapshot $recoverySnapshot
+                $service = Get-FocusService
+                $startupMode = $null
+                if ($service) {
+                    Assert-FocusServiceCheckout
+                    $serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$($script:ServiceName)"
+                    $settings = Get-ItemProperty -LiteralPath $serviceKey
+                    $startupMode = switch ($settings.Start) {
+                        2 { if ($settings.PSObject.Properties['DelayedAutoStart'] -and $settings.DelayedAutoStart -eq 1) { 'delayed-auto' } else { 'auto' } }
+                        3 { 'demand' }
+                        4 { 'disabled' }
+                        default { throw "Unexpected Focus service startup mode: $($settings.Start)." }
+                    }
+                    # A restart already queued by Windows could reopen the failed JAR during recovery.
+                    & sc.exe config $script:ServiceName 'start=' 'disabled' | Out-Host
+                    if ($LASTEXITCODE -ne 0) { throw 'Could not disable Focus service startup for recovery.' }
+                }
+                try {
+                    Stop-ServiceForJarUpdate
+                    Stop-FocusPostgres
+                    Restore-FocusUpdateSnapshot $recoverySnapshot
+                } finally {
+                    if ($startupMode) {
+                        & sc.exe config $script:ServiceName 'start=' $startupMode | Out-Host
+                        if ($LASTEXITCODE -ne 0) { throw 'Could not restore the Focus service startup mode.' }
+                    }
+                }
                 Write-Warning 'Restored the pre-operation JAR and PostgreSQL database.'
             }
             $service = Get-FocusService
