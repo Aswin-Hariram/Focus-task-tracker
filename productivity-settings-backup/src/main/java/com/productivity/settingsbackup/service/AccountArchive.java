@@ -28,7 +28,8 @@ public class AccountArchive {
             "reference_links", "task_iterations", "task_time_logs", "task_activity");
     private static final List<String> TABLES = List.of("categories", "tasks", "progress_updates", "attachments",
             "reference_links", "task_iterations", "task_time_logs", "task_activity", "deleted_tasks",
-            "trash_operations", "trash_file_cleanup", "workspace_settings");
+            "trash_operations", "trash_file_cleanup", "leave_requests", "daily_work_log",
+            "work_holidays", "workspace_settings");
     private static final Set<String> WINDOWS_RESERVED_NAMES = Set.of(
             "CON", "PRN", "AUX", "NUL",
             "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
@@ -67,7 +68,8 @@ public class AccountArchive {
     }
 
     private static boolean hasIdentity(String table) {
-        return !Set.of("deleted_tasks", "workspace_settings", "trash_file_cleanup").contains(table);
+        return !Set.of("deleted_tasks", "workspace_settings", "trash_file_cleanup",
+                "daily_work_log", "work_holidays").contains(table);
     }
 
     private void checkSchema() throws IOException {
@@ -302,6 +304,26 @@ public class AccountArchive {
                 jdbc.execute("alter table " + table + " alter column id restart with " + (high + 1));
             }
         }
+        if (!tables.path("daily_work_log").isArray()) {
+            if (tables.path("work_day_reasons").isArray()) {
+                jdbc.update("""
+                        insert into daily_work_log(work_date, reason)
+                        select work_date, reason from json_populate_recordset(null::daily_work_log, cast(? as json))
+                        """, tables.path("work_day_reasons").toString());
+            }
+            if (tables.path("work_activity_days").isArray()) {
+                jdbc.update("""
+                        insert into daily_work_log(work_date, active)
+                        select work_date, true from json_populate_recordset(null::daily_work_log, cast(? as json))
+                        on conflict (work_date) do update set active = true
+                        """, tables.path("work_activity_days").toString());
+            }
+        }
+        jdbc.update("""
+                insert into daily_work_log(work_date, active)
+                select distinct work_date, true from work_activity_dates
+                on conflict (work_date) do update set active = true where not daily_work_log.active
+                """);
         for (Swap swap : swaps.values()) swap.install();
         return new BackupService.RestoreResult(tables.get("categories").size(), tables.get("tasks").size(),
                 tables.get("progress_updates").size(), tables.get("attachments").size(), true);

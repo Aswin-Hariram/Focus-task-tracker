@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" fill="none"
+     role="img" aria-label="Office and work from home illustration">
+    <ellipse cx="180" cy="89" rx="147" ry="55" fill="#EFF6FF"/>
+    <path d="M15 137 H345" stroke="#BFDBFE" stroke-width="2" stroke-linecap="round"/>
+    <path d="M99 100 Q105 10 180 24 Q255 10 271 100" stroke="#93C5FD" stroke-width="2" stroke-dasharray="5 5"/>
+    <g fill="#DBEAFE">
+        <path d="M40 31 Q40 22 51 22 Q57 8 69 17 Q81 14 84 31Z"/>
+        <path d="M271 36 Q272 25 282 26 Q291 11 301 24 Q315 23 316 36Z"/>
+    </g>
+    <rect x="48" y="48" width="73" height="89" rx="4" fill="#93C5FD"/>
+    <rect x="48" y="48" width="12" height="89" rx="3" fill="#60A5FA"/>
+    <rect x="64" y="39" width="43" height="9" rx="2" fill="#BFDBFE"/>
+    <g fill="#FFFFFF">
+        <rect x="65" y="60" width="12" height="12" rx="2"/>
+        <rect x="83" y="60" width="12" height="12" rx="2"/>
+        <rect x="101" y="60" width="12" height="12" rx="2"/>
+        <rect x="65" y="78" width="12" height="12" rx="2"/>
+        <rect x="83" y="78" width="12" height="12" rx="2"/>
+        <rect x="101" y="78" width="12" height="12" rx="2"/>
+        <rect x="65" y="96" width="12" height="12" rx="2"/>
+        <rect x="83" y="96" width="12" height="12" rx="2"/>
+        <rect x="101" y="96" width="12" height="12" rx="2"/>
+    </g>
+    <rect x="77" y="117" width="26" height="20" rx="2" fill="#1E40AF"/>
+    <rect x="80" y="120" width="9" height="17" fill="#86EFAC"/>
+    <rect x="91" y="120" width="9" height="17" fill="#86EFAC"/>
+    <path d="M180 10 C166 10 156 21 156 34 C156 50 180 73 180 73 C180 73 204 50 204 34 C204 21 194 10 180 10Z" fill="#2563EB"/>
+    <circle cx="180" cy="33" r="9" fill="#FFFFFF"/>
+    <path d="M242 88 L282 54 L322 88 V137 H242Z" fill="#DBEAFE"/>
+    <rect x="300" y="52" width="10" height="24" rx="2" fill="#60A5FA"/>
+    <path d="M233 91 L282 49 L331 91" stroke="#2563EB" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="253" y="94" width="24" height="24" rx="3" fill="#FFFFFF" stroke="#60A5FA" stroke-width="2"/>
+    <path d="M265 94 V118 M253 106 H277" stroke="#60A5FA" stroke-width="2"/>
+    <rect x="290" y="103" width="19" height="34" rx="3" fill="#93C5FD"/>
+    <path d="M151 91 Q152 86 158 86 H218 Q224 86 222 93 L211 131 H141Z" fill="#1E293B"/>
+    <path d="M157 92 H216 L206 125 H148Z" fill="#60A5FA"/>
+    <rect x="131" y="130" width="94" height="7" rx="3.5" fill="#334155"/>
+    <path d="M173 109 L180 116 L193 103" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+        <rect x="29" y="105" width="4" height="32" rx="2" fill="#92745C"/>
+        <ellipse cx="31" cy="101" rx="12" ry="18" fill="#6BBF92"/>
+        <path d="M31 125 V96 M31 113 L25 106 M31 107 L37 100" stroke="#39845B" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g>
+        <rect x="128" y="105" width="4" height="32" rx="2" fill="#92745C"/>
+        <ellipse cx="130" cy="101" rx="12" ry="18" fill="#6BBF92"/>
+        <path d="M130 125 V96 M130 113 L124 106 M130 107 L136 100" stroke="#39845B" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g>
+        <rect x="333" y="105" width="4" height="32" rx="2" fill="#92745C"/>
+        <ellipse cx="335" cy="101" rx="12" ry="18" fill="#6BBF92"/>
+        <path d="M335 125 V96 M335 113 L329 106 M335 107 L341 100" stroke="#39845B" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <path d="M225 137 Q218 123 231 121 Q234 111 244 118 Q256 115 258 137Z" fill="#6BBF92"/>
+    <path d="M312 137 Q307 124 319 123 Q326 111 336 123 Q348 122 347 137Z" fill="#86CFA4"/>
+</svg>

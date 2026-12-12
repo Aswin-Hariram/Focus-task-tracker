@@ -67,7 +67,18 @@ class AccountArchiveRoundTripTest {
             Files.createDirectories(blobs);
             Files.writeString(blobs.resolve("note.txt"), "hello");
             jdbc.update("insert into trash_operations(action,task_count) values('PURGED',7)");
-            jdbc.update("update workspace_settings set purged_reset_after_id=123");
+            jdbc.update("update workspace_settings set purged_reset_after_id=123, annual_entitlement=18");
+            jdbc.update("""
+                    insert into leave_requests(id, requested_on, request_type, category, start_date, end_date,
+                                               half_day, note, status)
+                    values (83, current_date, 'LEAVE', 'ANNUAL', current_date, current_date, true, 'Personal', 'LEAVE')
+                    """);
+            assertThat(jdbc.queryForObject("select activity_revision from daily_work_log where work_date=current_date",
+                    Long.class)).isPositive();
+            assertThat(jdbc.update("""
+                    update daily_work_log set leave_request_id=83, reason='LEAVE', leave_category='ANNUAL', half_day=true
+                    where work_date=current_date
+                    """)).isEqualTo(1);
             preferences.update("dark", true, "tasks", "{\"status\":\"IN_PROGRESS\"}");
             preferences.updateUploadLimit(25L * 1024L * 1024L);
             Path file = storage.workspaceFolder(storage.location()).resolve("Exports/Tasks/edited.txt");
@@ -83,6 +94,10 @@ class AccountArchiveRoundTripTest {
             assertThat(jdbc.queryForObject("select name from categories where id=42",String.class)).isEqualTo("Work");
             assertThat(jdbc.queryForObject("select sum(task_count) from trash_operations",Integer.class)).isEqualTo(7);
             assertThat(jdbc.queryForObject("select purged_reset_after_id from workspace_settings",Integer.class)).isEqualTo(123);
+            assertThat(jdbc.queryForObject("select annual_entitlement from workspace_settings", Integer.class)).isEqualTo(18);
+            assertThat(jdbc.queryForObject("select leave_request_id from daily_work_log where work_date=current_date",
+                    Long.class)).isEqualTo(83L);
+            assertThat(jdbc.queryForObject("select status from leave_requests where id=83", String.class)).isEqualTo("LEAVE");
             assertThat(preferences.current().themePreference()).isEqualTo("dark");
             assertThat(preferences.current().sidebarCollapsed()).isTrue();
             assertThat(preferences.current().uiPreferences()).contains("IN_PROGRESS");

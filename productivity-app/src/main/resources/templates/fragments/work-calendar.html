@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="reminder" th:if="${missedWorkDays != null and !#lists.isEmpty(missedWorkDays)}">
+  <dialog id="workReminder" class="work-reminder bg-body text-body border rounded-4 shadow-lg"
+          aria-labelledby="workReminderTitle" aria-describedby="workReminderDescription"
+          th:attr="data-preview=${workReminderPreview == true}">
+    <form id="workReminderSnooze" method="post" th:action="@{/dashboard/work-calendar/snooze}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <button type="submit" class="btn-close work-reminder-close" aria-label="Remind me later"></button>
+    </form>
+    <form id="workReminderSave" method="post" th:action="@{/dashboard/work-calendar}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <div class="work-reminder-heading">
+        <img class="work-reminder-illustration" th:src="@{/images/work-calendar-break.svg}"
+             width="360" height="150" alt="">
+        <h2 id="workReminderTitle" class="h3">Welcome back!</h2>
+        <p id="workReminderDescription" class="text-body-secondary">
+          <span th:text="|No work activity was recorded for ${#lists.size(missedWorkDays)} ${#lists.size(missedWorkDays) == 1 ? 'day' : 'days'}.|">No work activity was recorded for 3 days.</span>
+          Help us keep your work history accurate.
+        </p>
+        <strong th:if="${#lists.size(missedWorkDays) == 1}"
+                th:text="${#temporals.format(missedWorkDays[0].date, 'd MMMM yyyy')}">9 December 2026</strong>
+        <strong th:if="${#lists.size(missedWorkDays) > 1}"
+                th:text="|${#temporals.format(missedWorkDays[0].date, 'd MMM yyyy')} – ${#temporals.format(missedWorkDays[#lists.size(missedWorkDays) - 1].date, 'd MMM yyyy')}|">9 – 11 December 2026</strong>
+      </div>
+      <div class="d-flex align-items-center justify-content-between gap-2 my-3">
+        <strong>Reason for each day</strong>
+        <button th:if="${#lists.size(missedWorkDays) > 1}" type="button"
+                class="btn btn-sm btn-outline-secondary" id="workApplyFirst" disabled>Apply first to all</button>
+      </div>
+      <div class="work-reminder-days">
+        <div class="work-reminder-day border rounded-3" th:each="day, row : ${missedWorkDays}">
+          <label th:for="|workReason${row.index}|">
+            <strong th:text="${#temporals.format(day.date, 'd MMM')}">9 Dec</strong>
+            <small class="d-block text-body-secondary" th:text="${#temporals.format(day.date, 'EEEE')}">Wednesday</small>
+          </label>
+          <input type="hidden" name="day" th:value="${day.date}">
+          <select required class="form-select" th:id="|workReason${row.index}|" name="reason">
+            <option value="">Choose a reason</option>
+            <option th:each="reason : ${workReasons}" th:value="${reason.name()}" th:text="${reason.label}"
+                    th:selected="${reason == day.reason}">Leave</option>
+          </select>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap justify-content-end gap-2 mt-4">
+        <button type="submit" form="workReminderSnooze" class="btn btn-outline-secondary">Remind me later</button>
+        <button type="submit" class="btn btn-primary px-4">Save</button>
+      </div>
+    </form>
+  </dialog>
+</th:block>
+</body>
+</html>

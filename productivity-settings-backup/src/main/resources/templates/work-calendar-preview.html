@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<main class="page-shell">
+  <div class="page-container work-calendar-settings">
+    <a th:href="@{/settings/work-calendar}">Work calendar</a>
+    <h1 class="my-3">Inactivity reminder preview</h1>
+    <p>Try the reminder with sample dates. Preview changes are discarded.</p>
+    <p id="workPreviewResult" role="status"></p>
+    <button class="btn btn-primary" id="workPreviewOpen" type="button">Open preview</button>
+  </div>
+</main>
+<th:block th:replace="~{fragments/work-calendar :: reminder}"></th:block>
+<script defer th:src="@{/js/work-calendar.js}"></script>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

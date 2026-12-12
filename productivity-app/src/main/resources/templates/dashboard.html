@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
-<body class="dashboard-page">
+<body class="dashboard-page" th:attr="data-dashboard-next-day=${dashboardNextDay}">
 <aside th:replace="~{fragments/layout :: sidebar}"></aside>
 <header th:replace="~{fragments/layout :: topbar}"></header>
 <div th:replace="~{fragments/layout :: flash}"></div>
@@ -106,13 +106,17 @@
         <div class="week-strip-days" th:each="week, weekStatus : ${calendarWeeks}"
              th:classappend="${weekStatus.first} ? '' : 'week-strip-following'"
              th:data-opening-week="${week[0].date.equals(calendarOpeningWeek) ? 'true' : null}">
-          <div class="week-day-col" th:each="day : ${week}">
+          <div class="week-day-col" th:each="day : ${week}"
+               th:with="dayLabel=${day.checkIn != null ? day.checkIn.location.label : (day.workDay != null ? day.workDay.reason.label : '')}">
             <a th:if="${day.date.month == selectedDate.month}" th:href="@{/dashboard(date=${day.date})}"
                class="week-day-number"
-               th:attr="aria-label=${#temporals.format(day.date, 'EEEE, d MMMM yyyy')},aria-current=${day.isSelected ? 'date' : (day.isToday ? 'date' : null)},data-date=${day.date}"
-               th:classappend="${(day.isToday ? ' is-today' : '') + (day.isSelected ? ' is-selected' : '')}"
+               th:attr="aria-label=${#temporals.format(day.date, 'EEEE, d MMMM yyyy') + (dayLabel.isEmpty() ? '' : ' · ' + dayLabel)},aria-current=${day.isSelected ? 'date' : (day.isToday ? 'date' : null)},data-date=${day.date},title=${dayLabel + (day.checkIn != null and day.workDay != null ? ' · ' + day.workDay.reason.label : '')}"
+               th:classappend="${(day.isToday ? ' is-today' : '') + (day.isSelected ? ' is-selected' : '') + (dayLabel.isEmpty() ? '' : ' work-calendar-marked')}"
                th:text="${day.dayNumber}">16</a>
             <span th:if="${day.date.month == selectedDate.month}" class="week-day-dot" th:classappend="${day.hasTasks or day.isToday} ? ' has-tasks' : ''"></span>
+            <span th:if="${day.date.month == selectedDate.month and !dayLabel.isEmpty()}"
+                  class="work-calendar-day-label text-body-secondary"
+                  th:text="${dayLabel}" th:title="${dayLabel}"></span>
           </div>
         </div>
       </div>
@@ -120,6 +124,11 @@
   </section>
 
   <!-- Second Row: 4 Metric Stat Cards -->
+  <p th:if="${selectedWorkDay != null or selectedCheckIn != null}" class="small mb-3">
+    <span class="badge text-bg-primary" th:if="${selectedCheckIn != null}" th:text="${selectedCheckIn.location.label}">Office</span>
+    <span class="badge text-bg-secondary" th:if="${selectedWorkDay != null}" th:text="${selectedWorkDay.reason.label}">Leave</span>
+    <a th:href="@{/leave-work-management#daily-work-log}" class="ms-2">Daily Work Log</a>
+  </p>
   <section class="dashboard-metrics-grid summary-metrics" aria-label="Task summary">
     <!-- Tasks today -->
     <a class="metric-card metric-card-blue surface dashboard-card-link" href="#dashboard-work-heading"
@@ -528,6 +537,8 @@
     </div>
   </div>
 </div>
+<th:block th:replace="~{fragments/work-calendar :: reminder}"></th:block>
+<script defer th:src="@{/js/work-calendar.js}"></script>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 </body>
 </html>

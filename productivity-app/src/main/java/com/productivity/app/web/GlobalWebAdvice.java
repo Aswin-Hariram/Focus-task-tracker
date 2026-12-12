@@ -6,6 +6,7 @@ import com.productivity.core.security.Workspace;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.repository.TaskRepository;
+import com.productivity.task.service.WorkCalendar;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.util.List;
@@ -27,10 +28,14 @@ public class GlobalWebAdvice {
     @Autowired(required = false)
     private WorkspacePreferencesPort workspacePreferences;
 
+    @Autowired
+    private WorkCalendar workCalendar;
+
     @ModelAttribute
     public void common(Model model, HttpServletRequest request) {
         model.addAttribute("currentPath", request.getRequestURI());
         model.addAttribute("today", LocalDate.now());
+        model.addAttribute("workLocationChoices", WorkCalendar.Location.values());
         if (applicationContext != null) {
             model.addAttribute("hasBoardModule", applicationContext.containsBean("boardController"));
             model.addAttribute("hasStarredModule", applicationContext.containsBean("starredController"));
@@ -39,6 +44,7 @@ public class GlobalWebAdvice {
             model.addAttribute("hasHistoryModule", applicationContext.containsBean("historyController"));
         }
         if (Boolean.TRUE.equals(request.getAttribute("workspaceActive"))) {
+            model.addAttribute("workLocationChoices", workCalendar.locationChoices());
             if (taskRepository != null) {
                 List<Task> activeRunningTasks = taskRepository.findByTimerStatusAndArchivedFalse(TaskTimerStatus.RUNNING);
                 model.addAttribute("activeRunningTasks", activeRunningTasks);

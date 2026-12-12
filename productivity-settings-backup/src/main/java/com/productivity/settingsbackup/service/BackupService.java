@@ -1045,6 +1045,7 @@ public class BackupService {
         clearWorkspaceRecords();
         jdbc.update("delete from deleted_tasks");
         jdbc.update("delete from trash_operations");
+        jdbc.update("delete from work_holidays");
         jdbc.update("""
                 update workspace_settings
                 set demo_seed_disabled = true,
@@ -1052,7 +1053,21 @@ public class BackupService {
                     theme_preference = 'auto',
                     sidebar_collapsed = false,
                     ui_preferences = '{}',
-                    max_upload_bytes = -1
+                    max_upload_bytes = -1,
+                    inactivity_reminders = true,
+                    working_days = 31,
+                    inactivity_snoozed_on = null,
+                    work_check_in = default,
+                    minimum_inactive_days = default,
+                    annual_entitlement = default,
+                    sick_entitlement = default,
+                    casual_entitlement = default,
+                    allow_wfh_alternative = default,
+                    check_in_reminder = default,
+                    pending_leave_reminder = default,
+                    inactive_day_reminder = default,
+                    work_location_choices = default,
+                    inactivity_reason_choices = default
                 where id = 1
                 """);
         removeFilesAfterCommit(files);
@@ -1084,6 +1099,10 @@ public class BackupService {
         iterations.deleteAllInBatch();
         tasks.deleteAllInBatch();
         activity.deleteAllInBatch();
+        if (jdbc != null) {
+            jdbc.update("delete from daily_work_log");
+            jdbc.update("delete from leave_requests");
+        }
         categories.deleteAllInBatch();
     }
 

@@ -43,6 +43,17 @@
       </details>
     </header>
 
+    <section th:if="${locationCounts != null}" class="surface rounded-3 p-3 mb-3" aria-labelledby="work-log-summary">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h2 class="h5 mb-0" id="work-log-summary" th:text="|Daily Work Log · ${#temporals.format(workLogMonth, 'MMMM yyyy')}|">Daily Work Log</h2>
+        <a th:href="@{/leave-work-management}">View monthly history</a>
+      </div>
+      <dl class="work-location-counts mb-0">
+        <div th:each="entry : ${locationCounts}">
+          <dt th:text="${entry.key}">Office</dt><dd th:text="${entry.value}">0</dd>
+        </div>
+      </dl>
+    </section>
     <div class="analytics-toolbar">
       <nav class="surface analytics-tabs" aria-label="Analytics views">
         <a th:each="item, loop : ${views}"

@@ -1,0 +1,132 @@
+.work-reminder {
+  width: min(35rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 2rem);
+}
+
+.work-reminder::backdrop {
+  background: rgb(12 19 34 / 58%);
+}
+
+.work-reminder-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
+.work-reminder-heading {
+  text-align: center;
+}
+
+.work-reminder-illustration {
+  display: block;
+  width: min(100%, 20rem);
+  height: auto;
+  margin: 0 auto .75rem;
+}
+
+.work-reminder-days {
+  display: grid;
+  gap: .5rem;
+  max-height: min(40dvh, 22rem);
+  overflow: auto;
+}
+
+.work-reminder-day {
+  display: grid;
+  grid-template-columns: minmax(5rem, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: .75rem;
+  padding: .65rem .75rem;
+}
+
+.work-calendar-marked {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+}
+
+.work-calendar-settings {
+  max-width: 60rem;
+}
+
+.work-calendar-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+}
+
+.work-calendar-edit > .form-select {
+  width: auto;
+}
+
+.work-location-dialog {
+  width: min(42rem, calc(100% - 2rem));
+}
+
+.work-location-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: .65rem;
+}
+
+.work-location-option {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .65rem;
+  padding: .75rem;
+  cursor: pointer;
+}
+
+.work-location-option:has(:checked) {
+  border-color: var(--bs-primary) !important;
+  background: var(--bs-primary-bg-subtle);
+}
+
+.work-location-option:focus-within {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.work-location-option-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+}
+
+.work-location-option-icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.work-calendar-day-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .65rem;
+}
+
+.work-location-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: .75rem;
+}
+
+.work-location-header[hidden] {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .dashboard-page .topbar-date:has(.work-location-header:not([hidden])) {
+    display: flex;
+  }
+}

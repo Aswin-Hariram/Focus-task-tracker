@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div th:replace="~{fragments/layout :: flash}"></div>
+<main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=4)}">
+  <div class="page-container lw" th:attr="data-today=${workToday}">
+    <header class="lw-header">
+      <div class="lw-title">
+        <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
+        <div><h1>Leave and Work Management</h1><p>Manage your leave, work location and daily work log</p></div>
+      </div>
+      <form method="get" th:action="@{/leave-work-management}" class="lw-controls">
+        <input type="hidden" name="tab" th:value="${tab}">
+        <input th:if="${historyStatus != null}" type="hidden" name="status" th:value="${historyStatus}">
+        <th:block th:if="${tab == 'requests'}">
+          <input th:if="${historyCategory != null}" type="hidden" name="category" th:value="${historyCategory}">
+          <input type="hidden" name="year" th:value="${historyYear}">
+        </th:block>
+          <label class="lw-month-select">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+            <select class="form-select form-select-sm" name="month" aria-label="Summary month" data-month-filter>
+              <option th:each="offset : ${#numbers.sequence(-12, 12)}" th:with="option=${month.plusMonths(offset)}"
+                      th:value="${option}" th:text="${#temporals.format(option.atDay(1), 'MMMM yyyy')}"
+                      th:selected="${offset == 0}"></option>
+            </select>
+          </label>
+          <noscript><button class="btn btn-outline-secondary btn-sm">Go</button></noscript>
+      </form>
+    </header>
+    <nav class="lw-tabs" aria-label="Leave and Work Management">
+      <a th:href="@{/leave-work-management(month=${month})}" th:attr="aria-current=${tab == 'overview' ? 'page' : null}">
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-home}"/></svg> Overview</a>
+      <a th:href="@{/leave-work-management(tab='requests',month=${month})}" th:attr="aria-current=${tab == 'requests' ? 'page' : null}">
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg> Leave Requests</a>
+      <a th:href="@{/leave-work-management(tab='settings',month=${month})}" th:attr="aria-current=${tab == 'settings' ? 'page' : null}">
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#settings}"/></svg> Settings</a>
+    </nav>
+
+    <th:block th:if="${tab == 'overview'}">
+      <div th:if="${checkInReminder}" class="lw-callout">Your work location is due for today. Use Edit in Today’s Work Log to check in.</div>
+      <div class="lw-metrics lw-overview-metrics">
+        <div class="lw-metric" th:each="type : ${summaryTypes}" th:classappend="${type}">
+          <span class="lw-icon" th:classappend="${type}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${type.icon}"/></svg></span>
+          <div><strong th:text="${type == summaryTypes[0] ? 'Office Days' : type == summaryTypes[3] ? 'Leave Days' : type.label}"></strong>
+            <small class="lw-nonworking-caption" th:if="${type == summaryTypes[4]}">(Weekend/Holiday)</small>
+            <b th:text="${#numbers.formatDecimal(totals.get(type), 1, 'NONE', totals.get(type) % 1 == 0 ? 0 : 1, 'POINT')}">0</b>
+            <small th:text="${month == T(java.time.YearMonth).from(workToday) ? 'This month' : #temporals.format(month.atDay(1), 'MMM yyyy')}">This month</small></div>
+        </div>
+      </div>
+      <div class="lw-overview">
+        <section class="lw-panel lw-calendar">
+          <header class="lw-section-head">
+            <div class="lw-controls">
+              <a class="btn btn-outline-secondary btn-sm" aria-label="Previous month" th:href="@{/leave-work-management(month=${month.minusMonths(1)})}">‹</a>
+              <h2 th:text="${#temporals.format(month.atDay(1),'MMMM yyyy')}"></h2>
+              <a class="btn btn-outline-secondary btn-sm" aria-label="Next month" th:href="@{/leave-work-management(month=${month.plusMonths(1)})}">›</a>
+            </div>
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/leave-work-management}">Today</a>
+          </header>
+          <div class="lw-grid">
+            <span th:each="name : ${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'} }" class="lw-weekday" th:text="${name}"></span>
+            <span th:if="${leading > 0}" th:each="index : ${#numbers.sequence(1, leading)}" class="lw-blank" aria-hidden="true"></span>
+            <th:block th:each="day : ${days}">
+              <button th:replace="~{:: dayButton(${day}, 'cell')}"></button>
+            </th:block>
+            <th:block th:with="trailing=${(7 - (leading + days.size()) % 7) % 7}">
+              <span th:if="${trailing > 0}" th:each="index : ${#numbers.sequence(1, trailing)}" class="lw-blank" aria-hidden="true"></span>
+            </th:block>
+          </div>
+          <div class="lw-legend">
+            <span th:each="type : ${dayOptions}" th:classappend="${type}" th:text="${type.label}"></span>
+            <span class="HOLIDAY">Holiday</span>
+          </div>
+        </section>
+        <div class="lw-stack">
+          <section class="lw-panel lw-today-panel">
+            <header class="lw-section-head">
+              <div class="lw-section-title">
+                <span th:replace="~{:: panelIcon('calendar', 'OFFICE')}"></span>
+                <div><h2>Today’s Work Log</h2><p th:text="${#temporals.format(workToday, 'EEEE, d MMMM yyyy')}"></p></div>
+              </div>
+              <button th:replace="~{:: dayButton(${todayLog}, 'edit')}"></button>
+            </header>
+            <dl class="lw-today">
+              <div><span th:replace="~{:: panelIcon(${todayLog.classification?.icon ?: 'work-pin'}, ${todayLog.classification ?: 'OFFICE'})}"></span>
+                <div><dt>Work Location</dt><dd th:text="${todayLog.classification?.label ?: 'Unclassified'}"></dd></div></div>
+              <div><span th:replace="~{:: panelIcon('check-circle', 'WFH_OFFERED')}"></span>
+                <div><dt>Activity</dt><dd th:text="${todayLog.activity + (todayLog.activity == 1 ? ' update' : ' updates')}"></dd></div></div>
+              <div><span th:replace="~{:: panelIcon('clock', 'OFFICE')}"></span>
+                <div><dt>Time Spent</dt><dd th:text="|${todayLog.seconds / 60}m|"></dd></div></div>
+            </dl>
+          </section>
+          <section class="lw-panel" id="leave-balance">
+            <header class="lw-section-head">
+              <div class="lw-section-title"><span th:replace="~{:: panelIcon('layers', 'OFFICE')}"></span><h2>Leave Balance</h2></div>
+              <button type="button" class="btn btn-outline-secondary btn-sm lw-inline-button" data-open-dialog="lw-balance-details">View details <span aria-hidden="true">→</span></button>
+            </header>
+            <div th:replace="~{:: balanceSummary}"></div>
+          </section>
+          <section class="lw-panel" id="daily-work-log">
+            <header class="lw-section-head">
+              <div class="lw-section-title"><span th:replace="~{:: panelIcon('clock', 'OFFICE')}"></span><h2>Recent Daily Work Log</h2></div>
+              <button type="button" th:if="${logs.size() > 5}" class="btn btn-outline-secondary btn-sm lw-inline-button"
+                      aria-expanded="false" aria-controls="lw-recent-entries" data-expand-logs>View all <span aria-hidden="true">→</span></button>
+            </header>
+            <p th:if="${logs.isEmpty()}" class="lw-empty">No work logs for this month. Select a calendar date to add one.</p>
+            <div th:unless="${logs.isEmpty()}" class="lw-table-wrap lw-log">
+              <table class="lw-table">
+                <thead><tr><th>Date</th><th>Work Location</th><th>Reason / Note</th><th>Activity</th></tr></thead>
+                <tbody id="lw-recent-entries">
+                  <tr th:each="day, row : ${logs}" th:attr="hidden=${row.index >= 5 ? 'hidden' : null},data-extra-log=${row.index >= 5 ? 'true' : null}">
+                    <td><button th:replace="~{:: dayButton(${day}, 'date')}"></button></td>
+                    <td><span class="lw-log-classification" th:classappend="${day.classification ?: ''}">
+                      <svg th:if="${day.classification != null}" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${day.classification.icon}"/></svg>
+                      <span th:text="${day.classification?.label ?: 'Unclassified'}"></span></span>
+                        <small th:if="${day.halfDay}">½ day</small></td>
+                    <td th:text="${!day.note.isEmpty() ? day.note : (day.reason?.label ?: '—')}"></td>
+                    <td th:text="${day.activity == 0 ? '—' : day.activity + (day.activity == 1 ? ' update' : ' updates')}"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+      <dialog class="lw-dialog lw-details-dialog" id="lw-balance-details" aria-labelledby="lw-balance-title">
+        <header class="lw-section-head"><h2 id="lw-balance-title" th:text="|Leave Balance · ${month.year}|"></h2>
+          <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button></header>
+        <div th:replace="~{:: balanceSummary}"></div>
+        <footer class="lw-dialog-actions">
+          <a class="btn btn-primary" th:href="@{/leave-work-management(tab='requests', month=${month})}">View leave requests</a>
+        </footer>
+      </dialog>
+      <dialog class="lw-dialog" id="lw-day-dialog" aria-labelledby="lw-day-title">
+        <form method="post" th:action="@{/leave-work-management/day}">
+          <input type="hidden" name="_csrf" th:value="${_csrf}">
+          <input type="hidden" name="month" th:value="${month}">
+          <input type="hidden" name="day">
+          <header class="lw-section-head">
+            <div><h2 id="lw-day-title">Update Work &amp; Leave</h2><p data-day-heading></p></div>
+            <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
+          </header>
+          <div data-day-linked hidden class="lw-callout">
+            This day is linked to an approved request.
+            <a th:href="@{/leave-work-management(tab='requests',month=${month})}" data-request-link>View request</a>
+          </div>
+          <div data-day-editor>
+            <fieldset class="lw-options">
+              <legend>Classification</legend>
+              <label th:each="type : ${dayOptions}" class="lw-option">
+                <input type="radio" name="classification" th:value="${type}" required>
+                <span class="lw-icon" th:classappend="${type}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${type.icon}"/></svg></span>
+                <strong th:text="${type.label}"></strong>
+              </label>
+            </fieldset>
+            <div data-day-leave class="lw-form-grid">
+              <label>Leave category<select name="category" class="form-select"><option th:each="item : ${categories}" th:value="${item}" th:text="${item.label}"></option></select></label>
+              <label>Duration<select name="halfDay" class="form-select"><option value="false">1 day</option><option value="true">½ day</option></select></label>
+            </div>
+            <div data-day-non-working>
+              <label>Non-working reason<select name="reason" class="form-select"><option th:each="item : ${nonWorkingReasons}" th:value="${item}" th:text="${item.label}"></option></select></label>
+            </div>
+            <p class="lw-callout" data-day-summary></p>
+            <label><span data-day-note-label>Note (optional)</span><textarea name="note" class="form-control" maxlength="200" rows="3"></textarea></label>
+            <small class="lw-counter" data-note-count>0 / 200</small>
+            <div data-day-balance class="lw-callout" th:if="${balances != null}">
+              <div th:replace="~{:: balanceSummary}"></div>
+            </div>
+            <footer class="lw-dialog-actions">
+              <button type="submit" name="clear" value="true" formnovalidate class="btn btn-outline-danger me-auto" data-clear-day>Clear classification</button>
+              <button type="button" class="btn btn-outline-secondary" data-dialog-close>Cancel</button>
+              <button class="btn btn-primary">Save</button>
+            </footer>
+          </div>
+        </form>
+      </dialog>
+    </th:block>
+
+    <th:block th:if="${tab == 'requests'}"><th:block th:replace="~{leave-work-requests :: requests}"></th:block></th:block>
+    <th:block th:if="${tab == 'settings'}"><th:block th:replace="~{leave-work-settings :: settings}"></th:block></th:block>
+    <div th:if="${pendingReminder and tab != 'requests'}" class="lw-callout mt-3">
+      <a th:href="@{/leave-work-management(tab='requests',month=${month})}">Leave requests are waiting for a decision.</a>
+    </div>
+    <div th:if="${inactiveReminder}" class="lw-callout mt-3">
+      <a th:href="@{/dashboard}">Review unclassified inactive days on Dashboard.</a>
+    </div>
+
+  </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script defer th:src="@{/js/leave-work.js(v=3)}"></script>
+<th:block th:remove="all">
+<span th:fragment="panelIcon(icon, tone)" class="lw-icon lw-panel-icon" th:classappend="${tone}">
+  <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${icon}"/></svg>
+</span>
+<button th:fragment="dayButton(day, style)" type="button"
+        th:class="${style == 'cell' ? 'lw-cell ' + (day.classification ?: '') : (style == 'edit' ? 'btn btn-outline-secondary btn-sm' : 'lw-date-button')}"
+        th:classappend="${style == 'edit' ? 'lw-inline-button' : ''}"
+        th:attr="data-day=${day.date},data-classification=${day.classification},data-reason=${day.reason},data-category=${day.category},
+            data-note=${day.note},data-half-day=${day.halfDay},data-logged=${day.logged},data-request-id=${day.requestId},
+            aria-current=${style == 'cell' and day.date == workToday ? 'date' : null},
+            aria-label=${#temporals.format(day.date, 'd MMMM yyyy') + ' · ' + (day.classification?.label ?: 'Unclassified')}">
+  <th:block th:switch="${style}">
+    <th:block th:case="'cell'">
+      <strong th:text="${day.date.dayOfMonth}"></strong>
+      <small th:if="${day.classification != null}"
+             th:text="${(day.classification.name() == 'NON_WORKING' and (day.reason == null or day.reason.name() == 'WEEKEND') ? 'Weekend' : day.classification.label) + (day.halfDay ? ' · ½' : '')}"></small>
+    </th:block>
+    <span th:case="'edit'" class="lw-edit-label">
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit
+    </span>
+    <span th:case="*" th:text="${#temporals.format(day.date, 'd MMM yyyy (EEE)')}"></span>
+  </th:block>
+</button>
+<div th:fragment="balanceSummary" class="lw-balances">
+  <div th:each="balance : ${balances}" th:classappend="${balance.category}">
+    <strong th:text="${balance.category.label}"></strong>
+    <b th:text="|${#numbers.formatDecimal(balance.remaining, 1, 'NONE', balance.remaining % 1 == 0 ? 0 : 1, 'POINT')} days|"></b>
+    <progress th:aria-label="${balance.category.label}" th:value="${balance.remaining < 0 ? 0 : balance.remaining}" th:max="${balance.entitlement == 0 ? 1 : balance.entitlement}"></progress>
+    <small th:text="|${#numbers.formatDecimal(balance.remaining, 1, 'NONE', balance.remaining % 1 == 0 ? 0 : 1, 'POINT')} of ${balance.entitlement} days|"></small>
+  </div>
+</div>
+</th:block>
+</body>
+</html>

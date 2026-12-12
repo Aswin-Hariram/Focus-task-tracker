@@ -1611,6 +1611,9 @@
     const nativeFetch = window.fetch.bind(window);
     window.fetch = async (...args) => {
       const response = await nativeFetch(...args);
+      if (response.ok && !/^(GET|HEAD)$/i.test(args[1]?.method || args[0]?.method || 'GET')) {
+        document.dispatchEvent(new CustomEvent('focus:work-write', { detail: args[0]?.url || args[0] }));
+      }
       if (response.status === 429) {
         try {
           const clone = response.clone();
@@ -1628,9 +1631,19 @@
   }
 
   if (typeof window.XMLHttpRequest === 'function') {
+    const nativeXhrOpen = window.XMLHttpRequest.prototype.open;
+    const xhrWrites = new WeakMap();
+    window.XMLHttpRequest.prototype.open = function(method, url, ...args) {
+      xhrWrites.set(this, /^(GET|HEAD)$/i.test(method) ? null : url);
+      return nativeXhrOpen.call(this, method, url, ...args);
+    };
     const nativeXhrSend = window.XMLHttpRequest.prototype.send;
     window.XMLHttpRequest.prototype.send = function(...args) {
       this.addEventListener('load', () => {
+        const writeUrl = xhrWrites.get(this);
+        if (writeUrl && this.status >= 200 && this.status < 300) {
+          document.dispatchEvent(new CustomEvent('focus:work-write', { detail: writeUrl }));
+        }
         if (this.status !== 429) return;
         try {
           const contentType = this.getResponseHeader('Content-Type') || '';
@@ -2931,6 +2944,7 @@
       isSubmitted = true;
       modal.hide();
       if (!onComplete) {
+        document.dispatchEvent(new CustomEvent('focus:work-submit', { detail: form.action }));
         showFormUpload(form);
         form.submit();
       }

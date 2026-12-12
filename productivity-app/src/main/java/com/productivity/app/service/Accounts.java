@@ -14,6 +14,7 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -61,8 +62,15 @@ public class Accounts implements AccountPort {
 
     public void prepare(UUID id) {
         String schema = Workspace.schema(id);
-        Flyway.configure().dataSource(database).schemas(schema).defaultSchema(schema)
-                .locations("classpath:db/migration", "classpath:db/vendor/{vendor}").load().migrate();
+        boolean postgres = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
+                "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
+        var migration = Flyway.configure().dataSource(database).schemas(schema).defaultSchema(schema);
+        if (postgres) {
+            migration.locations("classpath:db/migration", "classpath:db/account/postgresql");
+        } else {
+            migration.locations("classpath:db/migration");
+        }
+        migration.load().migrate();
         prepared.add(id);
     }
 

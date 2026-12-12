@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<div th:replace="~{fragments/layout :: flash}"></div>
+<main class="page-shell">
+  <div class="page-container work-calendar-settings">
+    <header class="mb-4">
+      <a th:href="@{/settings}">Settings</a>
+      <h1 class="mt-2">Daily Work Log</h1>
+    </header>
+    <form method="post" th:action="@{/settings/work-calendar}" class="surface rounded-3 p-4 mb-4">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <h2 class="h5">Inactivity reminders</h2>
+      <label class="form-check my-3">
+        <input type="checkbox" class="form-check-input" name="enabled" value="true" th:checked="${preferences.enabled}">
+        <span class="form-check-label">Ask about missed work days when I return to the dashboard</span>
+      </label>
+      <fieldset class="mb-3">
+        <legend class="h6">Working days</legend>
+        <div class="d-flex flex-wrap gap-3">
+          <label class="form-check" th:each="weekday : ${weekdays}">
+            <input type="checkbox" class="form-check-input" name="weekdays" th:value="${weekday.name()}"
+                   th:checked="${preferences.worksOn(weekday)}">
+            <span class="form-check-label" th:text="${#strings.capitalize(#strings.toLowerCase(weekday.name()))}">Monday</span>
+          </label>
+        </div>
+      </fieldset>
+      <label class="form-label fw-semibold" for="workHolidays">Public holidays</label>
+      <p class="small text-body-secondary mb-2" id="workHolidaysHelp">Enter one date per line in YYYY-MM-DD format.</p>
+      <textarea class="form-control mb-3" name="holidays" id="workHolidays" rows="5" maxlength="20000"
+                aria-describedby="workHolidaysHelp" th:text="${holidays}"></textarea>
+      <button class="btn btn-primary">Save settings</button>
+      <a class="btn btn-outline-secondary" th:href="@{/settings/work-calendar/preview}">Preview inactivity reminder</a>
+      <a class="btn btn-outline-secondary" th:href="@{/settings/work-calendar/location-preview}">Preview work location check-in</a>
+    </form>
+    <section id="work-location-counts" class="surface rounded-3 p-4 mb-4">
+      <h2 class="h5">Monthly work locations and absences</h2>
+      <form class="d-flex align-items-end gap-2 mb-3" method="get" th:action="@{/settings/work-calendar}">
+        <label>Month
+          <input type="month" class="form-control" name="month" required th:value="${workLogMonth}">
+        </label>
+        <button class="btn btn-outline-secondary">View month</button>
+      </form>
+      <dl class="work-location-counts mb-0">
+        <div th:each="entry : ${locationCounts}">
+          <dt th:text="${entry.key}">Office</dt><dd th:text="${entry.value}">0</dd>
+        </div>
+      </dl>
+    </section>
+    <section id="location-history" class="surface rounded-3 p-4 mb-4">
+      <h2 class="h5">Work location history</h2>
+      <p th:if="${locationHistory.isEmpty()}" class="text-body-secondary mb-0">No locations have been recorded yet.</p>
+      <form th:each="entry : ${locationHistory}" method="post" th:action="@{/settings/work-calendar/location}"
+            class="border-top py-3">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
+        <input type="hidden" name="day" th:value="${entry.date}">
+        <div class="work-calendar-edit">
+          <label>
+            <span th:text="${#temporals.format(entry.date, 'd MMM yyyy')}">12 Dec 2026</span>
+            <select class="form-select" name="location">
+              <option th:each="choice : ${workLocations}" th:value="${choice.name()}" th:text="${choice.label}"
+                      th:selected="${entry.location == choice}">Office</option>
+            </select>
+          </label>
+          <label class="flex-grow-1">Note
+            <input class="form-control" name="note" maxlength="200" th:value="${entry.note}">
+          </label>
+          <button class="btn btn-outline-secondary">Save change</button>
+        </div>
+      </form>
+    </section>
+    <section id="work-calendar-history" class="surface rounded-3 p-4" aria-labelledby="workCalendarHistoryHeading">
+      <h2 id="workCalendarHistoryHeading" class="h5">Classification history</h2>
+      <form method="post" th:action="@{/settings/work-calendar/reason}" class="work-calendar-edit mb-3">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
+        <label class="form-label mb-0">Date
+          <input type="date" class="form-control" name="day" required th:max="${today.minusDays(1)}">
+        </label>
+        <label class="form-label mb-0">Reason
+          <select class="form-select" name="reason" required>
+            <option value="">Choose a reason</option>
+            <option th:each="reason : ${workReasons}" th:value="${reason.name()}" th:text="${reason.label}">Leave</option>
+          </select>
+        </label>
+        <button class="btn btn-primary">Record reason</button>
+      </form>
+      <p th:if="${history.isEmpty()}" class="text-body-secondary mb-0">No dates have been classified yet.</p>
+      <form th:each="day : ${history}" method="post" th:action="@{/settings/work-calendar/reason}"
+            class="work-calendar-edit border-top py-3">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
+        <input type="hidden" name="day" th:value="${day.date}">
+        <label th:for="|edit-work-${day.date}|" th:text="${#temporals.format(day.date, 'd MMM yyyy')}">9 Dec 2026</label>
+        <select class="form-select" name="reason" th:id="|edit-work-${day.date}|">
+          <option th:each="reason : ${workReasons}" th:value="${reason.name()}" th:text="${reason.label}"
+                  th:selected="${reason == day.reason}">Leave</option>
+        </select>
+        <button class="btn btn-outline-secondary">Save change</button>
+      </form>
+    </section>
+  </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

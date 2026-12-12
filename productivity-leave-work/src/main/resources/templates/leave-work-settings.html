@@ -1,0 +1,152 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="settings">
+  <header class="lw-settings-heading"><h2>Settings</h2><p>Configure work location, leave, holidays and reminders.</p></header>
+  <form method="post" th:action="@{/leave-work-management/settings}" class="lw-settings">
+    <input type="hidden" name="_csrf" th:value="${_csrf}">
+    <input type="hidden" name="month" th:value="${month}">
+    <div class="lw-stack">
+      <section class="lw-panel lw-settings-card">
+        <header th:replace="~{:: settingsTitle('work-pin', 'Work Location & Daily Check-in', 'Configure daily work location tracking.')}"></header>
+        <label class="lw-setting-row">
+          <span><strong>Ask for work location</strong><small>Show a check-in popup after the first task activity each day.</small></span>
+          <span class="form-check form-switch lw-switch"><input class="form-check-input" type="checkbox" name="checkIn" value="true" th:checked="${workSettings.checkIn}"></span>
+        </label>
+        <details class="lw-setting-disclosure">
+          <summary class="lw-setting-row">
+            <span><strong>Work location options</strong><small>Choose the locations available at check-in.</small></span>
+            <span class="lw-setting-actions">
+              <span class="lw-setting-chips"><span th:each="location : ${enabledLocations}" class="lw-tag" th:classappend="${location}" th:text="${location.label}"></span></span>
+              <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit</span>
+            </span>
+          </summary>
+          <fieldset class="lw-setting-editor">
+            <legend class="visually-hidden">Check-in locations</legend>
+            <div class="lw-weekdays">
+              <label th:each="location : ${availableLocations}"><input class="form-check-input" type="checkbox"
+                  name="locations" th:value="${location}" th:checked="${enabledLocations.contains(location)}">
+                <span th:text="${location.label}"></span>
+              </label>
+            </div>
+          </fieldset>
+        </details>
+      </section>
+      <section class="lw-panel lw-settings-card">
+        <header th:replace="~{:: settingsTitle('calendar', 'Inactivity / Absence Check', 'Ask for the reason when days have no recorded work activity.')}"></header>
+        <label class="lw-setting-row">
+          <span><strong>Ask for inactivity reason</strong><small>Show a popup on Dashboard when you return after inactive days.</small></span>
+          <span class="form-check form-switch lw-switch"><input class="form-check-input" type="checkbox" name="inactivity" value="true" th:checked="${preferences.enabled}"></span>
+        </label>
+        <div class="lw-setting-row">
+          <label for="lw-minimum-days"><strong>Minimum inactive days</strong><small>Ask when this many dates are unclassified.</small></label>
+          <input id="lw-minimum-days" class="form-control form-control-sm lw-setting-number" type="number" name="minimumDays" min="1" max="365" required th:value="${workSettings.minimumDays}">
+        </div>
+        <details class="lw-setting-disclosure">
+          <summary class="lw-setting-row">
+            <span><strong>Reason options</strong><small>Choose which absence reasons are available.</small></span>
+            <span class="lw-setting-actions">
+              <span class="lw-setting-chips"><span th:each="reason : ${enabledReasons}" class="lw-tag" th:classappend="${reason.name() == 'LEAVE' ? 'LEAVE' : reason.name() == 'SICK' ? 'WFH_TAKEN' : reason.name() == 'WEEKEND' ? 'OFFICE' : 'OTHERS'}" th:text="${reason.label}"></span></span>
+              <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit</span>
+            </span>
+          </summary>
+          <fieldset class="lw-setting-editor">
+            <legend class="visually-hidden">Inactivity reasons</legend>
+            <div class="lw-weekdays">
+              <label th:each="reason : ${availableReasons}"><input class="form-check-input" type="checkbox"
+                  name="reasons" th:value="${reason}" th:checked="${enabledReasons.contains(reason)}">
+                <span th:text="${reason.label}"></span>
+              </label>
+            </div>
+          </fieldset>
+        </details>
+      </section>
+      <section class="lw-panel lw-settings-card">
+        <header th:replace="~{:: settingsTitle('leave-plane', 'Leave Management', 'Configure leave types, approval and entitlement.')}"></header>
+        <details class="lw-setting-disclosure">
+          <summary class="lw-setting-row"><span><strong>Leave types</strong><small>Manage the annual entitlement for each leave category.</small></span>
+            <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg> Manage leave types</span>
+          </summary>
+          <fieldset class="lw-setting-editor">
+            <legend>Annual entitlement in days</legend>
+            <div class="lw-entitlements">
+              <label>Annual Leave<input class="form-control form-control-sm" name="annual" type="number" min="0" max="366" required th:value="${workSettings.annual}"></label>
+              <label>Sick Leave<input class="form-control form-control-sm" name="sick" type="number" min="0" max="366" required th:value="${workSettings.sick}"></label>
+              <label>Casual Leave<input class="form-control form-control-sm" name="casual" type="number" min="0" max="366" required th:value="${workSettings.casual}"></label>
+            </div>
+          </fieldset>
+        </details>
+        <div class="lw-setting-row">
+          <span><strong>Approval flow</strong><small>Review and record decisions in Leave Requests.</small></span>
+          <a class="btn btn-outline-secondary btn-sm lw-inline-button" th:href="@{/leave-work-management(tab='requests',month=${month})}">Manual review <span aria-hidden="true">→</span></a>
+        </div>
+        <label class="lw-setting-row">
+          <span><strong>Allow alternatives</strong><small>Allow leave requests to be approved as Work from Home.</small></span>
+          <span class="form-check form-switch lw-switch"><input class="form-check-input" type="checkbox" name="alternative" value="true" th:checked="${workSettings.alternative}"></span>
+        </label>
+      </section>
+    </div>
+    <div class="lw-stack">
+      <section class="lw-panel lw-settings-card">
+        <header th:replace="~{:: settingsTitle('calendar', 'Working Days & Holidays', 'Set your workweek and holiday calendar.')}"></header>
+        <fieldset class="lw-setting-row lw-working-week">
+          <legend>Working days</legend>
+          <div class="lw-weekdays">
+            <label th:each="weekday : ${weekdays}" th:with="name=${#strings.capitalize(#strings.toLowerCase(weekday.name()))}">
+              <input class="form-check-input" type="checkbox" name="weekdays"
+                     th:value="${weekday}" th:checked="${preferences.worksOn(weekday)}" th:aria-label="${name}">
+              <span th:text="${#strings.substring(name, 0, 3)}"></span>
+            </label>
+          </div>
+        </fieldset>
+        <details class="lw-setting-disclosure">
+          <summary class="lw-setting-row"><span><strong>Holiday calendar</strong><small>View and manage public holidays.</small></span>
+            <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg> Manage holidays</span>
+          </summary>
+          <div class="lw-setting-editor">
+            <label for="lw-holidays">Public holidays</label>
+            <textarea id="lw-holidays" class="form-control" name="holidays" rows="4" maxlength="20000" th:text="${holidays}" aria-describedby="lw-holiday-help"></textarea>
+            <small id="lw-holiday-help">Enter one date per line in YYYY-MM-DD format.</small>
+          </div>
+        </details>
+      </section>
+      <section class="lw-panel lw-settings-card">
+        <header th:replace="~{:: settingsTitle('bell', 'Reminders & Notifications', 'Manage in-app reminders for check-in and leave requests.')}"></header>
+        <div class="lw-setting-row">
+          <label for="lw-reminder-time"><strong>Daily check-in reminder</strong><small>Remind me if today’s work location is still unrecorded.</small></label>
+          <span class="lw-setting-actions">
+            <input id="lw-reminder-time" class="form-control form-control-sm" type="time" name="reminderTime" th:value="${workSettings.reminderTime}" data-reminder-time>
+            <label class="form-check form-switch lw-switch" hidden data-reminder-switch>
+              <input class="form-check-input" type="checkbox" aria-label="Enable daily check-in reminder" th:checked="${!workSettings.reminderTime.isEmpty()}">
+            </label>
+          </span>
+        </div>
+        <label class="lw-setting-row">
+          <span><strong>Pending leave request reminder</strong><small>Show a reminder for requests awaiting a decision.</small></span>
+          <span class="form-check form-switch lw-switch"><input class="form-check-input" type="checkbox" name="pendingReminder" value="true" th:checked="${workSettings.pendingReminder}"></span>
+        </label>
+        <label class="lw-setting-row">
+          <span><strong>Inactivity reminder</strong><small>Show a reminder when inactive days still need a reason.</small></span>
+          <span class="form-check form-switch lw-switch"><input class="form-check-input" type="checkbox" name="inactiveReminder" value="true" th:checked="${workSettings.inactiveReminder}"></span>
+        </label>
+      </section>
+      <section class="lw-panel lw-settings-card lw-settings-preview">
+        <header th:replace="~{:: settingsTitle('eye', 'Preview', 'See how work classifications appear in Focus.')}"></header>
+        <div class="lw-preview-tiles">
+          <label class="lw-preview-tile OFFICE" data-location-preview>
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-office}"/></svg>
+            <select aria-label="Preview work location" data-preview-location>
+              <option th:each="location : ${availableLocations}" th:value="${location}" th:text="${location.label}"
+                      th:attr="data-icon=@{/images/icons.svg} + '#' + ${location.icon}"></option>
+            </select>
+          </label>
+          <span class="lw-preview-tile WFH_TAKEN"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-laptop}"/></svg> WFH – Taken</span>
+          <span class="lw-preview-tile LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg> Leave</span>
+        </div>
+      </section>
+    </div>
+    <div class="lw-settings-actions"><button class="btn btn-primary">Save settings</button></div>
+  </form>
+</th:block>
+
+<header th:fragment="settingsTitle(icon, title, description)" class="lw-settings-title">
+  <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v=3)} + '#' + ${icon}"/></svg></span>
+  <div><h3 th:text="${title}"></h3><p th:text="${description}"></p></div>
+</header>

@@ -5,6 +5,7 @@ import com.productivity.framework.security.JwtService;
 import com.productivity.settingsbackup.service.BackupService;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -154,6 +155,276 @@ class AccountWorkspaceTest {
         mvc.perform(get("/images/auth/side-banner-dark.svg"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("#000000")));
+    }
+
+    @Test
+    void dashboardClassifiesCompletedInactiveDaysAndKeepsSavedReasonsEditable() throws Exception {
+        var user = submit("/register", "work-calendar@example.org");
+        LocalDate today = LocalDate.now();
+        LocalDate firstMissed = today.minusDays(2);
+        LocalDate yesterday = today.minusDays(1);
+        mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("id=\"workReminder\""))));
+
+        var settings = mvc.perform(get("/settings/work-calendar").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getRequest();
+        var session = (MockHttpSession) settings.getSession();
+        String csrf = (String) settings.getAttribute("_csrf");
+        mvc.perform(post("/settings/work-calendar").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
+                        .param("enabled", "true").param("weekdays", today.getDayOfWeek().name())
+                        .param("holidays", yesterday.toString()))
+                .andExpect(redirectedUrl("/settings/work-calendar"));
+
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("insert into daily_work_log (work_date, active) values (?, true), (?, true)", today.minusDays(3), today);
+        } finally {
+            Workspace.leave();
+        }
+
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie()).session(session))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(page.getResponse().getContentAsString()).contains(
+                "id=\"workReminder\"", "No work activity was recorded for 2 days.",
+                "value=\"WEEKEND\" selected", "value=\"PUBLIC_HOLIDAY\" selected");
+        mvc.perform(post("/dashboard/work-calendar/snooze").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(redirectedUrl("/dashboard"));
+        mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("id=\"workReminder\""))));
+
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("update workspace_settings set inactivity_snoozed_on = ?", yesterday);
+        } finally {
+            Workspace.leave();
+        }
+
+        mvc.perform(post("/dashboard/work-calendar").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
+                        .param("day", firstMissed.toString(), yesterday.toString())
+                        .param("reason", "WEEKEND", "PUBLIC_HOLIDAY"))
+                .andExpect(redirectedUrl("/dashboard"));
+        var saved = mvc.perform(get("/dashboard").cookie(user.jwtCookie()).param("date", yesterday.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(saved).doesNotContain("id=\"workReminder\"").contains("work-calendar-marked", "Public holiday");
+
+        mvc.perform(post("/settings/work-calendar/reason").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
+                        .param("day", yesterday.toString()).param("reason", "OFFLINE"))
+                .andExpect(redirectedUrl("/settings/work-calendar#work-calendar-history"));
+        var history = mvc.perform(get("/settings/work-calendar").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(history).contains("Classification history", "value=\"OFFLINE\" selected");
+
+        var preview = mvc.perform(get("/settings/work-calendar/preview").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(preview).contains("data-preview=\"true\"", "2026-12-09", "Apply first to all");
+    }
+
+    @Test
+    void topbarCheckInCanRecordLocationBeforeTheFirstWorkActivity() throws Exception {
+        var user = submit("/register", "manual-location@example.org");
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(page.getResponse().getContentAsString()).contains("data-location-check-in", "Check in");
+        var request = page.getRequest();
+        var session = (MockHttpSession) request.getSession();
+        String csrf = (String) request.getAttribute("_csrf");
+        String today = LocalDate.now().toString();
+
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.date").value(today));
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
+                        .param("day", today).param("location", "OFFICE").param("note", "HQ"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.location").value("OFFICE"))
+                .andExpect(jsonPath("$.note").value("HQ"));
+
+        Workspace.enter(user.accountId());
+        try {
+            assertThat(jdbc.queryForObject("select active from daily_work_log", Boolean.class)).isFalse();
+        } finally {
+            Workspace.leave();
+        }
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void topbarCheckInReplacesWeekendClassificationButPreservesLeave() throws Exception {
+        var user = submit("/register", "weekend-check-in@example.org");
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie())).andReturn().getRequest();
+        var session = (MockHttpSession) page.getSession();
+        String csrf = (String) page.getAttribute("_csrf");
+        LocalDate today = LocalDate.now();
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("insert into daily_work_log (work_date, reason) values (?, 'WEEKEND')", today);
+        } finally {
+            Workspace.leave();
+        }
+
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE"))
+                .andExpect(status().isNoContent());
+        Workspace.enter(user.accountId());
+        try {
+            var saved = jdbc.queryForMap("select reason, location from daily_work_log where work_date = ?", today);
+            assertThat(saved.get("reason")).isNull();
+            assertThat(saved.get("location")).isEqualTo("OFFICE");
+            jdbc.update("update daily_work_log set reason = 'LEAVE', location = null where work_date = ?", today);
+        } finally {
+            Workspace.leave();
+        }
+
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("absence classification")));
+    }
+
+    @Test
+    void dailyWorkLocationClaimsOncePerActivityAndCanBeEdited() throws Exception {
+        var user = submit("/register", "location-check-in@example.org");
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn();
+        var request = page.getRequest();
+        var session = (MockHttpSession) request.getSession();
+        String csrf = (String) request.getAttribute("_csrf");
+        LocalDate today = LocalDate.now();
+
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isNoContent());
+
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("insert into daily_work_log (work_date, active, activity_revision) values (?, true, 1)", today);
+        } finally {
+            Workspace.leave();
+        }
+
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.date").value(today.toString()));
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isNoContent());
+
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("update daily_work_log set activity_revision = 2 where work_date = ?", today);
+        } finally {
+            Workspace.leave();
+        }
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isOk());
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
+                        .param("day", today.toString()).param("location", "WFH_OFFERED").param("note", "Company arrangement"))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isNoContent());
+
+        var dashboard = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(dashboard).contains("data-location=\"WFH_OFFERED\"", "Company arrangement", "work-calendar-day-label");
+        mvc.perform(post("/settings/work-calendar/location").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
+                        .param("day", today.toString()).param("location", "WFH_TAKEN").param("note", "Updated"))
+                .andExpect(redirectedUrl("/settings/work-calendar#location-history"));
+        var history = mvc.perform(get("/settings/work-calendar").cookie(user.jwtCookie())
+                        .param("month", java.time.YearMonth.from(today).toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(history).contains("value=\"WFH_TAKEN\" selected", "Updated");
+        var preview = mvc.perform(get("/settings/work-calendar/location-preview").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(preview).contains("data-preview=\"true\"", "Where are you working today?", "/images/work-location.svg");
+    }
+
+    @Test
+    void leaveRequestDecisionsSynchronizeCalendarAndBalance() throws Exception {
+        var user = submit("/register", "leave-work@example.org");
+        String month = "2026-12";
+        String date = "2026-12-22";
+        var page = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("month", month))
+                .andExpect(status().isOk()).andReturn();
+        var overview = org.jsoup.Jsoup.parse(page.getResponse().getContentAsString());
+        assertThat(overview.select(".lw-cell")).hasSize(31);
+        var session = (MockHttpSession) page.getRequest().getSession();
+        String csrf = (String) page.getRequest().getAttribute("_csrf");
+        var settings = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("tab", "settings"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(settings).contains("Working Days &amp; Holidays");
+
+        mvc.perform(post("/leave-work-management/request").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("month", month).param("kind", "LEAVE").param("category", "ANNUAL")
+                        .param("start", date).param("end", date).param("halfDay", "true").param("note", "Family trip"))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Request saved."));
+        var pending = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                        .param("tab", "requests").param("month", month))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(pending).contains("Pending Requests (1)", "Family trip", "/images/leave-request.svg");
+
+        Workspace.enter(user.accountId());
+        long id;
+        try {
+            id = jdbc.queryForObject("select id from leave_requests", Long.class);
+            assertThat(jdbc.queryForObject("select count(*) from daily_work_log", Long.class)).isZero();
+        } finally {
+            Workspace.leave();
+        }
+        for (String decision : new String[] {"LEAVE", "WFH", "DELETE"}) {
+            mvc.perform(post("/leave-work-management/decision").cookie(user.jwtCookie()).session(session)
+                            .param("_csrf", csrf).param("month", month).param("id", Long.toString(id))
+                            .param("decision", decision))
+                    .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Request updated."));
+            var result = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("month", month))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var document = org.jsoup.Jsoup.parse(result);
+            var cell = document.selectFirst(".lw-cell[data-day='" + date + "']");
+            assertThat(cell).isNotNull();
+            assertThat(cell.attr("data-classification")).isEqualTo(
+                    decision.equals("LEAVE") ? "LEAVE" : decision.equals("WFH") ? "WFH_TAKEN" : "");
+            assertThat(document.selectFirst("#leave-balance b").text()).isEqualTo(
+                    decision.equals("LEAVE") ? "23.5 days" : "24 days");
+            var requestPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                            .param("tab", "requests").param("month", "2026-11").param("year", "2026"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var savedLog = org.jsoup.Jsoup.parse(requestPage).selectFirst("#taken-leave-logs #request-" + id);
+            if (decision.equals("DELETE")) {
+                assertThat(savedLog).isNull();
+            } else {
+                assertThat(savedLog).isNotNull();
+                assertThat(savedLog.selectFirst("[data-field=outcome]").text())
+                        .isEqualTo(decision.equals("LEAVE") ? "Leave" : "Work from Home");
+            }
+        }
+    }
+
+    @Test
+    void leaveWorkSettingsAndDayEditsUseTheExistingCheckIn() throws Exception {
+        var user = submit("/register", "leave-work-settings@example.org");
+        var page = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("tab", "settings"))
+                .andExpect(status().isOk()).andReturn().getRequest();
+        var session = (MockHttpSession) page.getSession();
+        String csrf = (String) page.getAttribute("_csrf");
+        LocalDate today = LocalDate.now();
+        String month = java.time.YearMonth.from(today).toString();
+
+        mvc.perform(post("/leave-work-management/settings").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("month", month)
+                        .param("minimumDays", "2").param("weekdays", today.getDayOfWeek().name())
+                        .param("locations", "WFH_OFFERED").param("reasons", "WEEKEND")
+                        .param("annual", "12").param("sick", "4").param("casual", "2"))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Settings saved."));
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE"))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/leave-work-management/day").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("month", month).param("day", today.toString())
+                        .param("classification", "WFH_OFFERED").param("note", "Team remote day"))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Work log updated."));
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.location").value("WFH_OFFERED"))
+                .andExpect(jsonPath("$.note").value("Team remote day"));
     }
 
     @Test

@@ -9,6 +9,8 @@ import com.productivity.task.entity.TimerDailySeconds;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
+import com.productivity.task.service.WorkCalendar;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -41,6 +43,9 @@ public class ActivityAnalyticsService {
             Map.entry(TaskStatus.BLOCKED.getLabel(), "#a074e8"));
     private final TaskActivityRepository activity;
     private final TaskTimeLogRepository logs;
+
+    @Autowired
+    private WorkCalendar workCalendar;
 
     public ActivityAnalyticsService(TaskActivityRepository activity, TaskTimeLogRepository logs) {
         this.activity = activity;
@@ -143,9 +148,12 @@ public class ActivityAnalyticsService {
                         categoryIcons.get(entry.getKey())))
                 .toList();
         long completed = completionCount(current);
+        long excludedDays = workCalendar == null ? 0 : workCalendar.excludedDays(start, end).stream()
+                .filter(day -> secondsByDay.getOrDefault(day, 0L) == 0 && activityByDay.getOrDefault(day, 0L) == 0)
+                .count();
         long previousActivity = previous.size() + sessionTimes.size() - currentSessionTimes.size();
         return new ActivityReport(completed, activityTimes.size(), duration(worked), activeDays,
-                ChronoUnit.DAYS.between(start, end) + 1, change(completed, completionCount(previous)),
+                ChronoUnit.DAYS.between(start, end) + 1 - excludedDays, change(completed, completionCount(previous)),
                 change(activityTimes.size(), previousActivity), change(worked, previousWorked), points, heatmap(heat, "activities"),
                 latestStatuses.size(), statuses, String.join(", ", stops), categories, recent.size(),
                 recent.stream().limit(25).toList(),

@@ -1,6 +1,7 @@
 package com.productivity.analytics.controller;
 
 import com.productivity.analytics.service.AnalyticsService;
+import com.productivity.task.service.WorkCalendar;
 import com.productivity.analytics.service.ActivityAnalyticsService;
 import com.productivity.core.port.ExportArchivePort;
 import com.productivity.framework.port.TaskSpreadsheetPort;
@@ -32,6 +33,9 @@ public class AnalyticsController {
     private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private final AnalyticsService analytics;
+
+    @Autowired
+    private WorkCalendar workCalendar;
     private final ActivityAnalyticsService activity;
     private final TaskSpreadsheetPort spreadsheets;
     private final ExportArchivePort exportArchive;
@@ -136,6 +140,11 @@ public class AnalyticsController {
             }
         }
         model.addAttribute("pageTitle", "Analytics");
+        if (workCalendar != null) {
+            LocalDate workLogMonth = end.isAfter(today) ? today : end;
+            model.addAttribute("workLogMonth", workLogMonth);
+            model.addAttribute("locationCounts", workCalendar.monthlyCounts(workLogMonth));
+        }
         String selectedView = VIEWS.contains(view) ? view : "Overview";
         model.addAttribute("period", period);
         model.addAttribute("periodLabel", switch (period) {

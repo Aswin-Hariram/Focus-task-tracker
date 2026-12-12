@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter" module="leave-work">
+    <endpoints>
+        <endpoint id="leave-work-page" path="/leave-work-management" methods="GET" description="Leave and work management"/>
+        <endpoint id="leave-work-day" path="/leave-work-management/day" methods="POST" max-body-bytes="8192" description="Classify a calendar day"/>
+        <endpoint id="leave-work-request" path="/leave-work-management/request" methods="POST" max-body-bytes="8192" description="Create or edit a leave request"/>
+        <endpoint id="leave-work-decision" path="/leave-work-management/decision" methods="POST" max-body-bytes="8192" description="Decide or delete a leave request"/>
+        <endpoint id="leave-work-settings" path="/leave-work-management/settings" methods="POST" max-body-bytes="65536" description="Configure leave and work management"/>
+    </endpoints>
+</security-filter-policy>

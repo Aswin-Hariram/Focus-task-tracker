@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<main class="page-shell">
+  <div class="page-container">
+    <a th:href="@{/settings/work-calendar}">Daily Work Log</a>
+    <h1 class="my-3">Work location check-in preview</h1>
+    <p id="locationPreviewResult" role="status">Try the check-in without saving to your Daily Work Log.</p>
+    <button class="btn btn-primary" type="button" data-location-preview-open>Open preview</button>
+  </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

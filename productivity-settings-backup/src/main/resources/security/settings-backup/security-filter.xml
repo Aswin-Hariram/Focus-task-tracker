@@ -24,6 +24,15 @@
     </rate-limiting>
 
     <endpoints>
+        <endpoint id="work-location-claim" path="/work-log/check-in/claim" methods="POST" max-body-bytes="4096" description="Claim the daily work location check-in after an activity"/>
+        <endpoint id="work-location-save" path="/work-log/check-in" methods="GET,POST" max-body-bytes="4096" description="Save today's work location"/>
+        <endpoint id="work-location-edit" path="/settings/work-calendar/location" methods="POST" max-body-bytes="4096" description="Edit a recorded work location"/>
+        <endpoint id="work-location-preview" path="/settings/work-calendar/location-preview" methods="GET" description="Preview the daily work location check-in"/>
+        <endpoint id="work-calendar-settings" path="/settings/work-calendar" methods="GET,POST" max-body-bytes="65536" description="Configure inactivity reminders and work calendar"/>
+        <endpoint id="work-calendar-reason" path="/settings/work-calendar/reason" methods="POST" max-body-bytes="4096" description="Record or edit a day classification"/>
+        <endpoint id="work-calendar-preview" path="/settings/work-calendar/preview" methods="GET" description="Preview the inactivity reminder"/>
+        <endpoint id="work-calendar-save" path="/dashboard/work-calendar" methods="POST" max-body-bytes="262144" description="Classify missed work days"/>
+        <endpoint id="work-calendar-snooze" path="/dashboard/work-calendar/snooze" methods="POST" max-body-bytes="4096" description="Snooze inactivity reminders for today"/>
         <endpoint id="settings-page" path="/settings" methods="GET" description="Workspace settings and backup console"/>
         <endpoint id="settings-preferences-update" path="/settings/preferences" methods="POST" content-types="application/json" payload-rule-ref="workspace-preferences" description="Persist workspace UI and theme preferences"/>
         <endpoint id="settings-upload-limit" path="/settings/upload-limit" methods="POST" max-body-bytes="4096" description="Update workspace file upload size limit"/>

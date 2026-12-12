@@ -10,6 +10,7 @@ import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.service.TaskService;
+import com.productivity.task.service.WorkCalendar;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Month;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.time.temporal.TemporalAdjusters;
@@ -47,6 +49,9 @@ public class DashboardController {
     private final TaskRepository taskRepository;
     private final TaskTimeLogRepository timeLogs;
     private final Accounts accounts;
+
+    @Autowired
+    private WorkCalendar workCalendar;
 
     public DashboardController(TaskService tasks, @Autowired(required = false) TaskRepository taskRepository,
                                TaskTimeLogRepository timeLogs) {
@@ -75,6 +80,8 @@ public class DashboardController {
         boolean isToday = selectedDate.equals(today);
         model.addAttribute("pageTitle", "Dashboard");
         model.addAttribute("today", today);
+        model.addAttribute("dashboardNextDay", today.plusDays(1).atStartOfDay(ZoneId.systemDefault())
+                .toInstant().toEpochMilli());
         model.addAttribute("selectedDate", selectedDate);
         model.addAttribute("isToday", isToday);
 
@@ -100,6 +107,23 @@ public class DashboardController {
         Set<LocalDate> scheduledDates = taskRepository == null ? Set.of()
                 : Set.copyOf(taskRepository.findActivePlannedDates(start, end));
 
+        Map<LocalDate, WorkCalendar.Day> workDays = workCalendar == null ? Map.of() : workCalendar.calendar(start, end);
+        var locations = workCalendar == null ? Map.<LocalDate, WorkCalendar.CheckIn>of() : workCalendar.locations(start, end);
+        model.addAttribute("selectedCheckIn", locations.get(selectedDate));
+        model.addAttribute("todayCheckIn", workCalendar == null ? null : workCalendar.locations(today, today).get(today));
+        if (workCalendar != null) {
+            var preferences = workCalendar.preferences();
+            for (LocalDate day = start; !day.isAfter(end); day = day.plusDays(1)) {
+                if (!preferences.worksOn(day.getDayOfWeek())) {
+                    workDays.putIfAbsent(day, new WorkCalendar.Day(day, WorkCalendar.Reason.WEEKEND, false));
+                }
+            }
+            model.addAttribute("missedWorkDays", workCalendar.pending(today));
+            model.addAttribute("workReasons", workCalendar.inactivityChoices());
+        }
+
+        model.addAttribute("selectedWorkDay", workDays.get(selectedDate));
+
         List<List<DayView>> calendarWeeks = new ArrayList<>();
         for (LocalDate monday = start; !monday.isAfter(end); monday = monday.plusWeeks(1)) {
             List<DayView> days = new ArrayList<>(7);
@@ -108,7 +132,7 @@ public class DashboardController {
                 boolean isCurrentDayToday = day.equals(today);
                 boolean isCurrentDaySelected = day.equals(selectedDate);
                 days.add(new DayView(day, day.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
-                        day.getDayOfMonth(), isCurrentDayToday, isCurrentDaySelected, scheduledDates.contains(day)));
+                        day.getDayOfMonth(), isCurrentDayToday, isCurrentDaySelected, scheduledDates.contains(day), workDays.get(day), locations.get(day)));
             }
             calendarWeeks.add(days);
         }
@@ -149,8 +173,9 @@ public class DashboardController {
         var selectedDay = trendPoint(selectedDate, dateTasks);
         history.add(selectedDay);
         var trend = history.subList(7, 14);
-        Integer average = averageRate(trend);
-        Integer priorAverage = averageRate(history.subList(0, 7));
+        Set<LocalDate> excluded = workCalendar == null ? Set.of() : workCalendar.excludedDays(priorStart, selectedDate);
+        Integer average = averageRate(trend, excluded);
+        Integer priorAverage = averageRate(history.subList(0, 7), excluded);
         Integer change = average == null || priorAverage == null || priorAverage == 0
                 ? null : (int) Math.round((average - priorAverage) * 100.0 / priorAverage);
         var delivered = completedTasks.stream()
@@ -254,8 +279,8 @@ public class DashboardController {
         return total == 0 ? 0 : (int) Math.round(count * 100.0 / total);
     }
 
-    private static Integer averageRate(List<TrendPoint> points) {
-        var average = points.stream().filter(point -> point.total() > 0).mapToInt(TrendPoint::rate).average();
+    private static Integer averageRate(List<TrendPoint> points, Set<LocalDate> excluded) {
+        var average = points.stream().filter(point -> point.total() > 0 && !excluded.contains(point.date())).mapToInt(TrendPoint::rate).average();
         return average.isPresent() ? (int) Math.round(average.getAsDouble()) : null;
     }
 
@@ -265,7 +290,7 @@ public class DashboardController {
                 ? monday.minusWeeks(1) : monday;
     }
 
-    public record DayView(LocalDate date, String dayName, int dayNumber, boolean isToday, boolean isSelected, boolean hasTasks) {}
+    public record DayView(LocalDate date, String dayName, int dayNumber, boolean isToday, boolean isSelected, boolean hasTasks, WorkCalendar.Day workDay, WorkCalendar.CheckIn checkIn) {}
     public record SummaryView(long inProgress, long overdue, int completionRate) {}
     public record OverdueItem(Task task, long daysOverdue) {}
     public record TrendPoint(LocalDate date, long completed, int total, int rate) {}

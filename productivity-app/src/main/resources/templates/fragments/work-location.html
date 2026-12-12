@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<dialog th:fragment="checkIn" th:if="${workspaceId != null and workLocationChoices != null}"
+        id="workLocationDialog" class="work-reminder work-location-dialog bg-body text-body border rounded-4 shadow-lg"
+        aria-labelledby="workLocationTitle" aria-describedby="workLocationHelp"
+        th:attr="data-claim=@{/work-log/check-in/claim},data-preview=${workLocationPreview == true}">
+  <form th:action="@{/work-log/check-in}" method="post">
+    <input type="hidden" name="_csrf" th:value="${_csrf}">
+    <input type="hidden" name="day" th:value="${today}">
+    <button class="btn-close work-reminder-close" type="button" data-location-close aria-label="Close"></button>
+    <div class="work-reminder-heading">
+      <img class="work-reminder-illustration" th:src="@{/images/work-location.svg}" width="360" height="150" alt="">
+      <h2 id="workLocationTitle" class="h3">Where are you working today?</h2>
+      <p id="workLocationHelp" class="text-body-secondary">Record your work location to keep your daily work history accurate.</p>
+      <time class="badge bg-body-tertiary text-body border fs-6" th:datetime="${today}"
+            th:text="${#temporals.format(today, 'EEEE, d MMMM yyyy')}">Saturday, 12 December 2026</time>
+    </div>
+    <fieldset class="work-location-choices my-3">
+      <legend class="visually-hidden">Work location</legend>
+      <label th:each="choice : ${workLocationChoices}" class="work-location-option border rounded-3">
+        <span class="work-location-option-icon" th:classappend="|text-${choice.color}-emphasis bg-${choice.color}-subtle|">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice.icon}"/></svg>
+        </span>
+        <span><strong th:text="${choice.label}">Office</strong>
+          <small class="d-block text-body-secondary" th:text="${choice.description}">Working from the office</small></span>
+        <input class="form-check-input mt-0" type="radio" name="location" th:value="${choice.name()}" required>
+      </label>
+    </fieldset>
+    <label for="workLocationNote" class="form-label">Add a note <span class="text-body-secondary">(optional)</span></label>
+    <textarea id="workLocationNote" class="form-control" name="note" rows="2" maxlength="200"></textarea>
+    <div class="text-end small text-body-secondary" data-location-counter>0 / 200</div>
+    <p data-location-error class="text-danger mb-0" role="alert" hidden></p>
+    <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+      <button class="btn btn-outline-secondary" type="button" data-location-close>Skip for now</button>
+      <button class="btn btn-primary" type="submit">Save &amp; continue</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

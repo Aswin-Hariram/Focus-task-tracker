@@ -1,0 +1,240 @@
+(() => {
+    const workspace = document.querySelector('.lw');
+    if (!workspace) return;
+
+    const dayDialog = workspace.querySelector('#lw-day-dialog');
+    const detailsDialog = workspace.querySelector('#lw-request-details');
+    const requestDialog = workspace.querySelector('#lw-request-dialog');
+    const updateNoteCount = form => {
+        form.querySelector('[data-note-count]').textContent = form.elements.note.value.length + ' / 200';
+    };
+    const formatDate = date => new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' })
+        .format(new Date(date + 'T00:00:00Z'));
+
+    workspace.querySelector('[data-month-filter]')?.addEventListener('change', event => {
+        event.target.form.requestSubmit();
+    });
+
+    workspace.querySelector('.lw-settings')?.addEventListener('invalid', event => {
+        const disclosure = event.target.closest('details');
+        if (disclosure) disclosure.open = true;
+    }, true);
+
+    const reminder = workspace.querySelector('[data-reminder-switch]');
+    if (reminder) {
+        const toggle = reminder.querySelector('input');
+        const time = workspace.querySelector('[data-reminder-time]');
+        const sync = () => {
+            time.disabled = !toggle.checked;
+            time.required = toggle.checked;
+            if (toggle.checked && !time.value) time.value = '10:00';
+        };
+        reminder.hidden = false;
+        toggle.addEventListener('change', sync);
+        sync();
+    }
+
+    const previewLocation = workspace.querySelector('[data-preview-location]');
+    previewLocation?.addEventListener('change', () => {
+        const tile = previewLocation.closest('[data-location-preview]');
+        for (const option of previewLocation.options) tile.classList.toggle(option.value, option.selected);
+        tile.querySelector('use').setAttribute('href', previewLocation.selectedOptions[0].dataset.icon);
+    });
+
+    workspace.addEventListener('click', event => {
+        const close = event.target.closest('[data-dialog-close]');
+        if (close) close.closest('dialog').close();
+
+        const open = event.target.closest('[data-open-dialog]');
+        if (open) document.getElementById(open.dataset.openDialog).showModal();
+
+        const logToggle = event.target.closest('[data-expand-logs]');
+        if (logToggle) {
+            const expand = logToggle.getAttribute('aria-expanded') === 'false';
+            logToggle.setAttribute('aria-expanded', String(expand));
+            logToggle.firstChild.textContent = expand ? 'Show fewer ' : 'View all ';
+            for (const row of workspace.querySelectorAll('[data-extra-log]')) row.hidden = !expand;
+        }
+
+        const details = event.target.closest('[data-request-details]');
+        if (details) {
+            const row = details.closest('tr');
+            for (const output of detailsDialog.querySelectorAll('[data-detail]')) {
+                const field = output.dataset.detail;
+                output.textContent = row.dataset[field] || row.querySelector('[data-field="' + field + '"]')?.textContent.trim() || '—';
+            }
+            details.closest('[popover]')?.hidePopover();
+            detailsDialog.showModal();
+        }
+
+        const menuTrigger = event.target.closest('[data-menu-trigger]');
+        if (menuTrigger) {
+            const menu = document.getElementById(menuTrigger.getAttribute('popovertarget'));
+            const bounds = menuTrigger.getBoundingClientRect();
+            menu.style.setProperty('--menu-right', Math.max(8, window.innerWidth - bounds.right) + 'px');
+            if (window.innerHeight - bounds.bottom >= 235) {
+                menu.style.top = bounds.bottom + 4 + 'px';
+                menu.style.bottom = 'auto';
+            } else {
+                menu.style.top = 'auto';
+                menu.style.bottom = window.innerHeight - bounds.top + 4 + 'px';
+            }
+        }
+
+        const remove = event.target.closest('[data-confirm-delete], [data-clear-day]');
+        if (remove && !window.confirm(remove.hasAttribute('data-clear-day')
+            ? 'Clear this day’s classification?' : 'Delete this request and its associated work log entries?')) {
+            event.preventDefault();
+        }
+    });
+
+    if (dayDialog) {
+        const form = dayDialog.querySelector('form');
+        const fields = form.elements;
+        const sync = () => {
+            const type = fields.classification.value;
+            const isLeave = type === 'LEAVE';
+            form.querySelector('[data-day-leave]').hidden = !isLeave;
+            form.querySelector('[data-day-balance]').hidden = !isLeave;
+            form.querySelector('[data-day-non-working]').hidden = type !== 'NON_WORKING';
+            form.querySelector('[data-day-note-label]').textContent = isLeave ? 'Reason' : 'Note (optional)';
+            fields.note.required = isLeave;
+            const choice = form.querySelector('[name="classification"]:checked');
+            const label = choice.closest('label').querySelector('strong').textContent;
+            form.querySelector('[data-day-summary]').textContent = formatDate(fields.day.value) + ' · ' + label;
+            updateNoteCount(form);
+        };
+        form.addEventListener('input', sync);
+
+        workspace.addEventListener('click', event => {
+            const button = event.target.closest('[data-day]');
+            if (!button) return;
+            const data = button.dataset;
+            form.reset();
+            fields.day.value = data.day;
+            fields.classification.value = data.classification === 'HOLIDAY'
+                ? 'NON_WORKING' : (data.classification || 'OFFICE');
+            fields.reason.value = ['WEEKEND', 'PUBLIC_HOLIDAY', 'BREAK'].includes(data.reason)
+                ? data.reason : (data.classification === 'HOLIDAY' ? 'PUBLIC_HOLIDAY' : 'WEEKEND');
+            fields.category.value = data.category || (data.reason === 'SICK' ? 'SICK' : 'ANNUAL');
+            fields.halfDay.value = data.halfDay || 'false';
+            fields.note.value = data.note || '';
+            form.querySelector('[data-day-heading]').textContent = formatDate(data.day);
+            form.querySelector('[data-clear-day]').hidden = data.logged !== 'true';
+            const linked = Boolean(data.requestId);
+            form.querySelector('[data-day-linked]').hidden = !linked;
+            form.querySelector('[data-day-editor]').hidden = linked;
+            const link = form.querySelector('[data-request-link]');
+            const url = new URL(link.href);
+            url.searchParams.set('month', data.day.slice(0, 7));
+            url.hash = 'request-' + data.requestId;
+            link.href = url;
+            sync();
+            dayDialog.showModal();
+        });
+    }
+
+    if (requestDialog) {
+        const selectAll = workspace.querySelector('[data-select-requests]');
+        const selectedRows = [...workspace.querySelectorAll('[data-select-request]')];
+        const rejectButton = workspace.querySelector('[data-reject-selection]');
+        const syncSelection = () => {
+            if (!rejectButton) return;
+            const count = selectedRows.filter(row => row.checked).length;
+            selectAll.checked = count === selectedRows.length;
+            selectAll.indeterminate = count > 0 && !selectAll.checked;
+            rejectButton.hidden = count === 0;
+            rejectButton.textContent = 'Reject selected (' + count + ')';
+        };
+        selectAll.addEventListener('change', () => {
+            for (const row of selectedRows) row.checked = selectAll.checked;
+            syncSelection();
+        });
+        for (const row of selectedRows) row.addEventListener('change', syncSelection);
+        rejectButton?.form.addEventListener('submit', event => {
+            if (!window.confirm('Reject the selected requests?')) event.preventDefault();
+        });
+        syncSelection();
+
+        workspace.addEventListener('change', event => {
+            const filter = event.target.closest('[data-request-filter]');
+            if (!filter) return;
+            if (filter.hasAttribute('data-history-type')) {
+                const isCategory = filter.selectedOptions[0].hasAttribute('data-category-option');
+                filter.form.elements.category.value = isCategory ? filter.value : '';
+                filter.form.elements.status.value = isCategory ? '' : filter.value;
+            }
+            filter.form.requestSubmit();
+        });
+        const sectionLinks = [...workspace.querySelectorAll('.lw-request-jumps a')];
+        const updateSection = () => {
+            const current = sectionLinks.find(link => link.hash === window.location.hash) || sectionLinks[0];
+            for (const link of sectionLinks) {
+                link.classList.toggle('selected', link === current);
+                if (link === current) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+            }
+        };
+        window.addEventListener('hashchange', updateSection);
+        updateSection();
+
+        const form = requestDialog.querySelector('form');
+        const fields = form.elements;
+        const body = form.querySelector('.lw-request-body');
+        const workweek = Number(body.dataset.workingDays);
+        const holidays = new Set(Array.from(body.querySelector('template').content.children, node => node.textContent));
+        let approvedPeriod;
+
+
+        const sync = () => {
+            const isLeave = fields.kind.value === 'LEAVE';
+            form.querySelector('[data-request-leave]').hidden = !isLeave;
+            fields.category.disabled = !isLeave;
+            const start = new Date(fields.start.value + 'T00:00:00Z');
+            const end = new Date(fields.end.value + 'T00:00:00Z');
+            const span = (end - start) / 86400000;
+            const validPeriod = span >= 0 && span < 366;
+            fields.end.min = fields.start.value;
+            let working = 0;
+            if (validPeriod) {
+                for (const date = new Date(start); date <= end; date.setUTCDate(date.getUTCDate() + 1)) {
+                    const weekday = (date.getUTCDay() + 6) % 7;
+                    if ((workweek & (1 << weekday)) && !holidays.has(date.toISOString().slice(0, 10))) working++;
+                }
+            }
+            if (approvedPeriod && approvedPeriod.start === fields.start.value && approvedPeriod.end === fields.end.value) {
+                working = approvedPeriod.days / (approvedPeriod.halfDay === 'true' ? 0.5 : 1);
+            }
+            fields.end.setCustomValidity(validPeriod && !working ? 'Choose a period that includes a working day.'
+                : span >= 366 ? 'Choose a period of up to 366 calendar days.' : '');
+            fields.halfDay.setCustomValidity(fields.halfDay.checked && span !== 0
+                ? 'A half-day request must cover one date.' : '');
+            const days = fields.halfDay.checked && working ? 0.5 : working;
+            form.querySelector('[data-duration]').textContent = validPeriod ? days + (days === 1 ? ' day' : ' days') : '—';
+            updateNoteCount(form);
+        };
+        form.addEventListener('input', sync);
+        workspace.addEventListener('click', event => {
+            const button = event.target.closest('[data-request-edit]');
+            if (!button) return;
+            const data = button.dataset;
+            button.closest('[popover]')?.hidePopover();
+            form.reset();
+            fields.id.value = data.id || '';
+            fields.kind.value = data.kind || 'LEAVE';
+            const approved = Boolean(data.status && data.status !== 'PENDING');
+            approvedPeriod = approved ? data : null;
+            for (const choice of fields.kind) choice.disabled = approved && !choice.checked;
+            fields.category.value = data.category || 'ANNUAL';
+            fields.start.value = data.start || workspace.dataset.today;
+            fields.end.value = data.end || fields.start.value;
+            fields.note.value = data.note || '';
+            fields.halfDay.checked = data.halfDay === 'true';
+            form.querySelector('#lw-request-title').textContent = approved ? 'Edit Taken Leave Log'
+                : data.id ? 'Edit Leave Request' : 'New Leave Request';
+            form.querySelector('[data-request-submit]').textContent = data.id ? 'Save Changes' : 'Submit Request';
+            sync();
+            requestDialog.showModal();
+        });
+    }
+})();

@@ -1,0 +1,238 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="requests">
+  <header class="lw-request-heading">
+    <h2>Leave Requests</h2>
+    <div class="lw-request-toolbar">
+      <nav class="lw-request-jumps" aria-label="Leave request sections">
+        <a href="#pending-requests" class="selected" th:text="|Pending Requests (${pending.size()})|">Pending Requests</a>
+        <a href="#taken-leave-logs" th:text="|Taken Leave Logs (${history.size()})|">Taken Leave Logs</a>
+      </nav>
+      <button class="btn btn-primary lw-new-request" type="button" data-request-edit>
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> New Leave Request
+      </button>
+    </div>
+  </header>
+  <div class="lw-metrics lw-request-metrics">
+    <div th:replace="~{:: metric('LEAVE','hourglass','Pending Requests',${pending.size()})}"></div>
+    <div th:replace="~{:: metric('WFH_OFFERED','check-circle','Approved as Leave',${requestCounts.get('LEAVE')})}"></div>
+    <div th:replace="~{:: metric('OFFICE','work-laptop','Approved as WFH',${requestCounts.get('WFH')})}"></div>
+    <div th:replace="~{:: metric('HOLIDAY','close','Rejected',${requestCounts.get('REJECTED')})}"></div>
+    <div th:replace="~{:: metric('WFH_TAKEN','calendar','Total (This Month)',${#numbers.formatDecimal(approvedDays, 1, 'NONE', approvedDays % 1 == 0 ? 0 : 1, 'POINT') + ' days'})}"></div>
+  </div>
+
+  <section class="lw-panel lw-request-panel" id="pending-requests">
+    <header class="lw-section-head">
+      <h2 th:text="|Pending Requests (${pending.size()})|"></h2>
+      <form th:unless="${pending.isEmpty()}" id="lw-pending-selection" method="post" th:action="@{/leave-work-management/decision}">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
+        <input type="hidden" name="month" th:value="${month}">
+        <input type="hidden" name="year" th:value="${historyYear}">
+        <button class="btn btn-outline-danger btn-sm" name="decision" value="REJECTED" data-reject-selection hidden>Reject selected</button>
+      </form>
+    </header>
+    <div th:replace="~{:: requestTable(${pending}, true)}"></div>
+  </section>
+  <section class="lw-panel lw-request-panel" id="taken-leave-logs">
+    <header class="lw-section-head">
+      <h2 th:text="${historyStatus?.name() == 'REJECTED' ? 'Rejected Requests (' + history.size() + ')' : 'Taken Leave Logs (' + history.size() + ')'}"></h2>
+      <form class="lw-controls lw-history-filters" method="get" th:action="@{/leave-work-management}">
+        <input type="hidden" name="tab" value="requests">
+        <input type="hidden" name="month" th:value="${month}">
+        <select class="form-select form-select-sm" aria-label="Leave type" data-history-type data-request-filter>
+          <option value="" th:selected="${historyCategory == null and historyStatus == null}">All Types</option>
+          <option th:each="item : ${categories}" th:value="${item}" th:text="${item.label}" data-category-option
+                  th:selected="${historyCategory == item}"></option>
+          <option value="WFH" th:selected="${historyStatus?.name() == 'WFH'}">Work from Home</option>
+          <option value="OTHER" th:selected="${historyStatus?.name() == 'OTHER'}">Other</option>
+          <option value="REJECTED" th:selected="${historyStatus?.name() == 'REJECTED'}">Rejected requests</option>
+        </select>
+        <input type="hidden" name="category" th:value="${historyCategory}">
+        <input type="hidden" name="status" th:value="${historyStatus}">
+        <select class="form-select form-select-sm" name="year" aria-label="History year" data-request-filter>
+          <option th:each="year : ${historyYears}" th:value="${year}" th:text="${year}" th:selected="${year == historyYear}"></option>
+        </select>
+        <noscript><button class="btn btn-outline-secondary btn-sm">Filter year</button></noscript>
+      </form>
+    </header>
+    <div th:replace="~{:: requestTable(${history}, false)}"></div>
+  </section>
+
+  <dialog class="lw-dialog lw-details-dialog" id="lw-request-details" aria-labelledby="lw-detail-title">
+    <header class="lw-section-head">
+      <h2 id="lw-detail-title">Request Details</h2>
+      <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
+    </header>
+    <dl class="lw-detail-list">
+      <div><dt>Requested on</dt><dd data-detail="created"></dd></div>
+      <div><dt>Requested as</dt><dd data-detail="type"></dd></div>
+      <div><dt>Period</dt><dd data-detail="period"></dd></div>
+      <div><dt>Duration</dt><dd data-detail="duration"></dd></div>
+      <div><dt>Status</dt><dd data-detail="state"></dd></div>
+      <div><dt>Approved as</dt><dd data-detail="outcome"></dd></div>
+      <div><dt>Reason</dt><dd data-detail="note"></dd></div>
+    </dl>
+    <footer class="lw-dialog-actions"><button type="button" class="btn btn-outline-secondary" data-dialog-close>Close</button></footer>
+  </dialog>
+
+  <dialog class="lw-dialog lw-request-dialog" id="lw-request-dialog" aria-labelledby="lw-request-title">
+    <form method="post" th:action="@{/leave-work-management/request}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" name="month" th:value="${month}">
+      <input type="hidden" name="id">
+      <input type="hidden" name="year" th:value="${historyYear}">
+      <header class="lw-section-head">
+        <div class="lw-title">
+          <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg></span>
+          <div><h2 id="lw-request-title">New Leave Request</h2><p>Request leave or work from home for a specific period.</p></div>
+        </div>
+        <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
+      </header>
+      <div class="lw-request-body" th:attr="data-working-days=${preferences.workingDays}">
+        <div>
+          <fieldset class="lw-options">
+            <legend>Request type</legend>
+            <label class="lw-option"><input name="kind" type="radio" value="LEAVE" required checked>
+              <span class="lw-icon LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg></span>
+              <strong>Leave</strong><small>Away from work</small></label>
+            <label class="lw-option"><input name="kind" type="radio" value="WFH" required>
+              <span class="lw-icon WFH_TAKEN"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-laptop}"/></svg></span>
+              <strong>Work from Home</strong><small>Work remotely</small></label>
+            <label class="lw-option"><input name="kind" type="radio" value="OTHER" required>
+              <span class="lw-icon OTHERS"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-pin}"/></svg></span>
+              <strong>Other</strong><small>On duty or training</small></label>
+          </fieldset>
+          <div class="lw-form-grid">
+            <label data-request-leave>Leave category<select name="category" class="form-select">
+              <option th:each="item : ${categories}" th:value="${item}" th:text="${item.label}"></option>
+            </select></label>
+            <label>Duration<output class="form-control" data-duration aria-live="polite">—</output></label>
+          </div>
+          <div class="lw-form-grid">
+            <label>From<input name="start" type="date" class="form-control" required></label>
+            <label>To<input name="end" type="date" class="form-control" required></label>
+          </div>
+          <label>Reason<textarea name="note" class="form-control" maxlength="200" rows="3" required></textarea></label>
+          <small class="lw-counter" data-note-count>0 / 200</small>
+          <label class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" name="halfDay" value="true"> Apply as half day
+          </label>
+        </div>
+        <aside class="lw-request-aside">
+          <img class="leave-request-illustration" th:src="@{/images/leave-request.svg}" alt="Leave request calendar and travel suitcase">
+          <div class="lw-panel">
+            <h3 th:text="|Leave Balance · ${month.year}|">Leave Balance</h3>
+            <div class="lw-request-balances">
+              <div th:each="balance : ${balances}"><strong th:text="${balance.category.label}"></strong>
+                <span th:text="|${#numbers.formatDecimal(balance.remaining, 1, 'NONE', balance.remaining % 1 == 0 ? 0 : 1, 'POINT')} of ${balance.entitlement} days|"></span></div>
+            </div>
+          </div>
+          <p class="lw-callout">Requests stay pending until a decision is recorded in Focus. Approved leave uses your balance. Approved work from home is recorded as WFH – Taken.</p>
+        </aside>
+        <template data-holidays><span th:each="holiday : ${holidayDates}" th:text="${holiday}"></span></template>
+      </div>
+      <footer class="lw-dialog-actions">
+        <button type="button" class="btn btn-outline-secondary" data-dialog-close>Cancel</button>
+        <button class="btn btn-primary" data-request-submit>Submit Request</button>
+      </footer>
+    </form>
+  </dialog>
+</th:block>
+
+<div th:fragment="metric(color, icon, label, count)" class="lw-metric" th:classappend="${color}">
+  <span class="lw-icon" th:classappend="${color}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${icon}"/></svg></span>
+  <div><strong th:text="${label}"></strong><b th:text="${count}"></b></div>
+</div>
+
+<div th:fragment="requestTable(rows, isPending)" class="lw-table-wrap">
+  <table class="lw-table lw-request-table">
+    <thead>
+      <tr th:if="${isPending}">
+        <th scope="col" class="lw-selection"><input type="checkbox" aria-label="Select all pending requests" data-select-requests th:disabled="${rows.isEmpty()}"></th>
+        <th scope="col">Request Date</th><th scope="col">Leave Type</th><th scope="col">Period</th>
+        <th scope="col">Duration</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Actions</th>
+      </tr>
+      <tr th:unless="${isPending}">
+        <th scope="col">From</th><th scope="col">To</th><th scope="col">Duration</th>
+        <th scope="col">Requested As</th><th scope="col">Approved As</th><th scope="col">Reason / Note</th>
+        <th scope="col">Status</th><th scope="col">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr th:if="${rows.isEmpty()}"><td colspan="8" class="lw-empty"
+          th:text="${isPending ? 'No pending requests.' : 'No matching logs for this year.'}"></td></tr>
+      <tr th:each="request : ${rows}" th:id="|request-${request.id}|"
+          th:with="draft=${request.draft},state=${request.status.name()},kind=${draft.kind.name()},
+          startText=${#temporals.format(draft.start, 'd MMM yyyy')},endText=${#temporals.format(draft.end, 'd MMM yyyy')},
+          period=${startText + (draft.end == draft.start ? '' : ' – ' + endText)},
+          duration=${#numbers.formatDecimal(request.days, 1, 'NONE', request.days % 1 == 0 ? 0 : 1, 'POINT') + (request.days == 1 ? ' day' : ' days')}"
+          th:attr="data-created=${#temporals.format(request.created, 'd MMM yyyy')},data-period=${period}">
+        <th:block th:if="${isPending}">
+          <td class="lw-selection"><input type="checkbox" name="selected" form="lw-pending-selection" th:value="${request.id}"
+              th:aria-label="|Select request for ${period}|" data-select-request></td>
+          <td class="lw-date" th:text="${#temporals.format(request.created, 'd MMM yyyy')}"></td>
+          <td th:insert="~{:: requestedType}"></td>
+          <td class="lw-date" th:text="${period}"></td>
+          <td class="lw-date" data-field="duration" th:text="${duration}"></td>
+        </th:block>
+        <th:block th:unless="${isPending}">
+          <td class="lw-date" th:text="${startText}"></td>
+          <td class="lw-date" th:text="${endText}"></td>
+          <td class="lw-date" data-field="duration" th:text="${duration}"></td>
+          <td th:insert="~{:: requestedType}"></td>
+          <td data-field="outcome">
+            <span th:if="${state == 'LEAVE'}" class="lw-tag WFH_OFFERED"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg> Leave</span>
+            <span th:if="${state == 'WFH'}" class="lw-tag OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-laptop}"/></svg> Work from Home</span>
+            <span th:if="${state == 'OTHER'}" class="lw-tag OTHERS">Other</span>
+            <span th:if="${state == 'REJECTED'}">—</span>
+          </td>
+        </th:block>
+        <td data-field="note" class="lw-request-note" th:text="${draft.note}"></td>
+        <td data-field="state">
+          <span th:if="${isPending}" class="lw-tag LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#hourglass}"/></svg> Pending</span>
+          <span th:if="${state == 'REJECTED'}" class="lw-tag HOLIDAY"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg> Rejected</span>
+          <span th:if="${!isPending and state != 'REJECTED'}" class="lw-tag WFH_OFFERED"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg> Approved</span>
+        </td>
+        <td th:insert="~{:: requestActions}"></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<span th:fragment="requestedType" class="lw-request-type" data-field="type" th:classappend="${draft.category ?: 'UNCATEGORIZED'}"
+      th:text="${draft.category?.label ?: (kind == 'WFH' ? 'Work from Home' : 'Other')}"></span>
+
+<div th:fragment="requestActions" class="lw-row-actions" th:with="menuId=|lw-actions-${request.id}|">
+  <th:block th:unless="${isPending}">
+    <button type="button" class="lw-row-icon" aria-label="View details" title="View details" data-request-details>
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg>
+    </button>
+    <button th:replace="~{:: editButton(false)}"></button>
+  </th:block>
+  <button type="button" class="lw-row-icon" aria-label="More request actions" th:attr="popovertarget=${menuId}" data-menu-trigger>•••</button>
+  <div popover="auto" class="lw-action-menu" th:id="${menuId}">
+    <th:block th:if="${isPending}">
+      <button type="button" class="btn btn-sm" data-request-details>View details</button>
+      <button th:replace="~{:: editButton(true)}"></button>
+    </th:block>
+    <form method="post" th:action="@{/leave-work-management/decision}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" name="month" th:value="${month}">
+      <input type="hidden" name="year" th:value="${historyYear}">
+      <input type="hidden" name="id" th:value="${request.id}">
+      <button class="btn btn-sm" name="decision" value="LEAVE"
+              th:if="${kind == 'LEAVE' and (state == 'PENDING' or state == 'WFH')}">Approve as Leave</button>
+      <button class="btn btn-sm" name="decision" value="WFH"
+              th:if="${(kind == 'WFH' and isPending) or (kind == 'LEAVE' and workSettings.alternative and (isPending or state == 'LEAVE'))}">Approve as WFH</button>
+      <button class="btn btn-sm" name="decision" value="OTHER" th:if="${kind == 'OTHER' and isPending}">Approve</button>
+      <button class="btn btn-sm" name="decision" value="REJECTED" th:if="${isPending}">Reject</button>
+      <button class="btn btn-sm text-danger" name="decision" value="DELETE" data-confirm-delete>Delete</button>
+    </form>
+  </div>
+</div>
+
+<button th:fragment="editButton(isMenu)" th:if="${state != 'REJECTED'}" type="button" data-request-edit
+        th:class="${isMenu ? 'btn btn-sm' : 'lw-row-icon'}" aria-label="Edit request" title="Edit request"
+        th:attr="data-id=${request.id},data-kind=${kind},data-category=${draft.category},data-start=${draft.start},
+          data-end=${draft.end},data-note=${draft.note},data-half-day=${draft.halfDay},data-status=${state},data-days=${request.days}">
+  <span th:if="${isMenu}">Edit request</span>
+  <svg th:unless="${isMenu}" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+</button>

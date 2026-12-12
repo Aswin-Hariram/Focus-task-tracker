@@ -28,6 +28,7 @@
         <module>productivity-board</module>
         <module>productivity-starred</module>
         <module>productivity-overdue</module>
+        <module>productivity-leave-work</module>
         <module>productivity-history</module>
         <module>productivity-analytics</module>
         <module>productivity-settings-backup</module>

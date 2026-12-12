@@ -50,6 +50,7 @@ class ArchitectureBoundariesTest {
             "productivity-board",
             "productivity-starred",
             "productivity-overdue",
+            "productivity-leave-work",
             "productivity-history",
             "productivity-analytics",
             "productivity-settings-backup",
@@ -64,6 +65,7 @@ class ArchitectureBoundariesTest {
             "productivity-board",
             "productivity-starred",
             "productivity-overdue",
+            "productivity-leave-work",
             "productivity-history",
             "productivity-analytics",
             "productivity-settings-backup"
@@ -79,6 +81,7 @@ class ArchitectureBoundariesTest {
             Map.entry("board", "productivity-board"),
             Map.entry("starred", "productivity-starred"),
             Map.entry("overdue", "productivity-overdue"),
+            Map.entry("leave-work", "productivity-leave-work"),
             Map.entry("history", "productivity-history"),
             Map.entry("analytics", "productivity-analytics"),
             Map.entry("settings-backup", "productivity-settings-backup")
@@ -94,6 +97,7 @@ class ArchitectureBoundariesTest {
             Map.entry("com.productivity.board.controller", "board"),
             Map.entry("com.productivity.starred.controller", "starred"),
             Map.entry("com.productivity.overdue.controller", "overdue"),
+            Map.entry("com.productivity.leavework", "leave-work"),
             Map.entry("com.productivity.history.controller", "history"),
             Map.entry("com.productivity.analytics.controller", "analytics"),
             Map.entry("com.productivity.settingsbackup.controller", "settings-backup")
@@ -276,6 +280,7 @@ class ArchitectureBoundariesTest {
                 || internalName.startsWith("com/productivity/board/")
                 || internalName.startsWith("com/productivity/starred/")
                 || internalName.startsWith("com/productivity/overdue/")
+                || internalName.startsWith("com/productivity/leavework/")
                 || internalName.startsWith("com/productivity/history/")
                 || internalName.startsWith("com/productivity/analytics/")
                 || internalName.startsWith("com/productivity/settingsbackup/");
