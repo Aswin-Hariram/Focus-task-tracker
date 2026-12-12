@@ -17,6 +17,7 @@ import com.productivity.task.repository.TaskTimeLogRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import java.util.TreeSet;
 import org.hibernate.Session;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.DigestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -717,6 +719,17 @@ public class TaskService {
             timeLogs.deleteByTaskId(id);
         }
         repository.delete(task);
+    }
+
+    @Transactional(readOnly = true)
+    public String workspaceTaskRevision() {
+        var rows = repository.findTaskRevisionRows();
+        var revision = new StringBuilder();
+        for (Object[] row : rows) {
+            revision.append(row[0]).append(':').append(row[1]).append(';');
+        }
+        return DigestUtils.md5DigestAsHex(
+                revision.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     @Transactional

@@ -6,6 +6,7 @@ import com.productivity.core.security.Workspace;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.repository.TaskRepository;
+import com.productivity.task.service.TaskService;
 import com.productivity.task.service.WorkCalendar;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
@@ -29,6 +30,9 @@ public class GlobalWebAdvice {
     private WorkspacePreferencesPort workspacePreferences;
 
     @Autowired
+    private TaskService tasks;
+
+    @Autowired
     private WorkCalendar workCalendar;
 
     @ModelAttribute
@@ -44,6 +48,10 @@ public class GlobalWebAdvice {
             model.addAttribute("hasHistoryModule", applicationContext.containsBean("historyController"));
         }
         if (Boolean.TRUE.equals(request.getAttribute("workspaceActive"))) {
+            String accept = request.getHeader("Accept");
+            if ("GET".equals(request.getMethod()) && (accept == null || accept.contains("text/html"))) {
+                model.addAttribute("taskRevision", tasks.workspaceTaskRevision());
+            }
             model.addAttribute("workLocationChoices", workCalendar.locationChoices());
             if (taskRepository != null) {
                 List<Task> activeRunningTasks = taskRepository.findByTimerStatusAndArchivedFalse(TaskTimerStatus.RUNNING);

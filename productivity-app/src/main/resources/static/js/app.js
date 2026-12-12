@@ -3191,9 +3191,10 @@
     window.syncGlobalTimer = async () => {
       try {
         const res = await fetch('/tasks/timer/active', {
+          cache: 'no-store',
           headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
         });
-        if (!res.ok) return;
+        if (!res.ok || res.redirected) return false;
         const data = await res.json();
         if (data.hasActive) {
           if (!hasActive) topbarTimer.classList.add('timer-just-started');
@@ -3300,8 +3301,10 @@
           topbarTimer.classList.remove('timer-just-started');
           topbarTimer.style.display = 'none';
         }
+        return true;
       } catch (err) {
         console.error('Error syncing global timer:', err);
+        return false;
       }
     };
 

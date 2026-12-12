@@ -30,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -737,6 +738,13 @@ public class TaskController {
     public ResponseEntity<?> timerStatus(@PathVariable Long id) {
         Task task = tasks.get(id);
         return ResponseEntity.ok(timerStatusPayload(task));
+    }
+
+    @GetMapping("/revision")
+    @ResponseBody
+    public ResponseEntity<Map<String, String>> taskRevision() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Map.of("revision", tasks.workspaceTaskRevision()));
     }
 
     @GetMapping("/timer/active")

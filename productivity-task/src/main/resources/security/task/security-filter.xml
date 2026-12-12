@@ -6,6 +6,7 @@
 
     <rate-limiting>
         <rules>
+            <rule id="task-revision" path="/tasks/revision" method="GET" limit="120" window-seconds="60" description="Workspace task change checks"/>
             <rule id="task-export-csv" path="/tasks/*/export" method="GET" limit="10" window-seconds="60" description="Task CSV export"/>
             <rule id="task-export-xlsx" path="/tasks/*/export.xlsx" method="GET" limit="10" window-seconds="60" description="Task Excel export"/>
         </rules>
@@ -80,6 +81,7 @@
         <endpoint id="task-timer-status" path="/tasks/{id}/timer/status" methods="GET" description="Fetch task timer status">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
+        <endpoint id="task-revision" path="/tasks/revision" methods="GET" rate-limit-ref="task-revision" description="Check for workspace task changes"/>
         <endpoint id="task-timer-active" path="/tasks/timer/active" methods="GET" description="List active running timers"/>
 
         <endpoint id="task-export-csv" path="/tasks/{id}/export" methods="GET" rate-limit-ref="task-export-csv" cache-control="no-cache, no-store, must-revalidate, max-age=0" concurrency-limit="4" description="Export single task as CSV">

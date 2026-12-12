@@ -1,5 +1,6 @@
 package com.productivity.app.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.productivity.core.security.Workspace;
 import com.productivity.framework.security.JwtService;
 import com.productivity.settingsbackup.service.BackupService;
@@ -31,6 +32,7 @@ class AccountWorkspaceTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwtService;
     @Autowired BackupService backups;
+    @Autowired ObjectMapper json;
 
     private record AuthenticatedClient(MockHttpSession session, Cookie jwtCookie, UUID accountId) {}
 
@@ -56,6 +58,68 @@ class AccountWorkspaceTest {
         JwtService.JwtClaims claims = jwtService.verify(jwtCookie.getValue());
         assertThat(claims).isNotNull();
         return new AuthenticatedClient(session, jwtCookie, claims.accountId());
+    }
+
+    @Test
+    void taskRevisionTracksStatusAndTimerChangesAcrossLoginsInTheSameWorkspace() throws Exception {
+        var writer = submit("/register", "task-sync@example.org");
+        var viewer = submit("/login", "task-sync@example.org");
+        var other = submit("/register", "other-task-sync@example.org");
+        Workspace.enter(writer.accountId());
+        try {
+            jdbc.update("""
+                    insert into categories(id,name,color,created_at,updated_at)
+                    values (101,'Shared category','#123456',current_timestamp,current_timestamp)
+                    """);
+            jdbc.update("""
+                    insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at)
+                    values (101,'Shared task',current_date,'YET_TO_START','MEDIUM',101,current_timestamp,current_timestamp)
+                    """);
+        } finally {
+            Workspace.leave();
+        }
+
+        var page = mvc.perform(get("/tasks").cookie(viewer.jwtCookie())).andExpect(status().isOk()).andReturn();
+        String previous = (String) page.getModelAndView().getModel().get("taskRevision");
+        assertThat(previous).isNotBlank();
+        assertThat(page.getResponse().getContentAsString())
+                .contains("<meta name=\"task-revision\" content=\"" + previous + "\"");
+        assertThat(taskRevision(viewer)).isEqualTo(previous);
+        String otherRevision = taskRevision(other);
+
+        var formPage = mvc.perform(get("/tasks").cookie(writer.jwtCookie())).andExpect(status().isOk()).andReturn().getRequest();
+        var session = (MockHttpSession) formPage.getSession();
+        String csrf = (String) formPage.getAttribute("_csrf");
+
+        mvc.perform(post("/tasks/101/status").cookie(writer.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("status", "IN_PROGRESS").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        String updated = taskRevision(viewer);
+        assertThat(updated).isNotEqualTo(previous);
+
+        String[] actions = {"start", "pause", "start", "stop"};
+        String[] states = {"RUNNING", "PAUSED", "RUNNING", "STOPPED"};
+        for (int i = 0; i < actions.length; i++) {
+            mvc.perform(post("/tasks/101/timer/" + actions[i]).cookie(writer.jwtCookie()).session(session)
+                            .param("_csrf", csrf).accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/tasks/101/timer/status").cookie(viewer.jwtCookie()).accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.timerStatus").value(states[i]));
+            previous = updated;
+            updated = taskRevision(viewer);
+            assertThat(updated).isNotEqualTo(previous);
+        }
+
+        assertThat(taskRevision(other)).isEqualTo(otherRevision);
+        mvc.perform(get("/tasks/revision").accept(MediaType.APPLICATION_JSON)).andExpect(status().isUnauthorized());
+    }
+
+    private String taskRevision(AuthenticatedClient client) throws Exception {
+        var response = mvc.perform(get("/tasks/revision").cookie(client.jwtCookie()).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andReturn().getResponse();
+        return json.readTree(response.getContentAsString()).required("revision").asText();
     }
 
     @Test

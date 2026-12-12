@@ -68,6 +68,7 @@
         });
         if (response.status !== 204 || response.redirected) throw new Error('Notes were not saved');
         savedNotes = description;
+        notes.defaultValue = description;
         showSaveStatus('Saved');
       } catch {
         savedNotes = null;

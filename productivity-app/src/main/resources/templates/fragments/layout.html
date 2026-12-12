@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="workspace" th:content="${workspaceId}">
+  <meta name="task-revision" th:if="${taskRevision != null}" th:content="${taskRevision}" th:data-url="@{/tasks/revision}">
   <meta name="workspace-theme" th:if="${workspaceTheme != null}" th:content="${workspaceTheme}">
   <meta name="workspace-sidebar" th:if="${workspaceSidebarCollapsed != null}" th:content="${workspaceSidebarCollapsed}">
   <meta name="workspace-ui-prefs" th:if="${workspaceUiPrefs != null}" th:content="${workspaceUiPrefs}">
@@ -673,7 +674,8 @@
   <script th:src="@{/js/notes-markdown.js}"></script>
   <script th:src="@{/js/framework-ui.js(v='1.0.1')}"></script>
   <script th:src="@{/js/selection-flow.js(v=3)}"></script>
-  <script th:src="@{/js/app.js(v='1.0.90')}"></script>
+  <script th:src="@{/js/app.js(v='1.0.94')}"></script>
+  <script th:src="@{/js/task-sync.js(v=1)}"></script>
   <script th:src="@{/js/category-search.js(v='2')}"></script>
   <script th:src="@{/js/datepicker.js(v='1.0.10')}"></script>
 </th:block>

@@ -16,6 +16,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface TaskRepository extends JpaRepository<Task, Long> {
+    @Query("select t.id, t.updatedAt from Task t order by t.id")
+    List<Object[]> findTaskRevisionRows();
+
     List<Task> findByPlannedDateAndArchivedFalseOrderByPriorityDescCreatedAtAsc(LocalDate date);
     List<Task> findByPlannedDateLessThanEqualAndArchivedFalseOrderByBoardPositionAscIdAsc(LocalDate end);
     List<Task> findByPlannedDateBetweenAndArchivedFalse(LocalDate start, LocalDate end);
