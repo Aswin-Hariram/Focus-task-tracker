@@ -1,0 +1,69 @@
+<div class="dropdown" xmlns:th="http://www.thymeleaf.org"
+     th:fragment="monthPicker(pickerId, selectedDate, today, baseUrl, dateParameter)"
+     th:with="linkPrefix=${baseUrl + (#strings.contains(baseUrl, '?') ? '&amp;' : '?') + dateParameter + '='},
+              dateSuffix=${dateParameter == 'date' ? '-01' : ''}">
+  <button class="btn btn-sm week-month-label dropdown-toggle" type="button" th:id="${pickerId}" data-month-picker-toggle
+          data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Choose month and year">
+    <svg th:if="${dateParameter == 'month'}" class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+    <span th:text="${#temporals.format(selectedDate, 'MMMM yyyy')}">November 2026</span>
+  </button>
+  <div class="dropdown-menu week-month-picker" th:classappend="${dateParameter == 'month' ? 'dropdown-menu-end' : ''}"
+       th:aria-labelledby="${pickerId}"
+       th:attr="data-selected-date=${#temporals.format(selectedDate, 'yyyy-MM-dd')},data-today-date=${#temporals.format(today, 'yyyy-MM-dd')},data-date-parameter=${dateParameter}">
+
+    <!-- View Switcher Tabs -->
+    <div class="week-picker-tabs">
+      <button type="button" class="week-picker-tab active" data-tab="months">Months</button>
+      <button type="button" class="week-picker-tab" data-tab="years">Years</button>
+    </div>
+
+    <!-- View 1: Months Grid View -->
+    <div class="week-picker-view week-picker-view-months">
+      <div class="week-year-bar">
+        <button type="button" class="week-year-nav week-year-prev" aria-label="Previous year" title="Previous year">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        </button>
+        <button type="button" class="week-year-toggle-btn" title="Click to view years grid">
+          <span class="week-year-display" th:text="${selectedDate.year}">2026</span>
+          <svg class="week-picker-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <button type="button" class="week-year-nav week-year-next" aria-label="Next year" title="Next year">
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        </button>
+      </div>
+
+      <!-- 12-Month Grid -->
+      <div class="week-months-grid" role="grid" aria-label="Months">
+        <a th:each="month : ${T(java.time.Month).values()}"
+           th:href="${linkPrefix + #temporals.format(selectedDate.withMonth(month.value), 'yyyy-MM') + dateSuffix}"
+           class="week-month-chip"
+           th:classappend="${(month == selectedDate.month ? ' is-selected' : '') + (month == today.month and selectedDate.year == today.year ? ' is-current' : '')}"
+           th:data-month="${month.value}"
+           th:text="${month.getDisplayName(T(java.time.format.TextStyle).SHORT, T(java.util.Locale).ENGLISH)}">Nov</a>
+      </div>
+    </div>
+
+    <!-- View 2: Years Grid View (Plain 12-year grid like months) -->
+    <div class="week-picker-view week-picker-view-years" style="display: none;">
+      <div class="week-year-bar">
+        <button type="button" class="week-year-nav week-decade-prev" aria-label="Previous years" title="Previous years">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        </button>
+        <div class="week-decade-display fw-bold tabular-nums"></div>
+        <button type="button" class="week-year-nav week-decade-next" aria-label="Next years" title="Next years">
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        </button>
+      </div>
+
+      <!-- 12-Year Grid -->
+      <div class="week-years-grid" role="grid" aria-label="Years"></div>
+    </div>
+
+    <!-- Quick action footer -->
+    <div class="week-month-picker-footer pt-2 mt-2 border-top">
+      <a th:href="${linkPrefix + #temporals.format(today, 'yyyy-MM') + dateSuffix}"
+         class="btn btn-sm btn-outline-secondary w-100 week-month-today-btn"
+         title="Jump to current month">Current month</a>
+    </div>
+  </div>
+</div>

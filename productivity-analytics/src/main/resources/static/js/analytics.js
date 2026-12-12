@@ -22,6 +22,7 @@
   const trend = document.querySelector('[data-analytics-trend]');
   if (!trend) return;
   const categoryTrend = trend.hasAttribute('data-category-trend');
+  const dayTrend = trend.dataset.trendUnit === 'days';
   const categories = Array.from(trend.querySelectorAll('[data-category-name]'), (item) => ({
     input: item, name: item.dataset.categoryName, color: item.dataset.categoryColor
   }));
@@ -32,7 +33,7 @@
     seconds: Number(row.dataset.seconds),
     duration: row.cells[2]?.textContent,
     values: categoryTrend ? Array.from(row.cells).slice(1).map((cell) => ({
-      seconds: Number(cell.dataset.categorySeconds), duration: cell.textContent
+      value: Number(cell.dataset.categoryValue ?? cell.dataset.categorySeconds), label: cell.textContent
     })) : []
   }));
   if (!points.length) return;
@@ -46,7 +47,7 @@
     const tip = plot.querySelector('output');
 
     const activeButton = buttons.find((button) => button.getAttribute('aria-pressed') === 'true');
-    let series = categoryTrend ? 'seconds' : fixedSeries || activeButton?.dataset.series || 'activities';
+    let series = categoryTrend ? (dayTrend ? 'days' : 'seconds') : fixedSeries || activeButton?.dataset.series || 'activities';
     const categoryPicker = trend.querySelector('.analytics-category-picker');
     const emptySelection = trend.querySelector('[data-category-selection-empty]');
     const visibleCategories = () => categories
@@ -68,14 +69,14 @@
         ? visibleCategories().map((category) => ({
           color: category.color,
           pattern: linePatterns[category.index % linePatterns.length],
-          value: (point) => point.values[category.index].seconds
+          value: (point) => point.values[category.index].value
         }))
         : [{color: accent, value: (point) => point[series]}];
       let rawMax = 0;
       for (const line of lineSeries) {
         for (const point of points) rawMax = Math.max(rawMax, line.value(point));
       }
-      const unit = series === 'seconds' ? (rawMax > 3600 ? 900 : 60) : 1;
+      const unit = series === 'seconds' ? (rawMax > 3600 ? 900 : 60) : dayTrend ? 0.5 : 1;
       const step = Math.max(unit, Math.ceil(rawMax / (4 * unit)) * unit);
       const plotWidth = inset.right - inset.left;
       const xFor = (index) => fixedSeries
@@ -97,7 +98,7 @@
         context.lineTo(inset.right, y);
         context.stroke();
         context.textAlign = 'right';
-        const label = series !== 'seconds' ? String(value)
+        const label = series !== 'seconds' ? (dayTrend ? `${value}d` : String(value))
           : unit >= 900 ? `${value / 3600}h` : `${value / 60}m`;
         context.fillText(label, inset.left - 6, y);
       }
@@ -193,16 +194,18 @@
       const value = series === 'seconds' ? point.duration : `${point.activities} ${unit}`;
       const selected = categoryTrend ? visibleCategories() : [];
       tip.textContent = categoryTrend
-        ? [point.label, ...selected.map((category) => `${category.name}: ${point.values[category.index].duration}`)].join('\n')
+        ? [point.label, ...selected.map((category) => `${category.name}: ${point.values[category.index].label}`)].join('\n')
         : `${point.label} · ${value}`;
       tip.hidden = false;
       tip.style.left = `${Math.max(0, Math.min(plot.clientWidth - tip.offsetWidth, xFor(index) - tip.offsetWidth / 2))}px`;
-      const seconds = categoryTrend ? selected.reduce((max, category) => Math.max(max, point.values[category.index].seconds), 0) : point[series];
+      const seconds = categoryTrend ? selected.reduce((max, category) => Math.max(max, point.values[category.index].value), 0) : point[series];
       const y = canvas.offsetTop + yFor(seconds);
       tip.style.top = `${Math.max(0, y - tip.offsetHeight - 6)}px`;
     });
     canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
-    plot.hidden = false;
+    const hasSelection = !categoryTrend || visibleCategories().length > 0;
+    plot.hidden = !hasSelection;
+    if (emptySelection) emptySelection.hidden = hasSelection;
     new ResizeObserver(draw).observe(plot);
     new MutationObserver(draw).observe(document.documentElement, {attributeFilter: ['data-theme']});
     draw();

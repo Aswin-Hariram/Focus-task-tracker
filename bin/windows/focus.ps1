@@ -7,15 +7,16 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'service-common.ps1')
 
 try {
-    if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'unregister', 'uninstall', 'help') {
+    if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'backup', 'unregister', 'uninstall', 'help') {
         throw "Unknown action '$Action'. Run focus.bat help for usage."
     }
     if ($All -and $Action -ne 'uninstall') { throw 'Use -all only with focus.bat uninstall.' }
     if ($Action -eq 'help') {
-        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|unregister|help]'
+        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|backup|unregister|help]'
         Write-Output '       focus.bat uninstall [-all]'
         Write-Output '       focus.bat update [--branch <branch>] [--repo <url>] [--no-restart]'
         Write-Output '       focus.bat update [status|rollback|help]'
+        Write-Output '       focus.bat modules [list|hide <module|all>|show <module|all>|help]'
         exit 0
     }
 
@@ -40,6 +41,29 @@ try {
 
     $lock = [IO.File]::Open("$($script:WrapperPath).bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
     $service = Get-FocusService
+    if ($Action -eq 'backup') {
+        if ($service) { Assert-FocusServiceCheckout }
+        $restart = $service -and $service.Status -ne 'Stopped'
+        $snapshot = $null
+        try {
+            if ($restart) { Set-FocusServiceState $service $false }
+            Stop-FocusPostgres
+            $snapshot = Save-FocusSnapshot (Join-Path $PSScriptRoot 'backups') -IncludeStorage
+            Write-Output "Backup saved to $snapshot"
+        } finally {
+            if ($restart) {
+                try {
+                    Set-FocusServiceState $service $true
+                    if (-not (Wait-FocusHealth)) { throw 'Focus did not respond after the backup.' }
+                } catch {
+                    if ($snapshot) { throw }
+                    Write-FocusErrorLog "Could not restart after the failed backup: $($_.Exception.Message)"
+                    Write-Warning "Could not restart after the failed backup: $($_.Exception.Message)"
+                }
+            }
+        }
+        exit 0
+    }
     if ($Action -in 'unregister', 'uninstall') {
         if ($service) { Remove-FocusService $service }
         if ($Action -eq 'uninstall') {

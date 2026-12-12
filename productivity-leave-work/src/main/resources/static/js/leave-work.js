@@ -3,7 +3,6 @@
     if (!workspace) return;
 
     const dayDialog = workspace.querySelector('#lw-day-dialog');
-    const detailsDialog = workspace.querySelector('#lw-request-details');
     const requestDialog = workspace.querySelector('#lw-request-dialog');
     const updateNoteCount = form => {
         form.querySelector('[data-note-count]').textContent = form.elements.note.value.length + ' / 200';
@@ -11,9 +10,17 @@
     const formatDate = date => new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' })
         .format(new Date(date + 'T00:00:00Z'));
 
-    workspace.querySelector('[data-month-filter]')?.addEventListener('change', event => {
-        event.target.form.requestSubmit();
-    });
+    const rangeForm = workspace.querySelector('[data-date-range]');
+    if (rangeForm) {
+        const { from, to } = rangeForm.elements;
+        const message = rangeForm.querySelector('[data-range-message]');
+        rangeForm.addEventListener('change', () => {
+            const complete = from.validity.valid && to.validity.valid;
+            const reversed = complete && from.valueAsNumber > to.valueAsNumber;
+            message.hidden = !reversed;
+            if (complete && !reversed) rangeForm.requestSubmit();
+        });
+    }
 
     workspace.querySelector('.lw-settings')?.addEventListener('invalid', event => {
         const disclosure = event.target.closest('details');
@@ -54,17 +61,6 @@
             logToggle.setAttribute('aria-expanded', String(expand));
             logToggle.firstChild.textContent = expand ? 'Show fewer ' : 'View all ';
             for (const row of workspace.querySelectorAll('[data-extra-log]')) row.hidden = !expand;
-        }
-
-        const details = event.target.closest('[data-request-details]');
-        if (details) {
-            const row = details.closest('tr');
-            for (const output of detailsDialog.querySelectorAll('[data-detail]')) {
-                const field = output.dataset.detail;
-                output.textContent = row.dataset[field] || row.querySelector('[data-field="' + field + '"]')?.textContent.trim() || '—';
-            }
-            details.closest('[popover]')?.hidePopover();
-            detailsDialog.showModal();
         }
 
         const menuTrigger = event.target.closest('[data-menu-trigger]');
@@ -180,7 +176,14 @@
 
         const form = requestDialog.querySelector('form');
         const fields = form.elements;
-        const body = form.querySelector('.lw-request-body');
+        const body = form.querySelector('[data-request-fields]');
+        const title = form.querySelector('#lw-request-title');
+        const description = form.querySelector('[data-request-description]');
+        const summary = form.querySelector('[data-request-summary]');
+        const instructions = form.querySelector('[data-request-instructions]');
+        const submit = form.querySelector('[data-request-submit]');
+        const close = form.querySelector('[data-request-close]');
+        const duration = form.querySelector('[data-duration]');
         const workweek = Number(body.dataset.workingDays);
         const holidays = new Set(Array.from(body.querySelector('template').content.children, node => node.textContent));
         let approvedPeriod;
@@ -210,30 +213,55 @@
             fields.halfDay.setCustomValidity(fields.halfDay.checked && span !== 0
                 ? 'A half-day request must cover one date.' : '');
             const days = fields.halfDay.checked && working ? 0.5 : working;
-            form.querySelector('[data-duration]').textContent = validPeriod ? days + (days === 1 ? ' day' : ' days') : '—';
+            duration.textContent = validPeriod ? days + (days === 1 ? ' day' : ' days') : '—';
             updateNoteCount(form);
         };
-        form.addEventListener('input', sync);
+        form.addEventListener('input', () => {
+            if (!body.disabled) sync();
+        });
+        form.addEventListener('submit', event => {
+            if (body.disabled) event.preventDefault();
+        });
         workspace.addEventListener('click', event => {
-            const button = event.target.closest('[data-request-edit]');
+            const button = event.target.closest('[data-request-edit], [data-request-details]');
             if (!button) return;
-            const data = button.dataset;
+            const row = button.closest('tr');
+            const data = row?.dataset || {};
+            const viewing = button.hasAttribute('data-request-details');
+            const approved = Boolean(data.status && data.status !== 'PENDING' && data.status !== 'REJECTED');
             button.closest('[popover]')?.hidePopover();
             form.reset();
+            body.disabled = viewing;
             fields.id.value = data.id || '';
             fields.kind.value = data.kind || 'LEAVE';
-            const approved = Boolean(data.status && data.status !== 'PENDING');
             approvedPeriod = approved ? data : null;
             for (const choice of fields.kind) choice.disabled = approved && !choice.checked;
-            fields.category.value = data.category || 'ANNUAL';
+            fields.category.value = data.category || (viewing ? '' : 'ANNUAL');
             fields.start.value = data.start || workspace.dataset.today;
             fields.end.value = data.end || fields.start.value;
             fields.note.value = data.note || '';
             fields.halfDay.checked = data.halfDay === 'true';
-            form.querySelector('#lw-request-title').textContent = approved ? 'Edit Taken Leave Log'
+            title.textContent = viewing ? 'View Leave Request' : approved ? 'Edit Taken Leave Log'
                 : data.id ? 'Edit Leave Request' : 'New Leave Request';
-            form.querySelector('[data-request-submit]').textContent = data.id ? 'Save Changes' : 'Submit Request';
-            sync();
+            description.textContent = viewing ? 'Review the saved request and its outcome.'
+                : 'Request leave or work from home for a specific period.';
+            submit.hidden = viewing;
+            submit.disabled = viewing;
+            submit.textContent = data.id ? 'Save Changes' : 'Submit Request';
+            close.textContent = viewing ? 'Close' : 'Cancel';
+            summary.hidden = !viewing;
+            instructions.hidden = viewing;
+            if (viewing) {
+                for (const output of summary.querySelectorAll('[data-detail]')) {
+                    const field = output.dataset.detail;
+                    output.textContent = data[field] || row.querySelector('[data-field="' + field + '"]')?.textContent.trim() || '—';
+                }
+                form.querySelector('[data-request-leave]').hidden = fields.kind.value !== 'LEAVE';
+                duration.textContent = data.duration;
+                updateNoteCount(form);
+            } else {
+                sync();
+            }
             requestDialog.showModal();
         });
     }

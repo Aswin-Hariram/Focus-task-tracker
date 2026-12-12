@@ -6,9 +6,9 @@ import com.productivity.task.service.WorkCalendar.Location;
 import com.productivity.task.service.WorkCalendar.Reason;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -204,29 +204,53 @@ public class LeaveWorkService {
         }
     }
 
-    List<Request> requests(YearMonth month) {
+    List<Request> requests(LocalDate start, LocalDate end) {
         return readRequests("""
-                where status = 'PENDING' or (start_date <= ? and end_date >= ?)
+                where start_date <= ? and end_date >= ?
                 order by requested_on desc, id desc
-                """, month.atEndOfMonth(), month.atDay(1));
+                """, end, start);
     }
 
-    List<Request> history(int year) {
-        return readRequests("""
-                where status <> 'PENDING' and start_date <= ? and end_date >= ?
-                order by start_date desc, id desc
-                """, LocalDate.of(year, 12, 31), LocalDate.of(year, 1, 1));
+    record SearchMatch(Long requestId, LocalDate date, String type, String status, String note, long total) {}
+
+    List<SearchMatch> search(String query) {
+        if (query.isBlank() || query.length() > 500) return List.of();
+        return jdbc.query("""
+                select request_id, record_date, record_type, status, coalesce(note, '') as note, count(*) over () as total
+                from (
+                    select id as request_id, start_date as record_date, status, note,
+                           case when category is not null then category || ' Leave'
+                                when request_type = 'WFH' then 'Work from home'
+                                else request_type end as record_type,
+                           cast(end_date as varchar) || ' ' || cast(requested_on as varchar) || ' ' ||
+                           case when half_day then 'half day' else '' end as details
+                    from leave_requests
+                    union all
+                    select null, work_date, coalesce(replace(location, '_', ' '), replace(reason, '_', ' '), 'WORK'),
+                           null, note, concat_ws(' ', leave_category, replace(reason, '_', ' '),
+                               case when location in ('WFH_OFFERED', 'WFH_TAKEN') then 'work from home' end,
+                               case when half_day then 'half day' end)
+                    from daily_work_log
+                    where location is not null or reason is not null or note <> ''
+                ) records
+                where position(? in lower(concat_ws(' ', note, record_type, status, cast(record_date as varchar), details))) > 0
+                order by record_date desc, request_id desc
+                limit 8
+                """, (rs, row) -> new SearchMatch(rs.getObject("request_id", Long.class),
+                rs.getObject("record_date", LocalDate.class), rs.getString("record_type"),
+                rs.getString("status"), rs.getString("note"), rs.getLong("total")), query.strip().toLowerCase(Locale.ROOT));
     }
 
-    List<Integer> historyYears(int currentYear, int selectedYear) {
-        var years = new java.util.TreeSet<Integer>(java.util.Comparator.reverseOrder());
-        years.add(currentYear);
-        years.add(selectedYear);
-        jdbc.query("select start_date, end_date from leave_requests where status <> 'PENDING'", rs -> {
-            years.add(rs.getObject(1, LocalDate.class).getYear());
-            years.add(rs.getObject(2, LocalDate.class).getYear());
-        });
-        return List.copyOf(years);
+    double approvedDays(LocalDate start, LocalDate end) {
+        return jdbc.queryForObject("""
+                select coalesce(sum(case when half_day then 0.5 else 1 end), 0)
+                from daily_work_log where leave_request_id is not null and work_date between ? and ?
+                """, Double.class, start, end);
+    }
+
+    boolean hasPendingRequests() {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists (select 1 from leave_requests where status = 'PENDING')", Boolean.class));
     }
 
     private Request request(long id) {

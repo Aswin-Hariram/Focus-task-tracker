@@ -37,7 +37,7 @@ public class HistoryService {
     private static final long SYNTHETIC_SESSION_ID_BASE = -1_000_000_000_000L;
     private static final long SYNTHETIC_STATUS_ID_BASE = -2_000_000_000_000L;
 
-    public record WorkSummary(String time, int days, boolean running) {}
+    public record WorkSummary(String time, int days, boolean running, long seconds) {}
 
     private final TaskService tasks;
     private final ProgressService progress;
@@ -156,7 +156,7 @@ public class HistoryService {
     }
 
     public WorkSummary summarizeWork(String query, Long category, LocalDate from, LocalDate to) {
-        if (from != null && to != null && to.isBefore(from)) return new WorkSummary("0", 0, false);
+        if (from != null && to != null && to.isBefore(from)) return new WorkSummary("0m", 0, false, 0);
         String normalizedQuery = query == null ? "" : query.strip();
 
         Map<LocalDate, Long> totals = new HashMap<>();
@@ -200,7 +200,7 @@ public class HistoryService {
             }
         }
         long seconds = elapsedSeconds(intervals, from, to);
-        return new WorkSummary(seconds == 0 ? "0" : Task.formatSeconds(seconds), totals.size(), running);
+        return new WorkSummary(seconds < 60 ? "0m" : Task.formatCompactSeconds(seconds), totals.size(), running, seconds);
     }
 
     public List<TaskActivity> deduplicateActivities(List<TaskActivity> items) {

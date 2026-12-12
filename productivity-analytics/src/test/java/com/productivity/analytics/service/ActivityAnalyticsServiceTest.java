@@ -92,6 +92,7 @@ class ActivityAnalyticsServiceTest {
         assertThat(categoryReport.focus()).extracting(ActivityAnalyticsService.CategoryFocus::percent).containsExactly(100);
         assertThat(report.workSessions().total()).isEqualTo(1);
         assertThat(report.workSessions().average()).isEqualTo("15m");
+        assertThat(report.workSessions().averageSeconds()).isEqualTo(900);
         assertThat(report.workSessions().trend()).containsExactly(
                 new ActivityAnalyticsService.SessionPoint("27 Nov", 1, 300, "5m"));
         assertThat(report.workSessions().distribution()).extracting(ActivityAnalyticsService.StatusSlice::count)

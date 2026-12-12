@@ -346,9 +346,11 @@
       const submitBtn = formStart.querySelector('button[type="submit"]');
       if (submitBtn?.disabled) return;
       try {
-        if (timerStatus === 'STOPPED' && !(await window.captureTimerNote(formStart, true))) return;
+        const starting = timerStatus === 'STOPPED';
+        if (starting && !(await window.captureTimerNote(formStart, true))) return;
         setTimerButtonsDisabled(true);
         const data = await postTimerAction(formStart);
+        if (starting) void window.notifyWorkSession?.(true, data);
         timerStarted = data.timerStartedAtMillis ?? Date.now();
         timerAccumulated = data.timerAccumulatedSeconds || 0;
         totalSeconds = data.totalTimeSpentSeconds || 0;
@@ -373,6 +375,7 @@
       setTimerButtonsDisabled(true);
       try {
         const data = await postTimerAction(formStop);
+        await window.notifyWorkSession?.(false, data, true);
         window.showToast?.(`Timer stopped. Total time: ${data.formattedTotalTime}`, 'success');
         window.syncGlobalTimer?.();
         window.location.reload();

@@ -144,7 +144,7 @@ public class ActivityAnalyticsService {
         long totalSeconds = worked;
         var categories = secondsByCategory.entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
-                .map(entry -> new CategoryTime(entry.getKey(), duration(entry.getValue()), percent(entry.getValue(), totalSeconds),
+                .map(entry -> new CategoryTime(entry.getKey(), summaryDuration(entry.getValue()), percent(entry.getValue(), totalSeconds),
                         categoryIcons.get(entry.getKey())))
                 .toList();
         long completed = completionCount(current);
@@ -152,7 +152,7 @@ public class ActivityAnalyticsService {
                 .filter(day -> secondsByDay.getOrDefault(day, 0L) == 0 && activityByDay.getOrDefault(day, 0L) == 0)
                 .count();
         long previousActivity = previous.size() + sessionTimes.size() - currentSessionTimes.size();
-        return new ActivityReport(completed, activityTimes.size(), duration(worked), activeDays,
+        return new ActivityReport(completed, activityTimes.size(), summaryDuration(worked), worked, activeDays,
                 ChronoUnit.DAYS.between(start, end) + 1 - excludedDays, change(completed, completionCount(previous)),
                 change(activityTimes.size(), previousActivity), change(worked, previousWorked), points, heatmap(heat, "activities"),
                 latestStatuses.size(), statuses, String.join(", ", stops), categories, recent.size(),
@@ -184,7 +184,7 @@ public class ActivityAnalyticsService {
                 cumulative += seconds;
                 double upper = cumulative * 100.0 / total;
                 stops.add(color + " " + lower + "% " + upper + "%");
-                focus.add(new CategoryFocus(name, color, icon, duration(seconds), percent(seconds, total), upper - lower));
+                focus.add(new CategoryFocus(name, color, icon, summaryDuration(seconds), percent(seconds, total), upper - lower));
             }
         }
 
@@ -273,7 +273,7 @@ public class ActivityAnalyticsService {
 
         long average = completed == 0 ? 0 : Math.round((double) durationSum / completed);
         long priorAverage = priorCompleted == 0 ? 0 : Math.round((double) priorDurationSum / priorCompleted);
-        return new SessionAnalytics(completed, change(completed, priorCompleted), duration(average),
+        return new SessionAnalytics(completed, change(completed, priorCompleted), summaryDuration(average), average,
                 change(average, priorAverage), sessionTrend(start, end, endCounts, secondsByDay),
                 slices, String.join(", ", stops), weekdays, heatmap(heat, "sessions"));
     }
@@ -340,6 +340,10 @@ public class ActivityAnalyticsService {
                 .map(TaskActivity::getTaskId).distinct().count();
     }
 
+    private static String summaryDuration(long seconds) {
+        return seconds < 60 ? "0m" : Task.formatCompactSeconds(seconds);
+    }
+
     private static String duration(long seconds) {
         return seconds == 0 ? "0m" : Task.formatSeconds(seconds);
     }
@@ -361,7 +365,7 @@ public class ActivityAnalyticsService {
     public record Session(Long id, String task, String category, String ended, String duration) {}
     public record SessionPoint(String label, long count, long seconds, String duration) {}
     public record WeekdaySessions(String day, long count, int height) {}
-    public record SessionAnalytics(long total, String totalChange, String average, String averageChange,
+    public record SessionAnalytics(long total, String totalChange, String average, long averageSeconds, String averageChange,
                                    List<SessionPoint> trend, List<StatusSlice> distribution, String stops,
                                    List<WeekdaySessions> weekdays, List<List<HeatCell>> heatmap) {}
     public record CategoryFocus(String name, String color, String icon, String duration, int percent, double share) {}
@@ -370,7 +374,7 @@ public class ActivityAnalyticsService {
     public record CategoryPoint(String label, List<CategoryValue> values) {}
     public record CategoryAnalytics(List<CategoryFocus> focus, String stops, List<CategoryFocus> trendSeries,
                                     List<CategoryPoint> trend, List<CategoryComparison> comparisons) {}
-    public record ActivityReport(long completed, long activities, String worked, int activeDays, long days,
+    public record ActivityReport(long completed, long activities, String worked, long workedSeconds, int activeDays, long days,
                                  String completedChange, String activityChange, String workedChange,
                                  List<Point> points, List<List<HeatCell>> heatmap, int taskCount,
                                  List<StatusSlice> statuses, String statusStops, List<CategoryTime> categories,

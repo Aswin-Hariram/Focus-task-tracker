@@ -126,7 +126,8 @@
       const response = await fetch(workedTime.dataset.summaryUrl, { cache: 'no-store' });
       if (response.ok) {
         const summary = await response.json();
-        workedTime.textContent = summary.time;
+        workedTime.dataset.seconds = summary.seconds;
+        workedTime.dispatchEvent(new Event('focus:worked-duration-update', { bubbles: true }));
         workedDays.textContent = summary.days;
 
       }

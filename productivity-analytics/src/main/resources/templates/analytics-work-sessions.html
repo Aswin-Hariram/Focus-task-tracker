@@ -1,9 +1,9 @@
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dashboard(activity, period)"
           th:with="work=${activity.workSessions}, comparison=${period == 'year' ? 'vs last year' : 'vs previous period'}">
   <section class="analytics-metrics" aria-label="Work session summary">
-    <th:block th:replace="~{analytics-work-sessions :: metric('Total sessions', ${work.total}, ${work.totalChange}, ${comparison}, 'layers', 'analytics-blue')}"></th:block>
-    <th:block th:replace="~{analytics-work-sessions :: metric('Focus time', ${activity.worked}, ${activity.workedChange}, ${comparison}, 'check-circle', 'analytics-green')}"></th:block>
-    <th:block th:replace="~{analytics-work-sessions :: metric('Avg. session length', ${work.average}, ${work.averageChange}, ${comparison}, 'hourglass', 'analytics-amber')}"></th:block>
+    <th:block th:replace="~{analytics-work-sessions :: metric('Total sessions', ${work.total}, ${work.totalChange}, ${comparison}, 'layers', 'analytics-blue', null)}"></th:block>
+    <th:block th:replace="~{analytics-work-sessions :: metric('Focus time', ${activity.worked}, ${activity.workedChange}, ${comparison}, 'check-circle', 'analytics-green', ${activity.workedSeconds})}"></th:block>
+    <th:block th:replace="~{analytics-work-sessions :: metric('Avg. session length', ${work.average}, ${work.averageChange}, ${comparison}, 'hourglass', 'analytics-amber', ${work.averageSeconds})}"></th:block>
     <article class="surface analytics-metric analytics-purple">
       <span class="analytics-metric-icon"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
       <div>
@@ -90,12 +90,14 @@
   </div>
 </th:block>
 
-<article xmlns:th="http://www.thymeleaf.org" class="surface analytics-metric" th:fragment="metric(title, value, change, comparison, icon, color)"
+<article xmlns:th="http://www.thymeleaf.org" class="surface analytics-metric" th:fragment="metric(title, value, change, comparison, icon, color, seconds)"
          th:classappend="${color}">
   <span class="analytics-metric-icon"><svg aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${icon}}"/></svg></span>
   <div>
     <h2 th:text="${title}">Total sessions</h2>
-    <strong th:text="${value}">0</strong>
+    <strong th:if="${seconds == null}" th:text="${value}">0</strong>
+    <button th:if="${seconds != null}" type="button" class="worked-duration-toggle" data-worked-duration data-hide-seconds aria-pressed="false"
+            th:attr="data-seconds=${seconds}" th:text="${value}">0m</button>
     <span class="analytics-change" th:classappend="${change.startsWith('-') ? 'is-negative' : (change.startsWith('+') ? 'is-positive' : '')}" th:text="${change}">0%</span>
     <small th:text="${comparison}">vs previous period</small>
   </div>

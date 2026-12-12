@@ -12,8 +12,7 @@
     <form id="workReminderSave" method="post" th:action="@{/dashboard/work-calendar}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
       <div class="work-reminder-heading">
-        <img class="work-reminder-illustration" th:src="@{/images/work-calendar-break.svg}"
-             width="360" height="150" alt="">
+        <th:block th:replace="~{fragments/work-calendar-break-art :: workBreak}"></th:block>
         <h2 id="workReminderTitle" class="h3">Welcome back!</h2>
         <p id="workReminderDescription" class="text-body-secondary">
           <span th:text="|No work activity was recorded for ${#lists.size(missedWorkDays)} ${#lists.size(missedWorkDays) == 1 ? 'day' : 'days'}.|">No work activity was recorded for 3 days.</span>

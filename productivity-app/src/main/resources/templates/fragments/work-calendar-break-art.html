@@ -1,16 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg"
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:th="http://www.thymeleaf.org"
+     th:fragment="workBreak" class="work-illustration work-reminder-illustration" width="360" height="150"
      viewBox="0 0 360 150"
      fill="none"
-     role="img"
-     aria-label="Calendar and coffee break illustration">
+     aria-hidden="true">
     <!-- Background -->
-    <ellipse cx="180" cy="84" rx="145" ry="59" fill="#EFF6FF"/>
-    <ellipse cx="180" cy="137" rx="125" ry="6" fill="#DBEAFE"/>
+    <ellipse cx="180" cy="84" rx="145" ry="59" fill="var(--work-art-ambient, #EFF6FF)"/>
+    <ellipse cx="180" cy="137" rx="125" ry="6" fill="var(--work-art-detail, #DBEAFE)"/>
 
     <!-- Calendar -->
     <g transform="translate(94 15) rotate(-7 65 60)">
-        <rect x="5" y="15" width="130" height="117" rx="12" fill="#93C5FD"/>
-        <rect x="0" y="10" width="125" height="117" rx="12" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="2"/>
+        <rect x="5" y="15" width="130" height="117" rx="12" fill="var(--work-art-depth, #93C5FD)"/>
+        <rect x="0" y="10" width="125" height="117" rx="12" fill="var(--work-art-surface, #FFFFFF)" stroke="var(--work-art-edge, #BFDBFE)" stroke-width="2"/>
         <path d="M0 22 Q0 10 12 10 H113 Q125 10 125 22 V43 H0Z" fill="#2563EB"/>
 
         <!-- Calendar rings -->
@@ -21,7 +21,7 @@
         </g>
 
         <!-- Calendar dates -->
-        <g fill="#DBEAFE">
+        <g fill="var(--work-art-detail, #DBEAFE)">
             <rect x="17" y="55" width="25" height="23" rx="5"/>
             <rect x="50" y="55" width="25" height="23" rx="5"/>
             <rect x="83" y="55" width="25" height="23" rx="5"/>

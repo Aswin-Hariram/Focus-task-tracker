@@ -1,4 +1,6 @@
 param(
+    [ValidateSet('modules')]
+    [string]$Command,
     [ValidateSet('list', 'hide', 'show', 'help')]
     [string]$Action = 'list',
     [ValidateSet('board', 'starred', 'overdue', 'history', 'analytics', 'all')]
@@ -11,13 +13,13 @@ $modules = 'board', 'starred', 'overdue', 'history', 'analytics'
 
 try {
     if ($Action -eq 'help') {
-        Write-Output 'Usage: modules.bat list | hide <module|all> | show <module|all>'
+        Write-Output 'Usage: focus.bat modules [list | hide <module|all> | show <module|all>]'
         Write-Output "Modules: $($modules -join ', ')"
         exit 0
     }
 
     if ($Action -in 'hide', 'show') {
-        if (-not $Module) { throw 'Specify a module name or all. Run modules.bat help for the list.' }
+        if (-not $Module) { throw 'Specify a module name or all. Run focus.bat modules help for the list.' }
         # Serialize updates so two callers cannot overwrite each other's changes.
         $lock = [IO.File]::Open("$statePath.lock", 'OpenOrCreate', 'ReadWrite', 'None')
     }

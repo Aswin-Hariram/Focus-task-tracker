@@ -125,6 +125,64 @@ function Test-FocusJarArchive([string]$Path) {
     }
 }
 
+function Remove-TempDirectory([string]$Path) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return }
+    try {
+        Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.Attributes -band [IO.FileAttributes]::ReadOnly) {
+                $_.Attributes = $_.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
+            }
+        }
+        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+    } catch {
+        # Best-effort temporary clone cleanup.
+    }
+}
+
+function Copy-FocusDatabase([string]$Source, [string]$Destination) {
+    if (-not [IO.File]::Exists((Join-Path $Source 'PG_VERSION'))) {
+        throw "Could not verify a bundled PostgreSQL cluster at $Source."
+    }
+    $links = Get-ChildItem -LiteralPath $Source -Force -Attributes ReparsePoint
+    $tablespaces = Get-ChildItem -LiteralPath (Join-Path $Source 'pg_tblspc') -Force
+    if ($links -or $tablespaces) { throw "Cannot snapshot PostgreSQL with relocated files or tablespaces at $Source." }
+    Copy-FocusDirectory $Source $Destination @('/XF', 'postmaster.pid')
+}
+
+function Copy-FocusDirectory([string]$Source, [string]$Destination, [string[]]$Exclusions) {
+    [IO.Directory]::CreateDirectory($Destination) | Out-Null
+    & robocopy.exe $Source $Destination /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:1 @Exclusions | Out-Host
+    if ($LASTEXITCODE -ge 8) { throw "Could not copy $Source (Robocopy exit code $LASTEXITCODE)." }
+}
+
+function Save-FocusSnapshot([string]$Destination, [switch]$IncludeStorage) {
+    Test-FocusJarArchive $script:JarPath
+    $id = '{0}-{1}' -f [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfffffff'), [Guid]::NewGuid().ToString('N')
+    $snapshot = Join-Path $Destination $id
+    $staging = "$snapshot.partial"
+    try {
+        [IO.Directory]::CreateDirectory($staging) | Out-Null
+        [IO.File]::Copy($script:JarPath, (Join-Path $staging 'focus.jar'))
+        Write-Host 'Backing up the stopped PostgreSQL database.'
+        Copy-FocusDatabase $script:PostgresDataDir (Join-Path $staging 'postgres-data')
+        if ($IncludeStorage) {
+            if ([IO.Directory]::Exists($script:StorageDir)) {
+                Copy-FocusDirectory $script:StorageDir (Join-Path $staging 'storage') @('/XD', (Join-Path $script:StorageDir 'postgres-data'))
+            }
+            foreach ($name in 'FocusService.xml', 'focus-modules.properties') {
+                $configuration = Join-Path $PSScriptRoot $name
+                if ([IO.File]::Exists($configuration)) {
+                    [IO.File]::Copy($configuration, (Join-Path $staging $name))
+                }
+            }
+        }
+        [IO.Directory]::Move($staging, $snapshot)
+        return $snapshot
+    } finally {
+        Remove-TempDirectory $staging
+    }
+}
+
 function Publish-FocusJar([string]$SourcePath = $script:ArtifactPath, [switch]$CreateBackup) {
     $jarDir = Split-Path $script:JarPath -Parent
     [IO.Directory]::CreateDirectory($jarDir) | Out-Null

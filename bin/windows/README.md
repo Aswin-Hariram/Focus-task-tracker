@@ -29,7 +29,7 @@ cd Focus-task-tracker
 dir bin\windows\*.bat
 ```
 
-The checkout should contain `focus.bat`, `modules.bat`, and `update.bat`. If any are missing,
+The checkout should contain `bin\windows\focus.bat`. If it is missing,
 check out the branch that contains the Windows service scripts before continuing.
 If GitHub prompts for access, sign in with an account that can read the repository.
 

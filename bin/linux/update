@@ -132,7 +132,7 @@ cleanup() {
     rm -f "${TEMP_NEW_JAR}"
 }
 
-source "${BIN_DIR}/maintenance.sh"
+source "${PROJECT_DIR}/scripts/maintenance.sh"
 WAS_RUNNING=false
 restore_on_error=false
 finish_update() {

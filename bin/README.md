@@ -1,6 +1,6 @@
 # Focus Binary, Service, Update & Uninstall Executables (`bin/`)
 
-This directory contains standalone executables, native installers, service managers, updaters, and uninstallers organized by operating system (`mac/`, `linux/`, `windows/`) with cross-platform root dispatchers.
+This directory contains standalone executables, native installers, service managers, updaters, and uninstallers organized by operating system (`mac/`, `linux/`, `windows/`).
 
 The fat JAR, DMG, and macOS ZIP are generated locally. Build them using the [packaging instructions](../README.md#native-installers--executables).
 
@@ -8,10 +8,6 @@ The fat JAR, DMG, and macOS ZIP are generated locally. Build them using the [pac
 
 ```
 bin/
-├── focus                         # Universal cross-platform CLI dispatcher (run, start, stop, update, uninstall)
-├── update                        # Universal cross-platform updater executable
-├── update.bat                    # Windows updater wrapper (clones from builds & hosts via Windows service)
-├── uninstall                     # Universal cross-platform uninstaller executable
 ├── focus.jar                     # Repackaged executable Spring Boot fat JAR
 ├── README.md                     # Documentation
 │
@@ -20,10 +16,8 @@ bin/
 │   ├── FocusService.xml          # WinSW service configuration definition
 │   ├── focus.bat                 # Windows service commands (start, stop, refresh, status, install, uninstall)
 │   ├── focus.ps1                 # PowerShell service controller with UAC elevation & auto-discovery
-│   ├── update.bat                # Windows source updater and maintenance mode
 │   ├── update.ps1                # PowerShell updater with Git clone, JAR validation, backup/rollback & UAC
 │   ├── service-common.ps1        # Shared WinSW, PostgreSQL, and Windows service helpers
-│   ├── modules.bat               # List, hide, or show optional modules
 │   ├── modules.ps1               # Save module settings for the service
 │   ├── README.md                 # Windows service documentation
 │   └── logs/                     # Windows service wrapper & runtime logs
@@ -49,23 +43,6 @@ bin/
     ├── install-service.sh        # Installs systemd service (supports --user or root)
     ├── uninstall-service.sh      # Stops & removes systemd service
     └── focus.service             # systemd unit definition template
-```
-
----
-
-## Universal CLI Dispatchers (`bin/`)
-
-Universal dispatchers automatically detect the current OS (macOS, Linux, or Windows/Git-Bash/MSYS) and delegate seamlessly to the native platform tool:
-
-```bash
-# Manage application lifecycle:
-./bin/focus {run|start|stop|restart|status|logs|update|uninstall}
-
-# Standalone Update:
-./bin/update [options]
-
-# Standalone Uninstall:
-./bin/uninstall [options]
 ```
 
 ---
@@ -162,14 +139,17 @@ focus.bat stop
 focus.bat refresh
 
 :: Build the Git source and restart the Windows Service:
-update.bat
+focus.bat update
 
 :: Hide or show optional modules, then refresh:
-modules.bat hide board
-modules.bat show board
-modules.bat list
+focus.bat modules hide board
+focus.bat modules show board
+focus.bat modules list
 
-:: Uninstall the Windows Service (preserves data and database):
+:: Remove just the service registration:
+focus.bat unregister
+
+:: Uninstall Focus and delete its database while preserving attachments:
 focus.bat uninstall
 ```
 

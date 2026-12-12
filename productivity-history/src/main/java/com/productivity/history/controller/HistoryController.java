@@ -150,6 +150,7 @@ public class HistoryController {
                 .map(TaskActivity::getTaskId).distinct().count());
         WorkSummary work = historyService.summarizeWork(search, category, from, to);
         model.addAttribute("workedTime", work.time());
+        model.addAttribute("workedSeconds", work.seconds());
         model.addAttribute("workedDayCount", work.days());
         model.addAttribute("selected", selected);
         model.addAttribute("invalidRange", invalidRange);

@@ -40,11 +40,6 @@
   padding: .65rem .75rem;
 }
 
-.work-calendar-marked {
-  outline: 2px solid var(--bs-primary);
-  outline-offset: -2px;
-}
-
 .work-calendar-settings {
   max-width: 60rem;
 }
@@ -62,6 +57,15 @@
 
 .work-location-dialog {
   width: min(42rem, calc(100% - 2rem));
+  background: var(--bs-body-bg);
+}
+
+.work-location-date {
+  background: var(--bs-tertiary-bg);
+}
+
+.work-location-dialog .work-location-art-dark {
+  display: none;
 }
 
 .work-location-choices {
@@ -107,12 +111,34 @@
   stroke-linecap: round;
 }
 
-.work-calendar-day-label {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: .65rem;
+:is([data-theme="dark"], [data-bs-theme="dark"]) .work-location-dialog {
+  --bs-border-color: #292b31;
+  --work-location-field: #15161a;
+  --work-location-selected: #14233d;
+  --work-location-accent: #6da9ff;
+  background: #0b0c0e;
+  color-scheme: dark;
+}
+
+:is([data-theme="dark"], [data-bs-theme="dark"]) .work-location-dialog .work-location-art-light {
+  display: none;
+}
+
+:is([data-theme="dark"], [data-bs-theme="dark"]) .work-location-dialog .work-location-art-dark {
+  display: block;
+}
+
+:is([data-theme="dark"], [data-bs-theme="dark"]) .work-location-dialog :is(.work-location-option, .work-location-date, textarea) {
+  background: var(--work-location-field);
+}
+
+:is([data-theme="dark"], [data-bs-theme="dark"]) .work-location-dialog .work-location-option:has(:checked) {
+  border-color: var(--work-location-accent) !important;
+  background: var(--work-location-selected);
+}
+
+:is([data-theme="dark"], [data-bs-theme="dark"]) .work-location-dialog .work-location-option:focus-within {
+  outline-color: var(--work-location-accent);
 }
 
 .work-location-counts {
@@ -129,4 +155,15 @@
   .dashboard-page .topbar-date:has(.work-location-header:not([hidden])) {
     display: flex;
   }
+}
+
+[data-theme="dark"] .work-illustration,
+[data-bs-theme="dark"] .work-illustration {
+  --work-art-ambient: #101827;
+  --work-art-surface: #192436;
+  --work-art-detail: #2a3b56;
+  --work-art-edge: #3d5272;
+  --work-art-depth: #355984;
+  --work-art-window: #a9c3ee;
+  --work-art-hardware: #8d9fbc;
 }

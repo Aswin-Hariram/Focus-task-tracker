@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
@@ -271,7 +272,7 @@ class AccountWorkspaceTest {
                 .andExpect(redirectedUrl("/dashboard"));
         var saved = mvc.perform(get("/dashboard").cookie(user.jwtCookie()).param("date", yesterday.toString()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(saved).doesNotContain("id=\"workReminder\"").contains("work-calendar-marked", "Public holiday");
+        assertThat(saved).doesNotContain("id=\"workReminder\"", "work-calendar-marked").contains("Public holiday");
 
         mvc.perform(post("/settings/work-calendar/reason").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
                         .param("day", yesterday.toString()).param("reason", "OFFLINE"))
@@ -389,7 +390,9 @@ class AccountWorkspaceTest {
 
         var dashboard = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(dashboard).contains("data-location=\"WFH_OFFERED\"", "Company arrangement", "work-calendar-day-label");
+        assertThat(dashboard).contains("data-location=\"WFH_OFFERED\"", "Company arrangement", "WFH – Offered")
+                .doesNotContain("work-calendar-marked")
+                .doesNotContain("work-calendar-day-label");
         mvc.perform(post("/settings/work-calendar/location").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
                         .param("day", today.toString()).param("location", "WFH_TAKEN").param("note", "Updated"))
                 .andExpect(redirectedUrl("/settings/work-calendar#location-history"));
@@ -399,7 +402,8 @@ class AccountWorkspaceTest {
         assertThat(history).contains("value=\"WFH_TAKEN\" selected", "Updated");
         var preview = mvc.perform(get("/settings/work-calendar/location-preview").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(preview).contains("data-preview=\"true\"", "Where are you working today?", "/images/work-location.svg");
+        assertThat(preview).contains("data-preview=\"true\"", "Where are you working today?", "work-illustration work-reminder-illustration work-location-art-light",
+                "/images/work-location-dark.svg");
     }
 
     @Test
@@ -411,6 +415,17 @@ class AccountWorkspaceTest {
                 .andExpect(status().isOk()).andReturn();
         var overview = org.jsoup.Jsoup.parse(page.getResponse().getContentAsString());
         assertThat(overview.select(".lw-cell")).hasSize(31);
+        assertThat(overview.select("#leaveWorkMonthPicker")).hasSize(1);
+        assertThat(overview.selectFirst(".week-month-chip[data-month=9]").attr("href"))
+                .contains("month=2026-09", "tab=overview");
+        var filteredPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                        .param("tab", "requests").param("month", month).param("category", "ANNUAL"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var filtered = org.jsoup.Jsoup.parse(filteredPage);
+        assertThat(filtered.select(".lw-header #leaveWorkMonthPicker")).isEmpty();
+        assertThat(filtered.selectFirst(".lw-header .lw-range-filter input[name=category]").val()).isEqualTo("ANNUAL");
+        assertThat(filtered.selectFirst(".lw-header .lw-range-filter input[name=from]").val()).isEqualTo("2026-12-01");
+        assertThat(filtered.selectFirst(".lw-header .lw-range-filter input[name=to]").val()).isEqualTo("2026-12-31");
         var session = (MockHttpSession) page.getRequest().getSession();
         String csrf = (String) page.getRequest().getAttribute("_csrf");
         var settings = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("tab", "settings"))
@@ -424,7 +439,11 @@ class AccountWorkspaceTest {
         var pending = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
                         .param("tab", "requests").param("month", month))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(pending).contains("Pending Requests (1)", "Family trip", "/images/leave-request.svg");
+        assertThat(pending).contains("Pending Requests (1)", "Family trip", "Leave request calendar and travel suitcase", "/images/leave-request-dark.svg");
+        var november = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                        .param("tab", "requests").param("month", "2026-11"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(november).contains("Pending Requests (0)", "Taken Leave Logs (0)").doesNotContain("Family trip");
 
         Workspace.enter(user.accountId());
         long id;
@@ -449,15 +468,69 @@ class AccountWorkspaceTest {
             assertThat(document.selectFirst("#leave-balance b").text()).isEqualTo(
                     decision.equals("LEAVE") ? "23.5 days" : "24 days");
             var requestPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
-                            .param("tab", "requests").param("month", "2026-11").param("year", "2026"))
+                            .param("tab", "requests").param("month", month))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            var savedLog = org.jsoup.Jsoup.parse(requestPage).selectFirst("#taken-leave-logs #request-" + id);
+            var requestDocument = org.jsoup.Jsoup.parse(requestPage);
+            assertThat(requestDocument.select(".lw-request-metrics b").eachText()).containsExactly(
+                    "0", decision.equals("LEAVE") ? "1" : "0", decision.equals("WFH") ? "1" : "0", "0",
+                    decision.equals("DELETE") ? "0 days" : "0.5 days");
+            var savedLog = requestDocument.selectFirst("#taken-leave-logs #request-" + id);
             if (decision.equals("DELETE")) {
                 assertThat(savedLog).isNull();
             } else {
                 assertThat(savedLog).isNotNull();
                 assertThat(savedLog.selectFirst("[data-field=outcome]").text())
                         .isEqualTo(decision.equals("LEAVE") ? "Leave" : "Work from Home");
+                if (decision.equals("LEAVE")) {
+                    mvc.perform(get("/leave-work-management/search-preview").cookie(user.jwtCookie())
+                                    .param("query", "FAMILY TRIP"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.matches[?(@.name == 'Family trip')]").isNotEmpty())
+                            .andExpect(jsonPath("$.matches[*].url")
+                                    .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.endsWith("#request-" + id))));
+                    mvc.perform(get("/leave-work-management/search-preview").cookie(user.jwtCookie())
+                                    .param("query", "2026-12-22"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.matches[*].url")
+                                    .value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.endsWith("#daily-work-log"))));
+
+                    var ranged = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                                    .param("tab", "requests").param("from", "2026-12-22").param("to", "2027-01-08"))
+                            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                    var rangeDocument = org.jsoup.Jsoup.parse(ranged);
+                    assertThat(rangeDocument.select(".lw-request-metrics b").eachText())
+                            .containsExactly("0", "1", "0", "0", "0.5 days");
+                    assertThat(rangeDocument.selectFirst("#taken-leave-logs #request-" + id)).isNotNull();
+                    assertThat(rangeDocument.selectFirst(".lw-history-filters input[name=from]").val())
+                            .isEqualTo("2026-12-22");
+
+                    var workPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                                    .param("from", "2026-12-23").param("to", "2027-01-08"))
+                            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                    var workDocument = org.jsoup.Jsoup.parse(workPage);
+                    assertThat(workDocument.selectFirst(".lw-overview-metrics .LEAVE b").text()).isEqualTo("0");
+                    assertThat(workDocument.selectFirst(".lw-cell[data-day=2026-12-22]").hasClass("lw-outside-range")).isTrue();
+                    assertThat(workDocument.select("#daily-work-log tbody tr")).isEmpty();
+
+                    var analyticsPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                                    .param("tab", "analytics").param("from", "2026-12-22").param("to", "2027-01-08"))
+                            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                    var analytics = org.jsoup.Jsoup.parse(analyticsPage);
+                    assertThat(analytics.select(".lw-tabs a").eachText())
+                            .containsExactly("Overview", "Leave Requests", "Settings");
+                    assertThat(analytics.selectFirst(".lw-tabs [aria-current=page]").text()).isEqualTo("Overview");
+                    var mainAnalytics = mvc.perform(get("/analytics").cookie(user.jwtCookie()).param("view", "Leave and Work")
+                                    .param("period", "custom").param("from", "2026-12-22").param("to", "2027-01-08"))
+                            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                    var mainReport = org.jsoup.Jsoup.parse(mainAnalytics);
+                    assertThat(mainReport.selectFirst(".analytics-tabs [aria-current=page]").text()).isEqualTo("Leave and Work");
+                    assertThat(mainReport.select(".analytics-category-grid")).hasSize(2);
+                    assertThat(mainReport.selectFirst(".analytics-category-donut [style*=conic-gradient]")).isNotNull();
+                    assertThat(mainReport.select("[data-category-trend] tbody th").eachText())
+                            .containsExactly("Dec 2026", "Jan 2027");
+                    assertThat(mainReport.select("#analytics-workday-activity, #analytics-leave-outcomes")).isEmpty();
+
+                }
             }
         }
     }
@@ -635,9 +708,13 @@ class AccountWorkspaceTest {
         // Unauthenticated /restore-account page and flow creates a fresh account and logs in
         var loginHtml = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(loginHtml).contains("/restore-account");
-        var restorePage = mvc.perform(get("/restore-account")).andExpect(status().isOk()).andReturn().getRequest();
-        var restoreSession = (MockHttpSession) restorePage.getSession();
-        var restoreCsrf = (String) restorePage.getAttribute("_csrf");
+        var restorePage = mvc.perform(get("/restore-account")).andExpect(status().isOk()).andReturn();
+        assertThat(restorePage.getResponse().getContentAsString())
+                .containsPattern("<label for=\"restorePassword\">\\s*<span[^>]*>Original account password</span>"
+                        + "\\s*<span class=\"field secret\"><input type=\"password\" id=\"restorePassword\""
+                        + " name=\"password\" required(?![^>]*disabled)");
+        var restoreSession = (MockHttpSession) restorePage.getRequest().getSession();
+        var restoreCsrf = (String) restorePage.getRequest().getAttribute("_csrf");
 
         // Duplicate email is rejected
         mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)

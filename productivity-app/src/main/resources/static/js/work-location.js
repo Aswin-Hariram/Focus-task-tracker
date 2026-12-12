@@ -107,6 +107,8 @@
         }
       }
       if (response.status !== 204) throw new Error('Could not save work location.');
+      const checkInLabel = document.querySelector('[data-location-check-in] span');
+      if (checkInLabel) checkInLabel.textContent = label;
       if (header) {
         header.textContent = label;
         header.dataset.day = data.get('day');

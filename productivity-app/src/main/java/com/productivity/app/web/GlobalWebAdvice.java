@@ -37,8 +37,10 @@ public class GlobalWebAdvice {
 
     @ModelAttribute
     public void common(Model model, HttpServletRequest request) {
+        LocalDate today = LocalDate.now();
         model.addAttribute("currentPath", request.getRequestURI());
-        model.addAttribute("today", LocalDate.now());
+        model.addAttribute("today", today);
+        model.addAttribute("todayCheckIn", null);
         model.addAttribute("workLocationChoices", WorkCalendar.Location.values());
         if (applicationContext != null) {
             model.addAttribute("hasBoardModule", applicationContext.containsBean("boardController"));
@@ -53,6 +55,7 @@ public class GlobalWebAdvice {
                 model.addAttribute("taskRevision", tasks.workspaceTaskRevision());
             }
             model.addAttribute("workLocationChoices", workCalendar.locationChoices());
+            model.addAttribute("todayCheckIn", workCalendar.locations(today, today).get(today));
             if (taskRepository != null) {
                 List<Task> activeRunningTasks = taskRepository.findByTimerStatusAndArchivedFalse(TaskTimerStatus.RUNNING);
                 model.addAttribute("activeRunningTasks", activeRunningTasks);

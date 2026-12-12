@@ -10,11 +10,13 @@ import com.productivity.leavework.LeaveWorkService.Status;
 import com.productivity.task.service.WorkCalendar;
 import com.productivity.task.service.WorkCalendar.Reason;
 import com.productivity.task.service.WorkCalendar.Location;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -48,14 +51,21 @@ class LeaveWorkController {
                 @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
                 @RequestParam(required = false) Status status,
                 @RequestParam(required = false) Category category,
-                @RequestParam(required = false) Integer year) {
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         LocalDate today = LocalDate.now();
-        YearMonth selected = month == null ? YearMonth.from(today) : month;
         String view = tab(tab);
+        boolean customRange = !view.equals("settings") && validRange(from, to);
+        YearMonth selected = month == null ? YearMonth.from(customRange ? from : today) : month;
+        LocalDate rangeStart = customRange ? from : selected.atDay(1);
+        LocalDate rangeEnd = customRange ? to : selected.atEndOfMonth();
+        model.addAttribute("rangeFrom", customRange ? from : null);
+        model.addAttribute("rangeTo", customRange ? to : null);
+        if (!customRange && !view.equals("settings") && (from != null || to != null)) {
+            model.addAttribute("rangeError", "Choose a From and To date in order, up to 3,660 days apart.");
+        }
         var preferences = calendar.preferences();
         var settings = leave.settings();
-        var requests = leave.requests(selected);
-        var pending = requests.stream().filter(request -> request.status() == Status.PENDING).toList();
         var holidays = calendar.holidays();
         model.addAttribute("pageTitle", "Leave and Work Management");
         model.addAttribute("tab", view);
@@ -68,7 +78,7 @@ class LeaveWorkController {
         model.addAttribute("weekdays", DayOfWeek.values());
         model.addAttribute("holidayDates", holidays);
         model.addAttribute("holidays", holidays.stream().map(LocalDate::toString).collect(Collectors.joining("\n")));
-        model.addAttribute("pendingReminder", settings.pendingReminder() && !pending.isEmpty());
+        model.addAttribute("pendingReminder", settings.pendingReminder() && !view.equals("requests") && leave.hasPendingRequests());
         model.addAttribute("inactiveReminder", settings.inactiveReminder() && !calendar.pending(today).isEmpty());
 
         if (view.equals("settings")) {
@@ -79,9 +89,11 @@ class LeaveWorkController {
         }
         if (view.equals("overview")) {
             var days = leave.days(selected.atDay(1), selected.atEndOfMonth());
+            var filteredDays = !customRange || (rangeStart.equals(selected.atDay(1)) && rangeEnd.equals(selected.atEndOfMonth()))
+                    ? days : leave.days(rangeStart, rangeEnd);
             var todayLog = leave.days(today, today).get(0);
             var totals = Arrays.stream(Classification.values()).collect(Collectors.toMap(value -> value, value ->
-                    days.stream().filter(day -> day.classification() == value ||
+                    filteredDays.stream().filter(day -> day.classification() == value ||
                                     (value == Classification.NON_WORKING && day.classification() == Classification.HOLIDAY))
                             .mapToDouble(day -> day.halfDay() ? 0.5 : 1).sum()));
             model.addAttribute("todayLog", todayLog);
@@ -89,7 +101,7 @@ class LeaveWorkController {
                     !LocalTime.now().isBefore(LocalTime.parse(settings.reminderTime())) &&
                     todayLog.classification() == null);
             model.addAttribute("days", days);
-            model.addAttribute("logs", days.stream().filter(day -> day.logged() || day.activity() > 0 || day.seconds() > 0)
+            model.addAttribute("logs", filteredDays.stream().filter(day -> day.logged() || day.activity() > 0 || day.seconds() > 0)
                     .sorted(Comparator.comparing(LeaveWorkService.Day::date).reversed()).toList());
             model.addAttribute("totals", totals);
             model.addAttribute("summaryTypes", List.of(Classification.OFFICE, Classification.WFH_OFFERED,
@@ -97,20 +109,21 @@ class LeaveWorkController {
             model.addAttribute("leading", selected.atDay(1).getDayOfWeek().getValue() - 1);
         }
         if (view.equals("requests")) {
-            int historyYear = year != null && year >= 1 && year <= 9999 ? year : selected.getYear();
-            var history = leave.history(historyYear);
-            model.addAttribute("pending", pending);
-            model.addAttribute("history", history.stream()
+            var requests = leave.requests(rangeStart, rangeEnd);
+            model.addAttribute("pending", requests.stream()
+                    .filter(request -> request.status() == Status.PENDING).toList());
+            model.addAttribute("history", requests.stream()
+                    .filter(request -> request.status() != Status.PENDING)
                     .filter(request -> status == null ? request.status() != Status.REJECTED : request.status() == status)
-                    .filter(request -> category == null || request.draft().category() == category).toList());
+                    .filter(request -> category == null || request.draft().category() == category)
+                    .sorted(Comparator.comparing((LeaveWorkService.Request request) -> request.draft().start())
+                            .reversed().thenComparing(Comparator.comparingLong(LeaveWorkService.Request::id).reversed()))
+                    .toList());
             model.addAttribute("historyStatus", status);
             model.addAttribute("historyCategory", category);
-            model.addAttribute("historyYear", historyYear);
-            model.addAttribute("historyYears", leave.historyYears(today.getYear(), historyYear));
             model.addAttribute("requestCounts", Arrays.stream(Status.values()).collect(Collectors.toMap(Status::name,
                     value -> requests.stream().filter(request -> request.status() == value).count())));
-            model.addAttribute("approvedDays", leave.days(selected.atDay(1), selected.atEndOfMonth()).stream()
-                    .filter(day -> day.requestId() != null).mapToDouble(day -> day.halfDay() ? 0.5 : 1).sum());
+            model.addAttribute("approvedDays", leave.approvedDays(rangeStart, rangeEnd));
             model.addAttribute("kinds", Kind.values());
         }
         model.addAttribute("dayOptions", Arrays.stream(Classification.values())
@@ -119,13 +132,39 @@ class LeaveWorkController {
         return "leave-work";
     }
 
+    record SearchResult(String name, String detail, String url) {}
+    record SearchPreview(List<SearchResult> matches, long count) {}
+
+    @GetMapping("/search-preview")
+    @ResponseBody
+    SearchPreview searchPreview(@RequestParam(defaultValue = "") String query, HttpServletRequest request) {
+        var matches = leave.search(query);
+        var results = matches.stream().map(match -> {
+            String range = "from=" + match.date() + "&to=" + match.date();
+            String path = request.getContextPath() + "/leave-work-management?";
+            String description = match.type() + " · " + match.date();
+            if (match.requestId() == null) {
+                return new SearchResult(match.note().isBlank() ? "Daily work log" : match.note(),
+                        "Daily work log · " + description, path + range + "#daily-work-log");
+            }
+            String status = "REJECTED".equals(match.status()) ? "&status=REJECTED" : "";
+            return new SearchResult(match.note().isBlank() ? "Leave request" : match.note(),
+                    "Leave request · " + description, path + "tab=requests&" + range + status +
+                    "#request-" + match.requestId());
+        }).toList();
+        return new SearchPreview(results, matches.isEmpty() ? 0 : matches.get(0).total());
+    }
+
     @PostMapping("/day")
     String day(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day,
                @RequestParam(required = false) Classification classification, @RequestParam(required = false) Reason reason,
                @RequestParam(required = false) Category category, @RequestParam(defaultValue = "false") boolean halfDay,
                @RequestParam(defaultValue = "") String note, @RequestParam(defaultValue = "false") boolean clear,
                @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                RedirectAttributes redirect) {
+        retainRange(redirect, from, to);
         return change("overview", month, redirect, "Work log updated.",
                 () -> leave.saveDay(day, clear ? null : classification, reason, category, halfDay, note));
     }
@@ -137,17 +176,22 @@ class LeaveWorkController {
                    @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
                    @RequestParam(defaultValue = "false") boolean halfDay, @RequestParam String note,
                    @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
-                   @RequestParam(required = false) Integer year, RedirectAttributes redirect) {
-        if (year != null) redirect.addAttribute("year", year);
+                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                   RedirectAttributes redirect) {
+        retainRange(redirect, from, to);
         return change("requests", month, redirect, "Request saved.",
                 () -> leave.saveRequest(id, new Draft(kind, category, start, end, halfDay, note), LocalDate.now()));
     }
 
     @PostMapping("/decision")
     String decision(@RequestParam(required = false) Long id, @RequestParam Decision decision,
-                    @RequestParam(required = false) List<Long> selected, @RequestParam(required = false) Integer year,
-                    @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month, RedirectAttributes redirect) {
-        if (year != null) redirect.addAttribute("year", year);
+                    @RequestParam(required = false) List<Long> selected,
+                    @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                    RedirectAttributes redirect) {
+        retainRange(redirect, from, to);
         return change("requests", month, redirect, "Request updated.", () -> {
             if (id != null) {
                 leave.decide(id, decision);
@@ -192,6 +236,18 @@ class LeaveWorkController {
         }
         redirect.addAllAttributes(Map.of("tab", tab, "month", month.toString()));
         return "redirect:/leave-work-management";
+    }
+
+    private static void retainRange(RedirectAttributes redirect, LocalDate from, LocalDate to) {
+        if (validRange(from, to)) {
+            redirect.addAttribute("from", from.toString());
+            redirect.addAttribute("to", to.toString());
+        }
+    }
+
+    private static boolean validRange(LocalDate from, LocalDate to) {
+        return from != null && to != null && from.getYear() >= 1 && to.getYear() <= 9999
+                && !to.isBefore(from) && ChronoUnit.DAYS.between(from, to) <= 3660;
     }
 
     private String tab(String value) {

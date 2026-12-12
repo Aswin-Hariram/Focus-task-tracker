@@ -95,6 +95,56 @@
     });
   }
 
+  const sessionNotificationKey = 'focus.pendingWorkSessionNotification';
+  let sessionNotificationPermission;
+
+  function requestSessionNotificationPermission() {
+    if (window.Notification?.permission === 'default' && !sessionNotificationPermission) {
+      try {
+        sessionNotificationPermission = Notification.requestPermission().catch(() => 'denied');
+      } catch {
+        // Timer actions still work if the browser blocks the permission prompt.
+      }
+    }
+  }
+
+  function showSessionNotification({ title, body }) {
+    try {
+      new Notification(title, { body });
+    } catch {
+      // Some browsers expose the API without supporting page notifications.
+    }
+  }
+
+  window.notifyWorkSession = async (starting, data, afterReload = false) => {
+    if (!data?.success || data.timerStatus !== (starting ? 'RUNNING' : 'STOPPED')) return;
+    if (window.Notification?.permission === 'default') await sessionNotificationPermission;
+    if (window.Notification?.permission !== 'granted') return;
+    const notification = {
+      title: starting ? 'Work session started' : 'Work session stopped',
+      body: data.taskName || ''
+    };
+    if (afterReload) {
+      try {
+        sessionStorage.setItem(sessionNotificationKey, JSON.stringify(notification));
+        return;
+      } catch {
+        // Show it on this page if session storage is unavailable.
+      }
+    }
+    showSessionNotification(notification);
+  };
+
+  try {
+    const pending = sessionStorage.getItem(sessionNotificationKey);
+    if (pending) {
+      sessionStorage.removeItem(sessionNotificationKey);
+      if (window.Notification?.permission === 'granted') showSessionNotification(JSON.parse(pending));
+    }
+  } catch {
+    // The browser may block session storage.
+  }
+
   window.captureTimerNote = (timerForm, starting) => new Promise((resolve) => {
     const dialog = document.getElementById('workSessionModal');
     const form = document.getElementById('workSessionForm');
@@ -104,6 +154,7 @@
     const input = document.getElementById('workSessionNote');
     const hint = document.getElementById('workSessionStopHint');
     if (!dialog || !form || !input || !window.bootstrap?.Modal) {
+      requestSessionNotificationPermission();
       resolve(true);
       return;
     }
@@ -125,6 +176,7 @@
     let confirmed = false;
     const save = (event) => {
       event.preventDefault();
+      requestSessionNotificationPermission();
       const note = timerForm.querySelector('input[name="note"]') || document.createElement('input');
       note.type = 'hidden';
       note.name = 'note';
@@ -485,15 +537,18 @@
   scrollDashboardCalendar();
 
   // Dashboard Calendar Month & Year Picker Functions
-  const updateDashboardMonthChips = (picker, year) => {
+  const updateMonthChips = (picker, year) => {
     const pad = (n) => String(n).padStart(2, '0');
     const selectedDateStr = picker.dataset.selectedDate || '';
     const todayStr = picker.dataset.todayDate || '';
 
     picker.querySelectorAll('.week-month-chip').forEach((chip) => {
       const month = parseInt(chip.dataset.month, 10);
-      const newDate = `${year}-${pad(month)}-01`;
-      chip.href = `/dashboard?date=${newDate}`;
+      const parameter = picker.dataset.dateParameter || 'date';
+      const monthValue = `${String(year).padStart(4, '0')}-${pad(month)}`;
+      const url = new URL(chip.href);
+      url.searchParams.set(parameter, parameter === 'date' ? `${monthValue}-01` : monthValue);
+      chip.href = url.href;
 
       const isSelected = selectedDateStr.startsWith(`${year}-${pad(month)}`);
       const isCurrent = todayStr.startsWith(`${year}-${pad(month)}`);
@@ -502,7 +557,7 @@
     });
   };
 
-  const renderDashboardYears = (picker, explicitStart) => {
+  const renderPickerYears = (picker, explicitStart) => {
     if (!picker) return;
     const yearDisplay = picker.querySelector('.week-year-display');
     const activeYear = parseInt(yearDisplay?.textContent.trim(), 10) || new Date().getFullYear();
@@ -551,7 +606,7 @@
     if (event.target.closest('.instructions-tabs')) flowBetweenControls(event.relatedTarget, event.target);
   });
 
-  const switchDashboardPickerTab = (picker, tabName, animate = true) => {
+  const switchMonthPickerTab = (picker, tabName, animate = true) => {
     if (!picker) return;
     const monthsView = picker.querySelector('.week-picker-view-months');
     const yearsView = picker.querySelector('.week-picker-view-years');
@@ -566,7 +621,7 @@
     if (tabName === 'years') {
       if (monthsView) monthsView.style.display = 'none';
       if (yearsView) yearsView.style.display = '';
-      renderDashboardYears(picker);
+      renderPickerYears(picker);
     } else {
       if (yearsView) yearsView.style.display = 'none';
       if (monthsView) monthsView.style.display = '';
@@ -574,18 +629,18 @@
   };
 
   // Initialize years grid if picker exists on page load
-  const initialDashboardPicker = document.querySelector('.week-month-picker');
-  if (initialDashboardPicker) {
-    renderDashboardYears(initialDashboardPicker);
+  const initialMonthPicker = document.querySelector('.week-month-picker');
+  if (initialMonthPicker) {
+    renderPickerYears(initialMonthPicker);
   }
 
   // When month picker dropdown is opened, reset to months view and refresh years
   document.addEventListener('show.bs.dropdown', (event) => {
-    if (event.target && event.target.id === 'dashboardMonthPicker') {
-      const picker = document.querySelector('.week-month-picker');
+    if (event.target.matches('[data-month-picker-toggle]')) {
+      const picker = event.target.nextElementSibling;
       if (picker) {
-        switchDashboardPickerTab(picker, 'months', false);
-        renderDashboardYears(picker);
+        switchMonthPickerTab(picker, 'months', false);
+        renderPickerYears(picker);
       }
     }
   });
@@ -598,7 +653,7 @@
       event.preventDefault();
       event.stopPropagation();
       const picker = tabBtn.closest('.week-month-picker');
-      if (picker) switchDashboardPickerTab(picker, tabBtn.dataset.tab);
+      if (picker) switchMonthPickerTab(picker, tabBtn.dataset.tab);
       return;
     }
 
@@ -608,7 +663,7 @@
       event.preventDefault();
       event.stopPropagation();
       const picker = toggleYearBtn.closest('.week-month-picker');
-      if (picker) switchDashboardPickerTab(picker, 'years');
+      if (picker) switchMonthPickerTab(picker, 'years');
       return;
     }
 
@@ -625,7 +680,7 @@
       let year = parseInt(yearDisplay.textContent.trim(), 10) || new Date().getFullYear();
       year += prevYearBtn ? -1 : 1;
       yearDisplay.textContent = String(year);
-      updateDashboardMonthChips(picker, year);
+      updateMonthChips(picker, year);
       picker.dataset.decadeStart = String(Math.floor(year / 10) * 10);
       return;
     }
@@ -640,7 +695,7 @@
       if (!picker) return;
       const currentStart = parseInt(picker.dataset.decadeStart, 10) || (Math.floor((parseInt(picker.querySelector('.week-year-display')?.textContent, 10) || new Date().getFullYear()) / 10) * 10);
       const newStart = currentStart + (decadePrev ? -12 : 12);
-      renderDashboardYears(picker, newStart);
+      renderPickerYears(picker, newStart);
       return;
     }
 
@@ -654,9 +709,9 @@
       const chosenYear = parseInt(yearChip.dataset.year, 10);
       const yearDisplay = picker.querySelector('.week-year-display');
       if (yearDisplay) yearDisplay.textContent = String(chosenYear);
-      updateDashboardMonthChips(picker, chosenYear);
+      updateMonthChips(picker, chosenYear);
       picker.dataset.decadeStart = String(Math.floor(chosenYear / 10) * 10);
-      switchDashboardPickerTab(picker, 'months');
+      switchMonthPickerTab(picker, 'months');
       return;
     }
   });
@@ -1982,6 +2037,8 @@
     const status = searchPanel.querySelector('.search-suggestions-status');
     const viewAll = searchPanel.querySelector('.search-suggestions-all');
     const star = searchPanel.querySelector('[data-search-star]');
+    const pages = [...searchPanel.querySelector('[data-search-pages]').content.querySelectorAll('li')];
+    const leaveIcon = searchPanel.querySelector('[data-search-leave-icon]');
     const facets = [...searchPanel.querySelectorAll('[data-search-field]')];
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
     form.querySelector('.search-kbd').textContent = isMac ? '⌘ K' : 'Ctrl K';
@@ -2056,6 +2113,22 @@
       return item;
     };
 
+    const renderLeaveHit = (match) => {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = match.url;
+      const body = document.createElement('span');
+      body.className = 'search-result-body';
+      const title = document.createElement('strong');
+      title.textContent = match.name;
+      const detail = document.createElement('small');
+      detail.textContent = match.detail;
+      body.append(title, detail);
+      link.append(leaveIcon.content.cloneNode(true), body);
+      item.append(link);
+      return item;
+    };
+
     const showResults = (counts) => {
       cancelRequest();
       const query = searchInput.value.trim();
@@ -2066,29 +2139,49 @@
       status.textContent = query ? 'Searching…' : '';
       updateFacets(counts);
       if (!query) return;
+      const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+      const matchingPages = terms.length
+        ? pages.filter((page) => terms.every((term) => page.firstElementChild.dataset.searchKeywords.includes(term)))
+        : [];
+      if (field.value === 'all' && matchingPages.length) {
+        results.append(...matchingPages.map((page) => page.cloneNode(true)));
+        status.textContent = '';
+      }
 
       debounce = setTimeout(async () => {
         const controller = new AbortController();
         request = controller;
-        const url = new URL(form.dataset.suggestionsUrl, window.location.href);
-        url.searchParams.set('query', query);
-        url.searchParams.set('field', field.value);
-        try {
+        const fetchPreview = async (endpoint, searchField) => {
+          const url = new URL(endpoint, window.location.href);
+          url.searchParams.set('query', query);
+          if (searchField) url.searchParams.set('field', searchField);
           const response = await fetch(url, { signal: controller.signal });
           if (!response.ok) throw new Error('Search request failed');
-          const preview = await response.json();
-          if (controller.signal.aborted) return;
-          currentCounts = preview.counts;
+          return response.json();
+        };
+
+        const [taskSearch, leaveSearch] = await Promise.allSettled([
+          fetchPreview(form.dataset.suggestionsUrl, field.value),
+          field.value === 'all' ? fetchPreview(form.dataset.leaveSearchUrl) : null
+        ]);
+        if (controller.signal.aborted) return;
+
+        const taskPreview = taskSearch.value;
+        const leavePreview = leaveSearch.value;
+        if (taskPreview) {
+          const all = leavePreview || field.value === 'all'
+            ? taskPreview.counts.all + matchingPages.length + (leavePreview?.count ?? 0)
+            : currentCounts?.all ?? taskPreview.counts.all;
+          currentCounts = { ...taskPreview.counts, all };
           updateFacets(currentCounts);
-          results.replaceChildren(...preview.matches.map(renderSearchHit));
-          status.textContent = preview.matches.length ? '' : 'No matching results.';
-          viewAll.hidden = preview.matches.length === 0;
-        } catch {
-          if (!controller.signal.aborted) {
-            status.textContent = 'Live search unavailable.';
-            viewAll.hidden = false;
-          }
+          results.append(...taskPreview.matches.map(renderSearchHit));
         }
+        if (leavePreview) results.append(...leavePreview.matches.map(renderLeaveHit));
+
+        const failed = taskSearch.status === 'rejected' || leaveSearch.status === 'rejected';
+        status.textContent = failed ? 'Some search results are unavailable.'
+          : results.childElementCount ? '' : 'No matching results.';
+        viewAll.hidden = taskSearch.status !== 'rejected' && !taskPreview?.matches.length;
       }, 180);
     };
 
@@ -2562,7 +2655,7 @@
     if (choice) submitTimelineDeletion(form, choice);
   });
 
-  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardStatus, rollbackStatuses, chooseStatus = false, opener, onComplete, onCancel }) {
+  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, boardStatus, rollbackStatuses, chooseStatus = false, opener, onComplete, onCancel }) {
     const modalEl = document.getElementById('progressUpdateModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       if (onComplete) onComplete(new FormData());
@@ -2590,17 +2683,16 @@
       document.getElementById('progressModalDateHelp').textContent = milestone
         ? 'Correct when this milestone happened.'
         : 'Use the date and time the work happened.';
-      if (initialRecordedAt) {
-        recordedAtInput.value = initialRecordedAt;
-      } else {
-        const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-        recordedAtInput.value = now;
-      }
+      const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      const now = localNow();
+      const defaultRecordedAt = boardDate && boardDate < now.slice(0, 10)
+        ? boardDate + now.slice(10)
+        : now;
+      recordedAtInput.value = initialRecordedAt || defaultRecordedAt;
       if (setNowBtn) {
         setNowBtn.onclick = (e) => {
           e.preventDefault();
-          const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-          recordedAtInput.value = now;
+          recordedAtInput.value = localNow();
           recordedAtInput.dispatchEvent(new Event('input', { bubbles: true }));
           recordedAtInput.dispatchEvent(new Event('change', { bubbles: true }));
         };
@@ -2950,7 +3042,33 @@
       }
     };
 
+    const lastUpdate = document.getElementById('progressModalLastUpdate');
+    const lastUpdateValue = document.getElementById('progressModalLastUpdateValue');
+    const lastUpdateRequest = new AbortController();
+    lastUpdate.hidden = Boolean(editUrl || !taskId);
+    lastUpdateValue.textContent = 'Loading…';
+    if (!lastUpdate.hidden) {
+      fetch(`/tasks/${encodeURIComponent(taskId)}/progress/latest`, {
+        signal: lastUpdateRequest.signal,
+        cache: 'no-store'
+      })
+        .then(response => {
+          if (!response.ok) throw new Error('Could not load the last update');
+          return response.json();
+        })
+        .then(({ recordedAt }) => {
+          if (lastUpdateRequest.signal.aborted) return;
+          lastUpdateValue.textContent = recordedAt
+            ? new Date(recordedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+            : 'No updates yet';
+        })
+        .catch(() => {
+          if (!lastUpdateRequest.signal.aborted) lastUpdateValue.textContent = 'Unavailable';
+        });
+    }
+
     const handleHidden = () => {
+      lastUpdateRequest.abort();
       form.removeEventListener('submit', handleSubmit);
       modalEl.removeEventListener('hidden.bs.modal', handleHidden);
       statusChoice.removeEventListener('change', updateChosenStatus);
@@ -3333,14 +3451,15 @@
       const actionLabel = isPause ? 'Pause' : 'Stop';
       try {
         const data = await handleTopbarAction(form, actionLabel);
+        const reloadPage = /\/tasks\/\d+\/?$/.test(window.location.pathname)
+          || (document.querySelector('.board-active-timer') && !window.syncBoardActiveTimers);
+        if (!isPause) await window.notifyWorkSession(false, data, reloadPage);
         if (window.showToast) {
           window.showToast(isPause ? `Timer paused for "${data.taskName}"` : `Timer stopped for "${data.taskName}". Total time: ${data.formattedTotalTime}`, 'success');
         }
         await window.syncGlobalTimer();
         document.dispatchEvent(new CustomEvent('focus:timer-updated', { detail: data }));
-        if (/\/tasks\/\d+\/?$/.test(window.location.pathname)) {
-          setTimeout(() => window.location.reload(), 300);
-        } else if (document.querySelector('.board-active-timer') && !window.syncBoardActiveTimers) {
+        if (reloadPage) {
           setTimeout(() => window.location.reload(), 300);
         }
       } catch (err) {

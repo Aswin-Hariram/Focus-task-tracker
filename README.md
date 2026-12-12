@@ -102,27 +102,29 @@ cp productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar bin/focus.jar
 ```
 
 ```bash
-# Universal CLI & Service controller (macOS, Linux, Windows):
-./bin/focus {run|start|stop|restart|status|logs|update|uninstall}
+# macOS and Linux CLI & service controllers:
+./bin/mac/focus {run|start|stop|restart|status|logs|update|uninstall}
+./bin/linux/focus {run|start|stop|restart|status|logs|update|uninstall}
 
 # Linux user service (systemd, from the repository root):
 ./focus.sh {install|start|stop|refresh|status|logs|update|uninstall}
 ./focus.sh modules {list|hide <module>|show <module>}
 
 # Windows Service (Command Prompt or PowerShell):
-.\bin\windows\focus.bat {install|start|stop|refresh|status|unregister|uninstall}
-.\bin\windows\modules.bat {list|hide <module>|show <module>}
+.\bin\windows\focus.bat {install|start|stop|refresh|status|backup|unregister|uninstall}
+.\bin\windows\focus.bat modules {list|hide <module>|show <module>}
 
 # Standalone Updaters:
-./bin/update             # macOS & Linux auto-dispatcher
-./bin/mac/Focus-Update   # Native universal Mach-O binary (macOS)
+./bin/mac/update
+./bin/linux/update
+.\bin\windows\focus.bat update
 
 # Standalone Uninstallers (from the repository root):
 ./uninstall.sh           # macOS or Linux, prompts before removal
-.\uninstall.bat          # Windows, removes Focus and its database, keeps attachments
-.\uninstall.bat -all     # Windows, also removes local attachments and exports
-./bin/uninstall          # macOS & Linux auto-dispatcher
-./bin/mac/Focus-Uninstall # Native universal Mach-O binary (macOS)
+.\focus.bat uninstall          # Windows, removes Focus and its database, keeps attachments
+.\focus.bat uninstall -all     # Windows, also removes local attachments and exports
+./bin/mac/uninstall
+./bin/linux/uninstall
 ```
 
 See the [command reference](bin/README.md) and the [Windows setup guide](bin/windows/README.md).

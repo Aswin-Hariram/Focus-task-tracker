@@ -17,6 +17,7 @@ without elevation.
 | `focus.bat refresh` | Stops and starts the installed service to reload the existing JAR and saved module settings. `restart` is an alias. |
 | `focus.bat status` | Reports the current service state or whether it is uninstalled. |
 | `focus.bat install` | Installs and starts the service if needed, building the JAR when it is missing. |
+| `focus.bat backup` | Saves the bundled database, local storage, matching JAR, and Windows configuration together. |
 | `focus.bat unregister` | Stops Focus and its bundled PostgreSQL instance and removes the Windows service registration. Keeps the installation files and data. |
 | `focus.bat uninstall` | Unregisters Focus and deletes the installed JARs, WinSW, bundled PostgreSQL data, and database snapshots. Keeps local attachment files. |
 | `focus.bat uninstall -all` | Also deletes the checkout's local storage directory, including attachments and exports stored there. |
@@ -25,13 +26,20 @@ without elevation.
 
 After pulling changes, run `focus.bat start` to rebuild and replace the service.
 Unregister the service before moving the checkout to a different path.
-Uninstall also works after unregistering. `uninstall.bat` accepts the same
-`-all` switch. Workspace copies outside the checkout stay in their folders.
+Uninstall also works after unregistering. Workspace copies outside the
+checkout stay in their folders.
 
-## update.bat
+## focus.bat backup
 
-`focus update` also works from the checkout root. It uses the same updater as
-`focus.bat update`, `update.bat`, and `bin\update.bat`. It fetches the Git source
+The command briefly stops Focus and its bundled PostgreSQL database. It saves
+a dated copy under `bin\windows\backups` and restarts Focus if it was running.
+The backup contains the checkout's local attachments and exports. External
+databases and workspace copies outside the checkout are outside its scope.
+Standalone backups survive `focus.bat uninstall -all`.
+
+## focus.bat update
+
+`focus.bat update` also works from the checkout root. It fetches the Git source
 first, then stops Focus and serves an HTTP 503 maintenance page on the configured
 port while it builds the Windows JAR. `/maintenance` serves the latest page and
 its assets from the fetched source. It backs up the installed JAR, replaces it
@@ -58,21 +66,21 @@ database, including any writes after the update, is retained in a `displaced-*`
 directory alongside the snapshots. This workflow covers the bundled PostgreSQL
 cluster. External databases require a separate backup and recovery process.
 
-## modules.bat
+## focus.bat modules
 
-`modules.bat` runs `modules.ps1` to save optional module settings in
+`focus.bat modules` saves optional module settings in
 `bin\windows\focus-modules.properties`. Changes take effect the next time the
 service starts. Hidden modules disappear from navigation and their routes are
 disabled. Their data is preserved.
 
 | Command | What it does |
 | --- | --- |
-| `modules.bat list` | Lists the saved visibility of each module. All are shown by default. Double-clicking lists the settings. |
-| `modules.bat hide board` | Saves a setting to hide the Daily Board. |
-| `modules.bat show board` | Saves a setting to show the Daily Board. |
-| `modules.bat hide all` | Saves a setting to hide all five optional modules. |
-| `modules.bat show all` | Saves a setting to show all five optional modules. |
-| `modules.bat help` | Prints usage and the supported module names. |
+| `focus.bat modules list` | Lists the saved visibility of each module. All are shown by default. |
+| `focus.bat modules hide board` | Saves a setting to hide the Daily Board. |
+| `focus.bat modules show board` | Saves a setting to show the Daily Board. |
+| `focus.bat modules hide all` | Saves a setting to hide all five optional modules. |
+| `focus.bat modules show all` | Saves a setting to show all five optional modules. |
+| `focus.bat modules help` | Prints usage and the supported module names. |
 
 The module names are `board`, `starred`, `overdue`, `history`, and
 `analytics`. Build with all five modules packaged so each can be shown again.
@@ -80,9 +88,9 @@ The module names are `board`, `starred`, `overdue`, `history`, and
 For example, to hide the Daily Board and History while Focus is running:
 
 ```cmd
-modules.bat hide board
-modules.bat hide history
-modules.bat list
+focus.bat modules hide board
+focus.bat modules hide history
+focus.bat modules list
 focus.bat refresh
 ```
 

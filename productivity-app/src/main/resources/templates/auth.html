@@ -8,7 +8,7 @@
   <title th:text="${restoreAccount ? 'Restore from backup · Focus' : (register ? 'Create your account · Focus' : 'Sign in · Focus')}">Focus</title>
   <script th:src="@{/js/focus-theme.js(v=3)}"></script>
   <link rel="stylesheet" th:href="@{/css/auth.css(v=7)}">
-  <script defer th:src="@{/js/auth.js(v=3)}"></script>
+  <script defer th:src="@{/js/auth.js(v=4)}"></script>
 </head>
 <body>
 <aside>
@@ -54,9 +54,9 @@
           <span class="field user"><input name="fullName" required autocomplete="name" maxlength="120" placeholder="Enter your full name" th:value="${fullName}"></span>
         </label>
       </fieldset>
-      <label id="restorePasswordLabel" style="display:none">
+      <label for="restorePassword">
         <span id="restorePasswordTitle">Original account password</span>
-        <span class="field secret"><input type="password" id="restorePassword" name="password" required disabled maxlength="256" autocomplete="current-password" placeholder="Enter the original account password"><button type="button" aria-label="Show password" aria-controls="restorePassword" class="eye"></button></span>
+        <span class="field secret"><input type="password" id="restorePassword" name="password" required maxlength="256" autocomplete="current-password" placeholder="Enter the original account password"><button type="button" aria-label="Show password" aria-controls="restorePassword" class="eye"></button></span>
       </label>
       <th:block th:if="${localStorageAccess}">
         <label>Workspace folder on this device

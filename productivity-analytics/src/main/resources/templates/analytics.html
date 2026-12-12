@@ -43,28 +43,23 @@
       </details>
     </header>
 
-    <section th:if="${locationCounts != null}" class="surface rounded-3 p-3 mb-3" aria-labelledby="work-log-summary">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-        <h2 class="h5 mb-0" id="work-log-summary" th:text="|Daily Work Log · ${#temporals.format(workLogMonth, 'MMMM yyyy')}|">Daily Work Log</h2>
-        <a th:href="@{/leave-work-management}">View monthly history</a>
-      </div>
-      <dl class="work-location-counts mb-0">
-        <div th:each="entry : ${locationCounts}">
-          <dt th:text="${entry.key}">Office</dt><dd th:text="${entry.value}">0</dd>
-        </div>
-      </dl>
-    </section>
     <div class="analytics-toolbar">
       <nav class="surface analytics-tabs" aria-label="Analytics views">
         <a th:each="item, loop : ${views}"
            th:href="@{/analytics(period=${period},view=${item},from=${period == 'custom' ? from : null},to=${period == 'custom' ? to : null})}"
            th:aria-current="${view == item ? 'page' : null}">
-          <svg th:unless="${loop.first}" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${ {'chart','check-circle','clock','layers','tag'}[loop.index]}}"/></svg>
+          <svg th:unless="${loop.first}" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${ {'chart','check-circle','clock','layers','tag','calendar'}[loop.index]}}"/></svg>
           <span th:text="${item}">Overview</span>
         </a>
       </nav>
-      <th:block th:replace="~{fragments/download-menu :: menu(null, null, ${from}, ${to}, true)}"></th:block>
+      <th:block th:if="${leaveWorkView == null}">
+        <th:block th:replace="~{fragments/download-menu :: menu(null, null, ${from}, ${to}, true)}"></th:block>
+      </th:block>
     </div>
+
+    <th:block th:if="${leaveWorkView != null}">
+      <th:block th:replace="~{analytics-leave-work :: dashboard(${leaveWorkView})}"></th:block>
+    </th:block>
 
     <th:block th:if="${view == 'Work sessions'}">
       <th:block th:replace="~{analytics-work-sessions :: dashboard(${activity}, ${period})}"></th:block>
@@ -74,7 +69,7 @@
       <th:block th:replace="~{analytics-categories :: dashboard(${activity})}"></th:block>
     </th:block>
 
-    <section class="analytics-metrics" aria-label="Analytics summary" th:unless="${view == 'Work sessions' or view == 'Categories'}">
+    <section class="analytics-metrics" aria-label="Analytics summary" th:unless="${view == 'Work sessions' or view == 'Categories' or leaveWorkView != null}">
       <article class="surface analytics-metric analytics-green">
         <span class="analytics-metric-icon"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg></span>
         <div><h2>Tasks completed</h2><strong th:text="${activity.completed}">0</strong>
@@ -89,7 +84,9 @@
       </article>
       <article class="surface analytics-metric analytics-amber">
         <span class="analytics-metric-icon"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg></span>
-        <div><h2>Worked time</h2><strong th:text="${activity.worked}">0m</strong>
+        <div><h2>Worked time</h2>
+          <button type="button" class="worked-duration-toggle" data-worked-duration data-hide-seconds aria-pressed="false"
+                  th:attr="data-seconds=${activity.workedSeconds}" th:text="${activity.worked}">0m</button>
           <span class="analytics-change" th:classappend="${activity.workedChange.startsWith('-') ? 'is-negative' : (activity.workedChange.startsWith('+') ? 'is-positive' : '')}" th:text="${activity.workedChange}">0%</span><small>vs previous period</small>
         </div>
       </article>
@@ -145,62 +142,64 @@
       </section>
     </div>
 
-    <section class="surface analytics-panel analytics-detail" aria-labelledby="analytics-category-title"
-             th:if="${view == 'Overview' or view == 'Time'}">
-      <h2 id="analytics-category-title">Time by category</h2>
-      <p>Logged time spent on each category</p>
-      <p class="analytics-empty" th:if="${activity.categories.isEmpty()}">No worked time in this period.</p>
-      <ul class="analytics-category-list">
-        <li th:each="category : ${activity.categories}">
-          <span class="analytics-category-name"><svg aria-hidden="true"><use th:href="@{/images/category-icons.svg} + '#' + ${category.icon}"/></svg><span th:text="${category.name}">Category</span></span>
-          <span class="analytics-category-track" aria-hidden="true"><span th:style="|width:${category.percent}%|"></span></span>
-          <span><strong th:text="${category.duration}">0m</strong> <small th:text="|(${category.percent}%)|">(0%)</small></span>
-        </li>
-      </ul>
-    </section>
+    <div class="analytics-grid analytics-grid-secondary" th:if="${view == 'Overview' or view == 'Time'}">
+      <section class="surface analytics-panel" aria-labelledby="analytics-category-title">
+        <h2 id="analytics-category-title">Time by category</h2>
+        <p>Logged time spent on each category</p>
+        <p class="analytics-empty" th:if="${activity.categories.isEmpty()}">No worked time in this period.</p>
+        <ul class="analytics-category-list">
+          <li th:each="category : ${activity.categories}">
+            <span class="analytics-category-name"><svg aria-hidden="true"><use th:href="@{/images/category-icons.svg} + '#' + ${category.icon}"/></svg><span th:text="${category.name}">Category</span></span>
+            <span class="analytics-category-track" aria-hidden="true"><span th:style="|width:${category.percent}%|"></span></span>
+            <span><strong th:text="${category.duration}">0m</strong> <small th:text="|(${category.percent}%)|">(0%)</small></span>
+          </li>
+        </ul>
+      </section>
 
-    <section class="surface analytics-panel analytics-detail" aria-labelledby="analytics-heatmap-title"
-             th:if="${view == 'Overview' or view == 'Time'}">
-      <h2 id="analytics-heatmap-title">Productivity heatmap</h2>
-      <p>Recorded activity by weekday and hour</p>
-      <div class="analytics-heat-scroll">
-        <div class="analytics-heatmap" role="table" aria-labelledby="analytics-heatmap-title">
-          <div class="analytics-heat-row" role="row" th:each="row, loop : ${activity.heatmap}">
-            <span role="rowheader" th:text="${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'}[loop.index]}">Mon</span>
-            <span role="cell" class="analytics-heat-cell" th:each="cell : ${row}" th:style="|--analytics-intensity:${cell.intensity}%|"
-                  th:title="${cell.label}" th:aria-label="${cell.label}"></span>
+      <section class="surface analytics-panel" aria-labelledby="analytics-heatmap-title">
+        <h2 id="analytics-heatmap-title">Productivity heatmap</h2>
+        <p>Recorded activity by weekday and hour</p>
+        <div class="analytics-heat-scroll">
+          <div class="analytics-heatmap" role="table" aria-labelledby="analytics-heatmap-title">
+            <div class="analytics-heat-row" role="row" th:each="row, loop : ${activity.heatmap}">
+              <span role="rowheader" th:text="${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'}[loop.index]}">Mon</span>
+              <span role="cell" class="analytics-heat-cell" th:each="cell : ${row}" th:style="|--analytics-intensity:${cell.intensity}%|"
+                    th:title="${cell.label}" th:aria-label="${cell.label}"></span>
+            </div>
+            <div class="analytics-heat-hours" aria-hidden="true"><span>12 AM</span><span>4 AM</span><span>8 AM</span><span>12 PM</span><span>4 PM</span><span>8 PM</span></div>
           </div>
-          <div class="analytics-heat-hours" aria-hidden="true"><span>12 AM</span><span>4 AM</span><span>8 AM</span><span>12 PM</span><span>4 PM</span><span>8 PM</span></div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
 
-    <section class="surface analytics-panel analytics-detail" th:if="${view == 'Tasks'}">
-      <h2>Tasks by Category</h2>
-      <p th:text="|${report.completed} of ${report.total} planned tasks are complete (${report.rate}%).|">No planned tasks.</p>
-      <ul class="analytics-category-list">
-        <li th:each="category : ${report.categories}" th:style="|--analytics-bar:${category.color}|">
-          <strong th:text="${category.name}">Category</strong>
-          <span class="analytics-category-track" aria-hidden="true"><span th:style="|width:${category.percent}%|"></span></span>
-          <strong th:text="|${category.percent}% (${category.count})|">0% (0)</strong>
-        </li>
-      </ul>
-    </section>
+    <div class="analytics-grid analytics-grid-secondary" th:if="${view == 'Tasks'}">
+      <section class="surface analytics-panel">
+        <h2>Tasks by Category</h2>
+        <p th:text="|${report.completed} of ${report.total} planned tasks are complete (${report.rate}%).|">No planned tasks.</p>
+        <ul class="analytics-category-list">
+          <li th:each="category : ${report.categories}" th:style="|--analytics-bar:${category.color}|">
+            <strong th:text="${category.name}">Category</strong>
+            <span class="analytics-category-track" aria-hidden="true"><span th:style="|width:${category.percent}%|"></span></span>
+            <strong th:text="|${category.percent}% (${category.count})|">0% (0)</strong>
+          </li>
+        </ul>
+      </section>
 
-    <section class="surface analytics-panel analytics-detail" th:if="${view == 'Tasks'}">
-      <h2>Planned task progress</h2>
-      <p th:text="|Current streak ${report.streak} days · Best streak ${report.bestStreak} days|">Completion streaks</p>
-      <p th:if="${report.bestDayCount > 0}" th:text="|Most completions ${report.bestDay} (${report.bestDayCount})|"></p>
-      <div class="table-responsive">
-        <table class="table table-sm analytics-session-table mb-0">
-          <thead><tr><th scope="col">Date range</th><th scope="col">Planned</th><th scope="col">Completed</th><th scope="col">Cumulative rate</th></tr></thead>
-          <tbody><tr th:each="point : ${report.progress}">
-            <th scope="row" th:text="${point.range}">1 Nov</th><td th:text="${point.planned}">0</td>
-            <td th:text="${point.completed}">0</td><td th:text="|${point.rate}%|">0%</td>
-          </tr></tbody>
-        </table>
-      </div>
-    </section>
+      <section class="surface analytics-panel">
+        <h2>Planned task progress</h2>
+        <p th:text="|Current streak ${report.streak} days · Best streak ${report.bestStreak} days|">Completion streaks</p>
+        <p th:if="${report.bestDayCount > 0}" th:text="|Most completions ${report.bestDay} (${report.bestDayCount})|"></p>
+        <div class="table-responsive">
+          <table class="table table-sm analytics-session-table mb-0">
+            <thead><tr><th scope="col">Date range</th><th scope="col">Planned</th><th scope="col">Completed</th><th scope="col">Cumulative rate</th></tr></thead>
+            <tbody><tr th:each="point : ${report.progress}">
+              <th scope="row" th:text="${point.range}">1 Nov</th><td th:text="${point.planned}">0</td>
+              <td th:text="${point.completed}">0</td><td th:text="|${point.rate}%|">0%</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
 
     <section class="surface analytics-panel analytics-detail" th:if="${view == 'Work sessions'}">
       <h2>Recent work sessions</h2>
@@ -220,6 +219,6 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/analytics.js(v='1.0.7')}"></script>
+<script th:src="@{/js/analytics.js(v='1.0.8')}"></script>
 </body>
 </html>

@@ -718,8 +718,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         LocalDate pausedDay = day.plusDays(2);
         task.setTimerStatus(TaskTimerStatus.PAUSED);
         task.setTimerSessionStartedAt(pausedDay.atTime(9, 0));
-        task.setTimerAccumulatedSeconds(120);
-        task.setTimerDailySeconds(Map.of(pausedDay, 120L));
+        task.setTimerAccumulatedSeconds(149);
+        task.setTimerDailySeconds(Map.of(pausedDay, 149L));
         tasks.save(task);
         mvc.perform(get("/history"))
                 .andExpect(status().isOk())
@@ -731,11 +731,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         tasks.save(task);
         mvc.perform(get("/history").param("from", pausedDay.toString()).param("to", pausedDay.toString()))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("workedTime", "0"))
+                .andExpect(model().attribute("workedTime", "0m"))
                 .andExpect(model().attribute("workedDayCount", 0));
         mvc.perform(get("/history").param("query", "no matching tasks"))
                 .andExpect(status().isOk())
-                .andExpect(model().attribute("workedTime", "0"))
+                .andExpect(model().attribute("workedTime", "0m"))
                 .andExpect(model().attribute("workedDayCount", 0));
     }
 
@@ -2189,6 +2189,32 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith("attachment")))
                 .andExpect(content().bytes(diskImage));
+    }
+
+    @Test
+    void latestUpdateReturnsNewestStatusOrProgressDate() throws Exception {
+        Task task = createTask("Task for latest update test", TaskStatus.IN_PROGRESS);
+        String url = "/tasks/{id}/progress/latest";
+        mvc.perform(get(url, task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recordedAt").doesNotExist());
+
+        LocalDateTime statusDate = LocalDateTime.now().minusHours(2).withSecond(0).withNano(0);
+        activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(), category.getName(),
+                category.getColor(), TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
+                TaskStatus.YET_TO_START, statusDate, null));
+        mvc.perform(get(url, task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recordedAt").value(statusDate.toString()));
+
+        LocalDateTime progressDate = statusDate.plusHours(1);
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("description", "Reviewed the work in progress.")
+                        .param("recordedAt", progressDate.toString()))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(get(url, task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recordedAt").value(progressDate.toString()));
     }
 
     @Test

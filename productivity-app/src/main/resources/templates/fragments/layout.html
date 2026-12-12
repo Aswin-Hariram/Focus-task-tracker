@@ -32,7 +32,7 @@
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
   <link rel="stylesheet" th:href="@{/css/tokens.css(v='1.0.0')}">
   <link rel="stylesheet" th:href="@{/css/components.css(v='1.0.1')}">
-  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.70')}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.71')}">
   <link rel="stylesheet" th:href="@{/css/notes-markdown.css}">
   <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
   <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.9')}">
@@ -47,8 +47,10 @@
   <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.9')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='15')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='2')}">
-  <link rel="stylesheet" th:href="@{/css/work-calendar.css(v=2)}">
-  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.29')}">
+  <link rel="stylesheet" th:href="@{/css/work-calendar.css(v=4)}">
+  <link th:if="${currentPath == '/' or currentPath == '/dashboard' or currentPath == '/leave-work-management'}"
+        rel="stylesheet" th:href="@{/css/month-picker.css}">
+  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.30')}">
   <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.14')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.48')}">
 </head>
@@ -73,7 +75,7 @@
     <a th:href="@{/trash}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/trash')} ? ' active' : ''"
        th:aria-current="${currentPath != null and #strings.startsWith(currentPath, '/trash')} ? 'page' : null"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg><span>Trash</span></a>
     <a th:href="@{/leave-work-management}" th:classappend="${currentPath == '/leave-work-management'} ? ' active' : ''"
-       th:aria-current="${currentPath == '/leave-work-management'} ? 'page' : null"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg><span>Leave and Work Management</span></a>
+       th:aria-current="${currentPath == '/leave-work-management'} ? 'page' : null"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg><span>Leave and Work</span></a>
     <p class="nav-label">Insights</p>
     <a th:if="${hasAnalyticsModule == null or hasAnalyticsModule}" th:href="@{/analytics}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/analytics')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#chart}"/></svg><span>Analytics</span></a>
     <a th:href="@{/categories}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/categories')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#tag}"/></svg><span>Categories</span></a>
@@ -92,10 +94,10 @@
             th:hidden="${todayCheckIn == null}"
             th:attr="data-day=${today},data-location=${todayCheckIn?.location?.name()},data-note=${todayCheckIn?.note}"
             th:text="${todayCheckIn?.location?.label}" aria-label="Edit today’s work location"></button></div>
-  <form class="topbar-search" th:action="@{/tasks}" th:data-suggestions-url="@{/tasks/search-preview}" method="get" role="search" aria-label="Workspace">
+  <form class="topbar-search" th:action="@{/tasks}" th:data-suggestions-url="@{/tasks/search-preview}" th:data-leave-search-url="@{/leave-work-management/search-preview}" method="get" role="search" aria-label="Workspace">
     <svg class="search-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
     <input type="search" name="query" th:value="${currentPath == '/tasks' ? query : null}" class="search-input"
-           placeholder="Search tasks, notes, files, links…" aria-label="Search tasks, notes, attachment names and links"
+           placeholder="Search tasks, leave, work logs…" aria-label="Search tasks, notes, attachment names, links, pages, leave requests and daily work logs"
            autocomplete="off" enterkeyhint="search" id="topbarSearchInput">
     <input type="hidden" name="field" value="all">
     <button type="button" class="search-clear" aria-label="Clear search" hidden>
@@ -111,8 +113,23 @@
         <button type="button" data-search-field="link" aria-pressed="false"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#link}"/></svg>Links <span data-search-count></span></button>
       </div>
       <p class="search-suggestions-status" aria-live="polite"></p>
-      <ul class="search-suggestions-results" aria-label="Matching tasks"></ul>
+      <ul class="search-suggestions-results" aria-label="Matching results"></ul>
+      <template data-search-pages>
+        <li th:if="${hasAnalyticsModule == null or hasAnalyticsModule}">
+          <a th:href="@{/analytics(view='Leave and Work')}" data-search-keywords="leave and work analytics report">
+            <span class="search-result-star"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#chart}"/></svg></span>
+            <span class="search-result-body"><strong>Leave and Work</strong><small>Analytics</small></span>
+          </a>
+        </li>
+        <li>
+          <a th:href="@{/leave-work-management}" data-search-keywords="leave and work management requests daily work log">
+            <span class="search-result-star"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
+            <span class="search-result-body"><strong>Leave and Work Management</strong><small>Workspace</small></span>
+          </a>
+        </li>
+      </template>
       <template data-search-star><svg aria-hidden="true"><use th:href="@{/images/icons.svg#star}"/></svg></template>
+      <template data-search-leave-icon><span class="search-result-star"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span></template>
       <div class="search-suggestions-footer">
         <div class="search-keys" aria-hidden="true">
           <span><kbd>↵</kbd> Open</span>
@@ -185,7 +202,7 @@
     <button th:if="${workspaceId != null}" class="btn btn-outline-primary btn-sm text-nowrap d-inline-flex align-items-center gap-1"
             type="button" data-location-check-in aria-haspopup="dialog" aria-controls="workLocationDialog">
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#work-pin}"/></svg>
-      <span>Check in</span>
+      <span th:text="${todayCheckIn != null ? todayCheckIn.location.label : 'Check in'}">Check in</span>
     </button>
     <a class="btn btn-primary btn-sm topbar-create-task" th:href="@{/tasks/new}" aria-label="New task"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg><span>New task</span></a>
   </div>
@@ -287,6 +304,11 @@
           <input type="hidden" id="progressModalRedirectUrl" name="redirectUrl" value="">
           <input type="hidden" name="_csrf" th:value="${_csrf}">
           <div class="modal-body">
+            <p class="small text-muted mb-3" id="progressModalLastUpdate" role="status" hidden>
+              <strong>Last update</strong>
+              <span id="progressModalLastUpdateValue"></span>
+            </p>
+
             <fieldset class="board-status-options" id="boardStatusOptions" hidden disabled>
               <legend>Choose how to move this completed task</legend>
               <label class="board-status-option">
@@ -674,6 +696,7 @@
   <script th:src="@{/js/notes-markdown.js}"></script>
   <script th:src="@{/js/framework-ui.js(v='1.0.1')}"></script>
   <script th:src="@{/js/selection-flow.js(v=3)}"></script>
+  <script th:if="${currentPath == '/analytics' or currentPath == '/history'}" th:src="@{/js/worked-duration.js(v=3)}"></script>
   <script th:src="@{/js/app.js(v='1.0.94')}"></script>
   <script th:src="@{/js/task-sync.js(v=1)}"></script>
   <script th:src="@{/js/category-search.js(v='2')}"></script>

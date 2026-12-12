@@ -1,10 +1,9 @@
 $ErrorActionPreference = 'Stop'
 
-function Invoke-FocusCommand([string]$Script, [string[]]$Arguments) {
-  $entryPoint = if ($Script -eq 'focus') { '.\focus.bat' } else { ".\bin\windows\$Script.bat" }
-  & $entryPoint @Arguments
+function Invoke-FocusCommand([string[]]$Arguments) {
+  & '.\focus.bat' @Arguments
   if ($LASTEXITCODE -ne 0) {
-    throw "$Script $Arguments failed with exit code $LASTEXITCODE."
+    throw "focus.bat $Arguments failed with exit code $LASTEXITCODE."
   }
 }
 
@@ -99,12 +98,12 @@ function Assert-RecoveredApplication {
 }
 
 Write-Host 'Testing clean installation and service replacement'
-Invoke-FocusCommand 'focus' @('install')
+Invoke-FocusCommand @('install')
 Wait-ForDashboard
 $pidFile = '.\productivity-app\postgres-data\postmaster.pid'
 $oldPostgres = Get-Content -LiteralPath $pidFile
 if ($oldPostgres[3] -ne '5436') { throw 'Expected bundled PostgreSQL on port 5436.' }
-Invoke-FocusCommand 'focus' @('start')
+Invoke-FocusCommand @('start')
 Wait-ForDashboard
 $newPostgres = Get-Content -LiteralPath $pidFile
 if ($newPostgres[0] -eq $oldPostgres[0] -or $newPostgres[3] -ne '5436') {
@@ -185,7 +184,7 @@ try {
 }
 
 Write-Host 'Preparing isolated update fixtures'
-Invoke-FocusCommand 'focus' @('update', 'help')
+Invoke-FocusCommand @('update', 'help')
 $sourceRepo = Join-Path $env:RUNNER_TEMP 'Focus update fixtures'
 Invoke-FixtureGit @('clone', '--no-local', (Get-Location).Path, $sourceRepo)
 Invoke-FixtureGit @('-C', $sourceRepo, 'switch', '-c', 'focus-ci-source-update')
@@ -210,6 +209,20 @@ $attachmentHash = (Get-FileHash -LiteralPath $attachmentPath).Hash
 $storedAttachment = Get-ChildItem -LiteralPath '.\productivity-app\storage' -Recurse -File -Filter '*.txt' |
   Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -eq $attachmentHash } | Select-Object -First 1
 if (-not $storedAttachment) { throw 'The uploaded attachment is missing from local storage.' }
+
+Write-Host 'Testing standalone backup and service restart'
+Invoke-FocusCommand @('backup')
+Wait-ForDashboard $session
+Assert-TaskAvailable
+$backup = Get-ChildItem -LiteralPath '.\bin\windows\backups' -Directory | Select-Object -First 1
+if (-not $backup -or $backup.Name -like '*.partial' -or
+    -not (Test-Path -LiteralPath (Join-Path $backup.FullName 'postgres-data\PG_VERSION')) -or
+    (Get-FileHash -LiteralPath (Join-Path $backup.FullName 'focus.jar')).Hash -ne $previousHash) {
+  throw 'The standalone backup is missing the database or the matching JAR.'
+}
+$backupAttachment = Get-ChildItem -LiteralPath (Join-Path $backup.FullName 'storage') -Recurse -File -Filter $storedAttachment.Name |
+  Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -eq $attachmentHash }
+if (-not $backupAttachment) { throw 'The standalone backup is missing the uploaded attachment.' }
 
 Write-Host 'Testing failed Maven builds and database migration recovery'
 $jdbcDriver = Join-Path $env:RUNNER_TEMP 'focus-ci-postgresql.jar'
@@ -245,7 +258,13 @@ $maintenanceProbe = Start-Job -ScriptBlock {
         if ($LASTEXITCODE -eq 0 -and $imageResponse -match '(?m)^HTTP/[\d.]+ 200\b' -and
             $imageResponse -match '(?im)^Content-Type: image/svg\+xml\b' -and
             $imageResponse -match '<svg\b') {
-          return 'new maintenance page seen'
+          $browserPage = (& curl.exe --silent --show-error --include --max-time 2 'http://127.0.0.1:8484/maintenance.html?update=ci') -join "`n"
+          $browserProbe = (& curl.exe --silent --show-error --head --max-time 2 'http://127.0.0.1:8484/maintenance.html') -join "`n"
+          if ($LASTEXITCODE -eq 0 -and $browserPage -match '(?m)^HTTP/[\d.]+ 503\b' -and
+              $browserPage -match 'WINDOWS_CI_FETCHED_PAGE' -and $browserProbe -match '(?m)^HTTP/[\d.]+ 503\b' -and
+              $browserProbe -match '(?im)^X-Focus-Maintenance:[ \t]*1\s*$') {
+            return 'new maintenance page seen'
+          }
         }
       }
     } catch {
@@ -285,7 +304,7 @@ Assert-TaskAvailable
 Write-Host 'Testing rollback of the JAR and database together'
 $databaseMarker = Join-Path $dataDirectoryBefore 'ci-after-update.txt'
 Set-Content -LiteralPath $databaseMarker -Value 'Written after the update.'
-Invoke-FocusCommand 'focus' @('update', 'rollback')
+Invoke-FocusCommand @('update', 'rollback')
 Wait-ForDashboard $session
 if ((Get-FileHash -LiteralPath '.\bin\focus.jar').Hash -ne $previousHash -or
     (Test-Path -LiteralPath $databaseMarker)) {
@@ -299,11 +318,13 @@ Assert-MigrationState $false
 Assert-TaskAvailable
 
 Write-Host 'Testing stop, refresh, and module visibility'
-Invoke-FocusCommand 'focus' @('stop')
+Invoke-FocusCommand @('stop')
 if ((Get-Service -Name FocusTracker).Status -ne 'Stopped') { throw 'FocusTracker did not stop.' }
-Invoke-FocusCommand 'modules' @('hide', 'board')
-Invoke-FocusCommand 'modules' @('hide', 'history')
-Invoke-FocusCommand 'focus' @('refresh')
+$moduleList = Invoke-FocusCommand @('modules')
+if ($moduleList -notcontains 'board: shown') { throw 'Expected the modules command to list visible modules by default.' }
+Invoke-FocusCommand @('modules', 'hide', 'board')
+Invoke-FocusCommand @('modules', 'hide', 'history')
+Invoke-FocusCommand @('refresh')
 Wait-ForDashboard $session
 foreach ($route in 'board', 'history') {
   $status = curl.exe --silent --show-error --output NUL --write-out '%{http_code}' --max-time 10 -H "Authorization: Bearer $($jwtCookie.Value)" "http://127.0.0.1:8484/$route"
@@ -313,15 +334,15 @@ foreach ($route in 'board', 'history') {
 }
 
 Write-Host 'Testing unregister, reinstall, uninstall, and complete storage removal'
-Invoke-FocusCommand 'focus' @('unregister')
+Invoke-FocusCommand @('unregister')
 if ((Get-Service FocusTracker -ErrorAction SilentlyContinue) -or
     -not (Test-Path -LiteralPath (Join-Path $dataDirectoryBefore 'PG_VERSION')) -or
     -not (Test-Path -LiteralPath '.\bin\focus.jar')) {
   throw 'Unregister did not remove only the service registration.'
 }
-Invoke-FocusCommand 'focus' @('install')
+Invoke-FocusCommand @('install')
 Wait-ForDashboard $session
-Invoke-FocusCommand 'focus' @('uninstall')
+Invoke-FocusCommand @('uninstall')
 if ((Get-Service FocusTracker -ErrorAction SilentlyContinue) -or
     (Test-Path -LiteralPath $dataDirectoryBefore) -or
     (Test-Path -LiteralPath "$dataDirectoryBefore.backups") -or
@@ -329,7 +350,10 @@ if ((Get-Service FocusTracker -ErrorAction SilentlyContinue) -or
     -not (Test-Path -LiteralPath $storedAttachment.FullName)) {
   throw 'Uninstall did not remove the service, database, and application while preserving storage.'
 }
-Invoke-FocusCommand 'focus' @('uninstall', '-all')
+Invoke-FocusCommand @('uninstall', '-all')
 if (Test-Path -LiteralPath '.\productivity-app\storage') {
   throw 'Uninstall -all did not remove local attachment storage.'
+}
+if (-not (Test-Path -LiteralPath $backupAttachment.FullName)) {
+  throw 'Uninstall -all removed the standalone backup.'
 }

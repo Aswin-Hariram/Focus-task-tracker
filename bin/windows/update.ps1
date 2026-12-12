@@ -55,13 +55,13 @@ for ($i = 0; $i -lt $CliArgs.Count; $i++) {
             # Retained for callers of the previous updater. Updates always build source.
         }
         default {
-            throw "Unknown argument: $arg. Run update.bat help for usage."
+            throw "Unknown argument: $arg. Run focus.bat update help for usage."
         }
     }
 }
 
 if ($Action -notin 'update', 'rollback', 'status', 'help') {
-    throw "Unsupported action '$Action'. Run update.bat help for usage."
+    throw "Unsupported action '$Action'. Run focus.bat update help for usage."
 }
 
 function Show-UpdateUsage {
@@ -70,7 +70,6 @@ Focus Productivity Tracker - Windows Updater
 
 Usage:
   focus.bat update [rollback|status|help] [options]
-  update.bat [update|rollback|status|help] [options]
 
 Options:
   --repo <url>         Source repository (default: this checkout's origin)
@@ -81,55 +80,12 @@ Options:
 "@
 }
 
-function Remove-TempDirectory([string]$Path) {
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return }
-    try {
-        Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($_.Attributes -band [IO.FileAttributes]::ReadOnly) {
-                $_.Attributes = $_.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly)
-            }
-        }
-        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
-    } catch {
-        # Best-effort temporary clone cleanup.
-    }
-}
-
 function Stop-ServiceForJarUpdate {
     $service = Get-FocusService
     if ($service) {
         Assert-FocusServiceCheckout
         Set-FocusServiceState $service $false
         $service.Dispose()
-    }
-}
-
-function Copy-FocusDatabase([string]$Source, [string]$Destination) {
-    if (-not [IO.File]::Exists((Join-Path $Source 'PG_VERSION'))) {
-        throw "Could not verify a bundled PostgreSQL cluster at $Source."
-    }
-    $links = Get-ChildItem -LiteralPath $Source -Force -Attributes ReparsePoint
-    $tablespaces = Get-ChildItem -LiteralPath (Join-Path $Source 'pg_tblspc') -Force
-    if ($links -or $tablespaces) { throw "Cannot snapshot PostgreSQL with relocated files or tablespaces at $Source." }
-    [IO.Directory]::CreateDirectory($Destination) | Out-Null
-    & robocopy.exe $Source $Destination /E /COPY:DAT /DCOPY:DAT /XJ /R:2 /W:1 /XF postmaster.pid | Out-Host
-    if ($LASTEXITCODE -ge 8) { throw "PostgreSQL copy failed with Robocopy exit code $LASTEXITCODE." }
-}
-
-function Save-FocusUpdateSnapshot {
-    Test-FocusJarArchive $script:JarPath
-    $id = '{0}-{1}' -f [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfffffff'), [Guid]::NewGuid().ToString('N')
-    $snapshot = Join-Path $snapshotRoot $id
-    $staging = "$snapshot.partial"
-    try {
-        [IO.Directory]::CreateDirectory($staging) | Out-Null
-        [IO.File]::Copy($script:JarPath, (Join-Path $staging 'focus.jar'))
-        Write-Host 'Backing up the stopped PostgreSQL database.'
-        Copy-FocusDatabase $script:PostgresDataDir (Join-Path $staging 'postgres-data')
-        [IO.Directory]::Move($staging, $snapshot)
-        return $snapshot
-    } finally {
-        Remove-TempDirectory $staging
     }
 }
 
@@ -260,6 +216,9 @@ try {
         Write-Host 'Fetching the Focus source from Git.'
         & $git.Source clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
         if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
+        $sourceRevision = & $git.Source -C $cloneDir rev-parse --short HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'Could not identify the fetched Focus revision.' }
+        Write-Host "Using maintenance page from source revision $sourceRevision."
     }
 
     $staticRoot = if ($Action -eq 'update') {
@@ -282,10 +241,10 @@ try {
         $artifact = Join-Path $cloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
         Build-FocusJarFromDirectory -BuildRoot $cloneDir -ExpectedArtifact $artifact
         Test-FocusJarArchive $artifact
-        $recoverySnapshot = Save-FocusUpdateSnapshot
+        $recoverySnapshot = Save-FocusSnapshot $snapshotRoot
         Publish-FocusJar -SourcePath $artifact -CreateBackup
     } else {
-        $recoverySnapshot = Save-FocusUpdateSnapshot
+        $recoverySnapshot = Save-FocusSnapshot $snapshotRoot
         Restore-FocusUpdateSnapshot $rollbackSnapshot
     }
     $published = $true

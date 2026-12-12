@@ -6,39 +6,40 @@
 <header th:replace="~{fragments/layout :: topbar}"></header>
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
-  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=4)}">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=12)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
       <div class="lw-title">
         <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
         <div><h1>Leave and Work Management</h1><p>Manage your leave, work location and daily work log</p></div>
       </div>
-      <form method="get" th:action="@{/leave-work-management}" class="lw-controls">
+      <div class="lw-month-select" th:if="${tab == 'settings'}"
+           th:with="pickerBase=@{/leave-work-management(tab=${tab},status=${historyStatus},category=${historyCategory})}">
+        <div th:replace="~{fragments/month-picker :: monthPicker('leaveWorkMonthPicker', ${month.atDay(1)}, ${workToday}, ${pickerBase}, 'month')}"></div>
+      </div>
+      <form th:unless="${tab == 'settings'}" class="lw-range-filter" method="get" th:action="@{/leave-work-management}" aria-label="Date range filter" data-date-range>
         <input type="hidden" name="tab" th:value="${tab}">
-        <input th:if="${historyStatus != null}" type="hidden" name="status" th:value="${historyStatus}">
-        <th:block th:if="${tab == 'requests'}">
-          <input th:if="${historyCategory != null}" type="hidden" name="category" th:value="${historyCategory}">
-          <input type="hidden" name="year" th:value="${historyYear}">
-        </th:block>
-          <label class="lw-month-select">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
-            <select class="form-select form-select-sm" name="month" aria-label="Summary month" data-month-filter>
-              <option th:each="offset : ${#numbers.sequence(-12, 12)}" th:with="option=${month.plusMonths(offset)}"
-                      th:value="${option}" th:text="${#temporals.format(option.atDay(1), 'MMMM yyyy')}"
-                      th:selected="${offset == 0}"></option>
-            </select>
-          </label>
-          <noscript><button class="btn btn-outline-secondary btn-sm">Go</button></noscript>
+        <input type="hidden" name="category" th:value="${historyCategory}" th:if="${historyCategory != null}">
+        <input type="hidden" name="status" th:value="${historyStatus}" th:if="${historyStatus != null}">
+        <label>From<input type="date" class="form-control form-control-sm" name="from" required th:value="${rangeFrom ?: month.atDay(1)}"></label>
+        <label>To<input type="date" class="form-control form-control-sm" name="to" required th:value="${rangeTo ?: month.atEndOfMonth()}"></label>
+        <noscript><button class="btn btn-primary btn-sm" type="submit">Apply range</button></noscript>
+        <small class="lw-range-message" role="status" data-range-message hidden>To must be on or after From.</small>
+        <a class="btn btn-outline-secondary btn-sm" th:if="${rangeFrom != null or rangeError != null}"
+           th:href="@{/leave-work-management(tab=${tab},month=${month},status=${historyStatus},category=${historyCategory})}">Clear range</a>
       </form>
     </header>
-    <nav class="lw-tabs" aria-label="Leave and Work Management">
-      <a th:href="@{/leave-work-management(month=${month})}" th:attr="aria-current=${tab == 'overview' ? 'page' : null}">
+    <nav class="lw-tabs" aria-label="Leave and Work">
+      <a th:href="@{/leave-work-management(month=${month},from=${rangeFrom},to=${rangeTo})}" th:attr="aria-current=${tab == 'overview' ? 'page' : null}">
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-home}"/></svg> Overview</a>
-      <a th:href="@{/leave-work-management(tab='requests',month=${month})}" th:attr="aria-current=${tab == 'requests' ? 'page' : null}">
+      <a th:href="@{/leave-work-management(tab='requests',month=${month},from=${rangeFrom},to=${rangeTo})}" th:attr="aria-current=${tab == 'requests' ? 'page' : null}">
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg> Leave Requests</a>
       <a th:href="@{/leave-work-management(tab='settings',month=${month})}" th:attr="aria-current=${tab == 'settings' ? 'page' : null}">
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#settings}"/></svg> Settings</a>
     </nav>
+
+    <p th:if="${rangeError != null}" class="text-danger mb-3" role="alert" th:text="${rangeError}"></p>
+
 
     <th:block th:if="${tab == 'overview'}">
       <div th:if="${checkInReminder}" class="lw-callout">Your work location is due for today. Use Edit in Today’s Work Log to check in.</div>
@@ -48,18 +49,22 @@
           <div><strong th:text="${type == summaryTypes[0] ? 'Office Days' : type == summaryTypes[3] ? 'Leave Days' : type.label}"></strong>
             <small class="lw-nonworking-caption" th:if="${type == summaryTypes[4]}">(Weekend/Holiday)</small>
             <b th:text="${#numbers.formatDecimal(totals.get(type), 1, 'NONE', totals.get(type) % 1 == 0 ? 0 : 1, 'POINT')}">0</b>
-            <small th:text="${month == T(java.time.YearMonth).from(workToday) ? 'This month' : #temporals.format(month.atDay(1), 'MMM yyyy')}">This month</small></div>
+            <small th:text="${rangeFrom != null ? 'Selected range' : (month == T(java.time.YearMonth).from(workToday) ? 'This month' : #temporals.format(month.atDay(1), 'MMM yyyy'))}">This month</small></div>
         </div>
       </div>
       <div class="lw-overview">
         <section class="lw-panel lw-calendar">
           <header class="lw-section-head">
             <div class="lw-controls">
-              <a class="btn btn-outline-secondary btn-sm" aria-label="Previous month" th:href="@{/leave-work-management(month=${month.minusMonths(1)})}">‹</a>
-              <h2 th:text="${#temporals.format(month.atDay(1),'MMMM yyyy')}"></h2>
-              <a class="btn btn-outline-secondary btn-sm" aria-label="Next month" th:href="@{/leave-work-management(month=${month.plusMonths(1)})}">›</a>
+              <a class="btn btn-outline-secondary btn-sm" aria-label="Previous month" th:href="@{/leave-work-management(month=${month.minusMonths(1)},from=${rangeFrom},to=${rangeTo})}">‹</a>
+              <h2 class="visually-hidden" th:text="${#temporals.format(month.atDay(1), 'MMMM yyyy')}"></h2>
+              <div class="lw-calendar-month"
+                   th:with="pickerBase=@{/leave-work-management(tab='overview',from=${rangeFrom},to=${rangeTo})}">
+                <div th:replace="~{fragments/month-picker :: monthPicker('leaveWorkMonthPicker', ${month.atDay(1)}, ${workToday}, ${pickerBase}, 'month')}"></div>
+              </div>
+              <a class="btn btn-outline-secondary btn-sm" aria-label="Next month" th:href="@{/leave-work-management(month=${month.plusMonths(1)},from=${rangeFrom},to=${rangeTo})}">›</a>
             </div>
-            <a class="btn btn-outline-secondary btn-sm" th:href="@{/leave-work-management}">Today</a>
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/leave-work-management(from=${rangeFrom},to=${rangeTo},month=${T(java.time.YearMonth).from(workToday)})}">Today</a>
           </header>
           <div class="lw-grid">
             <span th:each="name : ${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'} }" class="lw-weekday" th:text="${name}"></span>
@@ -107,7 +112,7 @@
               <button type="button" th:if="${logs.size() > 5}" class="btn btn-outline-secondary btn-sm lw-inline-button"
                       aria-expanded="false" aria-controls="lw-recent-entries" data-expand-logs>View all <span aria-hidden="true">→</span></button>
             </header>
-            <p th:if="${logs.isEmpty()}" class="lw-empty">No work logs for this month. Select a calendar date to add one.</p>
+            <p th:if="${logs.isEmpty()}" class="lw-empty">No work logs for the selected dates. Select a calendar date to add one.</p>
             <div th:unless="${logs.isEmpty()}" class="lw-table-wrap lw-log">
               <table class="lw-table">
                 <thead><tr><th>Date</th><th>Work Location</th><th>Reason / Note</th><th>Activity</th></tr></thead>
@@ -139,6 +144,7 @@
         <form method="post" th:action="@{/leave-work-management/day}">
           <input type="hidden" name="_csrf" th:value="${_csrf}">
           <input type="hidden" name="month" th:value="${month}">
+          <th:block th:replace="~{leave-work :: rangeFields}"></th:block>
           <input type="hidden" name="day">
           <header class="lw-section-head">
             <div><h2 id="lw-day-title">Update Work &amp; Leave</h2><p data-day-heading></p></div>
@@ -192,14 +198,18 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script defer th:src="@{/js/leave-work.js(v=3)}"></script>
+<script defer th:src="@{/js/leave-work.js(v=6)}"></script>
 <th:block th:remove="all">
+<th:block th:fragment="rangeFields">
+  <input type="hidden" name="from" th:if="${rangeFrom != null}" th:value="${rangeFrom}">
+  <input type="hidden" name="to" th:if="${rangeTo != null}" th:value="${rangeTo}">
+</th:block>
 <span th:fragment="panelIcon(icon, tone)" class="lw-icon lw-panel-icon" th:classappend="${tone}">
   <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${icon}"/></svg>
 </span>
 <button th:fragment="dayButton(day, style)" type="button"
         th:class="${style == 'cell' ? 'lw-cell ' + (day.classification ?: '') : (style == 'edit' ? 'btn btn-outline-secondary btn-sm' : 'lw-date-button')}"
-        th:classappend="${style == 'edit' ? 'lw-inline-button' : ''}"
+        th:classappend="${style == 'edit' ? 'lw-inline-button' : (style == 'cell' and rangeFrom != null and (day.date.isBefore(rangeFrom) or day.date.isAfter(rangeTo)) ? 'lw-outside-range' : '')}"
         th:attr="data-day=${day.date},data-classification=${day.classification},data-reason=${day.reason},data-category=${day.category},
             data-note=${day.note},data-half-day=${day.halfDay},data-logged=${day.logged},data-request-id=${day.requestId},
             aria-current=${style == 'cell' and day.date == workToday ? 'date' : null},

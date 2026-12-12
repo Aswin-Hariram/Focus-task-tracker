@@ -7,6 +7,7 @@ import com.productivity.task.entity.Task;
 import com.productivity.task.service.TaskService;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,10 @@ public class ProgressService {
     public ProgressService(ProgressUpdateRepository repository, TaskService tasks) {
         this.repository = repository;
         this.tasks = tasks;
+    }
+
+    public Optional<LocalDateTime> latestRecordedAt(Long taskId) {
+        return repository.findFirstByTaskIdOrderByRecordedAtDesc(taskId).map(ProgressUpdate::getRecordedAt);
     }
 
     public List<ProgressUpdate> forTask(Long taskId) { return repository.findByTaskIdOrderByRecordedAtDesc(taskId); }

@@ -34,7 +34,7 @@ case "${1:-status}" in
     logs) exec journalctl --user -u focus -f ;;
     update)
         git pull --ff-only
-        source "$project/bin/maintenance.sh"
+        source "$project/scripts/maintenance.sh"
         if systemctl --user is-active --quiet focus; then
             command -v python3 >/dev/null || { echo "Python 3 is required to serve the update notice." >&2; exit 1; }
             port=$(sed -n 's/^Environment="SERVER_PORT=\([0-9]*\)"$/\1/p' "$unit")

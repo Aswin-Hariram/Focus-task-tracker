@@ -9,6 +9,9 @@
     </regex-rules>
 
     <endpoints>
+        <endpoint id="progress-latest" path="/tasks/{id}/progress/latest" methods="GET" description="Read the latest status or progress timestamp">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
         <endpoint id="progress-add" path="/tasks/{id}/progress" methods="POST" description="Add progress update with optional attachments and links">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>

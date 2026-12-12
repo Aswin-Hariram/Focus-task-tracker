@@ -781,6 +781,7 @@
     window.promptProgressUpdate({
       taskId: card.dataset.taskId,
       taskName: card.querySelector('.task-card-title')?.textContent.trim(),
+      boardDate: board.dataset.date,
       boardStatus: previousStatus,
       rollbackStatuses: card.dataset.rollbackStatuses || '',
       moveStatus: targetStatus,
@@ -966,6 +967,7 @@
       const starting = form.action.endsWith('/timer/start') && timerStatus !== 'PAUSED';
       if ((starting || stopping) && !(await window.captureTimerNote(form, starting))) return;
       const data = await postBoardTimerAction(form);
+      if (starting || stopping) void window.notifyWorkSession?.(starting, data);
       document.querySelectorAll('.board-timer-quick-start-form').forEach((candidate) => {
         if (candidate.action.endsWith(`/tasks/${data.taskId}/timer/start`)) {
           candidate.dataset.timerStatus = data.timerStatus;

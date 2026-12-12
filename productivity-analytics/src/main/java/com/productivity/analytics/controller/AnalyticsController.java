@@ -1,9 +1,10 @@
 package com.productivity.analytics.controller;
 
 import com.productivity.analytics.service.AnalyticsService;
-import com.productivity.task.service.WorkCalendar;
 import com.productivity.analytics.service.ActivityAnalyticsService;
+import com.productivity.analytics.service.LeaveWorkView;
 import com.productivity.core.port.ExportArchivePort;
+import com.productivity.leavework.LeaveWorkAnalytics;
 import com.productivity.framework.port.TaskSpreadsheetPort;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -35,11 +36,12 @@ public class AnalyticsController {
     private final AnalyticsService analytics;
 
     @Autowired
-    private WorkCalendar workCalendar;
+    private LeaveWorkAnalytics leaveWorkAnalytics;
     private final ActivityAnalyticsService activity;
     private final TaskSpreadsheetPort spreadsheets;
     private final ExportArchivePort exportArchive;
-    private static final List<String> VIEWS = List.of("Overview", "Tasks", "Time", "Work sessions", "Categories");
+    private static final String LEAVE_AND_WORK = "Leave and Work";
+    private static final List<String> VIEWS = List.of("Overview", "Tasks", "Time", "Work sessions", "Categories", LEAVE_AND_WORK);
 
     public AnalyticsController(AnalyticsService analytics, ActivityAnalyticsService activity) {
         this(analytics, activity, null, null);
@@ -140,11 +142,6 @@ public class AnalyticsController {
             }
         }
         model.addAttribute("pageTitle", "Analytics");
-        if (workCalendar != null) {
-            LocalDate workLogMonth = end.isAfter(today) ? today : end;
-            model.addAttribute("workLogMonth", workLogMonth);
-            model.addAttribute("locationCounts", workCalendar.monthlyCounts(workLogMonth));
-        }
         String selectedView = VIEWS.contains(view) ? view : "Overview";
         model.addAttribute("period", period);
         model.addAttribute("periodLabel", switch (period) {
@@ -160,6 +157,11 @@ public class AnalyticsController {
         model.addAttribute("from", start);
         model.addAttribute("to", end);
         model.addAttribute("rangeError", rangeError);
+        if (LEAVE_AND_WORK.equals(selectedView)) {
+            model.addAttribute("leaveWorkView", LeaveWorkView.compare(leaveWorkAnalytics.report(start, end),
+                    leaveWorkAnalytics.report(previousStart, start.minusDays(1))));
+            return "analytics";
+        }
         model.addAttribute("activity", activity.report(start, end, previousStart));
         if ("Tasks".equals(selectedView)) {
             model.addAttribute("report", analytics.report(start, end, previousStart, start.minusDays(1), today));

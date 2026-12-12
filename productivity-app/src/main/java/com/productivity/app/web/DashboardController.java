@@ -24,9 +24,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.Month;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
@@ -109,7 +107,6 @@ public class DashboardController {
 
         Map<LocalDate, WorkCalendar.Day> workDays = workCalendar == null ? Map.of() : workCalendar.calendar(start, end);
         var locations = workCalendar == null ? Map.<LocalDate, WorkCalendar.CheckIn>of() : workCalendar.locations(start, end);
-        model.addAttribute("selectedCheckIn", locations.get(selectedDate));
         model.addAttribute("todayCheckIn", workCalendar == null ? null : workCalendar.locations(today, today).get(today));
         if (workCalendar != null) {
             var preferences = workCalendar.preferences();
@@ -121,8 +118,6 @@ public class DashboardController {
             model.addAttribute("missedWorkDays", workCalendar.pending(today));
             model.addAttribute("workReasons", workCalendar.inactivityChoices());
         }
-
-        model.addAttribute("selectedWorkDay", workDays.get(selectedDate));
 
         List<List<DayView>> calendarWeeks = new ArrayList<>();
         for (LocalDate monday = start; !monday.isAfter(end); monday = monday.plusWeeks(1)) {
@@ -137,9 +132,7 @@ public class DashboardController {
             calendarWeeks.add(days);
         }
         model.addAttribute("calendarWeeks", calendarWeeks);
-        model.addAttribute("calendarMonths", Month.values());
         model.addAttribute("calendarOpeningWeek", openingWeek);
-        model.addAttribute("weekMonthYear", selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)));
         model.addAttribute("prevMonthDate", monthStart.minusMonths(1));
         model.addAttribute("nextMonthDate", monthStart.plusMonths(1));
 

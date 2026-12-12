@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,6 +63,16 @@ public class ProgressController {
     @ExceptionHandler(TaskService.BoardMoveRejectedException.class)
     public ResponseEntity<Map<String, Object>> boardMoveRejected(TaskService.BoardMoveRejectedException exception) {
         return ResponseEntity.badRequest().body(Map.of("success", false, "error", exception.getMessage()));
+    }
+
+    @GetMapping("/{id}/progress/latest")
+    public ResponseEntity<Map<String, String>> latestUpdate(@PathVariable Long id) {
+        tasks.get(id);
+        var statusDate = activity.findFirstByTaskIdAndActionInOrderByOccurredAtDesc(id,
+                List.of(Action.STATUS_CHANGED, Action.COMPLETED)).map(TaskActivity::getOccurredAt);
+        var latest = Stream.concat(progress.latestRecordedAt(id).stream(), statusDate.stream())
+                .max(LocalDateTime::compareTo);
+        return ResponseEntity.ok(latest.map(date -> Map.of("recordedAt", date.toString())).orElseGet(Map::of));
     }
 
     @Transactional

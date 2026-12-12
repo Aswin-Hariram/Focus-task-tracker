@@ -1,0 +1,101 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dashboard(view)"
+          th:with="report=${view.report}, formatter=${T(com.productivity.analytics.service.LeaveWorkView)}">
+  <div class="analytics-grid analytics-category-grid">
+    <section class="surface analytics-panel" aria-labelledby="analytics-workday-mix">
+      <h2 id="analytics-workday-mix">Workday mix</h2>
+      <p>Distribution of classified days in the selected period</p>
+      <div class="analytics-status analytics-category-donut">
+        <div class="analytics-donut" th:style="${view.stops.isEmpty() ? '' : '--analytics-donut: conic-gradient(' + view.stops + ')'}">
+          <div><strong th:text="${formatter.days(view.classifiedDays)}">0</strong><small>Days</small></div>
+        </div>
+        <ul class="analytics-status-list" th:unless="${view.slices.isEmpty()}">
+          <li th:each="item : ${view.slices}" th:style="|--analytics-slice:${item.color}|">
+            <i aria-hidden="true"></i><span th:text="${item.classification.label}"></span>
+            <strong th:text="|${item.percent}%|"></strong><small th:text="${formatter.days(item.days)}"></small>
+          </li>
+        </ul>
+        <p th:if="${view.slices.isEmpty()}">No classified days in this period.</p>
+      </div>
+    </section>
+
+    <section class="surface analytics-panel" aria-labelledby="analytics-workday-trend"
+             data-analytics-trend data-category-trend data-trend-unit="days">
+      <header class="analytics-panel-header">
+        <div><h2 id="analytics-workday-trend">Workday trend</h2><p>Compare classifications by month</p></div>
+      </header>
+      <fieldset class="analytics-category-picker" hidden>
+        <legend class="visually-hidden">Classifications shown in the trend</legend>
+        <ul class="analytics-category-legend">
+          <li th:each="item : ${report.locations}" th:with="color=${formatter.color(item.classification)}">
+            <label th:style="|--analytics-slice:${color}|">
+              <input type="checkbox" class="form-check-input" th:checked="${item.days > 0}"
+                     th:data-category-name="${item.classification.label}" th:data-category-color="${color}">
+              <i aria-hidden="true"></i><span th:text="${item.classification.label}"></span>
+            </label>
+          </li>
+        </ul>
+      </fieldset>
+      <p class="analytics-empty" data-category-selection-empty hidden>Select a classification to show its line.</p>
+      <div class="analytics-trend" hidden>
+        <canvas aria-hidden="true"></canvas>
+        <output aria-hidden="true" class="analytics-chart-tip" hidden></output>
+      </div>
+      <details class="analytics-data">
+        <summary>Chart values</summary>
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th scope="col">Month</th>
+              <th scope="col" th:each="item : ${report.locations}" th:text="${item.classification.label}"></th>
+            </tr></thead>
+            <tbody><tr th:each="month : ${report.months}">
+              <th scope="row" th:text="${#temporals.format(month.month.atDay(1), 'MMM yyyy')}"></th>
+              <td th:each="item : ${month.locations}" th:data-category-value="${item.days}"
+                  th:text="|${formatter.days(item.days)} days|"></td>
+            </tr></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <div class="analytics-grid analytics-category-grid analytics-category-grid-bottom">
+    <section class="surface analytics-panel" aria-labelledby="analytics-workday-share">
+      <h2 id="analytics-workday-share">Workday share</h2>
+      <p>How classified days are split across locations and leave</p>
+      <p class="analytics-empty" th:if="${view.slices.isEmpty()}">No classified days to show.</p>
+      <div class="analytics-share" aria-hidden="true" th:unless="${view.slices.isEmpty()}">
+        <span th:each="item : ${view.slices}" th:style="|--analytics-slice:${item.color}; flex-basis:${item.share}%|">
+          <span th:if="${item.percent >= 7}" th:text="|${item.percent}%|"></span>
+        </span>
+      </div>
+      <ul class="analytics-category-cards" th:unless="${view.slices.isEmpty()}">
+        <li th:each="item : ${view.slices}" th:style="|--analytics-slice:${item.color}|">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${item.classification.icon}"/></svg>
+          <strong th:text="${item.classification.label}"></strong>
+          <span th:text="|${formatter.days(item.days)} days|"></span>
+        </li>
+      </ul>
+      <p class="mt-3" th:text="|Unclassified: ${formatter.days(report.unclassified)} days|"></p>
+    </section>
+
+    <section class="surface analytics-panel" aria-labelledby="analytics-workday-comparison">
+      <h2 id="analytics-workday-comparison">Workday comparison</h2>
+      <p>Classified days compared with the previous period</p>
+      <p class="analytics-empty" th:if="${view.comparisons.isEmpty()}">No classified days in either period.</p>
+      <div class="table-responsive" th:unless="${view.comparisons.isEmpty()}">
+        <table class="table table-sm analytics-session-table analytics-comparison mb-0">
+          <thead><tr><th scope="col">Classification</th><th scope="col">Current</th><th scope="col">Previous</th><th scope="col">Change</th></tr></thead>
+          <tbody><tr th:each="item : ${view.comparisons}">
+            <th scope="row"><span th:style="|--analytics-slice:${item.color}|">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${item.classification.icon}"/></svg>
+              <span th:text="${item.classification.label}"></span>
+            </span></th>
+            <td th:text="${formatter.days(item.current)}"></td>
+            <td th:text="${formatter.days(item.previous)}"></td>
+            <td class="analytics-change" th:text="${(item.change() > 0 ? '+' : '') + formatter.days(item.change())}"></td>
+          </tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</th:block>

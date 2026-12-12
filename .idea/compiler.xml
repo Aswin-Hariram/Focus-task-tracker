@@ -19,6 +19,7 @@
         <module name="productivity-history" />
         <module name="productivity-framework" />
         <module name="productivity-starred" />
+        <module name="productivity-leave-work" />
       </profile>
     </annotationProcessing>
   </component>
@@ -32,6 +33,7 @@
       <module name="productivity-core" options="-parameters" />
       <module name="productivity-framework" options="-parameters" />
       <module name="productivity-history" options="-parameters" />
+      <module name="productivity-leave-work" options="-parameters" />
       <module name="productivity-overdue" options="-parameters" />
       <module name="productivity-progress" options="-parameters" />
       <module name="productivity-settings-backup" options="-parameters" />

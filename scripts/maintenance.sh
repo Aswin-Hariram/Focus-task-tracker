@@ -2,7 +2,7 @@
 maintenance_pid=
 start_maintenance() {
     local project="$1" port="$2"
-    python3 "$project/bin/maintenance.py" "$port" "$project/productivity-app/src/main/resources/static" &
+    python3 "$project/scripts/maintenance.py" "$port" "$project/productivity-app/src/main/resources/static" &
     maintenance_pid=$!
     for ((attempt=0; attempt<50; attempt++)); do
         kill -0 "$maintenance_pid" 2>/dev/null || return 1
