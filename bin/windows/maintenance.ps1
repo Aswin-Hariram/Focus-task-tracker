@@ -11,9 +11,12 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
         $listener.Prefixes.Add("http://+:$Port/")
         $staticRoot = [IO.Path]::GetFullPath($StaticRoot)
         $staticRootPrefix = $staticRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-        $pageBody = [IO.File]::ReadAllBytes($MaintenancePage)
+        $pageTemplate = [IO.File]::ReadAllText($MaintenancePage)
         try {
             $listener.Start()
+            $returnAt = [DateTime]::UtcNow.AddMinutes(5).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
+            $pageBody = [Text.Encoding]::UTF8.GetBytes($pageTemplate.Replace(
+                'id="return-time" datetime=""', ('id="return-time" datetime="{0}"' -f $returnAt)))
             Write-Output 'Listening'
             while ($listener.IsListening) {
                 $pending = $listener.BeginGetContext($null, $null)
@@ -28,11 +31,11 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
                     $body = $pageBody
                     $contentType = 'text/html; charset=utf-8'
                     $relativePath = [Uri]::UnescapeDataString($context.Request.Url.AbsolutePath.TrimStart('/'))
-                    if ($relativePath) {
+                    if ($relativePath -and $relativePath -ne 'maintenance.html') {
                         $assetPath = [IO.Path]::GetFullPath((Join-Path $staticRoot $relativePath))
                         if ($assetPath.StartsWith($staticRootPrefix, [StringComparison]::OrdinalIgnoreCase) -and
                             [IO.File]::Exists($assetPath)) {
-                            if ($relativePath -ne 'maintenance.html') { $response.StatusCode = 200 }
+                            $response.StatusCode = 200
                             $body = [IO.File]::ReadAllBytes($assetPath)
                             $contentType = switch ([IO.Path]::GetExtension($assetPath).ToLowerInvariant()) {
                                 '.css' { 'text/css; charset=utf-8' }

@@ -1,11 +1,12 @@
 """Serve the Focus update notice while the application port is available."""
 import sys
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
 root = Path(sys.argv[2])
-page = (root / "maintenance.html").read_bytes()
+page_template = (root / "maintenance.html").read_text(encoding="utf-8")
 assets = {
     "/images/auth/" + name: (root / "images/auth" / name).read_bytes()
     for name in ("focus-logo.svg", "maintenance.svg", "maintenance-background.svg")
@@ -32,4 +33,9 @@ class Notice(BaseHTTPRequestHandler):
 
 
 with ThreadingHTTPServer(("", int(sys.argv[1])), Notice) as server:
+    return_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    page = page_template.replace(
+        'id="return-time" datetime=""',
+        f'id="return-time" datetime="{return_at.isoformat(timespec="seconds")}"',
+    ).encode("utf-8")
     server.serve_forever()

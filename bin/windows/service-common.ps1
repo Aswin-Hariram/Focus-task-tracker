@@ -323,8 +323,10 @@ function Copy-FocusDatabase([string]$Source, [string]$Destination) {
 
 function Copy-FocusDirectory([string]$Source, [string]$Destination, [string[]]$Exclusions) {
     [IO.Directory]::CreateDirectory($Destination) | Out-Null
-    & robocopy.exe $Source $Destination /E /COPY:DAT /DCOPY:DAT /XJ /R:3 /W:2 @Exclusions | Out-Host
-    if ($LASTEXITCODE -ge 8) { throw "Could not copy $Source (Robocopy exit code $LASTEXITCODE)." }
+    # Older Robocopy builds reject /DCOPY:DAT. File metadata is preserved by /COPY:DAT.
+    & robocopy.exe $Source $Destination /E /COPY:DAT /XJ /R:3 /W:2 @Exclusions | Out-Host
+    $copyExitCode = $LASTEXITCODE
+    if ($copyExitCode -ge 8) { throw "Could not copy $Source (Robocopy exit code $copyExitCode)." }
 }
 
 function Save-FocusSnapshot([string]$Destination, [switch]$IncludeStorage) {

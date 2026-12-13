@@ -416,7 +416,11 @@ try {
             if ($restoreRunningService -and $service) {
                 Set-FocusServiceState $service $true
                 if (Wait-FocusHealth -Port $port -TimeoutSeconds 120) {
-                    Write-Warning 'The previous Focus version is running again.'
+                    if ($published) {
+                        Write-Warning 'Update failed after replacing files. The previous Focus version was restored and is running.'
+                    } else {
+                        Write-Warning 'Update stopped before replacing files. The installed Focus version was restarted.'
+                    }
                 } else {
                     Write-Warning 'The previous Focus service started but did not pass its health check.'
                 }

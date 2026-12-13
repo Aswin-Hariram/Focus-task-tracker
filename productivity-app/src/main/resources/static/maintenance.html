@@ -72,7 +72,7 @@
         <circle cx="24" cy="24" r="21"/>
         <path d="M24 12v12l9 6" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <div>Estimated time<strong><time id="return-time">2 minutes from start</time></strong></div>
+      <div>Estimated return<strong><time id="return-time" datetime="">5 minutes after maintenance starts</time></strong></div>
     </div>
   </main>
   <script>
@@ -86,7 +86,6 @@
           try {
             previous = sessionStorage.getItem("focus.maintenance.returnPath");
             sessionStorage.removeItem("focus.maintenance.returnPath");
-            sessionStorage.removeItem("focus.maintenance.returnTime");
           } catch { /* Return to the workspace when storage is unavailable. */ }
           const destination = previous ? new URL(previous, location.origin) : location;
           const notice = /^\/maintenance(?:\.html)?$/.test(destination.pathname);
@@ -99,25 +98,13 @@
       setTimeout(checkReady, 5000);
     }
     setTimeout(checkReady, 5000);
-    const storageKey = "focus.maintenance.returnTime";
-    let deadline = Date.now() + 120_000;
-    try {
-      const saved = Number(sessionStorage.getItem(storageKey));
-      if (saved > 0 && Number.isFinite(new Date(saved).getTime())) {
-        deadline = saved;
-      } else {
-        sessionStorage.setItem(storageKey, String(deadline));
-      }
-    } catch {
-      // Use this visit's estimate when browser storage is unavailable.
-    }
     const estimate = document.getElementById("return-time");
-    const returnTime = new Date(deadline);
-    estimate.dateTime = returnTime.toISOString();
-    estimate.textContent = returnTime.toLocaleString("en-US", {
-      month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-      second: "2-digit", timeZone: "UTC", timeZoneName: "short"
-    });
+    const returnTime = new Date(estimate.dateTime);
+    if (Number.isFinite(returnTime.getTime())) {
+      estimate.textContent = new Intl.DateTimeFormat(undefined, {
+        month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"
+      }).format(returnTime);
+    }
   </script>
 </body>
 </html>
