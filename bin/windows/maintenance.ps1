@@ -59,12 +59,11 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
                     $response.Close()
                 }
             }
-            } finally {
-                $listener.Close()
-            }
         } catch {
             Write-Output "Error: $($_.Exception.Message)"
             throw
+        } finally {
+            $listener.Close()
         }
     }
 
