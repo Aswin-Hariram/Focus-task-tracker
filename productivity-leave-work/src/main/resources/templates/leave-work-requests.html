@@ -7,7 +7,7 @@
         <a href="#taken-leave-logs" th:text="|Taken Leave Logs (${history.size()})|">Taken Leave Logs</a>
       </nav>
       <button class="btn btn-primary lw-new-request" type="button" data-request-edit>
-        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> New Leave Request
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#plus'"/></svg> New Leave Request
       </button>
     </div>
   </header>
@@ -62,7 +62,7 @@
       <input type="hidden" name="id">
       <header class="lw-section-head">
         <div class="lw-title">
-          <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg></span>
+          <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#leave-plane'"/></svg></span>
           <div><h2 id="lw-request-title">New Leave Request</h2><p data-request-description>Request leave or work from home for a specific period.</p></div>
         </div>
         <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
@@ -72,13 +72,13 @@
           <fieldset class="lw-options">
             <legend>Request type</legend>
             <label class="lw-option"><input name="kind" type="radio" value="LEAVE" required checked>
-              <span class="lw-icon LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg></span>
+              <span class="lw-icon LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#leave-plane'"/></svg></span>
               <strong>Leave</strong><small>Away from work</small></label>
             <label class="lw-option"><input name="kind" type="radio" value="WFH" required>
-              <span class="lw-icon WFH_TAKEN"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-laptop}"/></svg></span>
+              <span class="lw-icon WFH_TAKEN"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-laptop'"/></svg></span>
               <strong>Work from Home</strong><small>Work remotely</small></label>
             <label class="lw-option"><input name="kind" type="radio" value="OTHER" required>
-              <span class="lw-icon OTHERS"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-pin}"/></svg></span>
+              <span class="lw-icon OTHERS"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-pin'"/></svg></span>
               <strong>Other</strong><small>On duty or training</small></label>
           </fieldset>
           <div class="lw-form-grid">
@@ -126,7 +126,7 @@
 </th:block>
 
 <div th:fragment="metric(color, icon, label, count)" class="lw-metric" th:classappend="${color}">
-  <span class="lw-icon" th:classappend="${color}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${icon}"/></svg></span>
+  <span class="lw-icon" th:classappend="${color}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${icon}"/></svg></span>
   <div><strong th:text="${label}"></strong><b th:text="${count}"></b></div>
 </div>
 
@@ -169,17 +169,17 @@
           <td class="lw-date" th:text="${duration}"></td>
           <td th:insert="~{:: requestedType}"></td>
           <td data-field="outcome">
-            <span th:if="${state == 'LEAVE'}" class="lw-tag WFH_OFFERED"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg> Leave</span>
-            <span th:if="${state == 'WFH'}" class="lw-tag OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-laptop}"/></svg> Work from Home</span>
+            <span th:if="${state == 'LEAVE'}" class="lw-tag WFH_OFFERED"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#leave-plane'"/></svg> Leave</span>
+            <span th:if="${state == 'WFH'}" class="lw-tag OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-laptop'"/></svg> Work from Home</span>
             <span th:if="${state == 'OTHER'}" class="lw-tag OTHERS">Other</span>
             <span th:if="${state == 'REJECTED'}">—</span>
           </td>
         </th:block>
         <td class="lw-request-note" th:text="${draft.note}"></td>
         <td data-field="state">
-          <span th:if="${isPending}" class="lw-tag LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#hourglass}"/></svg> Pending</span>
-          <span th:if="${state == 'REJECTED'}" class="lw-tag HOLIDAY"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg> Rejected</span>
-          <span th:if="${!isPending and state != 'REJECTED'}" class="lw-tag WFH_OFFERED"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg> Approved</span>
+          <span th:if="${isPending}" class="lw-tag LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#hourglass'"/></svg> Pending</span>
+          <span th:if="${state == 'REJECTED'}" class="lw-tag HOLIDAY"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#close'"/></svg> Rejected</span>
+          <span th:if="${!isPending and state != 'REJECTED'}" class="lw-tag WFH_OFFERED"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#check-circle'"/></svg> Approved</span>
         </td>
         <td th:insert="~{:: requestActions}"></td>
       </tr>
@@ -193,7 +193,7 @@
 <div th:fragment="requestActions" class="lw-row-actions" th:with="menuId=|lw-actions-${request.id}|">
   <th:block th:unless="${isPending}">
     <button type="button" class="lw-row-icon" aria-label="View details" title="View details" data-request-details>
-      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg>
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#eye'"/></svg>
     </button>
     <button th:replace="~{:: editButton(false)}"></button>
   </th:block>
@@ -222,5 +222,5 @@
 <button th:fragment="editButton(isMenu)" th:if="${state != 'REJECTED'}" type="button" data-request-edit
         th:class="${isMenu ? 'btn btn-sm' : 'lw-row-icon'}" aria-label="Edit request" title="Edit request">
   <span th:if="${isMenu}">Edit request</span>
-  <svg th:unless="${isMenu}" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+  <svg th:unless="${isMenu}" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#edit'"/></svg>
 </button>

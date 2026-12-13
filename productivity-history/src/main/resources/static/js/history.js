@@ -25,6 +25,33 @@
   const feed = document.querySelector('.history-feed');
   const panel = document.querySelector('#history-task');
   const scrollKey = 'focus.history.activityScroll';
+  const saveScrollPosition = (url, restoreOnMobile = false) => {
+    try {
+      sessionStorage.setItem(scrollKey, JSON.stringify({ url, top: window.scrollY, restoreOnMobile }));
+    } catch {
+      // Full-page navigation still works without session storage.
+    }
+  };
+  const earlierSection = feed?.querySelector('.history-earlier');
+  const showMore = feed?.querySelector('[data-history-show-more]');
+  const syncEarlierState = () => {
+    if (!earlierSection) return;
+    const url = new URL(showMore.href);
+    url.searchParams.set('earlierOpen', String(earlierSection.open));
+    showMore.href = url.href;
+  };
+  if (earlierSection && showMore) {
+    earlierSection.addEventListener('toggle', syncEarlierState);
+    syncEarlierState();
+  }
+
+  showMore?.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    syncEarlierState();
+    saveScrollPosition(showMore.href, true);
+  });
+
   if (feed && panel) {
     const activityCard = ':is(.history-row, .history-timeline-card)';
     const currentCard = () => feed.querySelector(`${activityCard}[aria-current="true"]`);
@@ -83,11 +110,7 @@
           window.location.reload();
           return;
         }
-        try {
-          sessionStorage.setItem(scrollKey, JSON.stringify({ url, top: window.scrollY }));
-        } catch {
-          // Full-page navigation still works without session storage.
-        }
+        saveScrollPosition(url);
         window.location.assign(url);
       }
     };
@@ -105,9 +128,11 @@
   try {
     const saved = sessionStorage.getItem(scrollKey);
     sessionStorage.removeItem(scrollKey);
-    if (saved && !stackedLayout.matches) {
-      const { url, top } = JSON.parse(saved);
-      if (url === window.location.href) window.scrollTo({ top, behavior: 'instant' });
+    if (saved) {
+      const { url, top, restoreOnMobile } = JSON.parse(saved);
+      if (url === window.location.href && (restoreOnMobile || !stackedLayout.matches)) {
+        window.scrollTo({ top, behavior: 'instant' });
+      }
     }
   } catch {
     // Ignore unavailable storage or an invalid saved position.

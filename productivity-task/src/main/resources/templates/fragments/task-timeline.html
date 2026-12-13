@@ -62,12 +62,13 @@
           <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${entry.icon}}"/></svg></span>
           <div class="task-detail-entry">
             <div class="task-detail-entry-header">
-              <button class="timeline-card-title" type="button" data-timeline-open aria-haspopup="dialog"
+              <strong class="timeline-card-title" th:if="${entry.editPath != null}" th:text="${entry.title}">Activity</strong>
+              <button class="timeline-card-title" type="button" th:if="${entry.editPath == null}" data-timeline-open aria-haspopup="dialog"
                       th:text="${entry.title}">Activity</button>
               <span class="timeline-entry-badge" th:if="${entry.status != null}" th:text="${entry.status.label}">Status</span>
               <span class="timeline-entry-badge timeline-entry-badge-progress" th:if="${entry.status == null and entry.tone == 'PROGRESS'}">Update</span>
             </div>
-            <div data-markdown-view th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy" th:text="${entry.description}">Details</div>
+            <div data-markdown-view th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy timeline-note-box" th:text="${entry.description}">Details</div>
           </div>
           <div class="dropdown task-detail-entry-actions" th:if="${entry.editPath != null}" th:with="update=${entry.update}">
             <button class="timeline-more" type="button" data-bs-toggle="dropdown" aria-expanded="false"
@@ -89,7 +90,7 @@
                   <input th:if="${timelineReturnUrl != null}" type="hidden" name="redirectUrl" th:value="${timelineReturnUrl}">
                   <button class="dropdown-item text-danger" data-choose-resource-action type="button">
                     <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
-                    <span th:text="${entry.tone == 'PROGRESS'} ? 'Delete update' : 'Remove note'">Delete update</span>
+                    <span>delete</span>
                   </button>
                 </form>
               </li>
@@ -109,10 +110,11 @@
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
               <span th:text="${#temporals.format(entry.time, 'd MMM yyyy, HH:mm')}">Date</span>
             </time>
-            <span class="timeline-edit-hint" th:if="${entry.editPath != null}" aria-hidden="true">
-              <svg class="btn-icon"><use th:href="@{/images/icons.svg#edit}"/></svg>
+            <button class="timeline-edit-hint" type="button" th:if="${entry.editPath != null}" data-timeline-open
+                    aria-haspopup="dialog" th:aria-label="|Edit ${entry.title}|">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
               <span>Edit</span>
-            </span>
+            </button>
           </div>
         </li>
       </th:block>
@@ -191,7 +193,7 @@
   <button type="submit" th:class="${inMenu ? 'dropdown-item text-danger' : 'icon-button timeline-work-edit text-danger'}"
           th:aria-label="${inMenu ? null : label}" th:title="${inMenu ? null : label}">
     <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
-    <span th:if="${inMenu}" th:text="${label}">Delete timeline entry</span>
+    <span th:if="${inMenu}">delete</span>
   </button>
 </form>
 

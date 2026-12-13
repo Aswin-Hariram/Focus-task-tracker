@@ -143,7 +143,7 @@
             <section th:replace="~{history-group :: activityGroup(${group})}"></section>
           </th:block>
           <details class="history-earlier surface" th:if="${historySort != 'oldest' and earlierCount > 0}"
-                   th:open="${selected != null and selected.occurredAt.toLocalDate().isBefore(yesterday)}">
+                   th:open="${param.earlierOpen != null ? param.earlierOpen[0] == 'true' : (selected != null and selected.occurredAt.toLocalDate().isBefore(yesterday))}">
             <summary>Earlier <span th:text="${earlierCount + (earlierCount == 1 ? ' activity' : ' activities')}">1 activity</span></summary>
             <th:block th:each="group : ${groups}" th:if="${group.key.isBefore(yesterday)}">
               <section th:replace="~{history-group :: activityGroup(${group})}"></section>
@@ -152,7 +152,7 @@
         </div>
         <div class="history-feed-more surface" th:if="${hasMoreActivities}">
           <span th:text="|Showing ${visibleCount} of ${totalVisibleCount} activities|">Showing 50 of 120 activities</span>
-          <a class="btn btn-outline-secondary btn-sm"
+          <a class="btn btn-outline-secondary btn-sm" data-history-show-more
              th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${selected?.id},tab=${tab},view=${view},limit=${nextLimit})}">
             Show more
           </a>
@@ -231,9 +231,9 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.25')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.26')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
-<script th:src="@{/js/history.js(v='1.1.11')}"></script>
+<script th:src="@{/js/history.js(v='1.1.13')}"></script>
 
 
 </body>

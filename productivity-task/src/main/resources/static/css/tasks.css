@@ -85,7 +85,7 @@
 .tasks-name-content { display: flex; align-items: flex-start; gap: var(--task-name-gap); }
 .tasks-name-content form { flex: 0 0 var(--task-star-width); }
 .tasks-name .min-w-0 { min-width: 0; }
-.tasks-name a { font-size: var(--text-base); overflow-wrap: anywhere; }
+.tasks-name a { display: block; font-size: var(--text-sm); line-height: 1.35; overflow-wrap: anywhere; }
 .task-star-btn {
   inline-size: var(--task-star-width);
   border: 0;
@@ -122,7 +122,9 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  margin-top: .15rem;
   color: var(--color-muted);
+  font-size: var(--text-xs);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }

@@ -11,7 +11,7 @@
       <th scope="col" role="columnheader">Priority</th>
       <th scope="col" role="columnheader">Progress</th>
       <th scope="col" role="columnheader">Time spent</th>
-      <th scope="col" role="columnheader">Due date</th>
+      <th scope="col" role="columnheader" th:text="${selectedDate == null ? 'Planned date' : 'Due date'}">Due date</th>
       <th th:if="${selectedDate == null}" scope="col" role="columnheader">Completed date</th>
       <th scope="col" role="columnheader"><span class="visually-hidden">Actions</span></th>
     </tr>
@@ -59,8 +59,12 @@
           <span th:if="${task.timerStatus.name() == 'RUNNING'}" class="timer-live-dot" title="Timer is actively running"></span>
         </span>
       </td>
-      <td role="cell" data-label="Due date">
-        <span class="tasks-date" th:classappend="${task.overdue} ? 'danger-text'">
+      <td role="cell" th:attr="data-label=${selectedDate == null ? 'Planned date' : 'Due date'}">
+        <span th:if="${selectedDate == null}" class="tasks-date">
+          <svg aria-hidden="true"><use th:attr="href=@{'/images/icons.svg#' + ${task.plannedDate == null ? 'clock' : 'calendar'}}"/></svg>
+          <span th:text="${task.plannedDate == null ? '—' : #temporals.format(task.plannedDate, 'd MMM yyyy')}">—</span>
+        </span>
+        <span th:unless="${selectedDate == null}" class="tasks-date" th:classappend="${task.overdue} ? 'danger-text'">
           <svg aria-hidden="true"><use th:attr="href=@{'/images/icons.svg#' + ${task.deadline == null ? 'clock' : 'calendar'}}"/></svg>
           <span th:text="${task.deadline == null ? 'No due date' : #temporals.format(task.deadline, 'd MMM yyyy')}">No due date</span>
         </span>

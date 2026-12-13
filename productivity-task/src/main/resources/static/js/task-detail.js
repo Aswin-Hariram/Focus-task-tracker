@@ -151,14 +151,13 @@
     const body = document.getElementById('timelineEntryBody');
     let opener;
     document.addEventListener('click', (event) => {
-      const card = event.target.closest('[data-timeline-card]');
+      const trigger = event.target.closest('[data-timeline-open]');
+      const card = trigger?.closest('[data-timeline-card]');
       const timeline = card?.closest('[data-timeline-root]');
-      if (!timeline || (event.target.closest('a, button, summary, form, .dropdown-menu') &&
-          !event.target.closest('[data-timeline-open]'))) return;
+      if (!timeline) return;
 
-      opener = card.querySelector('[data-timeline-open]');
+      opener = trigger;
       if (card.dataset.progressEditUrl) {
-        const trigger = opener;
         window.promptProgressUpdate?.({
           taskId: timeline.dataset.taskId,
           taskName: timeline.dataset.taskName,

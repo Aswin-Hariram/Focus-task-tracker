@@ -15,7 +15,7 @@
             <span><strong>Work location options</strong><small>Choose the locations available at check-in.</small></span>
             <span class="lw-setting-actions">
               <span class="lw-setting-chips"><span th:each="location : ${enabledLocations}" class="lw-tag" th:classappend="${location}" th:text="${location.label}"></span></span>
-              <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit</span>
+              <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#edit'"/></svg> Edit</span>
             </span>
           </summary>
           <fieldset class="lw-setting-editor">
@@ -44,7 +44,7 @@
             <span><strong>Reason options</strong><small>Choose which absence reasons are available.</small></span>
             <span class="lw-setting-actions">
               <span class="lw-setting-chips"><span th:each="reason : ${enabledReasons}" class="lw-tag" th:classappend="${reason.name() == 'LEAVE' ? 'LEAVE' : reason.name() == 'SICK' ? 'WFH_TAKEN' : reason.name() == 'WEEKEND' ? 'OFFICE' : 'OTHERS'}" th:text="${reason.label}"></span></span>
-              <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit</span>
+              <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#edit'"/></svg> Edit</span>
             </span>
           </summary>
           <fieldset class="lw-setting-editor">
@@ -62,7 +62,7 @@
         <header th:replace="~{:: settingsTitle('leave-plane', 'Leave Management', 'Configure leave types, approval and entitlement.')}"></header>
         <details class="lw-setting-disclosure">
           <summary class="lw-setting-row"><span><strong>Leave types</strong><small>Manage the annual entitlement for each leave category.</small></span>
-            <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg> Manage leave types</span>
+            <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#layers'"/></svg> Manage leave types</span>
           </summary>
           <fieldset class="lw-setting-editor">
             <legend>Annual entitlement in days</legend>
@@ -98,7 +98,7 @@
         </fieldset>
         <details class="lw-setting-disclosure">
           <summary class="lw-setting-row"><span><strong>Holiday calendar</strong><small>View and manage public holidays.</small></span>
-            <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg> Manage holidays</span>
+            <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg> Manage holidays</span>
           </summary>
           <div class="lw-setting-editor">
             <label for="lw-holidays">Public holidays</label>
@@ -131,14 +131,14 @@
         <header th:replace="~{:: settingsTitle('eye', 'Preview', 'See how work classifications appear in Focus.')}"></header>
         <div class="lw-preview-tiles">
           <label class="lw-preview-tile OFFICE" data-location-preview>
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-office}"/></svg>
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-office'"/></svg>
             <select aria-label="Preview work location" data-preview-location>
               <option th:each="location : ${availableLocations}" th:value="${location}" th:text="${location.label}"
-                      th:attr="data-icon=@{/images/icons.svg} + '#' + ${location.icon}"></option>
+                      th:attr="data-icon=@{/images/icons.svg(v='8')} + '#' + ${location.icon}"></option>
             </select>
           </label>
-          <span class="lw-preview-tile WFH_TAKEN"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-laptop}"/></svg> WFH – Taken</span>
-          <span class="lw-preview-tile LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg> Leave</span>
+          <span class="lw-preview-tile WFH_TAKEN"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-laptop'"/></svg> WFH – Taken</span>
+          <span class="lw-preview-tile LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#leave-plane'"/></svg> Leave</span>
         </div>
       </section>
     </div>
@@ -147,6 +147,6 @@
 </th:block>
 
 <header th:fragment="settingsTitle(icon, title, description)" class="lw-settings-title">
-  <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v=3)} + '#' + ${icon}"/></svg></span>
+  <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${icon}"/></svg></span>
   <div><h3 th:text="${title}"></h3><p th:text="${description}"></p></div>
 </header>

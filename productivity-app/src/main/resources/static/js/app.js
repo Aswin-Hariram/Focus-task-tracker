@@ -281,7 +281,7 @@
       sidebarButtons.forEach((btn) => {
         btn.setAttribute('aria-expanded', String(open));
         btn.setAttribute('aria-label', open ? 'Close sidebar' : 'Open sidebar');
-        btn.title = open ? 'Close sidebar' : 'Open sidebar';
+        btn.title = open ? 'Close sidebar (Shift+Esc)' : 'Open sidebar (Shift+Esc)';
       });
     };
 
@@ -290,31 +290,40 @@
       syncSidebar();
     };
 
-    sidebarButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (mobileSidebar.matches) {
-          document.body.classList.toggle('sidebar-open');
-        } else {
-          const collapsed = root.classList.toggle('sidebar-collapsed');
-          const sidebarMeta = document.querySelector('meta[name="workspace-sidebar"]');
-          if (sidebarMeta) sidebarMeta.content = String(collapsed);
-          try {
-            localStorage.setItem(sidebarPreference, String(collapsed));
-          } catch {
-            // The toggle still works for this page when storage is unavailable.
-          }
-          saveWorkspacePreference({ sidebarCollapsed: collapsed });
+    const toggleSidebar = () => {
+      if (mobileSidebar.matches) {
+        document.body.classList.toggle('sidebar-open');
+      } else {
+        const collapsed = root.classList.toggle('sidebar-collapsed');
+        const sidebarMeta = document.querySelector('meta[name="workspace-sidebar"]');
+        if (sidebarMeta) sidebarMeta.content = String(collapsed);
+        try {
+          localStorage.setItem(sidebarPreference, String(collapsed));
+        } catch {
+          // The toggle still works for this page when storage is unavailable.
         }
-        syncSidebar();
-        if (mobileSidebar.matches && isOpen()) sidebar.querySelector('[data-sidebar-close]')?.focus();
-      });
+        saveWorkspacePreference({ sidebarCollapsed: collapsed });
+      }
+      syncSidebar();
+      if (mobileSidebar.matches && isOpen()) sidebar.querySelector('[data-sidebar-close]')?.focus();
+    };
+
+    sidebarButtons.forEach((btn) => {
+      btn.addEventListener('click', toggleSidebar);
     });
     document.querySelectorAll('[data-sidebar-close]').forEach((button) => {
       button.addEventListener('click', closeMobileSidebar);
     });
     mobileSidebar.addEventListener('change', closeMobileSidebar);
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && mobileSidebar.matches && isOpen()) closeMobileSidebar();
+      if (event.key !== 'Escape' || event.repeat) return;
+      if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (document.querySelector('.modal.show, dialog[open]')) return;
+        event.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (!event.shiftKey && mobileSidebar.matches && isOpen()) closeMobileSidebar();
     });
     window.addEventListener('pageshow', (event) => {
       if (!event.persisted) return;
@@ -2676,7 +2685,7 @@
 
     form.reset();
     descInput.value = initialDescription || '';
-    descInput.required = Boolean(editUrl && (!milestone || progressId));
+    descInput.required = Boolean(editUrl && !milestone);
     document.getElementById('progressModalRequiredDetails').hidden = !descInput.required;
     document.getElementById('progressModalOptionalDetails').hidden = descInput.required;
     document.getElementById('progressModalReminder').value = initialReminder || '';
@@ -3007,9 +3016,11 @@
     form.action = editUrl || `/tasks/${taskId}/progress`;
 
     let isSubmitted = false;
+    let savingEdit = false;
 
     const handleSubmit = async (e) => {
       e.preventDefault();
+      if (savingEdit) return;
       const newDate = recordedAtInput?.value;
       if (reopenAfter && newDate && newDate !== initialRecordedAt && newDate > reopenAfter) {
         const message = `This date is after completion. Reopen as iteration ${nextIteration}? The previous timeline and its files and links stay intact. Note text and new files or links will be saved to the new iteration.`;
@@ -3025,6 +3036,26 @@
       const wasRecordedAtDisabled = recordedAtInput ? recordedAtInput.disabled : false;
       if (editUrl && recordedAtInput?.value === initialRecordedAt) recordedAtInput.disabled = true;
       const formData = new FormData(form);
+      if (editUrl && !onComplete) {
+        const submit = e.submitter || form.querySelector('button[type="submit"]');
+        savingEdit = true;
+        if (submit) submit.disabled = true;
+        try {
+          const response = await window.sendFocusUpload(form.action, formData);
+          const result = await response.json().catch(() => null);
+          if (!response.ok || !result?.success) {
+            throw new Error(result?.error || result?.message || 'Could not save the timeline entry.');
+          }
+          isSubmitted = true;
+          window.location.assign(redirectUrlInput?.value || `/tasks/${taskId}`);
+        } catch (error) {
+          window.showToast?.(error.message, 'error');
+          savingEdit = false;
+          if (submit) submit.disabled = false;
+          if (recordedAtInput) recordedAtInput.disabled = wasRecordedAtDisabled;
+        }
+        return;
+      }
       if (onComplete) {
         try {
           const result = await onComplete(formData);

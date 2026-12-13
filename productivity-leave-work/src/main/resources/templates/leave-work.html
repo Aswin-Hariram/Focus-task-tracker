@@ -6,11 +6,11 @@
 <header th:replace="~{fragments/layout :: topbar}"></header>
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
-  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=14)}">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=15)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
       <div class="lw-title">
-        <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
+        <span class="lw-icon OFFICE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg></span>
         <div><h1>Leave and Work Management</h1><p>Manage your leave, work location and daily work log</p></div>
       </div>
       <div class="lw-month-select" th:if="${tab == 'settings'}"
@@ -28,12 +28,12 @@
           <a class="btn btn-outline-secondary btn-sm" th:if="${rangeFrom != null or rangeError != null}"
              aria-label="Clear date range" title="Clear date range"
              th:href="@{/leave-work-management(tab=${tab},month=${month},status=${historyStatus},category=${historyCategory})}">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#close'"/></svg>
           </a>
           <a class="btn btn-outline-secondary btn-sm" th:if="${tab == 'overview'}"
              aria-label="Export PDF" title="Export PDF"
              th:href="@{/leave-work-management/export(from=${rangeFrom ?: month.atDay(1)},to=${rangeTo ?: month.atEndOfMonth()})}">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#download'"/></svg>
           </a>
         </div>
         <small class="lw-range-message" role="status" data-range-message hidden>To must be on or after From.</small>
@@ -41,11 +41,11 @@
     </header>
     <nav class="lw-tabs" aria-label="Leave and Work">
       <a th:href="@{/leave-work-management(month=${month},from=${rangeFrom},to=${rangeTo})}" th:attr="aria-current=${tab == 'overview' ? 'page' : null}">
-        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-home}"/></svg> Overview</a>
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-home'"/></svg> Overview</a>
       <a th:href="@{/leave-work-management(tab='requests',month=${month},from=${rangeFrom},to=${rangeTo})}" th:attr="aria-current=${tab == 'requests' ? 'page' : null}">
-        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg> Leave Requests</a>
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#leave-plane'"/></svg> Leave Requests</a>
       <a th:href="@{/leave-work-management(tab='settings',month=${month})}" th:attr="aria-current=${tab == 'settings' ? 'page' : null}">
-        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#settings}"/></svg> Settings</a>
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#settings'"/></svg> Settings</a>
     </nav>
 
     <p th:if="${rangeError != null}" class="text-danger mb-3" role="alert" th:text="${rangeError}"></p>
@@ -55,7 +55,7 @@
       <div th:if="${checkInReminder}" class="lw-callout">Your work location is due for today. Use Edit in Today’s Work Log to check in.</div>
       <div class="lw-metrics lw-overview-metrics">
         <div class="lw-metric" th:each="type : ${summaryTypes}" th:classappend="${type}">
-          <span class="lw-icon" th:classappend="${type}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${type.icon}"/></svg></span>
+          <span class="lw-icon" th:classappend="${type}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${type.icon}"/></svg></span>
           <div><strong th:text="${type == summaryTypes[0] ? 'Office Days' : type == summaryTypes[3] ? 'Leave Days' : type.label}"></strong>
             <small class="lw-nonworking-caption" th:if="${type == summaryTypes[4]}">(Weekend/Holiday)</small>
             <b th:text="${#numbers.formatDecimal(totals.get(type), 1, 'NONE', totals.get(type) % 1 == 0 ? 0 : 1, 'POINT')}">0</b>
@@ -140,7 +140,7 @@
                   <tr th:each="day, row : ${logs}" th:attr="hidden=${row.index >= 5 ? 'hidden' : null},data-extra-log=${row.index >= 5 ? 'true' : null}">
                     <td><button th:replace="~{:: dayButton(${day}, 'date')}"></button></td>
                     <td><span class="lw-log-classification" th:classappend="${day.classification ?: ''}">
-                      <svg th:if="${day.classification != null}" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${day.classification.icon}"/></svg>
+                      <svg th:if="${day.classification != null}" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${day.classification.icon}"/></svg>
                       <span th:text="${day.classification?.label ?: 'Unclassified'}"></span></span>
                         <small th:if="${day.halfDay}">½ day</small></td>
                     <td th:text="${!day.note.isEmpty() ? day.note : (day.reason?.label ?: '—')}"></td>
@@ -179,7 +179,7 @@
               <legend>Classification</legend>
               <label th:each="type : ${dayOptions}" class="lw-option">
                 <input type="radio" name="classification" th:value="${type}" required>
-                <span class="lw-icon" th:classappend="${type}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${type.icon}"/></svg></span>
+                <span class="lw-icon" th:classappend="${type}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${type.icon}"/></svg></span>
                 <strong th:text="${type.label}"></strong>
               </label>
             </fieldset>
@@ -225,7 +225,7 @@
   <input type="hidden" name="to" th:if="${rangeTo != null}" th:value="${rangeTo}">
 </th:block>
 <span th:fragment="panelIcon(icon, tone)" class="lw-icon lw-panel-icon" th:classappend="${tone}">
-  <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${icon}"/></svg>
+  <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${icon}"/></svg>
 </span>
 <button th:fragment="dayButton(day, style)" type="button"
         th:class="${style == 'edit' ? 'btn btn-outline-secondary btn-sm lw-inline-button' : 'lw-date-button'}"
@@ -234,7 +234,7 @@
             aria-label=${#temporals.format(day.date, 'd MMMM yyyy') + ' · ' + (day.classification?.label ?: 'Unclassified')}">
   <th:block th:switch="${style}">
     <span th:case="'edit'" class="lw-edit-label">
-      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#edit'"/></svg> Edit
     </span>
     <span th:case="*" th:text="${#temporals.format(day.date, 'd MMM yyyy (EEE)')}"></span>
   </th:block>

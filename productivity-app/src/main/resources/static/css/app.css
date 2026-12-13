@@ -2358,7 +2358,9 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
   color: var(--color-text);
 }
 
-.supporting-files-title span,
+.supporting-files-title strong { font-weight: inherit; }
+
+.supporting-files-title > span,
 .supporting-files-hint,
 .supporting-file-size {
   color: var(--color-muted);
@@ -2938,7 +2940,12 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 .progress-dialog-heading p { margin: .2rem 0 0; font-size: var(--text-sm); color: var(--color-muted); }
 
 .progress-dialog .modal-body { padding-block: .8rem 1.25rem; }
-.progress-dialog .form-label { font-size: var(--text-sm); }
+.progress-dialog .form-label,
+.progress-dialog .supporting-files-title {
+  color: var(--color-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 .progress-dialog textarea { min-height: 5.75rem; }
 .progress-dialog-count { margin-top: .25rem; color: var(--color-muted); font-size: var(--text-caption); text-align: end; }
 .progress-dialog .modal-footer { padding-block: .85rem; border-color: var(--color-border); }
@@ -2959,6 +2966,14 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 
 .progress-dialog-milestone .progress-dialog-hero-icon > svg:first-child { display: none; }
 .progress-dialog-milestone .progress-dialog-hero-icon .progress-dialog-milestone-flag { display: block; }
+
+:root:not([data-theme="dark"]) .progress-dialog-milestone {
+  --color-text: #000;
+  --color-secondary: #000;
+  --color-muted: #000;
+  --bs-body-color: #000;
+  --bs-secondary-color: #000;
+}
 
 .progress-dialog-milestone .progress-dialog-header {
   position: relative;
@@ -3103,7 +3118,7 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 }
 
 .progress-dialog-date .btn { white-space: nowrap; }
-.progress-dialog-date .form-text { margin-top: .1rem; }
+.progress-dialog-date .form-text { margin-top: .1rem; font-size: var(--text-caption); }
 
 .progress-dialog .supporting-files {
   display: grid;

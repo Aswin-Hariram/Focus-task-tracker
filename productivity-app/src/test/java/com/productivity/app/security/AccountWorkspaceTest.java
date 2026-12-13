@@ -565,8 +565,18 @@ class AccountWorkspaceTest {
     @Test
     void leaveWorkSettingsAndDayEditsUseTheExistingCheckIn() throws Exception {
         var user = submit("/register", "leave-work-settings@example.org");
-        var page = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("tab", "settings"))
-                .andExpect(status().isOk()).andReturn().getRequest();
+        var result = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("tab", "settings"))
+                .andExpect(status().isOk()).andReturn();
+        var settings = org.jsoup.Jsoup.parse(result.getResponse().getContentAsString());
+        assertThat(settings.select(".lw-settings use").eachAttr("href"))
+                .isNotEmpty().allMatch(href -> href.startsWith("/images/icons.svg?v=8#"));
+        assertThat(settings.select("[data-preview-location] option").eachAttr("data-icon"))
+                .isNotEmpty().allMatch(href -> href.startsWith("/images/icons.svg?v=8#"));
+        mvc.perform(get("/images/icons.svg?v=8").cookie(user.jwtCookie()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith("image/svg+xml"))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("id=\"leave-plane\"")));
+        var page = result.getRequest();
         var session = (MockHttpSession) page.getSession();
         String csrf = (String) page.getAttribute("_csrf");
         LocalDate today = LocalDate.now();

@@ -18,12 +18,12 @@
         <header class="report-banner">
           <div class="report-brand"><img th:src="@{/images/focus-logo.svg}" alt="" width="36" height="36"><strong>Focus</strong></div>
           <div class="report-banner-title">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg>
             <span>Leave and Work Management</span>
           </div>
         </header>
         <header class="report-heading">
-          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg>
           <h1 th:text="${#temporals.format(month.firstDay, 'MMMM yyyy')}">December 2026</h1>
         </header>
         <div class="report-calendar" role="group" aria-label="Monthly calendar">
@@ -39,7 +39,7 @@
           </div>
         </div>
         <section class="report-table-card">
-        <h2><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg>Leave</h2>
+        <h2><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#leave-plane'"/></svg>Leave</h2>
         <p class="report-empty" th:if="${month.leaves.isEmpty()}">No leave recorded.</p>
         <table th:unless="${month.leaves.isEmpty()}">
           <thead><tr><th scope="col">Date</th><th scope="col">Leave type</th><th scope="col">Duration</th><th scope="col">Reason / note</th></tr></thead>
@@ -54,7 +54,7 @@
         </table>
         </section>
         <section class="report-table-card">
-        <h2><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-home}"/></svg>WFH Taken</h2>
+        <h2><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-home'"/></svg>WFH Taken</h2>
         <p class="report-empty" th:if="${month.wfhTaken.isEmpty()}">No WFH taken recorded.</p>
         <table th:unless="${month.wfhTaken.isEmpty()}">
           <thead><tr><th scope="col">Date</th><th scope="col">Duration</th><th scope="col">Reason / note</th></tr></thead>

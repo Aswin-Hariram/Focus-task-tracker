@@ -43,7 +43,7 @@ public class ProgressService {
 
     @Transactional
     public ProgressUpdate add(Long taskId, ProgressUpdate update) {
-        applyDetails(update, update.getDescription(), update.getReminder());
+        applyDetails(update, update.getDescription(), update.getReminder(), false);
         Task task = tasks.get(taskId);
         update.setTask(task);
         if (update.getRecordedAt() == null) {
@@ -60,8 +60,14 @@ public class ProgressService {
 
     @Transactional
     public void edit(Long taskId, Long updateId, String description, String reminder, LocalDateTime recordedAt) {
+        edit(taskId, updateId, description, reminder, recordedAt, false);
+    }
+
+    @Transactional
+    public void edit(Long taskId, Long updateId, String description, String reminder,
+                     LocalDateTime recordedAt, boolean milestone) {
         ProgressUpdate update = requireBelongsToTask(updateId, taskId);
-        applyDetails(update, description, reminder);
+        applyDetails(update, description, reminder, milestone);
         if (recordedAt != null) {
             update.setRecordedAt(recordedAt);
             update.setIteration(resolveIteration(taskId, update.getTask(), recordedAt));
@@ -72,7 +78,7 @@ public class ProgressService {
     @Transactional
     public ProgressUpdate addForActivity(Long taskId, LocalDateTime occurredAt, String description, String reminder) {
         ProgressUpdate update = new ProgressUpdate();
-        applyDetails(update, description, reminder);
+        applyDetails(update, description, reminder, true);
         update.setRecordedAt(occurredAt != null ? occurredAt : LocalDateTime.now());
         Task task = tasks.get(taskId);
         update.setTask(task);
@@ -92,14 +98,15 @@ public class ProgressService {
                 .orElse(1);
     }
 
-    private void applyDetails(ProgressUpdate update, String description, String reminder) {
-        if (description == null || description.isBlank()) {
+    private void applyDetails(ProgressUpdate update, String description, String reminder, boolean milestone) {
+        String notes = description == null ? "" : description.strip();
+        if (!milestone && notes.isEmpty()) {
             throw new IllegalArgumentException("Describe the progress made");
         }
-        if (description.length() > 3000 || (reminder != null && reminder.length() > 1500)) {
+        if (notes.length() > 3000 || (reminder != null && reminder.length() > 1500)) {
             throw new IllegalArgumentException("Use up to 3,000 characters for progress and 1,500 for the reminder");
         }
-        update.setDescription(description.strip());
+        update.setDescription(notes);
         update.setReminder(reminder == null || reminder.isBlank() ? null : reminder.strip());
     }
 

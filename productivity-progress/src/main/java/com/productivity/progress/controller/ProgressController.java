@@ -450,7 +450,7 @@ public class ProgressController {
                     activity.save(event);
                 }
             } else {
-                progress.edit(taskId, progressId, description, reminder, progressTime);
+                progress.edit(taskId, progressId, description, reminder, progressTime, event != null);
             }
             List<Attachment> savedFiles = attachments.filesForProgress(progressId);
             if (multipart != null) {

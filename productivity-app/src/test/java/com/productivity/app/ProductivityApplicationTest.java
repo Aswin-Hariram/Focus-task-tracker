@@ -687,6 +687,27 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
+    void historyPaginationPreservesEarlierDisclosureState() throws Exception {
+        Task task = createTask("Older activity", TaskStatus.COMPLETED);
+        activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(), category.getName(),
+                category.getColor(), TaskActivity.Action.COMPLETED, task.getStatus(), TaskStatus.IN_PROGRESS,
+                java.time.LocalDateTime.now().minusDays(10), null));
+
+        for (int limit : new int[] {100, 150}) {
+            String page = mvc.perform(get("/history").param("limit", Integer.toString(limit))
+                            .param("earlierOpen", "true"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(page).containsPattern("<details class=\"history-earlier surface\"[^>]* open(?:=|[ >])");
+        }
+
+        String page = mvc.perform(get("/history").param("limit", "100").param("earlierOpen", "false"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("<details class=\"history-earlier surface\">");
+    }
+
+    @Test
     void historyCountsLoggedWorkByDay() throws Exception {
         LocalDate day = LocalDate.now().minusDays(2);
         Task task = createTask("Logged work", TaskStatus.IN_PROGRESS);
@@ -2222,6 +2243,45 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(get(url, task.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recordedAt").value(progressDate.toString()));
+    }
+
+    @Test
+    void milestoneEditAcceptsAttachmentsAndLinksWithoutANote() throws Exception {
+        Task task = createTask("Timeline files and links", TaskStatus.IN_PROGRESS);
+        long id = task.getId();
+        long eventId = activity.save(new TaskActivity(id, task.getName(), category.getId(), category.getName(),
+                category.getColor(), TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
+                TaskStatus.YET_TO_START, LocalDateTime.now().minusMinutes(1), null)).getId();
+        byte[] contents = "Attachment contents\n".repeat(4000).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        mvc.perform(multipart("/tasks/{id}/progress/activity/{eventId}/edit", id, eventId)
+                        .file(new MockMultipartFile("files", "review.txt", "text/plain", contents))
+                        .content(contents)
+                        .param("description", "")
+                        .param("linkUrls", "https://example.com/review")
+                        .param("linkLabels", "Review notes")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        long progressId = activity.findById(eventId).orElseThrow().getProgressUpdateId();
+        assertThat(updates.findById(progressId).orElseThrow().getDescription()).isEmpty();
+        assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(progressId))
+                .extracting("originalName").containsExactly("review.txt");
+        assertThat(links.findByTaskIdOrderByCreatedAtDesc(id)).extracting("label").containsExactly("Review notes");
+
+        mvc.perform(multipart("/tasks/{id}/progress/activity/{eventId}/edit", id, eventId)
+                        .param("description", "Reviewed the timeline.")
+                        .param("linkUrls", "https://example.com/follow-up")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk());
+        String page = mvc.perform(get("/tasks/{id}", id)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var card = org.jsoup.Jsoup.parse(page).selectFirst("[data-progress-id='" + progressId + "']");
+        assertThat(card.selectFirst(".timeline-note-box").text()).isEqualTo("Reviewed the timeline.");
+        assertThat(card.selectFirst(".timeline-note-box").hasAttr("contenteditable")).isFalse();
+        assertThat(card.selectFirst("button.timeline-edit-hint").text()).isEqualTo("Edit");
+        assertThat(card.text()).contains("review.txt", "Review notes");
+        assertThat(card.select("a[href='https://example.com/follow-up']")).hasSize(1);
     }
 
     @Test

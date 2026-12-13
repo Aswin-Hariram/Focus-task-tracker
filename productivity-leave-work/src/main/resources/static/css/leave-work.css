@@ -122,7 +122,19 @@
 .lw-today dt, .lw-balances strong { font-size: .79rem; }
 .lw-today dd { margin: 0; font-weight: 750; }
 .lw-balances b, .lw-balances small { display: block; }
-.lw-balances progress { display: block; height: 7px; width: 100%; margin: 6px 0; accent-color: var(--lw-blue); }
+.lw-balances progress {
+    display: block;
+    appearance: none;
+    -webkit-appearance: none;
+    height: 10px;
+    width: 100%;
+    margin: 7px 0;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--lw-muted) 22%, var(--lw-line));
+    accent-color: var(--lw-blue);
+}
 .lw-table-wrap { overflow-x: auto; }
 .lw-log { max-height: 310px; }
 .lw-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .82rem; }
@@ -417,8 +429,9 @@
 .lw-balances .SICK { --lw-balance-color: #7c3aed; }
 .lw-balances .CASUAL { --lw-balance-color: #2563eb; }
 .lw-balances progress { accent-color: var(--lw-balance-color, var(--lw-blue)); }
-.lw-balances progress::-webkit-progress-bar { background: var(--lw-line); border-radius: 20px; }
-.lw-balances progress::-webkit-progress-value { background: var(--lw-balance-color, var(--lw-blue)); border-radius: 20px; }
+.lw-balances progress::-webkit-progress-bar { background: color-mix(in srgb, var(--lw-muted) 22%, var(--lw-line)); border-radius: 999px; }
+.lw-balances progress::-webkit-progress-value { background: var(--lw-balance-color, var(--lw-blue)); border-radius: 999px; }
+.lw-balances progress::-moz-progress-bar { background: var(--lw-balance-color, var(--lw-blue)); border-radius: 999px; }
 .lw-log thead { background: color-mix(in srgb, var(--bs-secondary-color) 8%, var(--lw-surface)); }
 .lw-log .lw-date-button { color: var(--bs-body-color); font-weight: 650; }
 .lw-log tr:last-child td { border-bottom: 0; }

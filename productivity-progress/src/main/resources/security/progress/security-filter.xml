@@ -15,11 +15,11 @@
         <endpoint id="progress-add" path="/tasks/{id}/progress" methods="POST" description="Add progress update with optional attachments and links">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
-        <endpoint id="progress-activity-edit" path="/tasks/{taskId}/progress/activity/{activityId}/edit" methods="POST" max-body-bytes="32768" description="Edit task activity timestamp/note">
+        <endpoint id="progress-activity-edit" path="/tasks/{taskId}/progress/activity/{activityId}/edit" methods="POST" description="Edit task activity and its supporting materials">
             <path-var name="taskId" regex-ref="common:positive-id"/>
             <path-var name="activityId" regex-ref="common:positive-id"/>
         </endpoint>
-        <endpoint id="progress-event-edit" path="/tasks/{taskId}/progress/event/{action}/edit" methods="POST" max-body-bytes="32768" description="Edit synthetic timeline event timestamp">
+        <endpoint id="progress-event-edit" path="/tasks/{taskId}/progress/event/{action}/edit" methods="POST" description="Edit a timeline milestone and its supporting materials">
             <path-var name="taskId" regex-ref="common:positive-id"/>
             <path-var name="action" regex-ref="timeline-action" max-length="40"/>
         </endpoint>

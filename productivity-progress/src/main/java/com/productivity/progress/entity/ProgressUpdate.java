@@ -3,7 +3,6 @@ package com.productivity.progress.entity;
 import com.productivity.core.entity.AuditableEntity;
 import com.productivity.task.entity.Task;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDateTime;
@@ -18,7 +17,6 @@ public class ProgressUpdate extends AuditableEntity {
     @JoinColumn(name = "task_id", nullable = false)
     private Task task;
 
-    @NotBlank(message = "Describe the progress made")
     @Size(max = 3000, message = "Use 3,000 characters or fewer")
     @Column(nullable = false, length = 3000)
     private String description;
