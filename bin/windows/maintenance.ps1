@@ -59,19 +59,33 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
                     $response.Close()
                 }
             }
-        } finally {
-            $listener.Close()
+            } finally {
+                $listener.Close()
+            }
+        } catch {
+            Write-Output "Error: $($_.Exception.Message)"
+            throw
         }
     }
 
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        $jobOutput = @()
         while ([DateTime]::UtcNow -lt $deadline) {
-            if ((Receive-Job -Job $job) -contains 'Listening' -and $job.State -eq 'Running') {
+            $jobOutput += @(Receive-Job -Job $job -ErrorAction SilentlyContinue)
+            if ($jobOutput -contains 'Listening' -and $job.State -eq 'Running') {
                 return $job
             }
             if ($job.State -in 'Failed', 'Stopped', 'Completed') { break }
             Start-Sleep -Milliseconds 200
+        }
+        $jobOutput += @(Receive-Job -Job $job -ErrorAction SilentlyContinue)
+        $reason = ($jobOutput | Where-Object { $_ -like 'Error:*' } | Select-Object -First 1)
+        if (-not $reason -and $job.ChildJobs.Count -gt 0 -and $job.ChildJobs[0].JobStateInfo.Reason) {
+            $reason = $job.ChildJobs[0].JobStateInfo.Reason.Message
+        }
+        if ($reason) {
+            throw "Could not serve the maintenance page on port ${Port}: $reason"
         }
         throw "Could not serve the maintenance page on port $Port."
     } catch {

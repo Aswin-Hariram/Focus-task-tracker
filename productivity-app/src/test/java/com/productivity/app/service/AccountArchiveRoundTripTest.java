@@ -208,6 +208,24 @@ class AccountArchiveRoundTripTest {
     }
 
     @Test
+    void migratesExistingWorkspacesAtStartupAndInstallsTaskActivityTrigger() {
+        UUID existing = accounts.create("Existing", "existing@test.invalid", "Password123");
+        accounts.prepare(existing);
+        accounts.migrateExistingWorkspaces();
+
+        Workspace.enter(existing);
+        try {
+            jdbc.update("insert into categories(id,name,color,created_at,updated_at) values(55,'Migrate','#112233',now(),now())");
+            jdbc.update("insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at) values (88,'Triggered Task',current_date,'YET_TO_START','MEDIUM',55,now(),now())");
+            Integer activityCount = jdbc.queryForObject(
+                    "select count(*) from task_activity where task_id = 88 and action = 'CREATED'", Integer.class);
+            assertThat(activityCount).isEqualTo(1);
+        } finally {
+            Workspace.leave();
+        }
+    }
+
+    @Test
     void sanitizesCrossOsWindowsPathsWithoutThrowing() {
         assertThat(AccountArchive.sanitizeRelativePathForWindows("Exports/Tasks/my:report?.txt"))
                 .isEqualTo("Exports/Tasks/my_report_.txt");

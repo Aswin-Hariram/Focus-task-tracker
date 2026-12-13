@@ -6,6 +6,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,13 +14,14 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
-public class Accounts implements AccountPort {
+public class Accounts implements AccountPort, SmartInitializingSingleton {
     private final JdbcTemplate jdbc;
     private final DataSource database;
     private final SecureRandom random = new SecureRandom();
@@ -28,6 +30,25 @@ public class Accounts implements AccountPort {
     public Accounts(JdbcTemplate jdbc, DataSource database) {
         this.jdbc = jdbc;
         this.database = database;
+    }
+
+    @Override
+    public void afterSingletonsInstantiated() {
+        migrateExistingWorkspaces();
+    }
+
+    public void migrateExistingWorkspaces() {
+        UUID previous = Workspace.current();
+        if (previous != null) Workspace.leave();
+        try {
+            List<UUID> accountIds = jdbc.query("select id from focus_accounts order by id",
+                    (rs, row) -> rs.getObject(1, UUID.class));
+            for (UUID id : accountIds) {
+                ensurePrepared(id);
+            }
+        } finally {
+            if (previous != null) Workspace.enter(previous);
+        }
     }
 
     public UUID create(String name, String email, String password) {
@@ -64,7 +85,12 @@ public class Accounts implements AccountPort {
         String schema = Workspace.schema(id);
         boolean postgres = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection ->
                 "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
-        var migration = Flyway.configure().dataSource(database).schemas(schema).defaultSchema(schema);
+        var migration = Flyway.configure()
+                .dataSource(database)
+                .schemas(schema)
+                .defaultSchema(schema)
+                .ignoreMigrationPatterns("*:missing")
+                .outOfOrder(true);
         if (postgres) {
             migration.locations("classpath:db/migration", "classpath:db/account/postgresql");
         } else {

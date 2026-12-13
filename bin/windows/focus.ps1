@@ -29,6 +29,7 @@ try {
 
     if ($Action -in 'install', 'start') {
         Test-FocusRuntimeRequirements
+        [void](Get-FocusJava '' -RequireJdk)
     }
 
     if (-not (Test-IsAdministrator)) {
@@ -38,6 +39,7 @@ try {
         $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
         exit $process.ExitCode
     }
+    Import-FocusUserEnvironment
 
     $lock = [IO.File]::Open("$($script:WrapperPath).bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
     $service = Get-FocusService

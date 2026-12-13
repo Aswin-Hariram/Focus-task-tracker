@@ -29,7 +29,8 @@ storage/exports/*
 
 # Local Windows service dependencies and module settings
 /bin/windows/FocusService.exe
-/bin/windows/logs/error.log
+/bin/windows/logs/
+/bin/windows/service-management.log
 /bin/windows/backups/
 /bin/windows/focus-modules.properties
 /bin/windows/focus-modules.properties.*

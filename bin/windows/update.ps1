@@ -89,11 +89,32 @@ function Stop-ServiceForJarUpdate {
     }
 }
 
-function Restore-FocusUpdateSnapshot([string]$Snapshot) {
+function Move-DirectoryWithRetry([string]$Source, [string]$Destination, [int]$Attempts = 10) {
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        try {
+            [IO.Directory]::Move($Source, $Destination)
+            return
+        } catch {
+            if ($attempt -eq $Attempts) { throw }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
+function Restore-FocusUpdateSnapshot([string]$Snapshot, [switch]$DiscardDisplaced) {
+    if (-not $Snapshot -or -not [IO.Directory]::Exists($Snapshot)) {
+        throw "Recovery snapshot is missing: $Snapshot"
+    }
+
+    $hasPriorJar = -not [IO.File]::Exists((Join-Path $Snapshot 'no-prior-jar.marker'))
     $jar = Join-Path $Snapshot 'focus.jar'
-    Test-FocusJarArchive $jar
+    if ($hasPriorJar) { Test-FocusJarArchive $jar }
+
+    $hasDatabase = -not [IO.File]::Exists((Join-Path $Snapshot 'no-embedded-db.marker'))
     $database = Join-Path $Snapshot 'postgres-data'
-    if (-not [IO.Directory]::Exists($database)) { throw "Database snapshot is missing: $database" }
+    if ($hasDatabase -and -not [IO.Directory]::Exists($database)) {
+        throw "Database snapshot is missing: $database"
+    }
 
     $id = [Guid]::NewGuid().ToString('N')
     $staging = "$($script:PostgresDataDir).restore-$id"
@@ -101,24 +122,66 @@ function Restore-FocusUpdateSnapshot([string]$Snapshot) {
     $movedDatabase = $false
     $installedDatabase = $false
     try {
-        Copy-FocusDatabase $database $staging
-        & icacls.exe $staging /grant '*S-1-5-19:(OI)(CI)M' /T /Q | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService access to $staging." }
-        if ([IO.Directory]::Exists($script:PostgresDataDir)) {
-            [IO.Directory]::Move($script:PostgresDataDir, $displaced)
-            $movedDatabase = $true
+        if ($hasDatabase) {
+            Copy-FocusDatabase $database $staging
+            & icacls.exe $staging /grant '*S-1-5-19:(OI)(CI)M' /T /Q | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService access to $staging." }
+            if ([IO.Directory]::Exists($script:PostgresDataDir)) {
+                Move-DirectoryWithRetry $script:PostgresDataDir $displaced
+                $movedDatabase = $true
+            }
+            Move-DirectoryWithRetry $staging $script:PostgresDataDir
+            $installedDatabase = $true
         }
-        [IO.Directory]::Move($staging, $script:PostgresDataDir)
-        $installedDatabase = $true
-        Publish-FocusJar -SourcePath $jar
+        if ($hasPriorJar) {
+            Publish-FocusJar -SourcePath $jar
+        }
+        foreach ($name in 'FocusService.xml', 'focus-modules.properties') {
+            $savedConfig = Join-Path $Snapshot $name
+            if ([IO.File]::Exists($savedConfig)) {
+                [IO.File]::Copy($savedConfig, (Join-Path $PSScriptRoot $name), $true)
+            }
+        }
     } catch {
-        if ($installedDatabase) { [IO.Directory]::Move($script:PostgresDataDir, $staging) }
-        if ($movedDatabase) { [IO.Directory]::Move($displaced, $script:PostgresDataDir) }
+        if ($installedDatabase) {
+            try { Move-DirectoryWithRetry $script:PostgresDataDir $staging } catch {}
+        }
+        if ($movedDatabase) {
+            try { Move-DirectoryWithRetry $displaced $script:PostgresDataDir } catch {}
+        }
         throw
     } finally {
         Remove-TempDirectory $staging
     }
-    if ($movedDatabase) { Write-Host "Preserved the replaced database at $displaced." }
+
+    if ($movedDatabase) {
+        if ($DiscardDisplaced) {
+            Remove-TempDirectory $displaced
+        } else {
+            Write-Host "Preserved the replaced database at $displaced."
+        }
+    }
+}
+
+function Sync-FocusCheckoutScripts([string]$SourceRepo) {
+    if (-not $SourceRepo -or -not [IO.Directory]::Exists($SourceRepo)) { return }
+    $mappings = @(
+        @{ Src = 'focus.bat'; Dst = (Join-Path $script:RepoRoot 'focus.bat') },
+        @{ Src = 'bin\windows\focus.bat'; Dst = (Join-Path $PSScriptRoot 'focus.bat') },
+        @{ Src = 'bin\windows\focus.ps1'; Dst = (Join-Path $PSScriptRoot 'focus.ps1') },
+        @{ Src = 'bin\windows\update.ps1'; Dst = (Join-Path $PSScriptRoot 'update.ps1') },
+        @{ Src = 'bin\windows\service-common.ps1'; Dst = (Join-Path $PSScriptRoot 'service-common.ps1') },
+        @{ Src = 'bin\windows\maintenance.ps1'; Dst = (Join-Path $PSScriptRoot 'maintenance.ps1') },
+        @{ Src = 'bin\windows\modules.ps1'; Dst = (Join-Path $PSScriptRoot 'modules.ps1') },
+        @{ Src = 'bin\windows\README.md'; Dst = (Join-Path $PSScriptRoot 'README.md') },
+        @{ Src = 'bin\windows\BATCH-COMMANDS.md'; Dst = (Join-Path $PSScriptRoot 'BATCH-COMMANDS.md') }
+    )
+    foreach ($entry in $mappings) {
+        $srcFile = Join-Path $SourceRepo $entry.Src
+        if ([IO.File]::Exists($srcFile)) {
+            [IO.File]::Copy($srcFile, $entry.Dst, $true)
+        }
+    }
 }
 
 function Complete-FocusUpdate {
@@ -127,9 +190,10 @@ function Complete-FocusUpdate {
         return
     }
 
+    $snapshotLeaf = Split-Path -Leaf $recoverySnapshot
     $temporary = "$rollbackPointer.$PID.tmp"
     try {
-        [IO.File]::WriteAllText($temporary, (Split-Path -Leaf $recoverySnapshot))
+        [IO.File]::WriteAllText($temporary, $snapshotLeaf)
         if ([IO.File]::Exists($rollbackPointer)) {
             [IO.File]::Replace($temporary, $rollbackPointer, [NullString]::Value)
         } else {
@@ -138,6 +202,7 @@ function Complete-FocusUpdate {
     } finally {
         [IO.File]::Delete($temporary)
     }
+    Prune-FocusSnapshots $snapshotRoot @($snapshotLeaf) 5
 }
 
 function Invoke-ElevatedUpdate {
@@ -182,41 +247,73 @@ try {
         exit 0
     }
 
+    Import-FocusUserEnvironment
     Test-FocusRuntimeRequirements
+
+    if ($Action -eq 'update' -and -not $RepoUrl) {
+        $preGit = Get-FocusTool 'git.exe' @(
+            "$env:ProgramFiles\Git\cmd\git.exe",
+            "$env:LocalAppData\Programs\Git\cmd\git.exe"
+        )
+        if ($preGit) {
+            $originUrl = & $preGit -C $script:RepoRoot config --get remote.origin.url 2>$null
+            if ($LASTEXITCODE -eq 0 -and $originUrl) { $RepoUrl = $originUrl.Trim() }
+        }
+    }
+
     if (-not (Test-IsAdministrator)) { Invoke-ElevatedUpdate }
+    Import-FocusUserEnvironment
 
     if ($Action -eq 'update') {
-        $git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        $maven = Get-Command mvn.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        $git = Get-FocusTool 'git.exe' @(
+            "$env:ProgramFiles\Git\cmd\git.exe",
+            "$env:LocalAppData\Programs\Git\cmd\git.exe"
+        )
+        $maven = Get-FocusTool 'mvn.cmd' @(
+            "$env:ProgramFiles\Apache\maven*\bin\mvn.cmd",
+            "$env:ProgramData\chocolatey\bin\mvn.cmd",
+            "$env:LocalAppData\Programs\Apache\maven*\bin\mvn.cmd"
+        )
         if (-not $git -or -not $maven) { throw 'Install Git for Windows and Maven and make them available on PATH.' }
         if (-not $RepoUrl) {
-            $RepoUrl = & $git.Source -C $script:RepoRoot config --get remote.origin.url
+            $originUrl = & $git -C $script:RepoRoot config --get remote.origin.url 2>$null
+            if ($LASTEXITCODE -eq 0 -and $originUrl) { $RepoUrl = $originUrl.Trim() }
             if (-not $RepoUrl) { $RepoUrl = 'https://github.com/Aswin-Hariram/Focus-task-tracker.git' }
         }
         if (-not [IO.File]::Exists($script:ConfigPath)) { throw "Missing service configuration: $($script:ConfigPath)" }
         [xml]$config = Get-Content -LiteralPath $script:ConfigPath -Raw
-        Get-FocusJava $config.service.executable | Out-Null
+        [void](Get-FocusJava $config.service.executable -RequireJdk)
+    } else {
+        if (-not [IO.File]::Exists($script:ConfigPath)) { throw "Missing service configuration: $($script:ConfigPath)" }
+        [xml]$config = Get-Content -LiteralPath $script:ConfigPath -Raw
+        [void](Get-FocusJava $config.service.executable)
     }
 
     $lock = [IO.File]::Open("$($script:WrapperPath).bootstrap.lock", 'OpenOrCreate', 'ReadWrite', 'None')
     if ($Action -eq 'rollback') {
         if (-not [IO.File]::Exists($rollbackPointer)) { throw 'No paired JAR and database snapshot is available for rollback.' }
-        $snapshotId = [IO.File]::ReadAllText($rollbackPointer)
+        $snapshotId = ([IO.File]::ReadAllText($rollbackPointer)).Trim()
         if ($snapshotId -notmatch '^\d{21}-[0-9a-f]{32}$') { throw "Invalid rollback snapshot ID in $rollbackPointer." }
         $rollbackSnapshot = Join-Path $snapshotRoot $snapshotId
-        Test-FocusJarArchive (Join-Path $rollbackSnapshot 'focus.jar')
+        if (-not [IO.File]::Exists((Join-Path $rollbackSnapshot 'no-prior-jar.marker'))) {
+            Test-FocusJarArchive (Join-Path $rollbackSnapshot 'focus.jar')
+        }
     }
     if (-not [IO.File]::Exists($script:WrapperPath)) { Install-FocusWrapper }
     $port = Get-FocusPort
     $service = Get-FocusService
+    if ($service) { Assert-FocusServiceCheckout }
     $wasRunning = $service -and $service.Status -ne 'Stopped'
+
+    # Fetch and validate the remote source BEFORE stopping the live service.
     if ($Action -eq 'update') {
-        $cloneDir = Join-Path ([IO.Path]::GetTempPath()) ("focus-source-{0}-{1}" -f $PID, [Guid]::NewGuid().ToString('N'))
+        $shortId = [Guid]::NewGuid().ToString('N').Substring(0, 12)
+        $cloneDir = Join-Path ([IO.Path]::GetTempPath()) "fu-$PID-$shortId"
         $branchArgs = @(if ($Branch) { '--branch'; $Branch })
         Write-Host 'Fetching the Focus source from Git.'
-        & $git.Source clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
+        & $git clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
         if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
-        $sourceRevision = & $git.Source -C $cloneDir rev-parse --short HEAD
+        $sourceRevision = & $git -C $cloneDir rev-parse --short HEAD
         if ($LASTEXITCODE -ne 0) { throw 'Could not identify the fetched Focus revision.' }
         Write-Host "Using maintenance page from source revision $sourceRevision."
     }
@@ -233,6 +330,7 @@ try {
     Write-Host 'Stopping Focus for maintenance.'
     Stop-ServiceForJarUpdate
     $restoreRunningService = $wasRunning
+    [void](Wait-FocusPortFree -Port $port -TimeoutSeconds 15)
     $maintenance = Start-FocusMaintenance -Port $port -StaticRoot $staticRoot
     Write-Host "Maintenance page is available at http://localhost:$port/maintenance."
     Stop-FocusPostgres
@@ -255,16 +353,19 @@ try {
 
     Stop-FocusMaintenance $maintenance
     $maintenance = $null
+    [void](Wait-FocusPortFree -Port $port -TimeoutSeconds 10)
     if ($NoRestart) {
+        if ($Action -eq 'update') { Sync-FocusCheckoutScripts $cloneDir }
         Complete-FocusUpdate
         Write-Host 'JAR installed. Run focus.bat refresh to start Focus.'
         exit 0
     }
 
     Set-FocusServiceState $service $true
-    if (-not (Wait-FocusHealth -Port $port -TimeoutSeconds 60)) {
+    if (-not (Wait-FocusHealth -Port $port -TimeoutSeconds 120)) {
         throw "Focus did not respond after starting on port $port. Check bin\windows\logs\focus.log."
     }
+    if ($Action -eq 'update') { Sync-FocusCheckoutScripts $cloneDir }
     Complete-FocusUpdate
     Write-Host "Focus is running at http://localhost:$port."
 } catch {
@@ -274,7 +375,7 @@ try {
         Stop-FocusMaintenance $maintenance
         $maintenance = $null
         try {
-            if ($published) {
+            if ($published -and $recoverySnapshot) {
                 $service = Get-FocusService
                 $startupMode = $null
                 if ($service) {
@@ -294,7 +395,7 @@ try {
                 try {
                     Stop-ServiceForJarUpdate
                     Stop-FocusPostgres
-                    Restore-FocusUpdateSnapshot $recoverySnapshot
+                    Restore-FocusUpdateSnapshot $recoverySnapshot -DiscardDisplaced
                 } finally {
                     if ($startupMode) {
                         & sc.exe config $script:ServiceName 'start=' $startupMode | Out-Host
@@ -306,7 +407,7 @@ try {
             $service = Get-FocusService
             if ($restoreRunningService -and $service) {
                 Set-FocusServiceState $service $true
-                if (Wait-FocusHealth -Port $port -TimeoutSeconds 60) {
+                if (Wait-FocusHealth -Port $port -TimeoutSeconds 120) {
                     Write-Warning 'The previous Focus version is running again.'
                 } else {
                     Write-Warning 'The previous Focus service started but did not pass its health check.'

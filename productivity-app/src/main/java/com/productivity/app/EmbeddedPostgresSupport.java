@@ -79,31 +79,45 @@ final class EmbeddedPostgresSupport {
     private static Path postgresDataDirectory(Path storageRoot) {
         String configured = environment("APP_POSTGRES_DATA_DIR", null);
         if (!hasText(configured)) configured = environment("EMBEDDED_POSTGRES_DATA_DIR", null);
-        if (hasText(configured)) return Path.of(configured).toAbsolutePath().normalize();
-
-        Path defaultDir;
-        if (!Boolean.getBoolean("focus.packaged")) {
-            defaultDir = Path.of("./postgres-data").toAbsolutePath().normalize();
+        Path targetDir;
+        if (hasText(configured)) {
+            targetDir = Path.of(configured).toAbsolutePath().normalize();
+        } else if (!Boolean.getBoolean("focus.packaged")) {
+            targetDir = Path.of("./postgres-data").toAbsolutePath().normalize();
         } else {
             String userHome = System.getProperty("user.home");
             String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
             if (os.contains("mac")) {
-                defaultDir = Path.of(userHome, "Library", "Application Support", "Focus", "postgres-data");
+                targetDir = Path.of(userHome, "Library", "Application Support", "Focus", "postgres-data");
             } else {
-                defaultDir = Path.of(userHome, ".local", "share", "focus", "postgres-data");
+                targetDir = Path.of(userHome, ".local", "share", "focus", "postgres-data");
             }
         }
 
-        // Migrate legacy directory from inside storage if defaultDir does not yet exist
+        // Migrate legacy directory from inside storage if targetDir has no initialized cluster yet
         Path legacyDir = storageRoot.resolve("postgres-data");
-        if (!Files.exists(defaultDir) && Files.exists(legacyDir)) {
+        if (!targetDir.equals(legacyDir)
+                && !Files.exists(targetDir.resolve("PG_VERSION"))
+                && Files.exists(legacyDir.resolve("PG_VERSION"))) {
             try {
-                Files.move(legacyDir, defaultDir);
+                if (Files.isDirectory(targetDir)) {
+                    try (var entries = Files.list(targetDir)) {
+                        if (entries.findAny().isEmpty()) {
+                            Files.delete(targetDir);
+                        }
+                    }
+                }
+                if (!Files.exists(targetDir)) {
+                    if (targetDir.getParent() != null) Files.createDirectories(targetDir.getParent());
+                    Files.move(legacyDir, targetDir);
+                }
             } catch (Exception ignored) {
-                return legacyDir;
+                if (!Files.exists(targetDir.resolve("PG_VERSION"))) {
+                    return legacyDir;
+                }
             }
         }
-        return defaultDir;
+        return targetDir;
     }
 
     private static boolean hasText(String value) {
