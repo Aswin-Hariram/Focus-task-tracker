@@ -79,10 +79,14 @@
                   <span th:text="${entry.tone == 'PROGRESS'} ? 'Edit update' : (update != null ? 'Edit note' : 'Add note')">Edit update</span>
                 </button>
               </li>
-              <li th:if="${update != null}"><hr class="dropdown-divider"></li>
+              <li th:if="${update != null or entry.deletableActivityId != null}"><hr class="dropdown-divider"></li>
+              <li th:if="${entry.deletableActivityId != null}">
+                <form th:replace="~{fragments/task-timeline :: deleteActivityButton(${task.id}, ${entry.deletableActivityId}, ${entry.status}, ${true})}"></form>
+              </li>
               <li th:if="${update != null}">
                 <form method="post" th:action="@{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${update.id})}" data-timeline-delete th:data-milestone="${entry.tone != 'PROGRESS'}">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <input th:if="${timelineReturnUrl != null}" type="hidden" name="redirectUrl" th:value="${timelineReturnUrl}">
                   <button class="dropdown-item text-danger" data-choose-resource-action type="button">
                     <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
                     <span th:text="${entry.tone == 'PROGRESS'} ? 'Delete update' : 'Remove note'">Delete update</span>
@@ -147,6 +151,7 @@
           <strong class="timeline-work-duration" th:text="${workLog.formattedDuration}">0s</strong>
           <th:block th:unless="${retainedTimeline == true}">
             <button th:replace="~{fragments/task-timeline :: editSessionButton(${task.id}, ${workLog}, ${item.count})}"></button>
+            <form th:replace="~{fragments/task-timeline :: deleteSessionButton(${task.id}, ${workLog.id}, ${item.count})}"></form>
           </th:block>
         </div>
         <div data-markdown-view class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</div>
@@ -165,6 +170,30 @@
         th:aria-label="|Edit Session ${sessionNumber}|" title="Edit session">
   <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
 </button>
+
+<form th:fragment="deleteSessionButton(taskId, sessionId, sessionNumber)" method="post"
+      th:action="@{/tasks/{id}/timer/sessions/{sessionId}/delete(id=${taskId},sessionId=${sessionId})}"
+      data-confirm="Delete this work session and remove its time from the task total?">
+  <input type="hidden" name="_csrf" th:value="${_csrf}">
+  <input th:if="${timelineReturnUrl != null}" type="hidden" name="redirectUrl" th:value="${timelineReturnUrl}">
+  <button class="icon-button timeline-work-edit text-danger" type="submit"
+          th:aria-label="|Delete Session ${sessionNumber}|" title="Delete session">
+    <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+  </button>
+</form>
+
+<form th:fragment="deleteActivityButton(taskId, activityId, status, inMenu)" method="post"
+      th:with="label=${status != null ? 'Delete status update' : 'Delete timeline entry'}"
+      th:action="@{/tasks/{id}/timeline/{activityId}/delete(id=${taskId},activityId=${activityId})}"
+      th:data-confirm="${status != null ? 'Delete this status update? If it is the latest, the task returns to its previous status.' : 'Delete this timeline entry?'}">
+  <input type="hidden" name="_csrf" th:value="${_csrf}">
+  <input th:if="${timelineReturnUrl != null}" type="hidden" name="redirectUrl" th:value="${timelineReturnUrl}">
+  <button type="submit" th:class="${inMenu ? 'dropdown-item text-danger' : 'icon-button timeline-work-edit text-danger'}"
+          th:aria-label="${inMenu ? null : label}" th:title="${inMenu ? null : label}">
+    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+    <span th:if="${inMenu}" th:text="${label}">Delete timeline entry</span>
+  </button>
+</form>
 
 <th:block th:fragment="timelineModals">
 <div class="modal fade" id="timelineEntryModal" tabindex="-1" aria-labelledby="timelineEntryTitle" aria-hidden="true">

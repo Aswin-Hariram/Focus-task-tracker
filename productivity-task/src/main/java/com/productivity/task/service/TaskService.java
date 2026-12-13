@@ -21,10 +21,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.HashMap;
 import java.util.stream.Collectors;
 import org.springframework.beans.BeanUtils;
@@ -71,6 +73,7 @@ public class TaskService {
         this.activityRepository = activityRepository;
     }
     public Optional<Task> findById(Long id) { return repository.findById(id); }
+    public List<Task> findByIds(Collection<Long> ids) { return repository.findAllById(ids); }
     public Task get(Long id) { return findById(id).orElseThrow(() -> new ResourceNotFoundException("Task not found")); }
     public List<Task> search(String query, Long categoryId) { return repository.search(normalizeQuery(query), categoryId, null, null); }
     public List<Task> search(String query, Long categoryId, TaskStatus status, Priority priority) {
@@ -551,6 +554,62 @@ public class TaskService {
         event.setOccurredAt(correctedAt);
     }
 
+    @Transactional
+    public void deleteTimelineActivity(Long taskId, Long activityId) {
+        Task task = getForUpdate(taskId);
+        TaskActivity event = activityRepository.findById(activityId)
+                .filter(item -> taskId.equals(item.getTaskId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Timeline entry not found"));
+        if (!event.isTimelineDeletable(task)) {
+            throw new IllegalArgumentException("This timeline milestone cannot be deleted.");
+        }
+        if (event.getAction() != TaskActivity.Action.STATUS_CHANGED && event.getAction() != TaskActivity.Action.COMPLETED) {
+            activityRepository.delete(event);
+            return;
+        }
+
+        var transitions = activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
+                .filter(item -> item.getAction() == TaskActivity.Action.CREATED
+                        || item.getAction() == TaskActivity.Action.STATUS_CHANGED
+                        || item.getAction() == TaskActivity.Action.COMPLETED)
+                .toList();
+        int first = transitions.indexOf(event);
+        int last = first;
+        while (first > 0 && event.matchesStatusTransition(transitions.get(first - 1))) first--;
+        while (last + 1 < transitions.size() && event.matchesStatusTransition(transitions.get(last + 1))) last++;
+        var removed = transitions.subList(first, last + 1);
+        var previous = removed.stream().map(TaskActivity::getPreviousStatus).filter(Objects::nonNull).findFirst()
+                .orElse(last + 1 < transitions.size() ? transitions.get(last + 1).getStatus() : TaskStatus.YET_TO_START);
+        if (previous == null || previous == TaskStatus.COMPLETED) {
+            throw new IllegalArgumentException("This timeline milestone cannot be deleted.");
+        }
+        if (first > 0 && event.getAction() == TaskActivity.Action.COMPLETED) {
+            throw new IllegalArgumentException("This timeline milestone cannot be deleted.");
+        }
+        if (first > 0) {
+            // Connect the next transition to the status that preceded the deleted entry.
+            TaskActivity next = transitions.get(first - 1);
+            next.setPreviousStatus(previous);
+        } else if (task.getStatus() == event.getStatus() || event.getAction() == TaskActivity.Action.COMPLETED) {
+            if (previous != TaskStatus.IN_PROGRESS && task.getTimerStatus() != TaskTimerStatus.STOPPED) {
+                throw new IllegalArgumentException("Stop the work timer before deleting this status update.");
+            }
+            task.setStatus(previous);
+            if (event.getAction() == TaskActivity.Action.COMPLETED) {
+                task.setCompletedAt(null);
+                task.setCompletionNote(null);
+                if (taskIterations != null) {
+                    taskIterations.findByTaskIdAndIterationNumber(taskId, task.getIteration()).ifPresent(iteration -> {
+                        iteration.setCompletedAt(null);
+                        iteration.setCompletionNote(null);
+                    });
+                }
+            }
+            flushWithoutTaskActivity();
+        }
+        activityRepository.deleteAll(removed);
+    }
+
     public List<TaskIteration> iterationsForTask(Long taskId) {
         return taskIterations != null ? taskIterations.findByTaskIdOrderByIterationNumberAsc(taskId) : List.of();
     }
@@ -616,13 +675,7 @@ public class TaskService {
         task.setStatus(status);
         task.setCompletedAt(null);
         task.setCompletionNote(null);
-        if (isPostgresDatabase()) {
-            entityManager.createNativeQuery("select set_config('focus.skip_task_activity', 'true', true)").getSingleResult();
-            repository.flush();
-            entityManager.createNativeQuery("select set_config('focus.skip_task_activity', 'false', true)").getSingleResult();
-        } else {
-            repository.flush();
-        }
+        flushWithoutTaskActivity();
         // Fallback cleanup if PostgreSQL's task_activity_trigger recorded the update on flush.
         if (activityRepository != null) {
             List<TaskActivity> triggerEvents = activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId())
@@ -633,6 +686,26 @@ public class TaskService {
                 activityRepository.deleteAll(triggerEvents);
             }
         }
+    }
+
+    private void flushWithoutTaskActivity() {
+        boolean postgres = isPostgresDatabase();
+        if (postgres) {
+            setTaskActivitySuppressed(true);
+        }
+        repository.flush();
+        if (postgres) {
+            setTaskActivitySuppressed(false);
+        }
+    }
+
+    private void setTaskActivitySuppressed(boolean suppressed) {
+        entityManager.unwrap(Session.class).doWork(connection -> {
+            try (var statement = connection.prepareStatement("select set_config('focus.skip_task_activity', ?, true)")) {
+                statement.setString(1, Boolean.toString(suppressed));
+                statement.execute();
+            }
+        });
     }
 
     private boolean isPostgresDatabase() {
@@ -876,6 +949,26 @@ public class TaskService {
         TaskTimeLog session = timeLogs.findByIdAndTaskId(sessionId, taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Work session not found"));
         session.setNote(normalizeSessionNote(note));
+    }
+
+    @Transactional
+    public void deleteSession(Long taskId, Long sessionId) {
+        if (timeLogs == null) {
+            throw new ResourceNotFoundException("Work session not found");
+        }
+        Task task = getForUpdate(taskId);
+        TaskTimeLog session = timeLogs.findByIdAndTaskId(sessionId, taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Work session not found"));
+        task.setTotalTimeSpentSeconds(Math.max(0L, task.getTotalTimeSpentSeconds() - session.getDurationSeconds()));
+        if (activityRepository != null) {
+            var matchingEvents = activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
+                    .filter(event -> event.getAction() == TaskActivity.Action.SESSION
+                            && (event.getOccurredAt().equals(session.getStartedAt())
+                                || event.getOccurredAt().equals(session.getEndedAt())))
+                    .toList();
+            activityRepository.deleteAll(matchingEvents);
+        }
+        timeLogs.delete(session);
     }
 
     @Transactional

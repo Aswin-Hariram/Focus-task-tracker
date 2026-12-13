@@ -134,6 +134,7 @@
     const url = historyTimelineReturnUrl();
     const form = event.target;
     if (!url || !form.matches('#renameAttachmentForm, #workSessionForm[action]:not([action=""]), #editIterationNoteForm, [data-timeline-root] form')) return;
+    if (form.elements.namedItem('redirectUrl')?.value) return;
     let field = form.elements.namedItem('redirectUrl');
     if (!field) {
       field = document.createElement('input');

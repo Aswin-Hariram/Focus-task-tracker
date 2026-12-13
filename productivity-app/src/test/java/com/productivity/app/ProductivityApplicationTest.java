@@ -3122,6 +3122,47 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
+    void taskTimelineDeletesWorkSessionsAndRollsBackTheLatestStatus() throws Exception {
+        Task task = createTask("Correctable timeline", TaskStatus.YET_TO_START);
+        long id = task.getId();
+        mvc.perform(post("/tasks/{id}/status", id).param("status", "IN_PROGRESS"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/status", id).param("status", "COMPLETED"))
+                .andExpect(status().is3xxRedirection());
+
+        Task completed = tasks.findById(id).orElseThrow();
+        completed.setTotalTimeSpentSeconds(600);
+        tasks.save(completed);
+        TaskTimeLog session = timeLogs.save(new TaskTimeLog(completed,
+                completed.getCompletedAt().minusMinutes(10), completed.getCompletedAt(), 600, null));
+
+        var completion = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id).stream()
+                .filter(event -> event.getAction() == TaskActivity.Action.COMPLETED).findFirst().orElseThrow();
+        String detail = mvc.perform(get("/tasks/{id}", id)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(detail).contains("Delete Session 1", "Delete status update",
+                "/tasks/" + id + "/timeline/" + completion.getId() + "/delete");
+
+        mvc.perform(post("/tasks/{id}/timer/sessions/{sessionId}/delete", id, session.getId()))
+                .andExpect(redirectedUrl("/tasks/" + id));
+        assertThat(timeLogs.findById(session.getId())).isEmpty();
+        assertThat(tasks.findById(id).orElseThrow().getTotalTimeSpentSeconds()).isZero();
+
+        mvc.perform(post("/tasks/{id}/timeline/{activityId}/delete", id, completion.getId()))
+                .andExpect(redirectedUrl("/tasks/" + id));
+        assertThat(activity.findById(completion.getId())).isEmpty();
+        Task reopened = tasks.findById(id).orElseThrow();
+        assertThat(reopened.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(reopened.getCompletedAt()).isNull();
+
+        var started = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id).stream()
+                .filter(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED).findFirst().orElseThrow();
+        mvc.perform(post("/tasks/{id}/timeline/{activityId}/delete", id, started.getId()))
+                .andExpect(redirectedUrl("/tasks/" + id));
+        assertThat(tasks.findById(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.YET_TO_START);
+    }
+
+    @Test
     void historyRendersTheSharedEditableTaskTimelineAndKeepsItsFiltersAfterEdits() throws Exception {
         if (!applicationContext.containsBean("historyController")) return;
         Task task = createTask("History timeline parity", TaskStatus.IN_PROGRESS);
@@ -3139,8 +3180,14 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         var update = updates.findByTaskIdOrderByRecordedAtDesc(task.getId()).get(0);
         LocalDateTime start = LocalDateTime.now().minusHours(1).withNano(0);
         var session = timeLogs.save(new TaskTimeLog(task, start, start.plusMinutes(20), 1200, "Reviewed the changes"));
+        mvc.perform(post("/tasks/{id}/status", task.getId()).param("status", "BLOCKED"))
+                .andExpect(status().is3xxRedirection());
+        var blocked = activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()).stream()
+                .filter(item -> item.getStatus() == TaskStatus.BLOCKED).findFirst().orElseThrow();
+        String sessionDeleteUrl = "/tasks/" + task.getId() + "/timer/sessions/" + session.getId() + "/delete";
+        String statusDeleteUrl = "/tasks/" + task.getId() + "/timeline/" + blocked.getId() + "/delete";
 
-        mvc.perform(get("/history").param("event", eventId.toString()).param("view", "timeline"))
+        var page = mvc.perform(get("/history").param("event", eventId.toString()).param("view", "timeline"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("history-shared-timeline")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("history-panel-title")))
@@ -3155,7 +3202,17 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("https://example.com/history")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Previous iterations history")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("First iteration shipped")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Edit Session 1")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Edit Session 1")))
+                .andReturn().getResponse().getContentAsString();
+        var historyDocument = org.jsoup.Jsoup.parse(page);
+        for (String location : List.of("#history-feed", "#history-task")) {
+            for (String deleteUrl : List.of(sessionDeleteUrl, statusDeleteUrl)) {
+                var deleteForm = historyDocument.selectFirst(location + " form[action='" + deleteUrl + "']");
+                assertThat(deleteForm).isNotNull();
+                assertThat(deleteForm.selectFirst("input[name=redirectUrl]").val())
+                        .contains("event=" + eventId, "view=timeline", "#history-task");
+            }
+        }
 
         String history = "/history?event=" + eventId + "&view=timeline&query=History%20timeline#history-task";
         mvc.perform(post("/tasks/{id}/progress/{progressId}/edit", task.getId(), update.getId())
@@ -3165,6 +3222,10 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                         .param("startedAt", start.toString()).param("endedAt", start.plusMinutes(20).toString())
                         .param("note", "Session edited in History").param("redirectUrl", history))
                 .andExpect(redirectedUrl(history));
+        mvc.perform(post(sessionDeleteUrl).param("redirectUrl", history)).andExpect(redirectedUrl(history));
+        mvc.perform(post(statusDeleteUrl).param("redirectUrl", history)).andExpect(redirectedUrl(history));
+        assertThat(timeLogs.findById(session.getId())).isEmpty();
+        assertThat(activity.findById(blocked.getId())).isEmpty();
     }
 
     @Test

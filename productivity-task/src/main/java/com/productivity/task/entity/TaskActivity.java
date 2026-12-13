@@ -80,6 +80,7 @@ public class TaskActivity {
     public Action getAction() { return action; }
     public TaskStatus getStatus() { return status; }
     public TaskStatus getPreviousStatus() { return previousStatus; }
+    public void setPreviousStatus(TaskStatus previousStatus) { this.previousStatus = previousStatus; }
     public LocalDateTime getOccurredAt() { return occurredAt; }
     public void setOccurredAt(LocalDateTime occurredAt) { this.occurredAt = occurredAt; }
     public String getNote() { return note; }
@@ -92,6 +93,20 @@ public class TaskActivity {
     public void setSessionStartedAt(LocalDateTime sessionStartedAt) { this.sessionStartedAt = sessionStartedAt; }
     public List<TaskTimeLog> getSessions() { return sessions != null ? sessions : List.of(); }
     public void setSessions(List<TaskTimeLog> sessions) { this.sessions = sessions; }
+
+    public boolean isTimelineDeletable(Task task) {
+        return action == Action.UPDATED || action == Action.SESSION
+                || (action == Action.STATUS_CHANGED && previousStatus != TaskStatus.COMPLETED && status != TaskStatus.COMPLETED)
+                || (action == Action.COMPLETED && task.getStatus() == TaskStatus.COMPLETED
+                    && occurredAt.equals(task.getCompletedAt()));
+    }
+
+    public boolean matchesStatusTransition(TaskActivity other) {
+        return action == other.action && status == other.status
+                && (previousStatus == other.previousStatus || previousStatus == null || other.previousStatus == null)
+                && occurredAt != null && other.occurredAt != null
+                && Math.abs(Duration.between(occurredAt, other.occurredAt).toSeconds()) <= 3;
+    }
 
     public String getLabel() {
         if (action == Action.STATUS_CHANGED && status != null) {
@@ -139,13 +154,7 @@ public class TaskActivity {
                 Integer prevIdx = lastStateEventIndex.get(current.getTaskId());
                 if (prevIdx != null) {
                     TaskActivity prev = result.get(prevIdx);
-                    if (prev.getAction() == current.getAction()
-                            && prev.getStatus() == current.getStatus()
-                            && (prev.getPreviousStatus() == current.getPreviousStatus()
-                                || prev.getPreviousStatus() == null
-                                || current.getPreviousStatus() == null)
-                            && prev.getOccurredAt() != null && current.getOccurredAt() != null
-                            && Math.abs(Duration.between(prev.getOccurredAt(), current.getOccurredAt()).toSeconds()) <= 3) {
+                    if (prev.matchesStatusTransition(current)) {
                         if (shouldPreferCurrent(prev, current)) {
                             result.set(prevIdx, current);
                         }

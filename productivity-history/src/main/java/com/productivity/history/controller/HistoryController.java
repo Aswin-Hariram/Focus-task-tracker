@@ -142,6 +142,17 @@ public class HistoryController {
         model.addAttribute("earlierCount", paged.stream()
                 .filter(item -> item.getOccurredAt().toLocalDate().isBefore(today.minusDays(1))).count());
         model.addAttribute("visibleCount", paged.size());
+        model.addAttribute("historyLimit", effectiveLimit);
+        if ("timeline".equals(view) && tasks != null) {
+            var liveTasks = tasks.findByIds(paged.stream().filter(item -> item.getId() != null && item.getId() > 0)
+                            .map(TaskActivity::getTaskId).distinct().toList()).stream()
+                    .collect(Collectors.toMap(Task::getId, task -> task));
+            var deletable = paged.stream()
+                    .filter(item -> item.getId() != null && item.getId() > 0 && liveTasks.containsKey(item.getTaskId()))
+                    .filter(item -> item.isTimelineDeletable(liveTasks.get(item.getTaskId())))
+                    .map(TaskActivity::getId).collect(Collectors.toSet());
+            model.addAttribute("deletableHistoryEntries", deletable);
+        }
         model.addAttribute("totalVisibleCount", visible.size());
         model.addAttribute("hasMoreActivities", visible.size() > paged.size());
         model.addAttribute("nextLimit", Math.min(MAX_PAGE_LIMIT, effectiveLimit + DEFAULT_PAGE_LIMIT));

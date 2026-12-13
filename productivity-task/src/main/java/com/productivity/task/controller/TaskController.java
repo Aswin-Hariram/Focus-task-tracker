@@ -720,6 +720,26 @@ public class TaskController {
         return timelineRedirect(request, "/tasks/" + id + "#work-session-" + sessionId);
     }
 
+    @PostMapping("/{id}/timer/sessions/{sessionId}/delete")
+    public String deleteWorkSession(@PathVariable Long id, @PathVariable Long sessionId,
+                                    HttpServletRequest request, RedirectAttributes redirect) {
+        tasks.deleteSession(id, sessionId);
+        redirect.addFlashAttribute("success", "Work session deleted.");
+        return timelineRedirect(request, "/tasks/" + id);
+    }
+
+    @PostMapping("/{id}/timeline/{activityId}/delete")
+    public String deleteTimelineEntry(@PathVariable Long id, @PathVariable Long activityId,
+                                      HttpServletRequest request, RedirectAttributes redirect) {
+        try {
+            tasks.deleteTimelineActivity(id, activityId);
+            redirect.addFlashAttribute("success", "Timeline entry deleted.");
+        } catch (IllegalArgumentException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+        }
+        return timelineRedirect(request, "/tasks/" + id);
+    }
+
     @PostMapping("/{taskId}/iterations/{iterationNumber}/edit")
     public String updateIterationCompletionNote(@PathVariable Long taskId, @PathVariable int iterationNumber,
                                                 @RequestParam(required = false) String completionNote,

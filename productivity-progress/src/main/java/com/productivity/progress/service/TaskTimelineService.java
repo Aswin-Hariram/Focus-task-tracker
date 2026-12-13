@@ -45,7 +45,8 @@ public class TaskTimelineService {
                                     List<TimelineEntry> timeline, Map<Integer, TimelineWorkSessions> workSessions) {}
 
     public record TimelineEntry(LocalDateTime time, String title, String icon, String tone,
-                                String description, ProgressUpdate update, String editPath, TaskStatus status) {}
+                                String description, ProgressUpdate update, String editPath, TaskStatus status,
+                                Long deletableActivityId) {}
 
     public record TimelineWorkSessions(List<TaskTimeLog> sessions, String total) {}
 
@@ -95,7 +96,7 @@ public class TaskTimelineService {
             if (completedAt != null && entries.stream().noneMatch(entry ->
                     Action.COMPLETED.name().equals(entry.tone()) && completedAt.equals(entry.time()))) {
                 entries.add(new TimelineEntry(completedAt, Action.COMPLETED.getTitle(), Action.COMPLETED.getIcon(),
-                        Action.COMPLETED.name(), completionNote, null, null, TaskStatus.COMPLETED));
+                        Action.COMPLETED.name(), completionNote, null, null, TaskStatus.COMPLETED, null));
                 entries.sort(Comparator.comparing(TimelineEntry::time).reversed());
             }
             pastHistory.add(new PastIterationView(i, completedAt, completionNote,
@@ -156,23 +157,24 @@ public class TaskTimelineService {
                     event.getAction().name(), update == null ? description : update.getDescription(), update,
                     event.getAction() == Action.RESTORED ? null : progressPath + "activity/" + event.getId() + "/edit",
                     event.getAction() == Action.COMPLETED ? TaskStatus.COMPLETED
-                            : event.getAction() == Action.STATUS_CHANGED ? event.getStatus() : null));
+                            : event.getAction() == Action.STATUS_CHANGED ? event.getStatus() : null,
+                    event.isTimelineDeletable(task) ? event.getId() : null));
         }
         if (task.getCreatedAt() != null
                 && taskEvents.stream().noneMatch(event -> event.getAction() == Action.CREATED)) {
             timeline.add(new TimelineEntry(task.getCreatedAt(), Action.CREATED.getTitle(),
                     Action.CREATED.getIcon(), Action.CREATED.name(), "Created in " + task.getCategory().getName(), null,
-                    progressPath + "event/CREATED/edit", null));
+                    progressPath + "event/CREATED/edit", null, null));
         }
         if (task.getCompletedAt() != null && taskEvents.stream().noneMatch(event ->
                 event.getAction() == Action.COMPLETED && event.getOccurredAt().equals(task.getCompletedAt()))) {
             timeline.add(new TimelineEntry(task.getCompletedAt(), Action.COMPLETED.getTitle(),
                     Action.COMPLETED.getIcon(), Action.COMPLETED.name(), task.getCompletionNote(), null,
-                    progressPath + "event/COMPLETED/edit", TaskStatus.COMPLETED));
+                    progressPath + "event/COMPLETED/edit", TaskStatus.COMPLETED, null));
         }
         for (ProgressUpdate update : standaloneUpdates.values()) {
             timeline.add(new TimelineEntry(update.getRecordedAt(), "Progress update",
-                    "message-square", "PROGRESS", update.getDescription(), update, progressPath + update.getId() + "/edit", null));
+                    "message-square", "PROGRESS", update.getDescription(), update, progressPath + update.getId() + "/edit", null, null));
         }
         timeline.sort(Comparator.comparing(TimelineEntry::time).reversed());
         return timeline;

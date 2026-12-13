@@ -859,7 +859,7 @@
   }
 }
 
-.history-timeline-session-actions { position: relative; z-index: 2; }
+.history-timeline-session-actions, .history-timeline-entry-actions { position: relative; z-index: 2; }
 
 @media (width > 1024px) {
   .history-workspace:not(.history-no-selection) {
