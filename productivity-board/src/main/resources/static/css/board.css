@@ -1418,6 +1418,55 @@
 .board-status-remove-icon { color: var(--bs-danger-text-emphasis); }
 
 @media (max-width: 767.98px) {
+  .board-controls-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: .75rem;
+  }
+  .category-filter-form,
+  .category-select-wrapper,
+  .category-select {
+    width: 100%;
+  }
+  .category-select {
+    height: 2.75rem;
+  }
+  .date-strip-nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .date-strip-picker {
+    flex: 1 1 auto;
+  }
+  .date-strip-current {
+    width: 100%;
+    justify-content: center;
+    min-height: 2.65rem;
+  }
+  .date-strip-btn {
+    width: 2.65rem;
+    height: 2.65rem;
+  }
+  .kanban {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .85rem;
+  }
+  .board-timer-actions .btn {
+    width: 2.65rem;
+    height: 2.65rem;
+  }
+  .card-dots-btn {
+    min-width: 2.35rem;
+    min-height: 2.35rem;
+  }
+  .btn-action,
+  .card-timer-action-btn {
+    min-height: 2.25rem;
+    padding: .35rem .7rem !important;
+  }
+  .board-timer-task-menu {
+    width: min(20rem, calc(100vw - 2rem));
+  }
   .board-status-dialog .modal-content { display: flex; }
   .board-status-dialog .progress-dialog-header { padding: .75rem 1rem; gap: .25rem; }
   .board-status-art { width: 3.75rem; height: 3rem; }
@@ -1427,4 +1476,8 @@
   .board-status-summary > div { border: 0; padding: .25rem 0; }
   .board-status-summary > div:last-child { display: none; }
   .board-status-dialog .modal-body { padding-block-start: .45rem; }
+}
+
+@media (hover: none) {
+  .drag-handle { display: none; }
 }

@@ -12,6 +12,7 @@
       <th scope="col" role="columnheader">Progress</th>
       <th scope="col" role="columnheader">Time spent</th>
       <th scope="col" role="columnheader">Due date</th>
+      <th th:if="${selectedDate == null}" scope="col" role="columnheader">Completed date</th>
       <th scope="col" role="columnheader"><span class="visually-hidden">Actions</span></th>
     </tr>
     </thead>
@@ -63,6 +64,12 @@
           <svg aria-hidden="true"><use th:attr="href=@{'/images/icons.svg#' + ${task.deadline == null ? 'clock' : 'calendar'}}"/></svg>
           <span th:text="${task.deadline == null ? 'No due date' : #temporals.format(task.deadline, 'd MMM yyyy')}">No due date</span>
         </span>
+      </td>
+      <td th:if="${selectedDate == null}" role="cell" data-label="Completed date">
+        <time class="tasks-date" th:if="${task.status.name() == 'COMPLETED' and task.completedAt != null}"
+              th:datetime="${task.completedAt.toLocalDate()}"
+              th:text="${#temporals.format(task.completedAt, 'd MMM yyyy')}">4 Dec 2026</time>
+        <span th:unless="${task.status.name() == 'COMPLETED' and task.completedAt != null}">—</span>
       </td>
       <td class="tasks-row-actions text-end" role="cell">
         <div class="dropdown">

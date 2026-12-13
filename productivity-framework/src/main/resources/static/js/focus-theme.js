@@ -54,6 +54,10 @@
     root.dataset.theme = theme;
     root.dataset.bsTheme = theme;
     root.style.colorScheme = theme;
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.content = theme === 'dark' ? '#09090b' : '#f8fafc';
+    }
     document.querySelectorAll('[data-theme-set]').forEach(button => {
       const selected = button.dataset.themeSet === preference;
       button.classList.toggle('active', selected);

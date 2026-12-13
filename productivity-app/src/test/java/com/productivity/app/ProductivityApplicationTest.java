@@ -1055,6 +1055,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         Task t2 = createTask("Low Priority Completed Task", TaskStatus.COMPLETED);
         t2.setPriority(Priority.LOW);
+        t2.setCompletedAt(LocalDate.of(2026, 12, 4).atTime(9, 0));
         tasks.save(t2);
 
         mvc.perform(get("/tasks")
@@ -1062,7 +1063,13 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                         .param("priority", "HIGH"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Important In-Progress Task")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("datetime=\"2026-12-04\""))))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Low Priority Completed Task"))));
+
+        String completedPage = mvc.perform(get("/tasks").param("status", "COMPLETED"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(completedPage).contains(">Completed date</th>", "datetime=\"2026-12-04\">4 Dec 2026</time>");
     }
 
     @Test

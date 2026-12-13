@@ -6,7 +6,7 @@
 <header th:replace="~{fragments/layout :: topbar}"></header>
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
-  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=12)}">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=13)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
       <div class="lw-title">
@@ -66,11 +66,20 @@
             </div>
             <a class="btn btn-outline-secondary btn-sm" th:href="@{/leave-work-management(from=${rangeFrom},to=${rangeTo},month=${T(java.time.YearMonth).from(workToday)})}">Today</a>
           </header>
-          <div class="lw-grid">
+          <div class="lw-grid" th:data-work-log-url="@{/leave-work-management/work-log-panel}">
             <span th:each="name : ${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'} }" class="lw-weekday" th:text="${name}"></span>
             <span th:if="${leading > 0}" th:each="index : ${#numbers.sequence(1, leading)}" class="lw-blank" aria-hidden="true"></span>
             <th:block th:each="day : ${days}">
-              <button th:replace="~{:: dayButton(${day}, 'cell')}"></button>
+              <a class="lw-cell"
+                 th:classappend="${(day.classification ?: '') + (rangeFrom != null and (day.date.isBefore(rangeFrom) or day.date.isAfter(rangeTo)) ? ' lw-outside-range' : '')}"
+                 th:href="@{/leave-work-management(month=${month},from=${rangeFrom},to=${rangeTo},date=${day.date})}"
+                 th:attr="data-day=${day.date},data-classification=${day.classification},
+                     aria-current=${day.date == workLogDate ? 'date' : null},
+                     aria-label=${#temporals.format(day.date, 'd MMMM yyyy') + ' · ' + (day.classification?.label ?: 'Unclassified')}">
+                <strong th:text="${day.date.dayOfMonth}"></strong>
+                <small th:if="${day.classification != null}"
+                       th:text="${(day.classification.name() == 'NON_WORKING' and (day.reason == null or day.reason.name() == 'WEEKEND') ? 'Weekend' : day.classification.label) + (day.halfDay ? ' · ½' : '')}"></small>
+              </a>
             </th:block>
             <th:block th:with="trailing=${(7 - (leading + days.size()) % 7) % 7}">
               <span th:if="${trailing > 0}" th:each="index : ${#numbers.sequence(1, trailing)}" class="lw-blank" aria-hidden="true"></span>
@@ -82,23 +91,24 @@
           </div>
         </section>
         <div class="lw-stack">
-          <section class="lw-panel lw-today-panel">
+          <section th:fragment="workLogPanel" class="lw-panel lw-today-panel" aria-live="polite">
             <header class="lw-section-head">
               <div class="lw-section-title">
                 <span th:replace="~{:: panelIcon('calendar', 'OFFICE')}"></span>
-                <div><h2>Today’s Work Log</h2><p th:text="${#temporals.format(workToday, 'EEEE, d MMMM yyyy')}"></p></div>
+                <div><h2 th:text="${workLogDate == workToday ? 'Today’s Work Log' : 'Work Log'}">Work Log</h2><p th:text="${#temporals.format(workLogDate, 'EEEE, d MMMM yyyy')}"></p></div>
               </div>
-              <button th:replace="~{:: dayButton(${todayLog}, 'edit')}"></button>
+              <button th:replace="~{:: dayButton(${workLog}, 'edit')}"></button>
             </header>
             <dl class="lw-today">
-              <div><span th:replace="~{:: panelIcon(${todayLog.classification?.icon ?: 'work-pin'}, ${todayLog.classification ?: 'OFFICE'})}"></span>
-                <div><dt>Work Location</dt><dd th:text="${todayLog.classification?.label ?: 'Unclassified'}"></dd></div></div>
-              <div><span th:replace="~{:: panelIcon('check-circle', 'WFH_OFFERED')}"></span>
-                <div><dt>Activity</dt><dd th:text="${todayLog.activity + (todayLog.activity == 1 ? ' update' : ' updates')}"></dd></div></div>
-              <div><span th:replace="~{:: panelIcon('clock', 'OFFICE')}"></span>
-                <div><dt>Time Spent</dt><dd th:text="|${todayLog.seconds / 60}m|"></dd></div></div>
+              <div><span th:replace="~{:: panelIcon(${workLog.classification?.icon ?: 'work-pin'}, ${workLog.classification ?: 'OFFICE'})}"></span>
+                <div><dt>Work Location</dt><dd th:text="${workLog.classification?.label ?: 'Unclassified'}"></dd></div></div>
+              <div><span th:replace="~{:: panelIcon('calendar', 'OFFICE')}"></span>
+                <div><dt>Day Type</dt><dd th:text="${workLogDayType}"></dd></div></div>
+              <div><span th:replace="~{:: panelIcon('check-square', 'OFFICE')}"></span>
+                <div><dt>Pending Tasks</dt><dd th:text="${workLogPendingTasks}"></dd></div></div>
             </dl>
           </section>
+          <p class="lw-callout" data-work-log-error role="status" hidden>Couldn’t load the work log. Select the date again to retry.</p>
           <section class="lw-panel" id="leave-balance">
             <header class="lw-section-head">
               <div class="lw-section-title"><span th:replace="~{:: panelIcon('layers', 'OFFICE')}"></span><h2>Leave Balance</h2></div>
@@ -198,7 +208,7 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script defer th:src="@{/js/leave-work.js(v=6)}"></script>
+<script defer th:src="@{/js/leave-work.js(v=7)}"></script>
 <th:block th:remove="all">
 <th:block th:fragment="rangeFields">
   <input type="hidden" name="from" th:if="${rangeFrom != null}" th:value="${rangeFrom}">
@@ -208,18 +218,11 @@
   <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${icon}"/></svg>
 </span>
 <button th:fragment="dayButton(day, style)" type="button"
-        th:class="${style == 'cell' ? 'lw-cell ' + (day.classification ?: '') : (style == 'edit' ? 'btn btn-outline-secondary btn-sm' : 'lw-date-button')}"
-        th:classappend="${style == 'edit' ? 'lw-inline-button' : (style == 'cell' and rangeFrom != null and (day.date.isBefore(rangeFrom) or day.date.isAfter(rangeTo)) ? 'lw-outside-range' : '')}"
+        th:class="${style == 'edit' ? 'btn btn-outline-secondary btn-sm lw-inline-button' : 'lw-date-button'}"
         th:attr="data-day=${day.date},data-classification=${day.classification},data-reason=${day.reason},data-category=${day.category},
             data-note=${day.note},data-half-day=${day.halfDay},data-logged=${day.logged},data-request-id=${day.requestId},
-            aria-current=${style == 'cell' and day.date == workToday ? 'date' : null},
             aria-label=${#temporals.format(day.date, 'd MMMM yyyy') + ' · ' + (day.classification?.label ?: 'Unclassified')}">
   <th:block th:switch="${style}">
-    <th:block th:case="'cell'">
-      <strong th:text="${day.date.dayOfMonth}"></strong>
-      <small th:if="${day.classification != null}"
-             th:text="${(day.classification.name() == 'NON_WORKING' and (day.reason == null or day.reason.name() == 'WEEKEND') ? 'Weekend' : day.classification.label) + (day.halfDay ? ' · ½' : '')}"></small>
-    </th:block>
     <span th:case="'edit'" class="lw-edit-label">
       <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit
     </span>

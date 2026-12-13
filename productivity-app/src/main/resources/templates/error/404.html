@@ -6,8 +6,8 @@
 <header th:replace="~{fragments/layout :: topbar}"></header>
 
 <main class="page-shell">
-  <div class="page-container" style="max-width: 48rem; margin: 3rem auto;">
-    <section class="surface text-center p-5 shadow-sm rounded-3">
+  <div class="page-container" style="max-width: 48rem; margin: clamp(1rem, 4vw, 3rem) auto;">
+    <section class="surface text-center p-4 p-sm-5 shadow-sm rounded-3">
       <div class="d-inline-flex align-items-center justify-content-center bg-body-tertiary rounded-circle mb-4" style="width: 5rem; height: 5rem;">
         <svg style="width: 2.5rem; height: 2.5rem; color: var(--color-muted);" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
       </div>

@@ -416,6 +416,12 @@ class AccountWorkspaceTest {
         var overview = org.jsoup.Jsoup.parse(page.getResponse().getContentAsString());
         assertThat(overview.select(".lw-cell")).hasSize(31);
         assertThat(overview.select("#leaveWorkMonthPicker")).hasSize(1);
+        String panelHtml = mvc.perform(get("/leave-work-management/work-log-panel")
+                        .cookie(user.jwtCookie()).param("date", date))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var panel = org.jsoup.Jsoup.parseBodyFragment(panelHtml);
+        assertThat(panel.body().children()).hasSize(1);
+        assertThat(panel.selectFirst(".lw-today-panel button[data-day]").attr("data-day")).isEqualTo(date);
         assertThat(overview.selectFirst(".week-month-chip[data-month=9]").attr("href"))
                 .contains("month=2026-09", "tab=overview");
         var filteredPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
@@ -458,11 +464,19 @@ class AccountWorkspaceTest {
                             .param("_csrf", csrf).param("month", month).param("id", Long.toString(id))
                             .param("decision", decision))
                     .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Request updated."));
-            var result = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("month", month))
+            var result = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                            .param("month", month).param("date", date))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             var document = org.jsoup.Jsoup.parse(result);
             var cell = document.selectFirst(".lw-cell[data-day='" + date + "']");
             assertThat(cell).isNotNull();
+            assertThat(cell.attr("href")).contains("date=" + date);
+            assertThat(cell.attr("aria-current")).isEqualTo("date");
+            var workLog = document.selectFirst(".lw-today-panel");
+            assertThat(workLog.selectFirst("button[data-day]").attr("data-day")).isEqualTo(date);
+            assertThat(workLog.select("dd").eachText()).containsExactly(
+                    decision.equals("LEAVE") ? "Leave" : decision.equals("WFH") ? "WFH – Taken" : "Unclassified",
+                    decision.equals("LEAVE") ? "Leave" : "Working day", "0");
             assertThat(cell.attr("data-classification")).isEqualTo(
                     decision.equals("LEAVE") ? "LEAVE" : decision.equals("WFH") ? "WFH_TAKEN" : "");
             assertThat(document.selectFirst("#leave-balance b").text()).isEqualTo(

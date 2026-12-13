@@ -3,18 +3,22 @@
    ========================================================================== */
 
 *, *::before, *::after { box-sizing: border-box; }
-html { min-width: 320px; font-family: var(--font-sans); }
+html { min-width: 320px; font-family: var(--font-sans); -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100svh;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: var(--color-canvas);
   color: var(--color-text);
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+button, a, summary, input, select, textarea, [role="button"], label {
+  touch-action: manipulation;
 }
 h1, h2, h3, h4, h5, h6,
 .modal, .dropdown-menu, .tooltip, .popover { font-family: var(--font-sans); }
@@ -162,4 +166,33 @@ h1, h2, h3, h4, h5, h6,
   color: var(--bs-primary-text-emphasis);
   font-weight: 600;
   pointer-events: none;
+}
+
+/* iPhone / Touch Safari Ergonomics & Auto-Zoom Prevention */
+@media (max-width: 991.98px), (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+  select,
+  textarea,
+  .form-control,
+  .form-select,
+  .form-control-sm,
+  .form-select-sm {
+    font-size: max(1rem, 16px) !important;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .modal-dialog {
+    margin: max(.5rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
+  }
+  .modal-dialog-scrollable {
+    height: calc(100dvh - max(1rem, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  }
+  .modal-footer {
+    padding-bottom: max(.85rem, env(safe-area-inset-bottom));
+  }
+  .dropdown-item {
+    min-height: 2.65rem;
+    padding-block: .55rem;
+  }
 }

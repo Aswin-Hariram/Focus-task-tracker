@@ -912,6 +912,27 @@
   .task-detail-hero-actions {
     margin-inline-start: auto;
   }
+  .task-detail-hero-actions .icon-button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .task-detail-toolbar-add {
+    min-height: 2.75rem;
+  }
+  .timer-controls-row .btn-timer {
+    min-height: 2.75rem;
+  }
+  .timeline-more {
+    width: 2.45rem;
+    height: 2.45rem;
+  }
+  .task-detail-entry:has(+ time + .task-detail-entry-actions) {
+    padding-inline-end: 2.4rem;
+  }
+  .task-detail .task-resource-items .attachment-row .inline-actions .icon-button {
+    width: 2.45rem;
+    height: 2.45rem;
+  }
   .task-detail-hero-meta {
     grid-template-columns: minmax(0, 1fr);
     padding: .85rem .95rem;

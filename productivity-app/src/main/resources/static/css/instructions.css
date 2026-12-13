@@ -103,3 +103,15 @@
   padding-top: 1rem;
   border-top: 1px solid var(--color-border);
 }
+
+@media (max-width: 575.98px) {
+  .instructions-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .instructions-tabs .nav-link {
+    justify-content: center;
+    min-height: 2.65rem;
+  }
+}

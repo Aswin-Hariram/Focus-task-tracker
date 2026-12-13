@@ -39,7 +39,25 @@ input:autofill { color: #14264a; box-shadow: 0 0 0 100px #f9fbfe inset }
 .divider { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; color: #536780 }
 .divider::before,.divider::after { content: ''; flex: 1; height: 1px; background: #cbd6e4 }
 [role=alert] { color: #a42c36 }
-@media(max-width:760px) { body { display:block } aside { display:none } main { min-height:100svh; padding:1rem } section,section.register { padding:1.5rem 1.25rem } }
+@media(max-width:760px) {
+  body { display: block }
+  aside { display: none }
+  main {
+    min-height: 100svh;
+    padding: max(4.25rem, calc(env(safe-area-inset-top) + 3.5rem)) max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+  .auth-theme-control {
+    inset-block-start: max(1rem, env(safe-area-inset-top));
+    inset-inline-end: max(1rem, env(safe-area-inset-right));
+  }
+  section, section.register { padding: 1.5rem 1.25rem }
+  :is(input:not([type=hidden]):not([type=file]), select.plain-input) {
+    font-size: max(1rem, 16px);
+    height: 3rem;
+  }
+  .primary, .secondary { min-height: 3rem }
+  .restore-folder-row { flex-wrap: wrap }
+}
 
 main { position: relative; padding-top: max(5vh, 4.75rem) }
 .auth-theme-control { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem }

@@ -10,6 +10,44 @@
     const formatDate = date => new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' })
         .format(new Date(date + 'T00:00:00Z'));
 
+    const calendar = workspace.querySelector('[data-work-log-url]');
+    if (calendar) {
+        const panel = workspace.querySelector('.lw-today-panel');
+        const error = workspace.querySelector('[data-work-log-error]');
+        let pendingRequest;
+        calendar.addEventListener('click', async event => {
+            const dateLink = event.target.closest('a.lw-cell');
+            if (!dateLink || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            pendingRequest?.abort();
+            const request = new AbortController();
+            pendingRequest = request;
+            const url = new URL(calendar.dataset.workLogUrl, location.href);
+            url.searchParams.set('date', dateLink.dataset.day);
+            panel.setAttribute('aria-busy', 'true');
+            error.hidden = true;
+            try {
+                const response = await fetch(url, { signal: request.signal, cache: 'no-store' });
+                if (!response.ok) throw new Error('Work log request failed');
+                const markup = await response.text();
+                if (request.signal.aborted) return;
+                const updatedPanel = new DOMParser().parseFromString(markup, 'text/html').querySelector('.lw-today-panel');
+                if (!updatedPanel) throw new Error('Work log panel is missing');
+                panel.replaceChildren(...updatedPanel.childNodes);
+                calendar.querySelector('[aria-current="date"]')?.removeAttribute('aria-current');
+                dateLink.setAttribute('aria-current', 'date');
+                history.replaceState(history.state, '', dateLink.href);
+            } catch (failure) {
+                if (!request.signal.aborted) error.hidden = false;
+            } finally {
+                if (pendingRequest === request) {
+                    pendingRequest = null;
+                    panel.removeAttribute('aria-busy');
+                }
+            }
+        });
+    }
+
     const rangeForm = workspace.querySelector('[data-date-range]');
     if (rangeForm) {
         const { from, to } = rangeForm.elements;
@@ -103,7 +141,7 @@
         form.addEventListener('input', sync);
 
         workspace.addEventListener('click', event => {
-            const button = event.target.closest('[data-day]');
+            const button = event.target.closest('button[data-day]');
             if (!button) return;
             const data = button.dataset;
             form.reset();

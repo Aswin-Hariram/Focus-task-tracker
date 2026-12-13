@@ -1,7 +1,7 @@
 <th:block xmlns:th="http://www.thymeleaf.org">
   <span class="category-icon-badge" th:fragment="glyph(item)"><svg class="category-glyph" aria-hidden="true"><use th:href="@{/images/category-icons.svg} + '#' + ${item.iconKey}"/></svg></span>
   <span class="status-pill" th:fragment="status(item)" th:classappend="${item.archived ? 'status-YET_TO_START' : 'status-COMPLETED'}" th:text="${item.archived ? 'Archived' : 'Active'}"></span>
-  <td th:fragment="taskCount(item, count)"><a class="category-task-count" th:href="@{/tasks(category=${item.id})}" th:text="${count}" th:aria-label="|${count} tasks in ${item.name}|">0</a></td>
+  <td th:fragment="taskCount(item, count)" data-label="Tasks"><a class="category-task-count" th:href="@{/tasks(category=${item.id})}" th:text="${count}" th:aria-label="|${count} tasks in ${item.name}|">0</a></td>
 
   <div class="category-actions dropdown" th:fragment="actions(item, count)">
     <button class="category-icon-button" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport"

@@ -146,20 +146,20 @@
               <a class="starred-task-link" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task name</a>
               <p class="starred-task-desc" th:if="${!#strings.isEmpty(task.description)}" th:text="${task.description}">Description</p>
             </td>
-            <td>
+            <td data-label="Category">
               <span class="category-mark" th:if="${task.category != null}">
                 <i class="category-dot" th:style="|--category-color:${task.category.color}|"></i>
                 <span th:text="${task.category.name}">Category</span>
               </span>
               <span th:unless="${task.category != null}">—</span>
             </td>
-            <td>
+            <td data-label="Priority">
               <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span>
             </td>
-            <td>
+            <td data-label="Status">
               <span th:class="'status-pill status-' + ${task.status}" th:text="${task.status.label}">Status</span>
             </td>
-            <td>
+            <td data-label="Progress">
               <div class="starred-progress">
                 <div class="starred-progress-track" role="progressbar" th:aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
                   <div class="starred-progress-fill" th:classappend="${percent == 100} ? 'is-completed' : (${percent == 0} ? 'is-zero' : '')"
@@ -168,19 +168,19 @@
                 <span class="starred-progress-label" th:text="|${percent}%|">0%</span>
               </div>
             </td>
-            <td>
+            <td data-label="Due date">
               <span class="starred-meta-cell" th:classappend="${task.overdue} ? 'is-overdue' : ''">
                 <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
                 <span th:text="${task.deadline == null ? 'No due date' : #temporals.format(task.deadline, 'd MMM')}">19 Nov</span>
               </span>
             </td>
-            <td>
+            <td data-label="Time spent">
               <span class="starred-meta-cell" th:classappend="${task.timerStatus.name() == 'RUNNING'} ? 'is-running' : ''" th:title="'Time spent: ' + ${task.formattedTotalTime}">
                 <svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
                 <span th:text="${task.formattedCompactTime}">0h 0m</span>
               </span>
             </td>
-            <td class="text-end">
+            <td class="text-end starred-row-actions">
               <div class="dropdown">
                 <button class="tasks-actions" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport"
                         aria-expanded="false" th:attr="aria-label=|Actions for ${task.name}|">⋯</button>

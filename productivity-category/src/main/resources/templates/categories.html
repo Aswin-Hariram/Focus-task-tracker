@@ -89,7 +89,7 @@
               </th>
               <td th:replace="~{category-components :: taskCount(${item}, ${count})}"></td>
               <td><span th:replace="~{category-components :: status(${item})}"></span></td>
-              <td class="category-created" th:text="${item.createdAt == null ? '—' : #temporals.format(item.createdAt, 'd MMM yyyy')}">25 Nov 2026</td>
+              <td class="category-created" data-label="Created" th:text="${item.createdAt == null ? '—' : #temporals.format(item.createdAt, 'd MMM yyyy')}">25 Nov 2026</td>
               <td class="text-end"><div th:replace="~{category-components :: actions(${item}, ${count})}"></div></td>
             </tr>
           </tbody>

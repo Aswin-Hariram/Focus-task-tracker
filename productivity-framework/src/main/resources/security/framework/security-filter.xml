@@ -49,11 +49,18 @@
         <endpoint id="framework-public-js-auth" path="/js/auth.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth script JS"/>
         <endpoint id="framework-public-js-maint" path="/js/maintenance-watch.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Maintenance watcher JS"/>
         <endpoint id="framework-public-images-auth" path="/images/auth/*" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth artwork SVGs"/>
+        <endpoint id="framework-public-focus-logo" path="/images/focus-logo.svg" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Focus brand SVG logo"/>
         <endpoint id="framework-static-css" path="/css/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Protected module CSS assets"/>
         <endpoint id="framework-static-js" path="/js/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Protected module JS assets"/>
         <endpoint id="framework-static-images" path="/images/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Protected SVG/image assets"/>
         <endpoint id="framework-webjars" path="/webjars/**" methods="GET,HEAD" auth="required" workspace-required="false" csrf="exempt" description="Webjars static libraries"/>
         <endpoint id="framework-favicon" path="/favicon.ico" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Application favicon"/>
+        <endpoint id="framework-favicon-16" path="/favicon-16x16.png" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="16x16 PNG favicon"/>
+        <endpoint id="framework-favicon-32" path="/favicon-32x32.png" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="32x32 PNG favicon"/>
+        <endpoint id="framework-apple-touch-icon" path="/apple-touch-icon.png" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="iOS Home Screen icon"/>
+        <endpoint id="framework-apple-touch-icon-precomposed" path="/apple-touch-icon-precomposed.png" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Legacy iOS Home Screen icon"/>
+        <endpoint id="framework-webmanifest" path="/manifest.webmanifest" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Web app manifest"/>
+        <endpoint id="framework-public-icons" path="/icons/*" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="PWA and mobile app icons"/>
     </endpoints>
 
 </security-filter-policy>

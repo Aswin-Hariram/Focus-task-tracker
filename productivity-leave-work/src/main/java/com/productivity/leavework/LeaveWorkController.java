@@ -7,6 +7,8 @@ import com.productivity.leavework.LeaveWorkService.Draft;
 import com.productivity.leavework.LeaveWorkService.Kind;
 import com.productivity.leavework.LeaveWorkService.Settings;
 import com.productivity.leavework.LeaveWorkService.Status;
+import com.productivity.task.enums.TaskStatus;
+import com.productivity.task.service.TaskService;
 import com.productivity.task.service.WorkCalendar;
 import com.productivity.task.service.WorkCalendar.Reason;
 import com.productivity.task.service.WorkCalendar.Location;
@@ -40,15 +42,18 @@ class LeaveWorkController {
 
     private final LeaveWorkService leave;
     private final WorkCalendar calendar;
+    private final TaskService tasks;
 
-    LeaveWorkController(LeaveWorkService leave, WorkCalendar calendar) {
+    LeaveWorkController(LeaveWorkService leave, WorkCalendar calendar, TaskService tasks) {
         this.leave = leave;
         this.calendar = calendar;
+        this.tasks = tasks;
     }
 
     @GetMapping
     String page(Model model, @RequestParam(defaultValue = "overview") String tab,
                 @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                 @RequestParam(required = false) Status status,
                 @RequestParam(required = false) Category category,
                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -56,7 +61,8 @@ class LeaveWorkController {
         LocalDate today = LocalDate.now();
         String view = tab(tab);
         boolean customRange = !view.equals("settings") && validRange(from, to);
-        YearMonth selected = month == null ? YearMonth.from(customRange ? from : today) : month;
+        LocalDate workLogDate = date == null ? today : date;
+        YearMonth selected = month == null ? YearMonth.from(customRange ? from : workLogDate) : month;
         LocalDate rangeStart = customRange ? from : selected.atDay(1);
         LocalDate rangeEnd = customRange ? to : selected.atEndOfMonth();
         model.addAttribute("rangeFrom", customRange ? from : null);
@@ -91,15 +97,15 @@ class LeaveWorkController {
             var days = leave.days(selected.atDay(1), selected.atEndOfMonth());
             var filteredDays = !customRange || (rangeStart.equals(selected.atDay(1)) && rangeEnd.equals(selected.atEndOfMonth()))
                     ? days : leave.days(rangeStart, rangeEnd);
-            var todayLog = leave.days(today, today).get(0);
+            var workLog = leave.days(workLogDate, workLogDate).get(0);
             var totals = Arrays.stream(Classification.values()).collect(Collectors.toMap(value -> value, value ->
                     filteredDays.stream().filter(day -> day.classification() == value ||
                                     (value == Classification.NON_WORKING && day.classification() == Classification.HOLIDAY))
                             .mapToDouble(day -> day.halfDay() ? 0.5 : 1).sum()));
-            model.addAttribute("todayLog", todayLog);
+            populateWorkLog(model, workLog);
             model.addAttribute("checkInReminder", settings.checkIn() && !settings.reminderTime().isEmpty() &&
                     !LocalTime.now().isBefore(LocalTime.parse(settings.reminderTime())) &&
-                    todayLog.classification() == null);
+                    (workLogDate.equals(today) ? workLog : leave.days(today, today).get(0)).classification() == null);
             model.addAttribute("days", days);
             model.addAttribute("logs", filteredDays.stream().filter(day -> day.logged() || day.activity() > 0 || day.seconds() > 0)
                     .sorted(Comparator.comparing(LeaveWorkService.Day::date).reversed()).toList());
@@ -130,6 +136,32 @@ class LeaveWorkController {
                 .filter(value -> value != Classification.HOLIDAY).toList());
         model.addAttribute("nonWorkingReasons", List.of(Reason.WEEKEND, Reason.PUBLIC_HOLIDAY, Reason.BREAK));
         return "leave-work";
+    }
+
+    @GetMapping("/work-log-panel")
+    String workLogPanel(Model model,
+                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        model.addAttribute("workToday", LocalDate.now());
+        populateWorkLog(model, leave.days(date, date).get(0));
+        return "leave-work :: workLogPanel";
+    }
+
+    private void populateWorkLog(Model model, LeaveWorkService.Day workLog) {
+        LocalDate workLogDate = workLog.date();
+        model.addAttribute("workLog", workLog);
+        model.addAttribute("workLogDate", workLogDate);
+        String dayType = "Working day";
+        if (workLog.classification() == Classification.HOLIDAY || workLog.reason() == Reason.PUBLIC_HOLIDAY) {
+            dayType = "Holiday";
+        } else if (workLog.classification() == Classification.LEAVE) {
+            dayType = "Leave";
+        } else if (workLog.classification() == Classification.NON_WORKING) {
+            dayType = workLog.reason() == null ? "Weekend" : workLog.reason().getLabel();
+        }
+        model.addAttribute("workLogDayType", dayType);
+        model.addAttribute("workLogPendingTasks", tasks.forBoard(workLogDate).stream()
+                .filter(task -> task.getStatus() == TaskStatus.YET_TO_START || task.getStatus() == TaskStatus.IN_PROGRESS)
+                .count());
     }
 
     record SearchResult(String name, String detail, String url) {}
@@ -165,6 +197,7 @@ class LeaveWorkController {
                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                RedirectAttributes redirect) {
         retainRange(redirect, from, to);
+        redirect.addAttribute("date", day);
         return change("overview", month, redirect, "Work log updated.",
                 () -> leave.saveDay(day, clear ? null : classification, reason, category, halfDay, note));
     }

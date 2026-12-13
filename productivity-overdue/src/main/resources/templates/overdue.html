@@ -189,7 +189,7 @@
               </td>
 
               <!-- Category dot + name -->
-              <td class="td-category">
+              <td class="td-category" data-label="Category">
                 <span class="category-pill-inline" th:if="${item.task.category != null}">
                   <i class="category-dot" th:style="'--category-color:' + ${item.task.category.color}"></i>
                   <span class="category-name-text" th:text="${item.task.category.name}">Work</span>
@@ -198,12 +198,12 @@
               </td>
 
               <!-- Priority pill -->
-              <td class="td-priority">
+              <td class="td-priority" data-label="Priority">
                 <span th:class="'priority-pill priority-' + ${item.task.priority}" th:text="${#strings.capitalize(#strings.toLowerCase(item.task.priority))}">High</span>
               </td>
 
               <!-- Due date with calendar icon -->
-              <td class="td-date tabular">
+              <td class="td-date tabular" data-label="Due date">
                 <span class="date-cell-inline">
                   <svg class="date-cell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
@@ -216,12 +216,12 @@
               </td>
 
               <!-- Overdue by pill -->
-              <td class="td-delay">
+              <td class="td-delay" data-label="Overdue by">
                 <span class="overdue-delay-badge" th:text="${item.daysOverdue + (item.daysOverdue == 1 ? ' day' : ' days')}">7 days</span>
               </td>
 
               <!-- Progress bar + percentage -->
-              <td class="td-progress" th:with="pct=${item.task.status.name() == 'COMPLETED' ? 100 : (item.task.status.name() == 'IN_PROGRESS' ? (item.task.progressUpdateCount > 0 ? 60 : 50) : 0)}">
+              <td class="td-progress" data-label="Progress" th:with="pct=${item.task.status.name() == 'COMPLETED' ? 100 : (item.task.status.name() == 'IN_PROGRESS' ? (item.task.progressUpdateCount > 0 ? 60 : 50) : 0)}">
                 <div class="progress-cell-group d-flex align-items-center gap-2">
                   <div class="table-progress-track flex-grow-1">
                     <div class="table-progress-fill" th:style="'width:' + ${pct} + '%;'"></div>

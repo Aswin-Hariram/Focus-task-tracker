@@ -821,7 +821,42 @@
 }
 
 @media (max-width: 640px) {
-  .history-filters .history-filter-field { flex-grow: 1; }
+  .history-heading .history-segments {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .history-heading .history-segments::-webkit-scrollbar { display: none; }
+  .history-segments a {
+    flex: none;
+    white-space: nowrap;
+    min-height: 2.45rem;
+  }
+  .history-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem;
+    flex-basis: 100%;
+  }
+  .history-filters .history-filter-search,
+  .history-dates {
+    grid-column: 1 / -1;
+  }
+  .history-filters .history-filter-field {
+    min-inline-size: 0;
+    width: 100%;
+  }
+  .history-filters .btn {
+    grid-column: 1 / -1;
+    min-height: 2.65rem;
+  }
+  .history-panel-tabs a {
+    min-height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 .history-timeline-session-actions { position: relative; z-index: 2; }

@@ -31,13 +31,37 @@
   .tasks-filter-select, .tasks-filter-dates { padding-inline-end: .85rem; border-inline-end: 1px solid var(--color-border); }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 640px) {
+  .tasks-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: .65rem;
+  }
+  .tasks-filter-dates,
+  .tasks-sort,
+  .tasks-filter-actions {
+    grid-column: 1 / -1;
+  }
+  .tasks-filter-dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
   .tasks-filter-dash { display: none; }
   .tasks-list-search { width: 100%; }
-  .tasks-filter-dates { width: 100%; }
-  .tasks-filter-dates .tasks-filter-field { flex: 1 1 7rem; }
   .tasks-filter-dates .form-control,
   .tasks-filter-dates .focus-datepicker-wrap { width: 100%; }
+  .tasks-filter-actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    width: 100%;
+  }
+  .tasks-filter-actions .btn { min-height: 2.65rem; }
+  .tasks-pagination a {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
 }
 
 .tasks-results .table-responsive { border-radius: .85rem .85rem 0 0; }
@@ -160,7 +184,8 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-    padding: .45rem 0;
+    gap: .45rem .65rem;
+    padding: .75rem .95rem;
     border-bottom: 1px solid var(--color-border);
   }
   .tasks-results .data-table tbody tr[hidden] { display: none; }
@@ -168,18 +193,29 @@
   .tasks-results .data-table tbody td {
     min-width: 0;
     width: auto;
+    padding: .15rem 0;
     border: 0;
     box-shadow: none;
   }
   .tasks-results .data-table .tasks-name {
     grid-column: 1 / -1;
     grid-row: 1;
-    padding-inline-end: 3rem !important;
+    padding-inline-end: 3.1rem !important;
   }
   .tasks-results .data-table .tasks-row-actions {
     grid-column: 2;
     grid-row: 1;
     justify-self: end;
+  }
+  .tasks-results .task-star-btn {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    margin-top: -.25rem;
+    margin-inline-start: -.35rem;
+  }
+  .tasks-results .tasks-actions {
+    width: 2.5rem;
+    height: 2.5rem;
   }
   .tasks-results .data-table td[data-label]::before {
     content: attr(data-label);

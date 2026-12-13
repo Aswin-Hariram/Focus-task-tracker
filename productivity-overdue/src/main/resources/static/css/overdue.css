@@ -797,3 +797,129 @@ tr.overdue-task-row.is-completed .task-title-link {
 [data-bs-theme="dark"] .empty-icon-circle {
   background: #18181b;
 }
+
+@media (max-width: 767.98px) {
+  .overdue-header {
+    gap: .85rem;
+    margin-bottom: 1rem;
+  }
+  .overdue-pills-row {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: .15rem;
+  }
+  .overdue-pills-row::-webkit-scrollbar { display: none; }
+  .overdue-pill-tab {
+    flex: none;
+    white-space: nowrap;
+    min-height: 2.5rem;
+  }
+  .overdue-toolbar {
+    gap: .65rem !important;
+  }
+  .overdue-toolbar > div {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .custom-select-wrapper {
+    flex: 1 1 8rem;
+  }
+  .custom-select-pill {
+    width: 100%;
+    min-height: 2.5rem !important;
+  }
+  .btn-icon-square {
+    width: 2.65rem;
+    height: 2.65rem;
+  }
+  #completeSelectedOverdue {
+    min-height: 2.65rem;
+    flex: 1 1 auto;
+  }
+  .custom-form-checkbox {
+    width: 22px;
+    height: 22px;
+  }
+  .overdue-table {
+    display: block;
+    width: 100% !important;
+  }
+  .overdue-table colgroup,
+  .overdue-table .table-column-resize { display: none; }
+  .overdue-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .overdue-table tbody { display: block; }
+  .overdue-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: .5rem .65rem;
+    padding: .85rem .95rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .overdue-table tbody tr:last-child { border-bottom: 0; }
+  .overdue-table tbody td {
+    min-width: 0;
+    width: auto;
+    padding: .15rem 0 !important;
+    border: 0;
+  }
+  .overdue-table .td-checkbox {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    padding-top: .15rem !important;
+  }
+  .overdue-table .td-task {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .overdue-table .td-category,
+  .overdue-table .td-due,
+  .overdue-table .td-date {
+    grid-column: 2;
+  }
+  .overdue-table .td-priority,
+  .overdue-table .td-delay {
+    grid-column: 3;
+  }
+  .overdue-table .td-progress {
+    grid-column: 2 / -1;
+  }
+  .overdue-table .td-action {
+    grid-column: 1 / -1;
+    text-align: end;
+    padding-top: .35rem !important;
+  }
+  .overdue-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: .18rem;
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .btn-take-action {
+    min-height: 2.5rem;
+    padding: .45rem .85rem;
+  }
+  .btn-more-options {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .btn-pagination-nav,
+  .btn-pagination-page {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}

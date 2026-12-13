@@ -561,8 +561,25 @@
 @media (max-width: 740px) {
   .upload-limit-modes { grid-template-columns: minmax(0, 1fr); }
   .settings-layout { grid-template-columns: minmax(0, 1fr); }
-  .settings-nav { position: static; display: flex; flex-wrap: wrap; gap: .25rem; }
-  .settings-nav a { align-items: center; padding: .5rem; font-size: var(--text-sm); }
+  .settings-nav {
+    position: static;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: .25rem;
+    padding: .35rem;
+  }
+  .settings-nav::-webkit-scrollbar { display: none; }
+  .settings-nav a {
+    flex: none;
+    white-space: nowrap;
+    align-items: center;
+    min-height: 2.55rem;
+    padding: .45rem .8rem;
+    font-size: var(--text-sm);
+  }
   .settings-nav a svg { margin-top: 0; }
   .settings-nav small { display: none; }
   .settings-banner { padding: 1rem; background-position: center, right -7rem bottom; }
@@ -697,6 +714,34 @@
   border-radius: .65rem;
 }
 @media (max-width: 560px) {
+  .settings-inline {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .settings-theme {
+    display: flex;
+    width: 100%;
+  }
+  .settings-theme .btn {
+    flex: 1;
+    min-height: 2.65rem;
+  }
+  .settings-inline .settings-actions {
+    width: 100%;
+  }
+  .settings-inline .settings-actions .btn,
+  .backup-card-action .btn {
+    flex: 1;
+    width: 100%;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+  .sign-out-dialog,
+  .backup-progress-dialog {
+    width: calc(100vw - 1rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-height: calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
   .sign-out-layout {
     grid-template-columns: minmax(0, 1fr);
     padding: 1.5rem 1.25rem .75rem;
@@ -707,7 +752,12 @@
     margin-inline: auto;
   }
   .sign-out-actions {
-    padding: .25rem 1.25rem 1.35rem;
+    padding: .25rem 1.25rem max(1.35rem, env(safe-area-inset-bottom));
+  }
+  .sign-out-actions .btn,
+  .backup-progress-actions .btn {
+    flex: 1;
+    min-height: 2.75rem;
   }
 }
 

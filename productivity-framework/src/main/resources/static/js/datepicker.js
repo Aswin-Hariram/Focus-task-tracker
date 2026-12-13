@@ -723,17 +723,20 @@
 
       if (spaceBelow < popoverHeight && spaceAbove > spaceBelow) {
         // Place above
-        top = Math.max(8, targetRect.top - popoverHeight - 6);
+        top = Math.max(12, targetRect.top - popoverHeight - 6);
       } else {
         // Place below
-        top = Math.min(window.innerHeight - popoverHeight - 8, targetRect.bottom + 6);
+        top = Math.min(window.innerHeight - popoverHeight - 12, targetRect.bottom + 6);
       }
+      top = Math.max(12, top);
 
       // Horizontal placement
       let left = targetRect.left;
-      if (this.activeInput.hasAttribute('data-datepicker-side') && targetRect.left - popoverWidth >= 18) {
+      if (window.innerWidth <= 520) {
+        left = Math.round((window.innerWidth - popoverWidth) / 2);
+      } else if (this.activeInput.hasAttribute('data-datepicker-side') && targetRect.left - popoverWidth >= 18) {
         left = targetRect.left - popoverWidth - 6;
-        top = Math.max(8, Math.min(targetRect.top, window.innerHeight - popoverHeight - 8));
+        top = Math.max(12, Math.min(targetRect.top, window.innerHeight - popoverHeight - 12));
       }
       if (left + popoverWidth > window.innerWidth - 12) {
         left = window.innerWidth - popoverWidth - 12;
@@ -766,6 +769,9 @@
       input.setAttribute('autocomplete', 'off');
       input.setAttribute('spellcheck', 'false');
       input.setAttribute('placeholder', isDatetime ? 'YYYY-MM-DD HH:MM' : 'YYYY-MM-DD');
+      if (window.matchMedia?.('(pointer: coarse)').matches) {
+        input.setAttribute('inputmode', 'none');
+      }
 
       // Special case: Daily Board date-strip-picker input
       if (input.classList.contains('date-strip-input')) {

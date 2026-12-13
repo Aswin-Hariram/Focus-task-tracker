@@ -3,11 +3,21 @@
 <head>
   <script defer th:src="@{/js/maintenance-watch.js}" th:data-notice="@{/maintenance.html}"></script>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8fafc">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Focus">
+  <link rel="apple-touch-icon" sizes="180x180" th:href="@{/apple-touch-icon.png}">
+  <link rel="manifest" th:href="@{/manifest.webmanifest}">
   <meta name="_csrf" th:content="${_csrf}">
   <title th:text="${restoreAccount ? 'Restore from backup · Focus' : (register ? 'Create your account · Focus' : 'Sign in · Focus')}">Focus</title>
-  <script th:src="@{/js/focus-theme.js(v=3)}"></script>
-  <link rel="stylesheet" th:href="@{/css/auth.css(v=7)}">
+  <link rel="icon" th:href="@{/favicon.ico}" sizes="any">
+  <link rel="icon" type="image/svg+xml" th:href="@{/images/focus-logo.svg}">
+  <link rel="icon" type="image/png" sizes="32x32" th:href="@{/favicon-32x32.png}">
+  <link rel="icon" type="image/png" sizes="16x16" th:href="@{/favicon-16x16.png}">
+  <script th:src="@{/js/focus-theme.js(v=4)}"></script>
+  <link rel="stylesheet" th:href="@{/css/auth.css(v=8)}">
   <script defer th:src="@{/js/auth.js(v=4)}"></script>
 </head>
 <body>

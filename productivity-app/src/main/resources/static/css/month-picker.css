@@ -243,3 +243,18 @@
   background: #2563eb !important;
   color: #ffffff !important;
 }
+
+@media (max-width: 520px) {
+  .week-month-picker {
+    width: min(19.5rem, calc(100vw - 2rem));
+    min-width: 0;
+  }
+  .week-year-nav {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+  .week-month-chip,
+  .week-year-chip {
+    height: 2.65rem;
+  }
+}
