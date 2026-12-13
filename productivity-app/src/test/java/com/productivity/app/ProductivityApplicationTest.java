@@ -2017,7 +2017,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy\">Review finished</div>")).isEqualTo(1);
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy timeline-note-box\">Review finished</div>")).isEqualTo(1);
         assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(2); // Task created + Marked as completed
         assertThat(detailHtml).doesNotContain(">Progress update<");
 
@@ -3200,7 +3200,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .filter(event -> event.getAction() == TaskActivity.Action.COMPLETED).findFirst().orElseThrow();
         String detail = mvc.perform(get("/tasks/{id}", id)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(detail).contains("Delete Session 1", "Delete status update",
+        assertThat(detail).contains("Delete Session 1", "<span>delete</span>",
                 "/tasks/" + id + "/timeline/" + completion.getId() + "/delete");
 
         mvc.perform(post("/tasks/{id}/timer/sessions/{sessionId}/delete", id, session.getId()))

@@ -237,9 +237,9 @@ class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
         String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy\">Started implementation</div>")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy\">Finished implementation</div>")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, "Moved to In progress")).isEqualTo(2); // once in iteration 1, once on reopen in iteration 2
+        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy timeline-note-box\">Started implementation</div>")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy timeline-note-box\">Finished implementation</div>")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Moved to In progress<")).isEqualTo(2); // once in iteration 1, once on reopen in iteration 2
         assertThat(StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(5);
         assertThat(detailHtml).doesNotContain(">Progress update<");
 
