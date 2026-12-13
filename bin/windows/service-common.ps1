@@ -323,8 +323,9 @@ function Copy-FocusDatabase([string]$Source, [string]$Destination) {
 
 function Copy-FocusDirectory([string]$Source, [string]$Destination, [string[]]$Exclusions) {
     [IO.Directory]::CreateDirectory($Destination) | Out-Null
-    # Older Robocopy builds reject /DCOPY:DAT. File metadata is preserved by /COPY:DAT.
-    & robocopy.exe $Source $Destination /E /COPY:DAT /XJ /R:3 /W:2 @Exclusions | Out-Host
+    # Use Windows' bundled copy tool even when an older Robocopy is on PATH.
+    $robocopy = Join-Path ([Environment]::SystemDirectory) 'robocopy.exe'
+    & $robocopy $Source $Destination /E /COPY:DAT /XJ /R:3 /W:2 @Exclusions | Out-Host
     $copyExitCode = $LASTEXITCODE
     if ($copyExitCode -ge 8) { throw "Could not copy $Source (Robocopy exit code $copyExitCode)." }
 }

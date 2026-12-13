@@ -34,8 +34,9 @@ class Notice(BaseHTTPRequestHandler):
 
 with ThreadingHTTPServer(("", int(sys.argv[1])), Notice) as server:
     return_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    return_clock = return_at.astimezone().strftime("%I:%M %p").lstrip("0")
     page = page_template.replace(
-        'id="return-time" datetime=""',
-        f'id="return-time" datetime="{return_at.isoformat(timespec="seconds")}"',
+        '<time id="return-time" datetime="" hidden></time>',
+        f'<time id="return-time" datetime="{return_at.isoformat(timespec="seconds")}">{return_clock}</time>',
     ).encode("utf-8")
     server.serve_forever()

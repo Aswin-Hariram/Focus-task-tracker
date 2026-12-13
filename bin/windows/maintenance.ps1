@@ -14,9 +14,13 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
         $pageTemplate = [IO.File]::ReadAllText($MaintenancePage)
         try {
             $listener.Start()
-            $returnAt = [DateTime]::UtcNow.AddMinutes(5).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
+            $returnAt = [DateTimeOffset]::Now.AddMinutes(5)
+            $culture = [Globalization.CultureInfo]::InvariantCulture
+            $returnTimestamp = $returnAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", $culture)
+            $returnClock = $returnAt.ToString('h:mm tt', $culture)
             $pageBody = [Text.Encoding]::UTF8.GetBytes($pageTemplate.Replace(
-                'id="return-time" datetime=""', ('id="return-time" datetime="{0}"' -f $returnAt)))
+                '<time id="return-time" datetime="" hidden></time>',
+                ('<time id="return-time" datetime="{0}">{1}</time>' -f $returnTimestamp, $returnClock)))
             Write-Output 'Listening'
             while ($listener.IsListening) {
                 $pending = $listener.BeginGetContext($null, $null)
