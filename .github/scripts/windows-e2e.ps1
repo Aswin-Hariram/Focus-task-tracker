@@ -251,7 +251,7 @@ $maintenanceProbe = Start-Job -ScriptBlock {
           $message -match '(?m)^Retry-After:[ \t]*[1-9]\d*\s*$' -and
           $message -match '(?m)^X-Focus-Maintenance:[ \t]*1\s*$' -and
           $message -match 'WINDOWS_CI_FETCHED_PAGE' -and
-          $message -match '<time id="return-time">' -and
+          $message -match '<time id="return-time" datetime="[^"]+">[^<]+</time>' -and
           $message -match 'src="/images/auth/maintenance\.svg"') {
         $image = & curl.exe --silent --show-error --include --max-time 2 'http://127.0.0.1:8484/images/auth/maintenance.svg'
         $imageResponse = $image -join "`n"
