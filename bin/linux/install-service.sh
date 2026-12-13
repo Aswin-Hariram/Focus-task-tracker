@@ -72,6 +72,13 @@ sed \
 echo "Wrote service unit to: ${TARGET_FILE}"
 
 ${SYSTEMCTL} daemon-reload
+if [[ "${SERVER_PORT}" == 8484 ]]; then
+    if ${SYSTEMCTL} is-active --quiet focus; then
+        ${SYSTEMCTL} stop focus
+    fi
+    source "${PROJECT_DIR}/scripts/free-focus-port.sh"
+    free_focus_port "${SERVER_PORT}"
+fi
 ${SYSTEMCTL} enable --now focus
 
 echo ""

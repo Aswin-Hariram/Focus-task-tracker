@@ -1,7 +1,9 @@
 # Shared by the Unix updaters. The caller owns service shutdown and recovery.
+source "$(dirname "${BASH_SOURCE[0]}")/free-focus-port.sh"
 maintenance_pid=
 start_maintenance() {
     local project="$1" port="$2"
+    free_focus_port "$port" || return
     python3 "$project/scripts/maintenance.py" "$port" "$project/productivity-app/src/main/resources/static" &
     maintenance_pid=$!
     for ((attempt=0; attempt<50; attempt++)); do

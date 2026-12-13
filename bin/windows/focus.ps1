@@ -104,7 +104,10 @@ try {
     }
 
     switch ($Action) {
-        { $_ -in 'start', 'install' } { Set-FocusServiceState $service $true }
+        { $_ -in 'start', 'install' } {
+            if ($service.Status -eq 'Stopped') { Clear-FocusDefaultPort }
+            Set-FocusServiceState $service $true
+        }
         'stop' { Set-FocusServiceState $service $false }
         { $_ -in 'refresh', 'restart' } {
             Set-FocusServiceState $service $false

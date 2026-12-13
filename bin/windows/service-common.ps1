@@ -1,14 +1,20 @@
 $script:ServiceName = 'FocusTracker'
-$script:WrapperPath = Join-Path $PSScriptRoot 'FocusService.exe'
-$script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$script:JarPath = Join-Path $script:RepoRoot 'bin\focus.jar'
-$script:BackupJarPath = Join-Path $script:RepoRoot 'bin\focus.jar.bak'
-$script:ConfigPath = Join-Path $PSScriptRoot 'FocusService.xml'
-$script:PostgresDataDir = Join-Path $script:RepoRoot 'productivity-app\postgres-data'
-$script:PostgresBackupDir = "$($script:PostgresDataDir).backups"
-$script:StorageDir = Join-Path $script:RepoRoot 'productivity-app\storage'
-$script:ArtifactPath = Join-Path $script:RepoRoot 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
-$script:ErrorLogPath = Join-Path $PSScriptRoot 'logs\error.log'
+
+function Set-FocusInstallationPaths([string]$WindowsDir) {
+    $script:WindowsDir = $WindowsDir
+    $script:WrapperPath = Join-Path $WindowsDir 'FocusService.exe'
+    $script:RepoRoot = Split-Path (Split-Path $WindowsDir -Parent) -Parent
+    $script:JarPath = Join-Path $script:RepoRoot 'bin\focus.jar'
+    $script:BackupJarPath = Join-Path $script:RepoRoot 'bin\focus.jar.bak'
+    $script:ConfigPath = Join-Path $WindowsDir 'FocusService.xml'
+    $script:PostgresDataDir = Join-Path $script:RepoRoot 'productivity-app\postgres-data'
+    $script:PostgresBackupDir = "$($script:PostgresDataDir).backups"
+    $script:StorageDir = Join-Path $script:RepoRoot 'productivity-app\storage'
+    $script:ArtifactPath = Join-Path $script:RepoRoot 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
+    $script:ErrorLogPath = Join-Path $WindowsDir 'logs\error.log'
+}
+
+Set-FocusInstallationPaths $PSScriptRoot
 
 function Write-FocusErrorLog([string]$Message) {
     try {
@@ -360,7 +366,7 @@ function Save-FocusSnapshot([string]$Destination, [switch]$IncludeStorage) {
         }
 
         foreach ($name in 'FocusService.xml', 'focus-modules.properties') {
-            $configuration = Join-Path $PSScriptRoot $name
+            $configuration = Join-Path $script:WindowsDir $name
             if ([IO.File]::Exists($configuration)) {
                 [IO.File]::Copy($configuration, (Join-Path $staging $name))
             }
@@ -513,11 +519,21 @@ function Set-FocusServiceState([System.ServiceProcess.ServiceController]$Service
     }
 }
 
-function Assert-FocusServiceCheckout {
+function Get-FocusRegisteredWrapperPath {
     $registration = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($script:ServiceName)'"
-    $actual = [Environment]::ExpandEnvironmentVariables($registration.PathName).Trim()
+    if (-not $registration) { return }
+    $command = [Environment]::ExpandEnvironmentVariables($registration.PathName).Trim()
+    $path = if ($command -match '^"([^"]+)"$') { $Matches[1] } else { $command }
+    if ($path -notmatch '^(?:[A-Z]:[\\/]|\\\\)' -or $path -notmatch '[\\/]bin[\\/]windows[\\/]FocusService\.exe$' -or $path.Contains('"')) {
+        throw "Unexpected FocusTracker service command: $command."
+    }
+    return [IO.Path]::GetFullPath($path)
+}
+
+function Assert-FocusServiceCheckout {
+    $actual = Get-FocusRegisteredWrapperPath
     $expected = [IO.Path]::GetFullPath($script:WrapperPath)
-    if ($actual -ne $expected -and $actual -ne ('"{0}"' -f $expected)) {
+    if ($actual -ne $expected) {
         throw "FocusTracker points to another wrapper: $actual. Run this command from the installed Focus directory."
     }
 }
@@ -556,7 +572,7 @@ function Remove-FocusInstallation([switch]$All) {
     foreach ($directory in $directories) {
         if ([IO.Directory]::Exists($directory)) { [IO.Directory]::Delete($directory, $true) }
     }
-    $modules = Join-Path $PSScriptRoot 'focus-modules.properties'
+    $modules = Join-Path $script:WindowsDir 'focus-modules.properties'
     foreach ($file in @($script:JarPath, $script:BackupJarPath, $script:WrapperPath, $modules)) {
         [IO.File]::Delete($file)
     }
@@ -593,7 +609,7 @@ function Install-FocusService {
     }
 
     foreach ($relativePath in 'logs', '..\..\productivity-app\storage', '..\..\productivity-app\postgres-data') {
-        $directory = Join-Path $PSScriptRoot $relativePath
+        $directory = Join-Path $script:WindowsDir $relativePath
         [IO.Directory]::CreateDirectory($directory) | Out-Null
         & icacls.exe $directory /grant '*S-1-5-19:(OI)(CI)M' /T /Q | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService access to $directory." }
@@ -602,7 +618,7 @@ function Install-FocusService {
     # Ensure LocalService can read bin\, FocusService.xml, focus.jar, and the JDK when cloned inside a user profile.
     Grant-FocusServiceReadAccess (Split-Path $script:JarPath -Parent)
     Grant-FocusServiceReadAccess $script:JarPath
-    Grant-FocusServiceReadAccess $PSScriptRoot -DirectoryTree
+    Grant-FocusServiceReadAccess $script:WindowsDir -DirectoryTree
     Grant-FocusServiceReadAccess (Split-Path (Split-Path $resolvedJava -Parent) -Parent) -DirectoryTree
 
     if (-not (Get-FocusService)) {
@@ -635,6 +651,21 @@ function Wait-FocusPortFree([int]$Port, [int]$TimeoutSeconds = 15) {
         Start-Sleep -Milliseconds 250
     }
     return $false
+}
+
+function Clear-FocusDefaultPort([int]$Port = (Get-FocusPort)) {
+    if ($Port -ne 8484 -or (Wait-FocusPortFree -Port $Port -TimeoutSeconds 2)) { return }
+
+    $listeners = Get-NetTCPConnection -State Listen -ErrorAction Stop |
+        Where-Object { $_.LocalPort -eq $Port -and $_.OwningProcess -gt 4 -and $_.OwningProcess -ne $PID } |
+        Select-Object -ExpandProperty OwningProcess -Unique
+    foreach ($listenerId in $listeners) {
+        Write-Host "Stopping process $listenerId listening on TCP port $Port."
+        Stop-Process -Id $listenerId -Force -ErrorAction Stop
+    }
+    if (-not (Wait-FocusPortFree -Port $Port -TimeoutSeconds 5)) {
+        throw "Port $Port is still occupied. Check the listener and your permissions."
+    }
 }
 
 function Wait-FocusHealth([int]$Port = (Get-FocusPort), [int]$TimeoutSeconds = 120) {

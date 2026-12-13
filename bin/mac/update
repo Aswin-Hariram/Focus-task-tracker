@@ -99,6 +99,8 @@ echo "========================================================"
 
 ensure_java
 
+source "${PROJECT_DIR}/scripts/maintenance.sh"
+
 # Handle rollback request
 if [[ "${DO_ROLLBACK}" == "true" ]]; then
     if [[ ! -f "${BACKUP_JAR}" ]]; then
@@ -116,6 +118,7 @@ if [[ "${DO_ROLLBACK}" == "true" ]]; then
     echo "Restored ${TARGET_JAR} from ${BACKUP_JAR}."
     if [[ "${WAS_RUNNING}" == "true" && "${NO_RESTART}" != "true" ]]; then
         echo "Restarting Focus..."
+        free_focus_port "${SERVER_PORT}"
         "${SCRIPT_DIR}/focus" start
     fi
     echo "Rollback completed successfully."
@@ -127,7 +130,6 @@ cleanup() {
     rm -f "${TEMP_NEW_JAR}"
 }
 
-source "${PROJECT_DIR}/scripts/maintenance.sh"
 WAS_RUNNING=false
 restore_on_error=false
 finish_update() {
@@ -215,6 +217,7 @@ stop_maintenance
 restore_on_error=false
 if [[ "${WAS_RUNNING}" == "true" && "${NO_RESTART}" != "true" ]]; then
     echo "Restarting Focus service..."
+    free_focus_port "${SERVER_PORT}"
     "${SCRIPT_DIR}/focus" start
 
     echo "Verifying application health..."

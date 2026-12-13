@@ -82,6 +82,8 @@ ensure_java() {
     fi
 }
 
+service_scope=()
+
 is_running() {
     if [[ -f "${PID_FILE}" ]]; then
         local pid
@@ -91,11 +93,24 @@ is_running() {
         fi
     fi
     if command -v systemctl >/dev/null 2>&1; then
-        if systemctl --user is-active --quiet focus 2>/dev/null || systemctl is-active --quiet focus 2>/dev/null; then
+        if systemctl --user is-active --quiet focus 2>/dev/null; then
+            service_scope=(--user)
+            return 0
+        fi
+        if systemctl --system is-active --quiet focus 2>/dev/null; then
+            service_scope=(--system)
             return 0
         fi
     fi
     return 1
+}
+
+set_focus_state() {
+    if [[ ${#service_scope[@]} -gt 0 ]]; then
+        systemctl "${service_scope[@]}" "$1" focus
+    else
+        "${SCRIPT_DIR}/focus" "$1"
+    fi
 }
 
 echo "========================================================"
@@ -103,6 +118,8 @@ echo "   Focus Productivity Tracker - Linux Updater"
 echo "========================================================"
 
 ensure_java
+
+source "${PROJECT_DIR}/scripts/maintenance.sh"
 
 # Handle rollback request
 if [[ "${DO_ROLLBACK}" == "true" ]]; then
@@ -115,13 +132,14 @@ if [[ "${DO_ROLLBACK}" == "true" ]]; then
     if is_running; then
         WAS_RUNNING=true
         echo "Stopping running Focus instance..."
-        "${SCRIPT_DIR}/focus" stop
+        set_focus_state stop
     fi
     cp "${BACKUP_JAR}" "${TARGET_JAR}"
     echo "Restored ${TARGET_JAR} from ${BACKUP_JAR}."
     if [[ "${WAS_RUNNING}" == "true" && "${NO_RESTART}" != "true" ]]; then
         echo "Restarting Focus..."
-        "${SCRIPT_DIR}/focus" start
+        free_focus_port "${SERVER_PORT}"
+        set_focus_state start
     fi
     echo "Rollback completed successfully."
     exit 0
@@ -132,7 +150,6 @@ cleanup() {
     rm -f "${TEMP_NEW_JAR}"
 }
 
-source "${PROJECT_DIR}/scripts/maintenance.sh"
 WAS_RUNNING=false
 restore_on_error=false
 finish_update() {
@@ -140,7 +157,7 @@ finish_update() {
     stop_maintenance
     cleanup
     if [[ "$restore_on_error" == true && "$result" != 0 ]]; then
-        "${SCRIPT_DIR}/focus" start
+        set_focus_state start
     fi
 }
 trap finish_update EXIT
@@ -149,7 +166,7 @@ trap 'exit 143' TERM
 if is_running; then
     command -v python3 >/dev/null || { echo "Python 3 is required to serve the update notice." >&2; exit 1; }
     WAS_RUNNING=true
-    "${SCRIPT_DIR}/focus" stop
+    set_focus_state stop
     restore_on_error=true
     start_maintenance "${PROJECT_DIR}" "${SERVER_PORT}"
 fi
@@ -227,11 +244,8 @@ stop_maintenance
 restore_on_error=false
 if [[ "${WAS_RUNNING}" == "true" && "${NO_RESTART}" != "true" ]]; then
     echo "Restarting Focus service..."
-    if command -v systemctl >/dev/null 2>&1 && systemctl --user list-unit-files 2>/dev/null | grep -q "focus.service"; then
-        systemctl --user start focus
-    else
-        "${SCRIPT_DIR}/focus" start
-    fi
+    free_focus_port "${SERVER_PORT}"
+    set_focus_state start
 
     echo "Verifying application health..."
     HEALTHY=false

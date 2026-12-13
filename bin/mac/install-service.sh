@@ -60,6 +60,8 @@ sed \
 chmod 644 "${TARGET_PLIST}"
 
 # Load and start LaunchAgent
+source "${PROJECT_DIR}/scripts/free-focus-port.sh"
+free_focus_port "${SERVER_PORT}"
 launchctl load -w "${TARGET_PLIST}"
 
 echo ""

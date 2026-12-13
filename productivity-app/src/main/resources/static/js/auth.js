@@ -10,7 +10,7 @@ document.querySelectorAll('.eye').forEach(button => {
 
 document.querySelectorAll('button[data-loading-text]').forEach(button => {
   const label = button.querySelector('span');
-  const idleText = label.textContent;
+  let idleText;
 
   const form = button.form;
   const pwd = form?.querySelector('#password');
@@ -49,6 +49,7 @@ document.querySelectorAll('button[data-loading-text]').forEach(button => {
       }
       confirm.setCustomValidity('');
     }
+    idleText = label.textContent;
     button.disabled = true;
     button.classList.add('is-loading');
     button.setAttribute('aria-busy', 'true');
@@ -56,6 +57,7 @@ document.querySelectorAll('button[data-loading-text]').forEach(button => {
   });
 
   window.addEventListener('pageshow', () => {
+    if (!button.classList.contains('is-loading')) return;
     button.disabled = false;
     button.classList.remove('is-loading');
     button.removeAttribute('aria-busy');
@@ -103,14 +105,19 @@ if (backupInput) {
   const passwordTitle = document.getElementById('restorePasswordTitle');
   const status = document.getElementById('backupUserStatus');
   const submit = backupInput.form.querySelector('[type="submit"]');
-  let revision = 0;
+  let inspection;
 
   async function inspectBackup() {
-    const current = ++revision;
+    inspection?.abort();
+    const request = new AbortController();
+    inspection = request;
     const file = backupInput.files[0];
-    select.replaceChildren(new Option('Select a user', ''));
+    const previousEmail = select.value;
+    select.replaceChildren(new Option(file ? 'Reading backup users…' : 'Choose a backup first', ''));
     select.disabled = legacy.disabled = submit.disabled = true;
-    label.style.display = legacy.style.display = 'none';
+    label.style.display = '';
+    legacy.style.display = 'none';
+    submit.querySelector('span').textContent = 'Import selected user';
     passwordTitle.textContent = 'Original account password';
     password.placeholder = 'Enter the original account password';
     password.autocomplete = 'current-password';
@@ -125,18 +132,29 @@ if (backupInput) {
       const response = await fetch(backupInput.dataset.usersUrl, {
         method: 'POST',
         headers: csrf ? { 'X-CSRF-TOKEN': csrf } : {},
-        body
+        body,
+        signal: request.signal
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        const message = {
+          403: 'The restore session expired. Reload this page and choose the backup again.',
+          413: 'This backup exceeds the account import upload limit.'
+        }[response.status];
+        throw new Error(message || 'Could not read accounts from this Focus backup ZIP.');
+      }
       const users = await response.json();
-      if (current !== revision) return;
+      if (request.signal.aborted) return;
+      if (!Array.isArray(users)) throw new Error('Focus returned an invalid backup preview.');
       if (users.length) {
+        select.replaceChildren(new Option('Select a user', ''));
         for (const user of users) select.add(new Option(user.fullName ? user.fullName + ' (' + user.email + ')' : user.email, user.email));
         select.disabled = false;
-        label.style.display = '';
-        status.textContent = 'Select the user whose workspace you want to import and enter their original account password.';
-        submit.querySelector('span').textContent = 'Import selected user';
+        if (users.length === 1) select.value = users[0].email;
+        else if (users.some(user => user.email === previousEmail)) select.value = previousEmail;
+        submit.disabled = !select.value;
+        status.textContent = 'Choose the account to import and enter its original password.';
       } else {
+        label.style.display = 'none';
         legacy.disabled = false;
         legacy.style.display = '';
         passwordTitle.textContent = 'Create a password';
@@ -144,12 +162,17 @@ if (backupInput) {
         password.autocomplete = 'new-password';
         status.textContent = 'This legacy backup has no user details. Create an account for the imported workspace.';
         submit.querySelector('span').textContent = 'Import workspace';
+        submit.disabled = false;
       }
-      submit.disabled = false;
-    } catch {
-      if (current === revision) status.textContent = 'Could not read this backup. Choose a valid Focus backup ZIP.';
+    } catch (error) {
+      if (request.signal.aborted) return;
+      backupInput.value = '';
+      select.replaceChildren(new Option('Choose a backup first', ''));
+      status.textContent = error instanceof TypeError ? 'Could not reach Focus. Choose the backup again to retry.' : error.message;
     }
   }
+  select.addEventListener('change', () => { submit.disabled = !select.value; });
   backupInput.addEventListener('change', inspectBackup);
-  window.addEventListener('pageshow', inspectBackup);
+  window.addEventListener('pageshow', event => { if (event.persisted) inspectBackup(); });
+  inspectBackup();
 }

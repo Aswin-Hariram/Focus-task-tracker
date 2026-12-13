@@ -742,6 +742,13 @@ class AccountWorkspaceTest {
                         + " name=\"password\" required(?![^>]*disabled)");
         var restoreSession = (MockHttpSession) restorePage.getRequest().getSession();
         var restoreCsrf = (String) restorePage.getRequest().getAttribute("_csrf");
+        var restoreForm = org.jsoup.Jsoup.parse(restorePage.getResponse().getContentAsString());
+        assertThat(restoreForm.selectFirst("#backupUserLabel").hasAttr("style")).isFalse();
+        assertThat(restoreForm.selectFirst("form[action='/restore-account'] button[type=submit]").hasAttr("disabled"))
+                .isTrue();
+        mvc.perform(multipart("/restore-account/users").file(backupPart)
+                        .session(restoreSession).header("X-CSRF-TOKEN", restoreCsrf))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
 
         // Duplicate email is rejected
         mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)

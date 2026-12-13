@@ -65,7 +65,9 @@ For everyday commands and module settings, see the
 [Windows batch command reference](BATCH-COMMANDS.md). From the repository root,
 run `focus update` to fetch the latest source, stop the website, serve its
 maintenance page at `/maintenance`, build the source, and restart the existing
-Windows service.
+Windows service. The registered FocusTracker service determines the installation
+directory, so running the updater from another checkout still updates the
+installed copy in place.
 
 If an older checkout shows a plain maintenance page without the illustration or
 estimated return time, update the Git checkout in the installed Focus directory

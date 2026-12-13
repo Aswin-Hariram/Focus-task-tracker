@@ -18,7 +18,7 @@
   <link rel="icon" type="image/png" sizes="16x16" th:href="@{/favicon-16x16.png}">
   <script th:src="@{/js/focus-theme.js(v=4)}"></script>
   <link rel="stylesheet" th:href="@{/css/auth.css(v=8)}">
-  <script defer th:src="@{/js/auth.js(v=4)}"></script>
+  <script defer th:src="@{/js/auth.js(v=5)}"></script>
 </head>
 <body>
 <aside>
@@ -55,8 +55,10 @@
         <input class="file-input" id="restoreBackupFile" th:data-users-url="@{/restore-account/users}" name="backup" type="file" accept=".zip,application/zip" required>
       </label>
       <p id="backupUserStatus" class="auth-hint" aria-live="polite">Choose a backup to see its users.</p>
-      <label id="backupUserLabel" style="display:none">User to import
-        <select class="plain-input" id="backupUser" name="email" required disabled></select>
+      <label id="backupUserLabel">User to import
+        <select class="plain-input" id="backupUser" name="email" aria-describedby="backupUserStatus" required disabled>
+          <option value="">Choose a backup first</option>
+        </select>
       </label>
       <fieldset id="legacyBackupIdentity" class="identity" style="display:none" disabled>
         <label>Email address<span class="field email"><input type="email" name="email" required maxlength="254" autocomplete="email" placeholder="Email for your new account" th:value="${email}"></span></label>
@@ -78,7 +80,7 @@
         </label>
       </th:block>
       <p th:if="${!localStorageAccess}" class="auth-hint">Restored files will be stored in the server’s configured workspace folder.</p>
-      <button class="primary" type="submit" data-loading-text="Restoring backup…"><span>Import selected user</span><i></i></button>
+      <button class="primary" type="submit" data-loading-text="Restoring backup…" disabled><span>Import selected user</span><i></i></button>
     </form>
 
     <div class="divider">or</div>

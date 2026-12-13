@@ -139,7 +139,7 @@ function Restore-FocusUpdateSnapshot([string]$Snapshot, [switch]$DiscardDisplace
         foreach ($name in 'FocusService.xml', 'focus-modules.properties') {
             $savedConfig = Join-Path $Snapshot $name
             if ([IO.File]::Exists($savedConfig)) {
-                [IO.File]::Copy($savedConfig, (Join-Path $PSScriptRoot $name), $true)
+                [IO.File]::Copy($savedConfig, (Join-Path $script:WindowsDir $name), $true)
             }
         }
     } catch {
@@ -167,14 +167,14 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
     if (-not $SourceRepo -or -not [IO.Directory]::Exists($SourceRepo)) { return }
     $mappings = @(
         @{ Src = 'focus.bat'; Dst = (Join-Path $script:RepoRoot 'focus.bat') },
-        @{ Src = 'bin\windows\focus.bat'; Dst = (Join-Path $PSScriptRoot 'focus.bat') },
-        @{ Src = 'bin\windows\focus.ps1'; Dst = (Join-Path $PSScriptRoot 'focus.ps1') },
-        @{ Src = 'bin\windows\update.ps1'; Dst = (Join-Path $PSScriptRoot 'update.ps1') },
-        @{ Src = 'bin\windows\service-common.ps1'; Dst = (Join-Path $PSScriptRoot 'service-common.ps1') },
-        @{ Src = 'bin\windows\maintenance.ps1'; Dst = (Join-Path $PSScriptRoot 'maintenance.ps1') },
-        @{ Src = 'bin\windows\modules.ps1'; Dst = (Join-Path $PSScriptRoot 'modules.ps1') },
-        @{ Src = 'bin\windows\README.md'; Dst = (Join-Path $PSScriptRoot 'README.md') },
-        @{ Src = 'bin\windows\BATCH-COMMANDS.md'; Dst = (Join-Path $PSScriptRoot 'BATCH-COMMANDS.md') }
+        @{ Src = 'bin\windows\focus.bat'; Dst = (Join-Path $script:WindowsDir 'focus.bat') },
+        @{ Src = 'bin\windows\focus.ps1'; Dst = (Join-Path $script:WindowsDir 'focus.ps1') },
+        @{ Src = 'bin\windows\update.ps1'; Dst = (Join-Path $script:WindowsDir 'update.ps1') },
+        @{ Src = 'bin\windows\service-common.ps1'; Dst = (Join-Path $script:WindowsDir 'service-common.ps1') },
+        @{ Src = 'bin\windows\maintenance.ps1'; Dst = (Join-Path $script:WindowsDir 'maintenance.ps1') },
+        @{ Src = 'bin\windows\modules.ps1'; Dst = (Join-Path $script:WindowsDir 'modules.ps1') },
+        @{ Src = 'bin\windows\README.md'; Dst = (Join-Path $script:WindowsDir 'README.md') },
+        @{ Src = 'bin\windows\BATCH-COMMANDS.md'; Dst = (Join-Path $script:WindowsDir 'BATCH-COMMANDS.md') }
     )
     foreach ($entry in $mappings) {
         $srcFile = Join-Path $SourceRepo $entry.Src
@@ -224,8 +224,6 @@ $lock = $null
 $maintenance = $null
 $restoreRunningService = $false
 $published = $false
-$snapshotRoot = $script:PostgresBackupDir
-$rollbackPointer = Join-Path $snapshotRoot 'rollback.txt'
 $recoverySnapshot = $null
 
 try {
@@ -233,6 +231,13 @@ try {
         Show-UpdateUsage
         exit 0
     }
+
+    $installedWrapper = Get-FocusRegisteredWrapperPath
+    if ($installedWrapper) {
+        Set-FocusInstallationPaths (Split-Path -Parent $installedWrapper)
+    }
+    $snapshotRoot = $script:PostgresBackupDir
+    $rollbackPointer = Join-Path $snapshotRoot 'rollback.txt'
 
     if ($Action -eq 'status') {
         $service = Get-FocusService
@@ -247,6 +252,7 @@ try {
         exit 0
     }
 
+    Write-Host "Focus installation: $($script:RepoRoot)"
     Import-FocusUserEnvironment
     Test-FocusRuntimeRequirements
 
@@ -330,6 +336,7 @@ try {
     Write-Host 'Stopping Focus for maintenance.'
     Stop-ServiceForJarUpdate
     $restoreRunningService = $wasRunning
+    Clear-FocusDefaultPort -Port $port
     [void](Wait-FocusPortFree -Port $port -TimeoutSeconds 15)
     $maintenance = Start-FocusMaintenance -Port $port -StaticRoot $staticRoot
     Write-Host "Maintenance page is available at http://localhost:$port/maintenance."
@@ -361,6 +368,7 @@ try {
         exit 0
     }
 
+    Clear-FocusDefaultPort -Port $port
     Set-FocusServiceState $service $true
     if (-not (Wait-FocusHealth -Port $port -TimeoutSeconds 120)) {
         throw "Focus did not respond after starting on port $port. Check bin\windows\logs\focus.log."

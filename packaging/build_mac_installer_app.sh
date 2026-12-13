@@ -15,6 +15,7 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
 # 1. Copy App Icon
 cp "${PROJECT_DIR}/packaging/icon.icns" "${RESOURCES_DIR}/Focus.icns"
+cp "${PROJECT_DIR}/scripts/free-focus-port.sh" "${RESOURCES_DIR}/free-focus-port.sh"
 
 # 2. Write Info.plist
 cat <<'EOF' > "${CONTENTS_DIR}/Info.plist"
@@ -149,7 +150,12 @@ chmod 644 "${PLIST_FILE}"
 
 # Unload previous instance if needed, then load and start
 launchctl unload -w "${PLIST_FILE}" 2>/dev/null || true
-launchctl load -w "${PLIST_FILE}" 2>/dev/null || true
+source "${APP_DIR}/Contents/Resources/free-focus-port.sh"
+if ! free_focus_port 8484; then
+    osascript -e 'display alert "Focus setup" message "Could not free TCP port 8484. Stop the process using it and retry."' || true
+    exit 1
+fi
+launchctl load -w "${PLIST_FILE}"
 
 # 4. Open default web browser to the dashboard
 sleep 1.5
