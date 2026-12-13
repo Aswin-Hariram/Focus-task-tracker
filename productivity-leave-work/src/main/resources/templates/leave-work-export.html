@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="|Leave and Work - ${exportFrom} to ${exportTo}|">Leave and Work</title>
+  <link rel="stylesheet" th:href="@{/css/leave-work-export.css(v=2)}">
+  <script defer th:src="@{/js/leave-work-export.js(v=2)}"></script>
+</head>
+<body>
+  <div class="report-controls">
+    <a th:href="@{/leave-work-management(from=${exportFrom},to=${exportTo})}">Back to Leave and Work</a>
+    <button type="button" id="print-report">Print / Save as PDF</button>
+  </div>
+  <main>
+    <section class="report-month" th:each="month : ${months}">
+      <div class="report-content">
+        <header class="report-banner">
+          <div class="report-brand"><img th:src="@{/images/focus-logo.svg}" alt="" width="36" height="36"><strong>Focus</strong></div>
+          <div class="report-banner-title">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+            <span>Leave and Work Management</span>
+          </div>
+        </header>
+        <header class="report-heading">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+          <h1 th:text="${#temporals.format(month.firstDay, 'MMMM yyyy')}">December 2026</h1>
+        </header>
+        <div class="report-calendar" role="group" aria-label="Monthly calendar">
+          <div class="report-weekday" th:each="weekday : ${ {'Mon','Tue','Wed','Thu','Fri','Sat','Sun'} }"
+               th:text="${weekday}">Mon</div>
+          <div class="report-day" th:each="date : ${#numbers.sequence(1, month.length)}"
+               th:with="day=${month.days.get(date)}"
+               th:classappend="${day == null ? 'out-of-range' : day.classification}"
+               th:style="${date == 1 ? 'grid-column-start:' + month.firstDay.dayOfWeek.value : null}">
+            <strong th:text="${date}">1</strong>
+            <span th:if="${day != null and day.classification != null}"
+                  th:text="${(day.classification.name() == 'NON_WORKING' and (day.reason == null or day.reason.name() == 'WEEKEND') ? 'Weekend' : day.classification.label) + (day.halfDay ? ' (half day)' : '')}">Office</span>
+          </div>
+        </div>
+        <section class="report-table-card">
+        <h2><svg aria-hidden="true"><use th:href="@{/images/icons.svg#leave-plane}"/></svg>Leave</h2>
+        <p class="report-empty" th:if="${month.leaves.isEmpty()}">No leave recorded.</p>
+        <table th:unless="${month.leaves.isEmpty()}">
+          <thead><tr><th scope="col">Date</th><th scope="col">Leave type</th><th scope="col">Duration</th><th scope="col">Reason / note</th></tr></thead>
+          <tbody>
+            <tr th:each="day : ${month.leaves}">
+              <td class="report-date" th:text="${#temporals.format(day.date, 'd MMM (EEE)')}"></td>
+              <td th:text="${day.category?.label ?: 'Leave'}"></td>
+              <td th:text="${day.halfDay ? 'Half day' : 'Full day'}"></td>
+              <td class="report-note" th:text="${!day.note.isBlank() ? day.note : (day.reason?.label ?: '—')}"></td>
+            </tr>
+          </tbody>
+        </table>
+        </section>
+        <section class="report-table-card">
+        <h2><svg aria-hidden="true"><use th:href="@{/images/icons.svg#work-home}"/></svg>WFH Taken</h2>
+        <p class="report-empty" th:if="${month.wfhTaken.isEmpty()}">No WFH taken recorded.</p>
+        <table th:unless="${month.wfhTaken.isEmpty()}">
+          <thead><tr><th scope="col">Date</th><th scope="col">Duration</th><th scope="col">Reason / note</th></tr></thead>
+          <tbody>
+            <tr th:each="day : ${month.wfhTaken}">
+              <td class="report-date" th:text="${#temporals.format(day.date, 'd MMM (EEE)')}"></td>
+              <td th:text="${day.halfDay ? 'Half day' : 'Full day'}"></td>
+              <td class="report-note" th:text="${!day.note.isBlank() ? day.note : '—'}"></td>
+            </tr>
+          </tbody>
+        </table>
+        </section>
+      </div>
+      <footer class="report-footer">
+        <div class="report-brand"><img th:src="@{/images/focus-logo.svg}" alt="" width="24" height="24"><strong>Focus</strong></div>
+        <span class="report-generated">Generated <time th:datetime="${generatedAt}" th:text="${#temporals.format(generatedAt, 'd MMM yyyy, h:mm a')}"></time></span>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>

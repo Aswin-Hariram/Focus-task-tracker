@@ -576,6 +576,12 @@
     padding-inline: 10px;
 }
 .lw-range-filter .btn { white-space: nowrap; }
+.lw-range-actions, .lw-range-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.lw-range-actions .btn { width: 38px; height: 38px; justify-content: center; padding: 0; }
 .lw-range-message { flex-basis: 100%; text-align: end; }
 .lw-calendar-month .week-month-label { font-size: 1.15rem; font-weight: 740; }
 

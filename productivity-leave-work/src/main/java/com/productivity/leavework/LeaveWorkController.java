@@ -15,6 +15,7 @@ import com.productivity.task.service.WorkCalendar.Location;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -163,6 +166,32 @@ class LeaveWorkController {
                 .filter(task -> task.getStatus() == TaskStatus.YET_TO_START || task.getStatus() == TaskStatus.IN_PROGRESS)
                 .count());
     }
+
+    @GetMapping("/export")
+    String export(Model model,
+                  @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                  @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        if (!validRange(from, to)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid export date range.");
+        }
+        var daysByMonth = leave.days(from, to).stream()
+                .collect(Collectors.groupingBy(day -> YearMonth.from(day.date())));
+        var months = daysByMonth.keySet().stream().sorted().map(month -> {
+            var days = daysByMonth.get(month);
+            var byDay = days.stream().collect(Collectors.toMap(day -> day.date().getDayOfMonth(), day -> day));
+            return new ExportMonth(month.atDay(1), month.lengthOfMonth(), byDay,
+                    days.stream().filter(day -> day.classification() == Classification.LEAVE).toList(),
+                    days.stream().filter(day -> day.classification() == Classification.WFH_TAKEN).toList());
+        }).toList();
+        model.addAttribute("months", months);
+        model.addAttribute("exportFrom", from);
+        model.addAttribute("exportTo", to);
+        model.addAttribute("generatedAt", LocalDateTime.now());
+        return "leave-work-export";
+    }
+
+    public record ExportMonth(LocalDate firstDay, int length, Map<Integer, LeaveWorkService.Day> days,
+                              List<LeaveWorkService.Day> leaves, List<LeaveWorkService.Day> wfhTaken) {}
 
     record SearchResult(String name, String detail, String url) {}
     record SearchPreview(List<SearchResult> matches, long count) {}

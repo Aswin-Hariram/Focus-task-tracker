@@ -481,6 +481,19 @@ class AccountWorkspaceTest {
                     decision.equals("LEAVE") ? "LEAVE" : decision.equals("WFH") ? "WFH_TAKEN" : "");
             assertThat(document.selectFirst("#leave-balance b").text()).isEqualTo(
                     decision.equals("LEAVE") ? "23.5 days" : "24 days");
+            String export = mvc.perform(get("/leave-work-management/export").cookie(user.jwtCookie())
+                            .param("from", date).param("to", "2027-01-08"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var report = org.jsoup.Jsoup.parse(export);
+            assertThat(report.select(".report-month h1").eachText()).containsExactly("December 2026", "January 2027");
+            assertThat(report.select(".report-day.out-of-range")).hasSize(44);
+            if (decision.equals("DELETE")) {
+                assertThat(report.select(".report-note")).isEmpty();
+            } else {
+                assertThat(report.select(".report-note").eachText()).containsExactly("Family trip");
+                assertThat(report.selectFirst(".report-note").closest("table").previousElementSibling().text())
+                        .isEqualTo(decision.equals("LEAVE") ? "Leave" : "WFH Taken");
+            }
             var requestPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
                             .param("tab", "requests").param("month", month))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

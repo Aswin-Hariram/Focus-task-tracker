@@ -1,0 +1,142 @@
+:root {
+    color: #111f42;
+    font: 10pt system-ui, sans-serif;
+    background: #edf1f6;
+}
+body { margin: 0; }
+.report-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 190mm;
+    margin: 1rem auto;
+}
+.report-controls a { color: #174aa1; }
+.report-controls button {
+    border: 0;
+    border-radius: 6px;
+    padding: .65rem 1rem;
+    background: #174aa1;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+}
+.report-month {
+    display: flex;
+    flex-direction: column;
+    box-sizing: content-box;
+    width: 190mm;
+    min-height: 276mm;
+    margin: 0 auto 1rem;
+    padding: 10mm;
+    background: white;
+}
+.report-content { display: flow-root; flex: none; }
+.report-banner, .report-brand, .report-banner-title, .report-heading, .report-footer, .report-table-card h2 {
+    display: flex;
+    align-items: center;
+}
+.report-banner {
+    flex-wrap: wrap;
+    gap: 12pt;
+    padding: 9pt 10pt;
+    margin-bottom: 15pt;
+    border-bottom: 2px solid #1766e5;
+    background:
+        radial-gradient(ellipse at 110% 170%, #80b3ff 0 36%, transparent 36.3%),
+        radial-gradient(ellipse at 105% 170%, #c5dcff 0 47%, transparent 47.3%),
+        linear-gradient(105deg, #fff 35%, #edf5ff);
+}
+.report-brand { gap: 7pt; font-size: 16pt; }
+.report-brand img { flex: none; }
+.report-banner-title { gap: 7pt; padding-left: 12pt; border-left: 1px solid #c5d5ef; font-weight: 650; }
+.report-banner-title svg, .report-heading svg, .report-table-card svg {
+    width: 15pt;
+    height: 15pt;
+    flex: none;
+    color: #1766e5;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.report-heading { gap: 9pt; margin-bottom: 10pt; }
+.report-heading svg { width: 24pt; height: 24pt; }
+.report-heading h1 { margin: 0; font-size: 28pt; letter-spacing: -.025em; }
+.report-calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid #bfcee6;
+    border-radius: 8pt;
+    background: #cbd7eb;
+}
+.report-weekday {
+    padding: 5pt;
+    background: #0b54c9;
+    color: white;
+    text-align: center;
+    font-weight: 650;
+}
+.report-day {
+    display: grid;
+    align-content: start;
+    gap: 2pt;
+    min-height: 38pt;
+    padding: 5pt;
+    background: #fff;
+    font-size: 8pt;
+}
+.report-day strong { font-size: 9pt; }
+.report-day.OFFICE { background: #eaf1ff; }
+.report-day.WFH_OFFERED { background: #e9f6e8; }
+.report-day.WFH_TAKEN { background: #ede7fc; }
+.report-day.LEAVE { background: #fff0d9; }
+.report-day.NON_WORKING, .report-day.out-of-range { background: #f3f5f8; }
+.report-day.HOLIDAY { background: #fbe9ee; }
+.report-day.OTHERS { background: #e5f6f5; }
+.report-day.out-of-range { color: #67748a; }
+.report-table-card {
+    margin-top: 11pt;
+    padding: 7pt;
+    border: 1px solid #cfdbef;
+    border-radius: 8pt;
+}
+.report-table-card h2 { gap: 7pt; margin: 0 0 5pt; font-size: 15pt; }
+.report-empty { margin: 0; color: #46556c; }
+table { width: 100%; border: 1px solid #d3def0; border-spacing: 0; border-radius: 5pt; font-size: 9pt; }
+th, td { padding: 4pt 5pt; text-align: left; vertical-align: top; }
+th { background: #d9e7fd; }
+th:first-child { border-top-left-radius: 4pt; }
+th:last-child { border-top-right-radius: 4pt; }
+td { border-top: 1px solid #d3def0; }
+th + th, td + td { border-left: 1px solid #d3def0; }
+.report-date { width: 85pt; white-space: nowrap; }
+.report-note { width: 61%; white-space: pre-line; overflow-wrap: anywhere; }
+.report-footer {
+    flex: none;
+    justify-content: space-between;
+    gap: 8pt;
+    margin-top: auto;
+    padding: 7pt 9pt;
+    border-top: 1px solid #1766e5;
+    background: linear-gradient(105deg, #fff 40%, #e3efff);
+}
+.report-footer .report-brand { font-size: 11pt; }
+.report-generated { font-size: 8pt; color: #46556c; }
+.report-content { padding-bottom: 11pt; }
+@page { size: A4 portrait; margin: 10mm; }
+@media print {
+    :root { background: white; print-color-adjust: exact; }
+    .report-controls { display: none; }
+    .report-month {
+        height: 276mm;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        break-after: page;
+    }
+    .report-month:last-child { break-after: auto; }
+}

@@ -3,6 +3,7 @@
     <endpoints>
         <endpoint id="leave-work-page" path="/leave-work-management" methods="GET" description="Leave and work management"/>
         <endpoint id="leave-work-panel" path="/leave-work-management/work-log-panel" methods="GET" description="Work log summary for a selected date"/>
+        <endpoint id="leave-work-export" path="/leave-work-management/export" methods="GET" description="Export the leave and work calendar for a date range"/>
         <endpoint id="leave-work-search" path="/leave-work-management/search-preview" methods="GET" description="Search leave requests and daily work logs"/>
         <endpoint id="leave-work-day" path="/leave-work-management/day" methods="POST" max-body-bytes="8192" description="Classify a calendar day"/>
         <endpoint id="leave-work-request" path="/leave-work-management/request" methods="POST" max-body-bytes="8192" description="Create or edit a leave request"/>

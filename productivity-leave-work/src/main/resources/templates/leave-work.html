@@ -6,7 +6,7 @@
 <header th:replace="~{fragments/layout :: topbar}"></header>
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
-  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=13)}">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=14)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
       <div class="lw-title">
@@ -24,9 +24,19 @@
         <label>From<input type="date" class="form-control form-control-sm" name="from" required th:value="${rangeFrom ?: month.atDay(1)}"></label>
         <label>To<input type="date" class="form-control form-control-sm" name="to" required th:value="${rangeTo ?: month.atEndOfMonth()}"></label>
         <noscript><button class="btn btn-primary btn-sm" type="submit">Apply range</button></noscript>
+        <div class="lw-range-actions" th:if="${rangeFrom != null or rangeError != null or tab == 'overview'}">
+          <a class="btn btn-outline-secondary btn-sm" th:if="${rangeFrom != null or rangeError != null}"
+             aria-label="Clear date range" title="Clear date range"
+             th:href="@{/leave-work-management(tab=${tab},month=${month},status=${historyStatus},category=${historyCategory})}">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+          </a>
+          <a class="btn btn-outline-secondary btn-sm" th:if="${tab == 'overview'}"
+             aria-label="Export PDF" title="Export PDF"
+             th:href="@{/leave-work-management/export(from=${rangeFrom ?: month.atDay(1)},to=${rangeTo ?: month.atEndOfMonth()})}">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+          </a>
+        </div>
         <small class="lw-range-message" role="status" data-range-message hidden>To must be on or after From.</small>
-        <a class="btn btn-outline-secondary btn-sm" th:if="${rangeFrom != null or rangeError != null}"
-           th:href="@{/leave-work-management(tab=${tab},month=${month},status=${historyStatus},category=${historyCategory})}">Clear range</a>
       </form>
     </header>
     <nav class="lw-tabs" aria-label="Leave and Work">
