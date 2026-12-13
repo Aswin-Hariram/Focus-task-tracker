@@ -225,6 +225,7 @@ body:has(> .app-topbar) > .page-shell { min-height: 0; }
 .dashboard-stack > .surface { flex: 1; }
 
 .status-pill { display: inline-flex; min-height: 1.6rem; padding: .2rem .55rem; align-items: center; border: 1px solid transparent; border-radius: 999px; font-size: var(--text-xs); font-weight: 700; line-height: 1; white-space: nowrap; }
+.table td[data-label="Status"] .status-pill { min-height: 1.25rem; padding: .14rem .4rem; font-size: .6875rem; font-weight: 600; }
 .status-YET_TO_START { border-color: #cbd5e1; background: #f1f5f9; color: var(--color-secondary); }
 .status-IN_PROGRESS { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
 .status-COMPLETED { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }

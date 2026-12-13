@@ -132,6 +132,28 @@ class AccountArchiveRoundTripTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("already registered");
 
+        // Confirmed replace on an existing account requires its current password and replaces its workspace
+        assertThatThrownBy(() -> backups.prepareAccountForRestore(backupFile, "devicea@test.invalid", "WrongPass1", null, null, true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("incorrect");
+        Workspace.enter(original);
+        try {
+            jdbc.update("insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at) values (21,'Extra Before Replace',current_date,'YET_TO_START','LOW',10,now(),now())");
+        } finally {
+            Workspace.leave();
+        }
+        var replaceTarget = backups.prepareAccountForRestore(backupFile, "devicea@test.invalid", "Password123", null, null, true);
+        assertThat(replaceTarget.id()).isEqualTo(original);
+        assertThat(replaceTarget.created()).isFalse();
+        Workspace.enter(replaceTarget.id());
+        try {
+            backups.restore(backupFile);
+            assertThat(jdbc.queryForObject("select count(*) from tasks where id=21", Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("select name from tasks where id=20", String.class)).isEqualTo("Portable Task");
+        } finally {
+            Workspace.leave();
+        }
+
         // Simulate switching to Device B where original account does not exist yet
         accounts.delete(original);
         assertThatThrownBy(() -> backups.prepareAccountForRestore(backupFile, "other@test.invalid", null, null, null))

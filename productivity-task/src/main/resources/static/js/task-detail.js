@@ -1,6 +1,9 @@
 (() => {
   const notes = document.getElementById('taskNotes');
   if (notes) {
+    const view = document.getElementById('taskNotesView');
+    const editor = document.getElementById('taskNotesEditor');
+    const toggle = document.getElementById('taskNotesToggle');
     const status = document.getElementById('taskNotesSaveStatus');
     const getNotesCsrf = () => document.getElementById('taskNotesCsrf')?.value
       || document.querySelector('meta[name="_csrf"]')?.content || '';
@@ -69,6 +72,8 @@
         if (response.status !== 204 || response.redirected) throw new Error('Notes were not saved');
         savedNotes = description;
         notes.defaultValue = description;
+        view.textContent = description.trim() ? description : 'No notes yet.';
+        view.dispatchEvent(new Event('notes:saved'));
         showSaveStatus('Saved');
       } catch {
         savedNotes = null;
@@ -84,6 +89,20 @@
       showSaveStatus('');
       saveTimer = setTimeout(saveNotes, 600);
     };
+
+    toggle.addEventListener('click', () => {
+      const editing = editor.hidden;
+      editor.hidden = !editing;
+      view.hidden = editing;
+      toggle.setAttribute('aria-expanded', String(editing));
+      toggle.textContent = editing ? 'Done' : 'Edit notes';
+      if (editing) {
+        resizeNotes();
+        notes.focus();
+      } else {
+        saveNotes();
+      }
+    });
 
     notes.addEventListener('input', (event) => {
       refreshCount();

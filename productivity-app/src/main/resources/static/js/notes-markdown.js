@@ -6,15 +6,20 @@
   markdown.validateLink = url => !/^data:/i.test(url) && validateLink(url);
   markdown.renderer.rules.image = (tokens, index) => markdown.utils.escapeHtml(tokens[index].content);
 
-  const selector = '[data-markdown-view], textarea[data-markdown-editor]';
+  const selector = '[data-note-text], textarea[data-markdown-editor]';
   const initialized = new WeakSet();
 
   function initialize(element) {
     if (initialized.has(element)) return;
     initialized.add(element);
 
-    if (element.hasAttribute('data-markdown-view')) {
-      element.innerHTML = markdown.render(element.textContent);
+    if (element.hasAttribute('data-note-text')) {
+      const render = () => {
+        element.innerHTML = markdown.render(element.textContent);
+        element.classList.add('notes-markdown-rendered');
+      };
+      element.addEventListener('notes:saved', render);
+      render();
       return;
     }
 
@@ -44,7 +49,7 @@
   }
 
   document.querySelectorAll(selector).forEach(initialize);
-  // Notes also appear in task panels and timelines loaded after the initial page.
+  // Notes and editors can also appear in fragments loaded after the initial page.
   new MutationObserver(records => {
     for (const record of records) {
       for (const node of record.addedNodes) {

@@ -106,12 +106,42 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/restore-account/check")
+    @ResponseBody
+    public org.springframework.http.ResponseEntity<?> checkRestoreAccount(
+            @RequestParam String email,
+            @RequestParam(required = false) String password) {
+        String normalized = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+        if (normalized.length() > 254 || !normalized.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+            return org.springframework.http.ResponseEntity.badRequest()
+                    .body(Map.of("error", "Enter a valid email address."));
+        }
+        UUID existingId = accounts.findIdByEmail(normalized);
+        if (existingId == null) {
+            return org.springframework.http.ResponseEntity.ok(Map.of("registered", false));
+        }
+        UUID authId = (password != null && !password.isEmpty() && password.length() <= 256)
+                ? accounts.authenticate(normalized, password)
+                : null;
+        if (!existingId.equals(authId)) {
+            return org.springframework.http.ResponseEntity.ok(Map.of(
+                    "registered", true,
+                    "passwordValid", false,
+                    "error", "This email is already registered. Enter its current password to replace its contents."));
+        }
+        return org.springframework.http.ResponseEntity.ok(Map.of(
+                "registered", true,
+                "passwordValid", true,
+                "email", normalized));
+    }
+
     @PostMapping("/restore-account")
     public String restoreFromBackup(@RequestParam("backup") MultipartFile backup,
                                     @RequestParam String email,
                                     @RequestParam(required = false) String password,
                                     @RequestParam(required = false) String fullName,
                                     @RequestParam(required = false) String folder,
+                                    @RequestParam(defaultValue = "false") boolean replaceExisting,
                                     HttpServletRequest request,
                                     HttpServletResponse response,
                                     Model model) {
@@ -130,7 +160,7 @@ public class AuthController {
                     && (password == null || password.isBlank())
                     && !backups.inspectBackupUsers(backup).isEmpty();
             BackupService.ProvisionedAccount provisioned = backups.prepareAccountForRestore(
-                    backup, email, password, fullName, destination);
+                    backup, email, password, fullName, destination, replaceExisting);
             UUID previous = Workspace.current();
             Workspace.enter(provisioned.id());
             try {
@@ -138,13 +168,15 @@ public class AuthController {
                 else backups.restore(backup, destination);
             } catch (Exception ex) {
                 Workspace.leave();
-                accounts.delete(provisioned.id());
+                if (provisioned.created()) {
+                    accounts.delete(provisioned.id());
+                }
                 throw ex;
             } finally {
                 if (previous != null) Workspace.enter(previous);
                 else Workspace.leave();
             }
-            if (remoteWithoutPassword) {
+            if (remoteWithoutPassword && provisioned.created()) {
                 accounts.prepare(provisioned.id());
                 return "redirect:/login";
             }

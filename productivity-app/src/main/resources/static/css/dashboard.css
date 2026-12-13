@@ -297,7 +297,7 @@
   }
   #dashboardTaskList .data-table :is(th, td) { padding-inline: .65rem; }
   #dashboardTaskList .data-table:not(.table-columns-sized) th:nth-child(2) { width: 7.25rem; } /* Category */
-  #dashboardTaskList .data-table:not(.table-columns-sized) th:nth-child(3) { width: 7.25rem; } /* Status */
+  #dashboardTaskList .data-table:not(.table-columns-sized) th:nth-child(3) { width: 6.6rem; } /* Status */
   #dashboardTaskList .data-table:not(.table-columns-sized) th:nth-child(4) { width: 4.75rem; } /* Priority */
   #dashboardTaskList .data-table:not(.table-columns-sized) th:nth-child(5) { width: 6.5rem; } /* Progress */
   #dashboardTaskList .data-table:not(.table-columns-sized) th:nth-child(6) { width: 6.25rem; } /* Time spent */

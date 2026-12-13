@@ -17,8 +17,8 @@
   <link rel="icon" type="image/png" sizes="32x32" th:href="@{/favicon-32x32.png}">
   <link rel="icon" type="image/png" sizes="16x16" th:href="@{/favicon-16x16.png}">
   <script th:src="@{/js/focus-theme.js(v=4)}"></script>
-  <link rel="stylesheet" th:href="@{/css/auth.css(v=8)}">
-  <script defer th:src="@{/js/auth.js(v=5)}"></script>
+  <link rel="stylesheet" th:href="@{/css/auth.css(v=9)}">
+  <script defer th:src="@{/js/auth.js(v=6)}"></script>
 </head>
 <body>
 <aside>
@@ -49,8 +49,9 @@
       <button class="primary" type="submit" th:attr="data-loading-text=${register ? 'Creating account…' : 'Signing in…'}"><span th:text="${register ? 'Create account' : 'Sign in'}"></span><i></i></button>
     </form>
 
-    <form th:if="${restoreAccount}" method="post" enctype="multipart/form-data" th:action="@{/restore-account}">
+    <form th:if="${restoreAccount}" id="restoreAccountForm" method="post" enctype="multipart/form-data" th:action="@{/restore-account}" th:data-check-url="@{/restore-account/check}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" name="replaceExisting" id="restoreReplaceExisting" value="false">
       <label>Focus backup ZIP
         <input class="file-input" id="restoreBackupFile" th:data-users-url="@{/restore-account/users}" name="backup" type="file" accept=".zip,application/zip" required>
       </label>
@@ -89,5 +90,118 @@
     <a class="secondary" th:if="${restoreAccount}" th:href="@{/login}"><img th:src="@{/images/auth/sign-in.svg}" alt=""><span>Back to sign in</span></a>
   </section>
 </main>
+<dialog th:if="${restoreAccount}" id="replaceWorkspaceDialog" class="replace-dialog" aria-labelledby="replaceWorkspaceTitle" aria-describedby="replaceWorkspaceDescription">
+  <button type="button" id="closeReplaceWorkspace" class="replace-dialog-close" aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+  </button>
+  <div class="replace-dialog-layout">
+    <div class="replace-dialog-copy">
+      <span class="replace-dialog-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+          <path d="M3 3v5h5"/>
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+          <path d="M16 16h5v5"/>
+        </svg>
+      </span>
+      <h2 id="replaceWorkspaceTitle">Replace existing workspace?</h2>
+      <p id="replaceWorkspaceDescription">
+        <strong id="replaceWorkspaceEmail">This email</strong> is already registered. Do you want to replace it with the imported contents?
+      </p>
+      <p class="replace-dialog-note">
+        Current tasks, categories, progress updates, attachments, exports, and settings for this account will be replaced by the backup.
+      </p>
+    </div>
+    <div class="replace-dialog-art" aria-hidden="true">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+        <defs>
+          <linearGradient id="rw-halo" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color: var(--rw-halo-top)"/>
+            <stop offset="100%" style="stop-color: var(--rw-halo-bottom)" stop-opacity="0.18"/>
+          </linearGradient>
+          <linearGradient id="rw-leaf" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color: var(--rw-leaf-start)"/>
+            <stop offset="100%" style="stop-color: var(--rw-leaf-end)"/>
+          </linearGradient>
+          <linearGradient id="rw-frame" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#8CB7FA"/>
+            <stop offset="55%" stop-color="#427DE0"/>
+            <stop offset="100%" stop-color="#2455B6"/>
+          </linearGradient>
+          <linearGradient id="rw-zip" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color: var(--rw-zip-top)"/>
+            <stop offset="100%" style="stop-color: var(--rw-zip-bottom)"/>
+          </linearGradient>
+          <linearGradient id="rw-arrow" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#41C3FA"/>
+            <stop offset="100%" stop-color="#1961EE"/>
+          </linearGradient>
+          <filter id="rw-shadow" x="-30%" y="-30%" width="160%" height="160%">
+            <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#1E40AF" flood-opacity="0.18"/>
+          </filter>
+        </defs>
+        <circle cx="160" cy="116" r="100" fill="url(#rw-halo)"/>
+        <g fill="url(#rw-leaf)">
+          <path d="M68 188 C36 162 22 122 39 112 C56 102 82 142 68 188Z"/>
+          <path d="M65 194 C35 191 10 163 22 152 C37 139 62 162 65 194Z"/>
+          <path d="M254 188 C260 144 287 108 300 123 C313 138 278 176 254 188Z"/>
+          <path d="M258 194 C276 156 308 148 313 162 C317 177 281 193 258 194Z"/>
+        </g>
+        <g fill="none" stroke-width="1.4" stroke-linecap="round" style="stroke: var(--rw-leaf-vein)">
+          <path d="M68 188 Q53 144 40 119"/>
+          <path d="M65 194 Q45 168 25 157"/>
+          <path d="M254 188 Q273 146 297 127"/>
+          <path d="M258 194 Q286 171 308 164"/>
+        </g>
+        <path d="M18 205 Q46 184 78 196 Q114 176 148 197 Q184 180 218 198 Q256 178 292 197 Q304 201 306 214 H18Z" style="fill: var(--rw-ground)"/>
+
+        <!-- Target Workspace Card -->
+        <g transform="translate(132 48)" filter="url(#rw-shadow)">
+          <rect width="132" height="128" rx="16" style="fill: var(--rw-card-bg); stroke: var(--rw-card-border)" stroke-width="1.5"/>
+          <rect width="132" height="32" rx="16" fill="url(#rw-frame)"/>
+          <rect y="18" width="132" height="14" fill="url(#rw-frame)"/>
+          <circle cx="18" cy="16" r="3.2" fill="#D2E7FF"/>
+          <circle cx="30" cy="16" r="3.2" fill="#93C5FD"/>
+          <circle cx="42" cy="16" r="3.2" fill="#65E1D8"/>
+          <!-- Mini Focus logo -->
+          <g transform="translate(16 46)">
+            <rect width="38" height="38" rx="9" fill="#14264A"/>
+            <path d="M7 17 V11 Q7 7 11 7 H17 V12 H12 V17Z" fill="#7DAEFF"/>
+            <path d="M31 21 V27 Q31 31 27 31 H21 V26 H26 V21Z" fill="#42D4D5"/>
+            <rect x="14" y="14" width="10" height="10" rx="1" transform="rotate(45 19 19)" fill="#FFDAA0"/>
+          </g>
+          <!-- Workspace rows -->
+          <rect x="64" y="50" width="52" height="7" rx="3.5" style="fill: var(--rw-line-strong)"/>
+          <rect x="64" y="64" width="38" height="6" rx="3" style="fill: var(--rw-line-soft)"/>
+          <rect x="16" y="96" width="100" height="7" rx="3.5" style="fill: var(--rw-line-soft)"/>
+          <rect x="16" y="110" width="76" height="7" rx="3.5" style="fill: var(--rw-line-soft)"/>
+        </g>
+
+        <!-- Incoming Backup ZIP Card -->
+        <g transform="translate(52 72)" filter="url(#rw-shadow)">
+          <path d="M10 0 H54 L72 18 V86 A10 10 0 0 1 62 96 H10 A10 10 0 0 1 0 86 V10 A10 10 0 0 1 10 0Z" fill="url(#rw-zip)" style="stroke: var(--rw-zip-stroke)" stroke-width="1.5"/>
+          <path d="M54 0 V18 H72" style="fill: var(--rw-zip-fold)"/>
+          <rect x="13" y="28" width="46" height="5" rx="2.5" style="fill: var(--rw-line-soft)"/>
+          <rect x="13" y="39" width="34" height="5" rx="2.5" style="fill: var(--rw-line-soft)"/>
+          <rect x="10" y="58" width="52" height="22" rx="6" fill="#1961EE"/>
+          <text x="36" y="73" text-anchor="middle" fill="#FFFFFF" font-family="Inter,system-ui,sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">ZIP</text>
+        </g>
+
+        <!-- Replace Cycle Arrows -->
+        <g filter="url(#rw-shadow)">
+          <circle cx="136" cy="144" r="22" style="fill: var(--rw-badge-bg); stroke: var(--rw-card-border)" stroke-width="1.5"/>
+          <path d="M126 141 A11 11 0 0 1 145 137" fill="none" stroke="url(#rw-arrow)" stroke-width="3" stroke-linecap="round"/>
+          <path d="M142 132 L147 137 L141 140" fill="none" stroke="url(#rw-arrow)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M146 147 A11 11 0 0 1 127 151" fill="none" stroke="#20C9DC" stroke-width="3" stroke-linecap="round"/>
+          <path d="M130 156 L125 151 L131 148" fill="none" stroke="#20C9DC" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="replace-dialog-actions">
+    <button type="button" id="cancelReplaceWorkspace" class="secondary replace-cancel">Cancel</button>
+    <button type="button" id="confirmReplaceWorkspace" class="primary replace-confirm"><span>Replace &amp; import</span><i></i></button>
+  </div>
+</dialog>
 </body>
 </html>

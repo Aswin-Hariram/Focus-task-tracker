@@ -756,11 +756,40 @@ class AccountWorkspaceTest {
         assertThat(restoreForm.selectFirst("#backupUserLabel").hasAttr("style")).isFalse();
         assertThat(restoreForm.selectFirst("form[action='/restore-account'] button[type=submit]").hasAttr("disabled"))
                 .isTrue();
+        assertThat(restoreForm.selectFirst("#restoreAccountForm").attr("data-check-url"))
+                .isEqualTo("/restore-account/check");
+        assertThat(restoreForm.selectFirst("#replaceWorkspaceDialog")).isNotNull();
+        assertThat(restoreForm.selectFirst("#replaceWorkspaceDialog svg")).isNotNull();
+        assertThat(restoreForm.selectFirst("#replaceWorkspaceDescription").text())
+                .contains("already registered", "replace it with the imported contents");
         mvc.perform(multipart("/restore-account/users").file(backupPart)
                         .session(restoreSession).header("X-CSRF-TOKEN", restoreCsrf))
                 .andExpect(status().isOk()).andExpect(content().json("[]"));
 
-        // Duplicate email is rejected
+        // Pre-flight check detects already registered email and verifies current account password
+        mvc.perform(post("/restore-account/check")
+                        .session(restoreSession).header("X-CSRF-TOKEN", restoreCsrf)
+                        .param("email", "newdevice@example.org")
+                        .param("password", "Private123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registered").value(false));
+        mvc.perform(post("/restore-account/check")
+                        .session(restoreSession).header("X-CSRF-TOKEN", restoreCsrf)
+                        .param("email", "portable@example.org")
+                        .param("password", "WrongPass123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registered").value(true))
+                .andExpect(jsonPath("$.passwordValid").value(false));
+        mvc.perform(post("/restore-account/check")
+                        .session(restoreSession).header("X-CSRF-TOKEN", restoreCsrf)
+                        .param("email", "portable@example.org")
+                        .param("password", "Private123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.registered").value(true))
+                .andExpect(jsonPath("$.passwordValid").value(true))
+                .andExpect(jsonPath("$.email").value("portable@example.org"));
+
+        // Duplicate email without confirmation is still rejected
         mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)
                         .session(restoreSession)
                         .param("email", "portable@example.org")
@@ -769,9 +798,51 @@ class AccountWorkspaceTest {
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("authError", "This email is already registered. Sign in and restore from Settings."));
 
-        // Fresh email succeeds and issues JWT cookie
-        var restoredLogin = mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)
+        // Confirmed replace with wrong password is rejected and keeps existing account intact
+        mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)
                         .session(restoreSession)
+                        .param("email", "portable@example.org")
+                        .param("password", "WrongPass123")
+                        .param("fullName", "Portable User")
+                        .param("replaceExisting", "true"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("authError", "The email or password is incorrect for this registered account."));
+
+        // Confirmed replace with valid password overwrites existing workspace contents and signs in
+        Workspace.enter(source.accountId());
+        try {
+            jdbc.update("insert into categories(id,name,color,created_at,updated_at) values (200,'Before Replace Cat','#112233',current_timestamp,current_timestamp)");
+            jdbc.update("insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at) values (200,'Before Replace Task',current_date,'YET_TO_START','LOW',200,current_timestamp,current_timestamp)");
+        } finally {
+            Workspace.leave();
+        }
+        var replacedLogin = mvc.perform(multipart("/restore-account?_csrf=" + restoreCsrf).file(backupPart)
+                        .session(restoreSession)
+                        .param("email", "portable@example.org")
+                        .param("password", "Private123")
+                        .param("fullName", "Portable User")
+                        .param("replaceExisting", "true"))
+                .andExpect(redirectedUrl("/"))
+                .andReturn();
+        Cookie replacedJwt = replacedLogin.getResponse().getCookie(JwtService.COOKIE_NAME);
+        assertThat(replacedJwt).isNotNull();
+        assertThat(jwtService.verify(replacedJwt.getValue()).accountId()).isEqualTo(source.accountId());
+        Workspace.enter(source.accountId());
+        try {
+            Integer beforeTaskCount = jdbc.queryForObject("select count(*) from tasks where name='Before Replace Task'", Integer.class);
+            Integer beforeCatCount = jdbc.queryForObject("select count(*) from categories where name='Before Replace Cat'", Integer.class);
+            assertThat(beforeTaskCount).isZero();
+            assertThat(beforeCatCount).isZero();
+        } finally {
+            Workspace.leave();
+        }
+
+        // Fresh email succeeds and issues JWT cookie (use a new unauthenticated session after replacedLogin invalidated restoreSession)
+        var freshRestorePage = mvc.perform(get("/restore-account")).andExpect(status().isOk()).andReturn();
+        var freshRestoreSession = (MockHttpSession) freshRestorePage.getRequest().getSession();
+        var freshRestoreCsrf = (String) freshRestorePage.getRequest().getAttribute("_csrf");
+        var restoredLogin = mvc.perform(multipart("/restore-account?_csrf=" + freshRestoreCsrf).file(backupPart)
+                        .session(freshRestoreSession)
                         .param("email", "newdevice@example.org")
                         .param("password", "Private123")
                         .param("fullName", "New Device User"))

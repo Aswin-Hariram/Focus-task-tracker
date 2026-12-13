@@ -9,6 +9,7 @@
             <rule id="login-limit" path="/login" method="POST" limit="20" window-seconds="60" description="Account login"/>
             <rule id="register-limit" path="/register" method="POST" limit="20" window-seconds="60" description="Account registration"/>
             <rule id="restore-account-limit" path="/restore-account" method="POST" limit="10" window-seconds="60" description="Account restore lookup"/>
+            <rule id="restore-check-limit" path="/restore-account/check" method="POST" limit="20" window-seconds="60" description="Account restore preflight check"/>
         </rules>
     </rate-limiting>
 
@@ -33,6 +34,7 @@
         <endpoint id="auth-restore-submit" path="/restore-account" methods="POST" auth="public" workspace-required="false" rate-limit-ref="restore-account-limit" max-body-bytes="20971520" description="Restore workspace from archive"/>
         <endpoint id="auth-restore-browse" path="/restore-account/browse" methods="POST" auth="public" workspace-required="false" local-only="true" max-body-bytes="16384" description="Browse local host directory for account restore"/>
         <endpoint id="auth-restore-users" path="/restore-account/users" methods="POST" auth="public" workspace-required="false" max-body-bytes="20971520" description="Inspect archive accounts for restore"/>
+        <endpoint id="auth-restore-check" path="/restore-account/check" methods="POST" auth="public" workspace-required="false" rate-limit-ref="restore-check-limit" max-body-bytes="16384" description="Check whether an import email is already registered and verify ownership"/>
         <endpoint id="auth-logout" path="/logout" methods="POST" max-body-bytes="4096" description="Sign out and revoke workspace JWT"/>
     </endpoints>
 

@@ -184,7 +184,9 @@ public class TaskTimelineService {
         return switch (event.getAction()) {
             case CREATED -> "Created in " + event.getCategoryName();
             case COMPLETED -> event.getNote();
-            case STATUS_CHANGED -> event.getPreviousStatus() == null ? null : "From " + event.getPreviousStatus().getLabel();
+            case STATUS_CHANGED -> event.getNote() != null && !event.getNote().isBlank()
+                    ? event.getNote()
+                    : event.getPreviousStatus() == null ? null : "From " + event.getPreviousStatus().getLabel();
             default -> null;
         };
     }

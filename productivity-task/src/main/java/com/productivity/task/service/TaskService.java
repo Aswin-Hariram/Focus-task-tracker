@@ -288,8 +288,13 @@ public class TaskService {
                 recordIterationCompletion(saved, saved.getIteration(), saved.getCompletedAt(), saved.getCompletionNote());
             }
             repository.flush();
+            LocalDateTime createdAt = saved.getCreatedAt() != null ? saved.getCreatedAt() : LocalDateTime.now();
             syncOrRecordActivity(saved, 0L, TaskActivity.Action.CREATED, saved.getStatus(), null,
-                    saved.getCreatedAt() != null ? saved.getCreatedAt() : LocalDateTime.now(), null);
+                    createdAt, null);
+            if (saved.getStatus() == TaskStatus.IN_PROGRESS) {
+                syncOrRecordActivity(saved, 0L, TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
+                        null, createdAt, null);
+            }
             if (saved.getStatus() == TaskStatus.COMPLETED) {
                 syncOrRecordActivity(saved, 0L, TaskActivity.Action.COMPLETED, TaskStatus.COMPLETED, null,
                         saved.getCompletedAt() != null ? saved.getCompletedAt() : LocalDateTime.now(), saved.getCompletionNote());
@@ -531,6 +536,13 @@ public class TaskService {
         Long taskId = event.getTaskId();
         if (event.getAction() == TaskActivity.Action.CREATED) {
             repository.correctCreatedAt(taskId, previousAt, correctedAt);
+            if (event.getStatus() == TaskStatus.IN_PROGRESS && activityRepository != null) {
+                activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
+                        .filter(item -> item.getAction() == TaskActivity.Action.STATUS_CHANGED
+                                && item.getStatus() == TaskStatus.IN_PROGRESS && item.getPreviousStatus() == null
+                                && previousAt.equals(item.getOccurredAt()))
+                        .forEach(item -> item.setOccurredAt(correctedAt));
+            }
             if (taskIterations != null) {
                 taskIterations.findByTaskIdAndIterationNumber(taskId, 1)
                         .filter(iteration -> previousAt.equals(iteration.getStartedAt()))

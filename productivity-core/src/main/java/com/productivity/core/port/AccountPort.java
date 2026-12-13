@@ -19,6 +19,8 @@ public interface AccountPort {
 
     UUID findIdByEmail(String email);
 
+    UUID authenticate(String email, String password);
+
     boolean verifyPassword(String password, String saltBase64, String hashBase64);
 
     UUID create(String name, String email, String password);

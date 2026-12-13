@@ -14,24 +14,28 @@
   margin-top: .35rem;
 }
 
-[data-markdown-view],
+[data-note-text] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .notes-markdown-content {
   overflow-wrap: anywhere;
 }
 
-:is([data-markdown-view], .notes-markdown-content) > :not(pre) {
+[data-note-text].notes-markdown-rendered,
+.notes-markdown-content > :not(pre) {
   white-space: normal;
 }
 
-[data-markdown-view] > :last-child,
-.notes-markdown-content > :last-child {
+:is(.notes-markdown-content, .notes-markdown-rendered) > :last-child {
   margin-bottom: 0;
 }
 
-:is([data-markdown-view], .notes-markdown-content) :is(pre, table) {
+:is(.notes-markdown-content, .notes-markdown-rendered) :is(pre, table) {
   overflow: auto;
 }
 
-:is([data-markdown-view], .notes-markdown-content) table {
+:is(.notes-markdown-content, .notes-markdown-rendered) table {
   display: block;
 }

@@ -8,9 +8,18 @@ document.querySelectorAll('.eye').forEach(button => {
   });
 });
 
+function startSubmitLoading(button) {
+  const label = button?.querySelector('span');
+  if (!button || !label || !button.dataset.loadingText) return;
+  if (!button.classList.contains('is-loading')) button.dataset.idleText = label.textContent;
+  button.disabled = true;
+  button.classList.add('is-loading');
+  button.setAttribute('aria-busy', 'true');
+  label.textContent = button.dataset.loadingText;
+}
+
 document.querySelectorAll('button[data-loading-text]').forEach(button => {
   const label = button.querySelector('span');
-  let idleText;
 
   const form = button.form;
   const pwd = form?.querySelector('#password');
@@ -24,44 +33,42 @@ document.querySelectorAll('button[data-loading-text]').forEach(button => {
     pwd.addEventListener('input', () => pwd.setCustomValidity(''));
   }
 
-  form.addEventListener('submit', event => {
-    if (button.disabled) {
-      event.preventDefault();
-      return;
-    }
-    if (document.querySelectorAll('.rules li').length && pwd && form.contains(pwd)) {
-      const value = pwd.value;
-      const valid = value.length >= 8 && /[A-Z]/.test(value) && /[0-9]/.test(value);
-      if (!valid) {
-        pwd.setCustomValidity('Password must be at least 8 characters with 1 uppercase letter and 1 number.');
-        pwd.reportValidity();
+  if (form?.id !== 'restoreAccountForm') {
+    form.addEventListener('submit', event => {
+      if (event.defaultPrevented || button.disabled) {
         event.preventDefault();
         return;
       }
-      pwd.setCustomValidity('');
-    }
-    if (confirm && pwd && form.contains(confirm)) {
-      if (confirm.value !== pwd.value) {
-        confirm.setCustomValidity('Passwords do not match.');
-        confirm.reportValidity();
-        event.preventDefault();
-        return;
+      if (document.querySelectorAll('.rules li').length && pwd && form.contains(pwd)) {
+        const value = pwd.value;
+        const valid = value.length >= 8 && /[A-Z]/.test(value) && /[0-9]/.test(value);
+        if (!valid) {
+          pwd.setCustomValidity('Password must be at least 8 characters with 1 uppercase letter and 1 number.');
+          pwd.reportValidity();
+          event.preventDefault();
+          return;
+        }
+        pwd.setCustomValidity('');
       }
-      confirm.setCustomValidity('');
-    }
-    idleText = label.textContent;
-    button.disabled = true;
-    button.classList.add('is-loading');
-    button.setAttribute('aria-busy', 'true');
-    label.textContent = button.dataset.loadingText;
-  });
+      if (confirm && pwd && form.contains(confirm)) {
+        if (confirm.value !== pwd.value) {
+          confirm.setCustomValidity('Passwords do not match.');
+          confirm.reportValidity();
+          event.preventDefault();
+          return;
+        }
+        confirm.setCustomValidity('');
+      }
+      startSubmitLoading(button);
+    });
+  }
 
   window.addEventListener('pageshow', () => {
     if (!button.classList.contains('is-loading')) return;
     button.disabled = false;
     button.classList.remove('is-loading');
     button.removeAttribute('aria-busy');
-    label.textContent = idleText;
+    if (button.dataset.idleText) label.textContent = button.dataset.idleText;
   });
 });
 
@@ -171,8 +178,169 @@ if (backupInput) {
       status.textContent = error instanceof TypeError ? 'Could not reach Focus. Choose the backup again to retry.' : error.message;
     }
   }
-  select.addEventListener('change', () => { submit.disabled = !select.value; });
-  backupInput.addEventListener('change', inspectBackup);
-  window.addEventListener('pageshow', event => { if (event.persisted) inspectBackup(); });
+  const form = backupInput.form;
+  const legacyEmailInput = legacy.querySelector('input[name="email"]');
+  const replaceInput = document.getElementById('restoreReplaceExisting');
+  const replaceDialog = document.getElementById('replaceWorkspaceDialog');
+  const replaceEmailEl = document.getElementById('replaceWorkspaceEmail');
+  const confirmReplaceBtn = document.getElementById('confirmReplaceWorkspace');
+  const cancelReplaceBtn = document.getElementById('cancelReplaceWorkspace');
+  const closeReplaceBtn = document.getElementById('closeReplaceWorkspace');
+
+  function getOrCreateRestoreAlert() {
+    let alert = form.parentElement?.querySelector('[role="alert"]');
+    if (!alert) {
+      alert = document.createElement('p');
+      alert.setAttribute('role', 'alert');
+      form.parentElement?.insertBefore(alert, form);
+    }
+    return alert;
+  }
+
+  function showRestoreError(message) {
+    const alert = getOrCreateRestoreAlert();
+    alert.textContent = message;
+    alert.hidden = false;
+  }
+
+  function clearRestoreError() {
+    const alert = form.parentElement?.querySelector('[role="alert"]');
+    if (alert) {
+      alert.textContent = '';
+      alert.hidden = true;
+    }
+  }
+
+  function resetReplaceConfirmation() {
+    if (replaceInput) replaceInput.value = 'false';
+  }
+
+  function askReplaceWorkspace(email) {
+    if (!replaceDialog || typeof replaceDialog.showModal !== 'function') {
+      return Promise.resolve(window.confirm(
+        `${email} is already registered. Do you want to replace its workspace with the imported contents?`
+      ));
+    }
+    if (replaceEmailEl) replaceEmailEl.textContent = email;
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = confirmed => {
+        if (settled) return;
+        settled = true;
+        confirmReplaceBtn?.removeEventListener('click', onConfirm);
+        cancelReplaceBtn?.removeEventListener('click', onCancel);
+        closeReplaceBtn?.removeEventListener('click', onCancel);
+        replaceDialog.removeEventListener('cancel', onDialogCancel);
+        replaceDialog.removeEventListener('click', onBackdropClick);
+        replaceDialog.removeEventListener('close', onClose);
+        if (replaceDialog.open) replaceDialog.close();
+        resolve(confirmed);
+      };
+      const onConfirm = () => finish(true);
+      const onCancel = () => finish(false);
+      const onDialogCancel = event => {
+        event.preventDefault();
+        finish(false);
+      };
+      const onBackdropClick = event => {
+        if (event.target === replaceDialog) finish(false);
+      };
+      const onClose = () => finish(false);
+
+      confirmReplaceBtn?.addEventListener('click', onConfirm);
+      cancelReplaceBtn?.addEventListener('click', onCancel);
+      closeReplaceBtn?.addEventListener('click', onCancel);
+      replaceDialog.addEventListener('cancel', onDialogCancel);
+      replaceDialog.addEventListener('click', onBackdropClick);
+      replaceDialog.addEventListener('close', onClose);
+      replaceDialog.showModal();
+      cancelReplaceBtn?.focus();
+    });
+  }
+
+  form.addEventListener('submit', async event => {
+    if (event.defaultPrevented || submit.disabled) {
+      event.preventDefault();
+      return;
+    }
+    if (replaceInput?.value === 'true') {
+      startSubmitLoading(submit);
+      return;
+    }
+    const checkUrl = form.dataset.checkUrl;
+    if (!checkUrl) {
+      startSubmitLoading(submit);
+      return;
+    }
+    event.preventDefault();
+    clearRestoreError();
+    const activeEmail = !legacy.disabled ? (legacyEmailInput?.value || '') : select.value;
+    const csrf = form.elements.namedItem('_csrf')?.value
+      || document.querySelector('meta[name="_csrf"]')?.content || '';
+    submit.disabled = true;
+    submit.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(checkUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {})
+        },
+        body: new URLSearchParams({
+          email: activeEmail,
+          password: password.value || ''
+        }).toString()
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message = {
+          403: 'The restore session expired. Reload this page and choose the backup again.',
+          429: 'Too many restore attempts. Please wait a moment and try again.'
+        }[response.status] || data?.error || 'Could not verify this account. Please try again.';
+        throw new Error(message);
+      }
+      if (!data?.registered) {
+        resetReplaceConfirmation();
+        startSubmitLoading(submit);
+        form.submit();
+        return;
+      }
+      submit.disabled = false;
+      submit.removeAttribute('aria-busy');
+      if (!data.passwordValid) {
+        showRestoreError(data.error || 'This email is already registered. Enter its current password to replace its contents.');
+        password.focus();
+        return;
+      }
+      const confirmed = await askReplaceWorkspace(data.email || activeEmail.trim());
+      if (!confirmed) {
+        resetReplaceConfirmation();
+        submit.focus();
+        return;
+      }
+      if (replaceInput) replaceInput.value = 'true';
+      startSubmitLoading(submit);
+      form.submit();
+    } catch (error) {
+      submit.disabled = false;
+      submit.removeAttribute('aria-busy');
+      showRestoreError(error instanceof TypeError ? 'Could not reach Focus. Please try again.' : error.message);
+    }
+  });
+
+  select.addEventListener('change', () => {
+    submit.disabled = !select.value;
+    resetReplaceConfirmation();
+  });
+  legacyEmailInput?.addEventListener('input', resetReplaceConfirmation);
+  password.addEventListener('input', resetReplaceConfirmation);
+  backupInput.addEventListener('change', () => {
+    resetReplaceConfirmation();
+    inspectBackup();
+  });
+  window.addEventListener('pageshow', event => {
+    resetReplaceConfirmation();
+    if (event.persisted) inspectBackup();
+  });
   inspectBackup();
 }

@@ -51,7 +51,7 @@
                 <button th:replace="~{fragments/task-timeline :: editSessionButton(${item.taskId}, ${workLog}, ${sItem.count})}"></button>
                 <form th:replace="~{fragments/task-timeline :: deleteSessionButton(${item.taskId}, ${workLog.id}, ${sItem.count})}"></form>
               </div>
-              <div data-markdown-view class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</div>
+              <div data-note-text class="timeline-work-note" th:unless="${#strings.isEmpty(workLog.note)}" th:text="${workLog.note}">Session note</div>
             </li>
           </ol>
           <div class="timeline-work-list" th:if="${item.sessions.isEmpty()}">
@@ -74,7 +74,7 @@
                   <form th:replace="~{fragments/task-timeline :: deleteActivityButton(${item.taskId}, ${item.id}, ${null}, ${false})}"></form>
                 </th:block>
               </div>
-              <div data-markdown-view class="timeline-work-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}">Session note</div>
+              <div data-note-text class="timeline-work-note" th:unless="${#strings.isEmpty(item.note)}" th:text="${item.note}">Session note</div>
             </div>
           </div>
           <div class="history-timeline-footer">
@@ -117,7 +117,7 @@
               </div>
             </div>
           </div>
-          <div data-markdown-view class="history-timeline-note" th:if="${!#strings.isEmpty(item.note)}" th:text="${item.note}">Note</div>
+          <div data-note-text class="history-timeline-note" th:if="${!#strings.isEmpty(item.note)}" th:text="${item.note}">Note</div>
           <div class="history-timeline-footer">
             <time class="history-timeline-time" th:datetime="${item.occurredAt}">
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>

@@ -65,6 +65,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     @Autowired MockMvc mvc;
     @Autowired CategoryRepository categories;
     @Autowired TaskRepository tasks;
+    @Autowired com.productivity.task.service.TaskService taskService;
     @Autowired TaskActivityRepository activity;
     @Autowired ProgressUpdateRepository updates;
     @Autowired AttachmentRepository attachments;
@@ -97,6 +98,79 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         category.setName("Work");
         category.setColor("#2563EB");
         category = categories.save(category);
+    }
+
+    @Test
+    void initialInProgressActivityIsRecordedAndBackfilledWithoutDuplicates() {
+        Task draft = new Task();
+        draft.setName("Started at creation");
+        draft.setCategory(category);
+        draft.setPlannedDate(LocalDate.now());
+        draft.setStatus(TaskStatus.IN_PROGRESS);
+        Task active = taskService.save(draft);
+        Task completed = createTask("Completed directly", TaskStatus.COMPLETED);
+        Task pending = createTask("Still waiting", TaskStatus.YET_TO_START);
+
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(active.getId()))
+                .extracting(TaskActivity::getAction)
+                .containsExactly(TaskActivity.Action.STATUS_CHANGED, TaskActivity.Action.CREATED);
+        jdbc.update("delete from task_activity where task_id = ? and action = 'STATUS_CHANGED'", active.getId());
+
+        var migration = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("db/migration/V30__backfill_in_progress_activity.sql"));
+        migration.execute(jdbc.getDataSource());
+        migration.execute(jdbc.getDataSource());
+
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(active.getId()))
+                .extracting(TaskActivity::getAction)
+                .containsExactly(TaskActivity.Action.STATUS_CHANGED, TaskActivity.Action.CREATED);
+        for (Task task : List.of(completed, pending)) {
+            assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                    .noneMatch(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED
+                            && event.getStatus() == TaskStatus.IN_PROGRESS);
+        }
+    }
+
+    @Test
+    void workSessionsBackfillMissingInProgressTimelineEntries() throws Exception {
+        Task completed = createTask("Completed with recorded work", TaskStatus.COMPLETED);
+        Task alreadyStarted = createTask("Existing start milestone", TaskStatus.IN_PROGRESS);
+        Task completedDirectly = createTask("Completed without recorded work", TaskStatus.COMPLETED);
+        LocalDateTime firstStart = LocalDateTime.now().withNano(0).plusMinutes(1);
+        LocalDateTime secondStart = firstStart.plusHours(1);
+        completed.setCompletedAt(secondStart.plusHours(1));
+        completed = tasks.save(completed);
+        timeLogs.save(new TaskTimeLog(completed, secondStart, secondStart.plusHours(1), 3600, null));
+        timeLogs.save(new TaskTimeLog(completed, firstStart, firstStart.plusMinutes(30), 1800, "Reviewed the import validator."));
+        timeLogs.save(new TaskTimeLog(alreadyStarted, firstStart, firstStart.plusMinutes(30), 1800, null));
+        LocalDateTime existingStart = firstStart.minusSeconds(5);
+        activity.save(new TaskActivity(alreadyStarted.getId(), alreadyStarted.getName(), category.getId(),
+                category.getName(), category.getColor(), TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
+                TaskStatus.YET_TO_START, existingStart, null));
+
+        var migration = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource(
+                        "db/migration/V31__backfill_in_progress_from_work_sessions.sql"));
+        migration.execute(jdbc.getDataSource());
+        migration.execute(jdbc.getDataSource());
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource(
+                        "db/migration/V32__describe_recovered_in_progress_activity.sql")).execute(jdbc.getDataSource());
+
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(completed.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED
+                        && event.getStatus() == TaskStatus.IN_PROGRESS)
+                .extracting(TaskActivity::getOccurredAt).containsExactly(firstStart);
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(alreadyStarted.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED
+                        && event.getStatus() == TaskStatus.IN_PROGRESS)
+                .extracting(TaskActivity::getOccurredAt).containsExactly(existingStart);
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(completedDirectly.getId()))
+                .noneMatch(event -> event.getStatus() == TaskStatus.IN_PROGRESS);
+        mvc.perform(get("/tasks/{id}", completed.getId())).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "data-timeline-status=\"COMPLETED\"", "data-timeline-status=\"IN_PROGRESS\"",
+                        "Started work on Completed with recorded work.", "Reviewed the import validator.", "Task created")));
     }
 
     @Test
@@ -2017,7 +2091,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-markdown-view class=\"timeline-copy timeline-note-box\">Review finished</div>")).isEqualTo(1);
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy timeline-note-box\">Review finished</div>")).isEqualTo(1);
         assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(2); // Task created + Marked as completed
         assertThat(detailHtml).doesNotContain(">Progress update<");
 
@@ -3057,7 +3131,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         task.setCompletionNote("Delivered");
         tasks.save(task);
 
-        String notes = "First line\nSecond line <with markup>";
+        String notes = "**First line**\nSecond line <with markup>";
         mvc.perform(post("/tasks/{id}/notes", task.getId()).param("description", notes))
                 .andExpect(status().isNoContent());
         assertThat(tasks.findById(task.getId()).orElseThrow()).satisfies(saved -> {
@@ -3068,7 +3142,9 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "id=\"taskNotes\"", "First line\nSecond line &lt;with markup&gt;</textarea>", "Delivered")));
+                        "id=\"taskNotesView\" data-note-text", "**First line**\nSecond line &lt;with markup&gt;</div>",
+                        "id=\"taskNotesEditor\" hidden", "id=\"taskNotes\"",
+                        "**First line**\nSecond line &lt;with markup&gt;</textarea>", "Delivered")));
 
         mvc.perform(post("/tasks/{id}/notes", task.getId())
                         .param("description", "x".repeat(Task.MAX_DESCRIPTION_LENGTH + 1)))

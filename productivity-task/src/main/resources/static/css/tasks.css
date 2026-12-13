@@ -80,6 +80,7 @@
 .tasks-results .data-table th:last-child { border-start-end-radius: .85rem; }
 .tasks-results .data-table td { padding-block: .5rem; }
 .tasks-results .data-table tbody tr:hover { background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface)); }
+.tasks-results .data-table:not(.table-columns-sized) td[data-label="Status"] { width: 1%; white-space: nowrap; }
 .tasks-name { width: 28%; }
 .tasks-name-heading { margin-inline-start: calc(var(--task-star-width) + var(--task-name-gap)); }
 .tasks-name-content { display: flex; align-items: flex-start; gap: var(--task-name-gap); }

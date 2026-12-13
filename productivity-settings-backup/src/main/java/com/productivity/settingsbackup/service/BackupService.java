@@ -269,6 +269,12 @@ public class BackupService {
 
     public ProvisionedAccount prepareAccountForRestore(MultipartFile backup, String email, String password,
                                                        String fullName, Path destination) throws IOException {
+        return prepareAccountForRestore(backup, email, password, fullName, destination, false);
+    }
+
+    public ProvisionedAccount prepareAccountForRestore(MultipartFile backup, String email, String password,
+                                                       String fullName, Path destination,
+                                                       boolean replaceExisting) throws IOException {
         if (accounts == null) {
             throw new IllegalStateException("Account management is unavailable.");
         }
@@ -285,8 +291,12 @@ public class BackupService {
         if (normalizedEmail.length() > 254 || !normalizedEmail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
             throw new IllegalArgumentException("Enter a valid email address.");
         }
-        if (accounts.findIdByEmail(normalizedEmail) != null) {
-            throw new IllegalArgumentException("This email is already registered. Sign in and restore from Settings.");
+        UUID existingId = accounts.findIdByEmail(normalizedEmail);
+        if (existingId != null) {
+            if (!replaceExisting) {
+                throw new IllegalArgumentException("This email is already registered. Sign in and restore from Settings.");
+            }
+            authenticateExistingAccount(normalizedEmail, password, existingId);
         }
 
         Path archive = Files.createTempFile("focus-account-check-", ".zip");
@@ -301,6 +311,16 @@ public class BackupService {
                     }
                     var manifest = accountArchive.readVerifiedManifest(zip);
                     var accountNode = manifest.path("account");
+                    if (existingId != null) {
+                        if (hasBackupUser(accountNode)) {
+                            String backupEmail = accountNode.path("email").asText("").strip().toLowerCase(Locale.ROOT);
+                            if (!normalizedEmail.equals(backupEmail)) {
+                                throw new IllegalArgumentException("The selected user does not match the account in this backup.");
+                            }
+                        }
+                        accounts.ensurePrepared(existingId);
+                        return new ProvisionedAccount(existingId, existingDisplayName(existingId, fullName), false);
+                    }
                     if (hasBackupUser(accountNode)) {
                         String backupEmail = accountNode.path("email").asText("").strip().toLowerCase(Locale.ROOT);
                         if (!normalizedEmail.equals(backupEmail)) {
@@ -320,7 +340,7 @@ public class BackupService {
                                 accountNode.path("salt").asText(), accountNode.path("passwordHash").asText());
                         try {
                             accounts.prepare(createdId);
-                            return new ProvisionedAccount(createdId, name);
+                            return new ProvisionedAccount(createdId, name, true);
                         } catch (RuntimeException ex) {
                             accounts.delete(createdId);
                             throw ex;
@@ -330,7 +350,7 @@ public class BackupService {
                     UUID createdId = accounts.create(validatedName, normalizedEmail, password);
                     try {
                         accounts.prepare(createdId);
-                        return new ProvisionedAccount(createdId, validatedName);
+                        return new ProvisionedAccount(createdId, validatedName, true);
                     } catch (RuntimeException ex) {
                         accounts.delete(createdId);
                         throw ex;
@@ -348,11 +368,15 @@ public class BackupService {
                     throw new IllegalArgumentException("Unsupported backup version: " + data.version());
                 }
                 validateReferences(data, entries);
+                if (existingId != null) {
+                    accounts.ensurePrepared(existingId);
+                    return new ProvisionedAccount(existingId, existingDisplayName(existingId, fullName), false);
+                }
                 String validatedName = validateNewAccountInputs(fullName, password);
                 UUID createdId = accounts.create(validatedName, normalizedEmail, password);
                 try {
                     accounts.prepare(createdId);
-                    return new ProvisionedAccount(createdId, validatedName);
+                    return new ProvisionedAccount(createdId, validatedName, true);
                 } catch (RuntimeException ex) {
                     accounts.delete(createdId);
                     throw ex;
@@ -361,6 +385,22 @@ public class BackupService {
         } finally {
             Files.deleteIfExists(archive);
         }
+    }
+
+    private UUID authenticateExistingAccount(String normalizedEmail, String password, UUID existingId) {
+        if (password == null || password.isEmpty() || password.length() > 256) {
+            throw new IllegalArgumentException("Enter the current password for this registered account to replace its contents.");
+        }
+        UUID authenticated = accounts.authenticate(normalizedEmail, password);
+        if (!existingId.equals(authenticated)) {
+            throw new IllegalArgumentException("The email or password is incorrect for this registered account.");
+        }
+        return existingId;
+    }
+
+    private String existingDisplayName(UUID accountId, String fallbackName) {
+        String existingName = accounts.fullName(accountId);
+        return existingName != null ? existingName : normalizeFullNameOrDefault(fallbackName);
     }
 
     private static UUID parseUuidOrNull(String raw) {
@@ -391,7 +431,11 @@ public class BackupService {
         return fullName.strip();
     }
 
-    public record ProvisionedAccount(UUID id, String fullName) {}
+    public record ProvisionedAccount(UUID id, String fullName, boolean created) {
+        public ProvisionedAccount(UUID id, String fullName) {
+            this(id, fullName, true);
+        }
+    }
 
     private RestoreResult restoreData(BackupData data, ZipFile zip, Map<String, ZipEntry> entries, Path destination) throws IOException {
         if (jdbc != null) lockWorkspace();
