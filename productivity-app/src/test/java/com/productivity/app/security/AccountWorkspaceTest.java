@@ -25,7 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:accounts;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
     "spring.datasource.driver-class-name=org.h2.Driver", "spring.datasource.username=sa",
-    "app.storage.root=target/test-account-storage"
+    "app.storage.root=target/test-account-storage",
+    "app.security.rate-limit.enabled=false"
 })
 @AutoConfigureMockMvc
 class AccountWorkspaceTest {

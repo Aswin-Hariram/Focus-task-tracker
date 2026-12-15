@@ -270,7 +270,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         int tableEnd = html.indexOf("</table>", tableStart);
         String table = html.substring(tableStart, tableEnd);
         assertThat(table)
-                .contains("data-resizable-columns=\"dashboard-tasks\"", ">Status</th>", ">Progress</th>",
+                .contains("data-resizable-columns=\"dashboard-tasks\"", ">Status</th>", ">Priority</th>",
                         ">Time spent</th>", ">Due date</th>", "Waiting to start", "Underway today",
                         "Finished today", "status-YET_TO_START",
                         "status-IN_PROGRESS", "status-COMPLETED");
@@ -2539,7 +2539,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy timeline-note-box\">Review finished</div>")).isEqualTo(1);
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy mb-0\">Review finished</div>")).isEqualTo(1);
         assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(2); // Task created + Marked as completed
         assertThat(detailHtml).doesNotContain(">Progress update<");
 
@@ -4312,7 +4312,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(get("/tasks").param("from", last.toString()).param("to", first.toString()))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("resultCount", 0))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Check the planned date range")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Check the date range")));
     }
 
     @Test

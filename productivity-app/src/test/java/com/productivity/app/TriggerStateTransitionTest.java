@@ -238,7 +238,7 @@ class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy timeline-note-box\">Started implementation</div>")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy timeline-note-box\">Finished implementation</div>")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy mb-0\">Finished implementation</div>")).isEqualTo(1);
         assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Moved to In progress<")).isEqualTo(1);
         assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Iteration 2 created<")).isEqualTo(1);
         assertThat(StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(5);
