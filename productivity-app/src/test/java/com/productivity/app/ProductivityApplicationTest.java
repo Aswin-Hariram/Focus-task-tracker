@@ -4538,6 +4538,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         update.setTask(related);
         update.setDescription("Confirmed cutover");
         update.setReminder("Check the monitoring dashboard");
+        update.setRecordedAt(LocalDateTime.now().plusSeconds(1));
         updates.save(update);
 
         assertThat(searchTaskIds("release_100%")).containsExactly(exact.getId(), related.getId());
