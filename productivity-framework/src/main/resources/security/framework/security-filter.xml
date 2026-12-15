@@ -44,9 +44,11 @@
         <endpoint id="framework-public-css-components" path="/css/components.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Shared UI components CSS"/>
         <endpoint id="framework-public-css-app" path="/css/app.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="App shell CSS"/>
         <endpoint id="framework-public-css-auth" path="/css/auth.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth page CSS"/>
+        <endpoint id="framework-public-css-backup-progress" path="/css/backup-progress.css" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Shared backup progress dialog CSS"/>
         <endpoint id="framework-public-js-theme" path="/js/focus-theme.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Theme initializer JS"/>
         <endpoint id="framework-public-js-ui" path="/js/framework-ui.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Shared UI helpers JS"/>
         <endpoint id="framework-public-js-auth" path="/js/auth.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth script JS"/>
+        <endpoint id="framework-public-js-backup-progress" path="/js/backup-progress.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Shared backup progress dialog JS"/>
         <endpoint id="framework-public-js-maint" path="/js/maintenance-watch.js" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Maintenance watcher JS"/>
         <endpoint id="framework-public-images-auth" path="/images/auth/*" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Auth artwork SVGs"/>
         <endpoint id="framework-public-focus-logo" path="/images/focus-logo.svg" methods="GET,HEAD" auth="public" workspace-required="false" csrf="exempt" description="Focus brand SVG logo"/>

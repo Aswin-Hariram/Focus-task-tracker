@@ -878,13 +878,14 @@ class AccountWorkspaceTest {
                         }))
                 .andExpect(status().isForbidden());
 
-        // Local settings exposes single Workspace folder input, copy, edit, restore, and save controls without open button
+        // Local settings exposes single Workspace folder input, copy, open, edit, restore, and save controls
         String localSettingsHtml = settingsPage.getResponse().getContentAsString();
         assertThat(localSettingsHtml)
                 .contains("id=\"workspaceFolderInput\"", "id=\"copyWorkspaceFolder\"",
+                        "id=\"openWorkspaceFolder\"", "data-url=\"/settings/storage/open\"",
                         "id=\"editWorkspaceFolder\"", "id=\"restoreWorkspaceFolder\"",
-                        "id=\"saveWorkspaceFolder\"")
-                .doesNotContain("id=\"openWorkspaceFolder\"")
+                        "id=\"saveWorkspaceFolder\"", "id=\"backupProgressDialog\"",
+                        "backup-progress.css", "backup-progress.js")
                 .doesNotContain("id=\"workspace-parent\"");
 
         // Create a task and move it to Trash so v3 non-account backup preserves Trash too
@@ -915,7 +916,11 @@ class AccountWorkspaceTest {
 
         // Unauthenticated /restore-account page and flow creates a fresh account and logs in
         var loginHtml = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(loginHtml).contains("/restore-account");
+        assertThat(loginHtml).contains("/restore-account").doesNotContain("id=\"backupProgressDialog\"");
+        mvc.perform(get("/css/backup-progress.css")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(".backup-progress-dialog")));
+        mvc.perform(get("/js/backup-progress.js")).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("FocusBackupProgress")));
         var restorePage = mvc.perform(get("/restore-account")).andExpect(status().isOk()).andReturn();
         assertThat(restorePage.getResponse().getContentAsString())
                 .containsPattern("<label for=\"restorePassword\">\\s*<span[^>]*>Original account password</span>"
@@ -933,6 +938,12 @@ class AccountWorkspaceTest {
         assertThat(restoreForm.selectFirst("#replaceWorkspaceDialog svg")).isNotNull();
         assertThat(restoreForm.selectFirst("#replaceWorkspaceDescription").text())
                 .contains("already registered", "replace it with the imported contents");
+        assertThat(restoreForm.selectFirst("#backupProgressDialog")).isNotNull();
+        assertThat(restoreForm.selectFirst("#backupProgressDialog #backupProgressPercent")).isNotNull();
+        assertThat(restoreForm.selectFirst("#backupProgressDialog #backupProgressBar")).isNotNull();
+        assertThat(restoreForm.selectFirst("#backupProgressDialog #cancelBackupProgress")).isNotNull();
+        assertThat(restorePage.getResponse().getContentAsString())
+                .contains("backup-progress.css", "backup-progress.js");
         mvc.perform(multipart("/restore-account/users").file(backupPart)
                         .session(restoreSession).header("X-CSRF-TOKEN", restoreCsrf))
                 .andExpect(status().isOk()).andExpect(content().json("[]"));

@@ -44,7 +44,7 @@
   <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.79')}">
   <link rel="stylesheet" th:href="@{/css/notes-markdown.css(v='2')}">
   <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
-  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.10')}">
+  <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.11')}">
   <link th:if="${(currentPath != null and #strings.startsWith(currentPath, '/board')) or rollbackStatuses != null}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.36')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.13')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.9')}">
@@ -53,7 +53,8 @@
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.8')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.15')}">
   <link th:if="${currentPath == '/instructions'}" rel="stylesheet" th:href="@{/css/instructions.css(v='1.0.1')}">
-  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.10')}">
+  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.11')}">
+  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/backup-progress.css(v='1.0.0')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='16')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='2')}">
   <link rel="stylesheet" th:href="@{/css/work-calendar.css(v=5)}">
@@ -721,7 +722,7 @@
   <script th:src="@{/js/app.js(v='1.0.107')}"></script>
   <script th:src="@{/js/task-sync.js(v=1)}"></script>
   <script th:src="@{/js/category-search.js(v='2')}"></script>
-  <script th:src="@{/js/datepicker.js(v='1.0.11')}"></script>
+  <script th:src="@{/js/datepicker.js(v='1.0.12')}"></script>
 </th:block>
 
   <div th:fragment="progressStatusChoices(statusId, currentStatus)" class="mb-3">

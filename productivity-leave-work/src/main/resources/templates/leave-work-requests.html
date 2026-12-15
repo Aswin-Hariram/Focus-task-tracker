@@ -81,15 +81,24 @@
               <span class="lw-icon OTHERS"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-pin'"/></svg></span>
               <strong>Other</strong><small>On duty or training</small></label>
           </fieldset>
-          <div class="lw-form-grid">
-            <label data-request-leave>Leave category<select name="category" class="form-select">
-              <option th:each="item : ${categories}" th:value="${item}" th:text="${item.label}"></option>
-            </select></label>
-            <label>Duration<output class="form-control" data-duration aria-live="polite">—</output></label>
-          </div>
+          <label class="lw-request-category" data-request-leave>Leave category<select name="category" class="form-select">
+            <option th:each="item : ${categories}" th:value="${item}" th:text="${item.label}"></option>
+          </select></label>
           <div class="lw-form-grid">
             <label>From<input name="start" type="date" class="form-control" required></label>
             <label>To<input name="end" type="date" class="form-control" required></label>
+          </div>
+          <div class="lw-duration-card LEAVE" data-duration-card>
+            <div class="lw-duration-summary">
+              <span class="lw-icon" aria-hidden="true">
+                <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#clock'"/></svg>
+              </span>
+              <div>
+                <span class="lw-duration-title">Duration</span>
+                <small class="lw-duration-meta" data-duration-meta>Select request dates</small>
+              </div>
+            </div>
+            <output class="lw-duration-pill tabular-nums" data-duration aria-live="polite">—</output>
           </div>
           <label>Reason<textarea name="note" class="form-control" maxlength="200" rows="3" required></textarea></label>
           <small class="lw-counter" data-note-count>0 / 200</small>

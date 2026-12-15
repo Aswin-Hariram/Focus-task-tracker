@@ -18,6 +18,15 @@ function startSubmitLoading(button) {
   label.textContent = button.dataset.loadingText;
 }
 
+function resetSubmitLoading(button) {
+  const label = button?.querySelector('span');
+  if (!button || !label) return;
+  button.disabled = false;
+  button.classList.remove('is-loading');
+  button.removeAttribute('aria-busy');
+  if (button.dataset.idleText) label.textContent = button.dataset.idleText;
+}
+
 document.querySelectorAll('button[data-loading-text]').forEach(button => {
   const label = button.querySelector('span');
 
@@ -258,18 +267,81 @@ if (backupInput) {
     });
   }
 
+  const backupProgress = window.FocusBackupProgress?.init();
+
+  function submitRestoreWithProgress(csrf) {
+    const file = backupInput.files?.[0];
+    if (!backupProgress || !file) {
+      startSubmitLoading(submit);
+      form.submit();
+      return;
+    }
+    const token = csrf || form.elements.namedItem('_csrf')?.value
+      || document.querySelector('meta[name="_csrf"]')?.content || '';
+    startSubmitLoading(submit);
+    backupProgress.startImport({
+      form,
+      file,
+      csrfToken: token,
+      subtitle: 'Please wait while we restore your account and workspace into Focus.',
+      onCancel: () => {
+        resetSubmitLoading(submit);
+        resetReplaceConfirmation();
+        submit.focus();
+      },
+      onError: () => {
+        resetSubmitLoading(submit);
+        resetReplaceConfirmation();
+      },
+      onResponse: (xhr, ui) => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          let errorMsg = null;
+          let stayedOnRestoreForm = false;
+          try {
+            const doc = new DOMParser().parseFromString(xhr.responseText, 'text/html');
+            stayedOnRestoreForm = Boolean(doc.querySelector('#restoreAccountForm'));
+            errorMsg = doc.querySelector('[role="alert"]')?.textContent?.trim();
+          } catch {}
+
+          if (stayedOnRestoreForm) {
+            const message = errorMsg || 'Could not restore this account. Please verify your details and backup archive.';
+            showRestoreError(message);
+            resetSubmitLoading(submit);
+            resetReplaceConfirmation();
+            ui.fail(message);
+            return;
+          }
+
+          ui.complete(() => {
+            window.location.href = xhr.responseURL || '/';
+          });
+          return;
+        }
+        const message = {
+          403: 'The restore session expired. Reload this page and choose the backup again.',
+          429: 'Too many restore attempts. Please wait a moment and try again.'
+        }[xhr.status] || 'Could not import backup. Please verify the ZIP archive and try again.';
+        resetSubmitLoading(submit);
+        resetReplaceConfirmation();
+        ui.fail(message);
+      }
+    });
+  }
+
   form.addEventListener('submit', async event => {
     if (event.defaultPrevented || submit.disabled) {
       event.preventDefault();
       return;
     }
     if (replaceInput?.value === 'true') {
-      startSubmitLoading(submit);
+      event.preventDefault();
+      submitRestoreWithProgress();
       return;
     }
     const checkUrl = form.dataset.checkUrl;
     if (!checkUrl) {
-      startSubmitLoading(submit);
+      event.preventDefault();
+      submitRestoreWithProgress();
       return;
     }
     event.preventDefault();
@@ -301,8 +373,7 @@ if (backupInput) {
       }
       if (!data?.registered) {
         resetReplaceConfirmation();
-        startSubmitLoading(submit);
-        form.submit();
+        submitRestoreWithProgress(csrf);
         return;
       }
       submit.disabled = false;
@@ -319,8 +390,7 @@ if (backupInput) {
         return;
       }
       if (replaceInput) replaceInput.value = 'true';
-      startSubmitLoading(submit);
-      form.submit();
+      submitRestoreWithProgress(csrf);
     } catch (error) {
       submit.disabled = false;
       submit.removeAttribute('aria-busy');

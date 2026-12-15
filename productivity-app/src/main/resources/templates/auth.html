@@ -18,7 +18,9 @@
   <link rel="icon" type="image/png" sizes="16x16" th:href="@{/favicon-16x16.png}">
   <script th:src="@{/js/focus-theme.js(v=5)}"></script>
   <link rel="stylesheet" th:href="@{/css/auth.css(v=9)}">
-  <script defer th:src="@{/js/auth.js(v=6)}"></script>
+  <link th:if="${restoreAccount}" rel="stylesheet" th:href="@{/css/backup-progress.css(v='1.0.0')}">
+  <script defer th:if="${restoreAccount}" th:src="@{/js/backup-progress.js(v='1.0.0')}"></script>
+  <script defer th:src="@{/js/auth.js(v=7)}"></script>
 </head>
 <body>
 <aside>
@@ -203,5 +205,8 @@
     <button type="button" id="confirmReplaceWorkspace" class="primary replace-confirm"><span>Replace &amp; import</span><i></i></button>
   </div>
 </dialog>
+<th:block th:if="${restoreAccount}">
+  <dialog th:replace="~{fragments/backup-progress :: backupProgressDialog}"></dialog>
+</th:block>
 </body>
 </html>

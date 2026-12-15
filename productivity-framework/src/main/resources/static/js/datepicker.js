@@ -104,6 +104,7 @@
       if (this.popover) return;
       const el = document.createElement('div');
       el.className = 'focus-datepicker-popover';
+      if ('popover' in HTMLElement.prototype) el.popover = 'manual';
       el.inert = true;
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-modal', 'false');
@@ -347,9 +348,11 @@
         if (this.popover.contains(e.target)) return;
         if (this.activeTrigger && this.activeTrigger.contains(e.target)) return;
         if (this.activeInput && this.activeInput.contains(e.target)) return;
-        // Don't close if clicked inside the wrapper
+        // Don't close if clicked inside the wrapper or its associated label
         const wrap = this.activeInput?.closest('.focus-datepicker-wrap');
         if (wrap && wrap.contains(e.target)) return;
+        const label = e.target.closest?.('label');
+        if (label && label.control === this.activeInput) return;
         this.close();
       });
 
@@ -361,6 +364,20 @@
           this.close();
         }
       });
+
+      // Keep modal dialogs open when Escape dismisses the calendar popover
+      document.addEventListener('cancel', (e) => {
+        if (this.isOpen() && e.target instanceof HTMLDialogElement && e.target.contains(this.activeInput)) {
+          e.preventDefault();
+          this.close();
+        }
+      }, true);
+
+      document.addEventListener('close', (e) => {
+        if (this.isOpen() && e.target instanceof HTMLDialogElement && e.target.contains(this.activeInput)) {
+          this.close();
+        }
+      }, true);
 
       // Reposition on scroll or resize
       const repositionHandler = () => {
@@ -649,8 +666,16 @@
     }
 
     open(input, triggerElement) {
-      if (!input || input.disabled || input.readOnly) return;
+      if (!input || input.disabled || input.matches?.(':disabled') || input.readOnly) return;
       this.initDom();
+
+      const host = input.closest('dialog[open]') || document.body;
+      if (this.popover.parentNode !== host) {
+        if (typeof this.popover.hidePopover === 'function' && this.popover.matches?.(':popover-open')) {
+          this.popover.hidePopover();
+        }
+        host.appendChild(this.popover);
+      }
 
       this.activeInput = input;
       this.activeTrigger = triggerElement || input;
@@ -692,6 +717,9 @@
 
       this.renderCalendar();
 
+      if (typeof this.popover.showPopover === 'function' && !this.popover.matches?.(':popover-open')) {
+        this.popover.showPopover();
+      }
       this.popover.inert = false;
       this.popover.classList.add('fdp-open');
       this.reposition();
@@ -700,9 +728,14 @@
 
     close() {
       if (!this.isOpen()) return;
-      if (this.popover.contains(document.activeElement)) this.activeTrigger?.focus();
+      if (this.popover.contains(document.activeElement)) {
+        (this.activeInput || this.activeTrigger)?.focus();
+      }
       this.popover.inert = true;
       this.popover.classList.remove('fdp-open');
+      if (typeof this.popover.hidePopover === 'function' && this.popover.matches?.(':popover-open')) {
+        this.popover.hidePopover();
+      }
       if (this.activeInput) {
         this.activeInput.setAttribute('aria-expanded', 'false');
       }

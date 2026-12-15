@@ -41,6 +41,15 @@ input[data-datepicker-enhanced]::-webkit-calendar-picker-indicator {
   transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
 }
 
+.focus-datepicker-input:disabled {
+  cursor: default;
+}
+
+.focus-datepicker-wrap:has(.focus-datepicker-input:disabled) .focus-datepicker-btn {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
 /* Calendar icon toggle button inside input */
 .focus-datepicker-btn {
   position: absolute;
@@ -112,6 +121,8 @@ input[data-datepicker-enhanced]::-webkit-calendar-picker-indicator {
    ========================================================================== */
 .focus-datepicker-popover {
   position: fixed;
+  inset: auto;
+  margin: 0;
   z-index: 1080;
   width: 320px;
   max-width: calc(100vw - 24px);

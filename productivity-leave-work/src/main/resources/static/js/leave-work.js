@@ -102,9 +102,10 @@
     if (rangeForm) {
         const { from, to } = rangeForm.elements;
         const message = rangeForm.querySelector('[data-range-message]');
+        const isoDate = /^\d{4}-\d{2}-\d{2}$/;
         rangeForm.addEventListener('change', () => {
-            const complete = from.validity.valid && to.validity.valid;
-            const reversed = complete && from.valueAsNumber > to.valueAsNumber;
+            const complete = isoDate.test(from.value) && isoDate.test(to.value);
+            const reversed = complete && from.value > to.value;
             message.hidden = !reversed;
             if (complete && !reversed) rangeForm.requestSubmit();
         });
@@ -275,8 +276,25 @@
         const submit = form.querySelector('[data-request-submit]');
         const close = form.querySelector('[data-request-close]');
         const duration = form.querySelector('[data-duration]');
+        const durationCard = form.querySelector('[data-duration-card]');
+        const durationMeta = form.querySelector('[data-duration-meta]');
         const workweek = Number(body.dataset.workingDays);
         const holidays = new Set(Array.from(body.querySelector('template').content.children, node => node.textContent));
+        const kindTones = { LEAVE: 'LEAVE', WFH: 'WFH_TAKEN', OTHER: 'OTHERS' };
+        const shortDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        const parseIsoDate = value => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+            const parsed = new Date(value + 'T00:00:00Z');
+            return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? null : parsed;
+        };
+        const formatPeriod = (startValue, endValue) => startValue === endValue
+            ? shortDate.format(new Date(startValue + 'T00:00:00Z'))
+            : shortDate.format(new Date(startValue + 'T00:00:00Z')) + ' – ' + shortDate.format(new Date(endValue + 'T00:00:00Z'));
+        const syncDurationTone = (kind, empty = false) => {
+            if (!durationCard) return;
+            for (const tone of ['LEAVE', 'WFH_TAKEN', 'OTHERS', 'HOLIDAY']) durationCard.classList.remove(tone);
+            durationCard.classList.add(empty ? 'HOLIDAY' : (kindTones[kind] || 'OFFICE'));
+        };
         let approvedPeriod;
 
 
@@ -284,11 +302,12 @@
             const isLeave = fields.kind.value === 'LEAVE';
             form.querySelector('[data-request-leave]').hidden = !isLeave;
             fields.category.disabled = !isLeave;
-            const start = new Date(fields.start.value + 'T00:00:00Z');
-            const end = new Date(fields.end.value + 'T00:00:00Z');
-            const span = (end - start) / 86400000;
-            const validPeriod = span >= 0 && span < 366;
-            fields.end.min = fields.start.value;
+            const start = parseIsoDate(fields.start.value);
+            const end = parseIsoDate(fields.end.value);
+            fields.start.setCustomValidity(start ? '' : 'Choose a valid start date.');
+            const span = start && end ? (end - start) / 86400000 : NaN;
+            const validPeriod = Number.isFinite(span) && span >= 0 && span < 366;
+            fields.end.min = start ? fields.start.value : '';
             let working = 0;
             if (validPeriod) {
                 for (const date = new Date(start); date <= end; date.setUTCDate(date.getUTCDate() + 1)) {
@@ -299,16 +318,45 @@
             if (approvedPeriod && approvedPeriod.start === fields.start.value && approvedPeriod.end === fields.end.value) {
                 working = approvedPeriod.days / (approvedPeriod.halfDay === 'true' ? 0.5 : 1);
             }
-            fields.end.setCustomValidity(validPeriod && !working ? 'Choose a period that includes a working day.'
-                : span >= 366 ? 'Choose a period of up to 366 calendar days.' : '');
+            fields.end.setCustomValidity(!end ? 'Choose a valid end date.'
+                : span < 0 ? 'To must be on or after From.'
+                : span >= 366 ? 'Choose a period of up to 366 calendar days.'
+                : !working ? 'Choose a period that includes a working day.' : '');
             fields.halfDay.setCustomValidity(fields.halfDay.checked && span !== 0
                 ? 'A half-day request must cover one date.' : '');
             const days = fields.halfDay.checked && working ? 0.5 : working;
             duration.textContent = validPeriod ? days + (days === 1 ? ' day' : ' days') : '—';
+            if (durationMeta) {
+                if (!start || !end) {
+                    durationMeta.textContent = 'Select valid request dates';
+                } else if (span < 0) {
+                    durationMeta.textContent = 'To date must be on or after From';
+                } else if (span >= 366) {
+                    durationMeta.textContent = 'Maximum 366 calendar days per request';
+                } else {
+                    const periodLabel = formatPeriod(fields.start.value, fields.end.value);
+                    const calendarDays = Math.round(span) + 1;
+                    if (!working) {
+                        durationMeta.textContent = periodLabel + ' · No working days in range';
+                    } else if (fields.halfDay.checked) {
+                        durationMeta.textContent = periodLabel + ' · Half day';
+                    } else if (working < calendarDays) {
+                        durationMeta.textContent = periodLabel + ' · ' + calendarDays + ' calendar days';
+                    } else {
+                        durationMeta.textContent = periodLabel + (working === 1 ? ' · Full day' : ' · Working days');
+                    }
+                }
+            }
+            syncDurationTone(fields.kind.value, !validPeriod || !working);
             updateNoteCount(form);
         };
-        form.addEventListener('input', () => {
-            if (!body.disabled) sync();
+        form.addEventListener('input', event => {
+            if (body.disabled) return;
+            if (event.target === fields.start && parseIsoDate(fields.start.value)
+                && (!parseIsoDate(fields.end.value) || fields.end.value < fields.start.value)) {
+                fields.end.value = fields.start.value;
+            }
+            sync();
         });
         form.addEventListener('submit', event => {
             if (body.disabled) event.preventDefault();
@@ -316,6 +364,7 @@
         workspace.addEventListener('click', event => {
             const button = event.target.closest('[data-request-edit], [data-request-details]');
             if (!button) return;
+            window.FocusDatePicker?.init(requestDialog);
             const row = button.closest('tr');
             const data = row?.dataset || {};
             const viewing = button.hasAttribute('data-request-details');
@@ -349,6 +398,11 @@
                 }
                 form.querySelector('[data-request-leave]').hidden = fields.kind.value !== 'LEAVE';
                 duration.textContent = data.duration;
+                if (durationMeta) {
+                    const period = data.start && data.end ? formatPeriod(data.start, data.end) + ' · ' : '';
+                    durationMeta.textContent = period + (data.halfDay === 'true' ? 'Half day' : 'Full day');
+                }
+                syncDurationTone(fields.kind.value, false);
                 updateNoteCount(form);
             } else {
                 sync();

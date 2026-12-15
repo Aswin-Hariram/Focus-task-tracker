@@ -394,6 +394,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("data-theme-set=\"dark\"")))
                 .andReturn().getResponse().getContentAsString();
 
+        assertThat(settingsHtml).contains("<a href=\"#general\" aria-current=\"location\">");
+        assertThat(settingsHtml).contains("link.pathname === window.location.pathname && link.hash === hash");
         assertThat(settingsHtml.indexOf("id=\"application\""))
                 .isLessThan(settingsHtml.indexOf("id=\"appearance\""));
         assertThat(settingsHtml.indexOf("id=\"appearance\""))
