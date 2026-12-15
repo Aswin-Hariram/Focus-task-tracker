@@ -1,6 +1,32 @@
+<div class="dropdown" th:fragment="progressActions(buttonClass)">
+  <button class="btn btn-sm dropdown-toggle" th:classappend="${buttonClass}" id="taskProgressToggle"
+          type="button" data-bs-toggle="dropdown" aria-expanded="false">
+    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>Add progress update
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end task-detail-actions" aria-labelledby="taskProgressToggle">
+    <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock'},
+                                {'IN_PROGRESS', 'In progress', 'hourglass'},
+                                {'COMPLETED', 'Complete', 'check'},
+                                {'BLOCKED', 'Blocked/Closed', 'slash'},
+                                {'', 'Progress update only', 'message-square'} } }">
+      <button class="dropdown-item" type="button" data-detail-progress-trigger
+              th:data-progress-status="${choice[0]}" aria-haspopup="dialog">
+        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
+        <span th:text="${choice[1]}">Progress action</span>
+      </button>
+    </li>
+  </ul>
+</div>
+
 <th:block th:fragment="timelineContent"
           th:with="progressFiles=${taskTimeline.progressFiles},progressLinks=${taskTimeline.progressLinks}">
-  <div th:replace="~{fragments/task-timeline :: iterationTimeline(${taskTimeline.entries}, ${taskTimeline.workSessions})}"></div>
+  <details th:if="${selectedIteration != null and selectedIteration != task.iteration}" class="mb-3">
+    <summary class="fw-semibold" th:text="|Iteration ${task.iteration} timeline|">Current iteration timeline</summary>
+    <div class="mt-2" th:replace="~{fragments/task-timeline :: iterationTimeline(${taskTimeline.entries}, ${taskTimeline.workSessions})}"></div>
+  </details>
+  <th:block th:unless="${selectedIteration != null and selectedIteration != task.iteration}">
+    <div th:replace="~{fragments/task-timeline :: iterationTimeline(${taskTimeline.entries}, ${taskTimeline.workSessions})}"></div>
+  </th:block>
 
   <div th:replace="~{fragments/task-timeline :: pastIterations(${taskTimeline.pastIterations})}"></div>
 </th:block>
@@ -10,35 +36,78 @@
   <div class="accordion" id="pastIterationsAccordion">
     <div class="accordion-item border rounded mb-2" th:each="past : ${iterations}">
       <h2 class="accordion-header" th:id="${'heading-' + past.iterationNumber}">
-        <button class="accordion-button collapsed py-2" type="button" data-bs-toggle="collapse" th:data-bs-target="${'#collapse-' + past.iterationNumber}" aria-expanded="false" th:aria-controls="${'collapse-' + past.iterationNumber}">
+        <button class="accordion-button py-2" th:classappend="${selectedIteration != past.iterationNumber ? 'collapsed' : null}"
+                type="button" data-bs-toggle="collapse" th:data-bs-target="${'#collapse-' + past.iterationNumber}"
+                th:aria-expanded="${selectedIteration == past.iterationNumber}" th:aria-controls="${'collapse-' + past.iterationNumber}">
           <span class="fw-semibold me-2">Iteration [[${past.iterationNumber}]]</span>
           <span class="muted small" th:if="${past.completedAt != null}">— Completed [[${#temporals.format(past.completedAt, 'd MMM yyyy, HH:mm')}]]</span>
         </button>
       </h2>
-      <div th:id="${'collapse-' + past.iterationNumber}" class="accordion-collapse collapse" th:aria-labelledby="${'heading-' + past.iterationNumber}">
+      <div th:id="${'collapse-' + past.iterationNumber}" class="accordion-collapse collapse" data-bs-parent="#pastIterationsAccordion"
+           th:classappend="${selectedIteration == past.iterationNumber ? 'show' : null}" th:aria-labelledby="${'heading-' + past.iterationNumber}">
         <div class="accordion-body pt-3">
-          <div class="mb-3 p-2 bg-body-tertiary rounded d-flex justify-content-between align-items-start gap-2">
-            <div class="min-w-0 flex-grow-1">
-              <strong class="text-success small d-block mb-1">Completion note:</strong>
-              <div data-note-text class="mb-0 small" th:if="${!#strings.isEmpty(past.completionNote)}" th:text="${past.completionNote}">Note</div>
-              <p class="mb-0 small muted" th:if="${#strings.isEmpty(past.completionNote)}">No completion note recorded.</p>
-            </div>
-            <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
-                    th:unless="${retainedTimeline == true}"
-                    data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
-                    th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${past.iterationNumber})}"
-                    th:data-iteration="${past.iterationNumber}"
-                    th:data-note="${past.completionNote}"
-                    th:aria-label="|Edit completion note for Iteration ${past.iterationNumber}|">
-              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
-              <span th:text="${#strings.isEmpty(past.completionNote) ? 'Add' : 'Edit'}">Edit</span>
-            </button>
+          <div class="mb-3" th:if="${taskNotesInSidePanel != true and !#strings.isEmpty(past.taskNotes)}">
+            <strong class="small d-block mb-1">Task notes</strong>
+            <div class="timeline-note-box" data-note-text th:text="${past.taskNotes}"></div>
           </div>
+          <th:block th:unless="${taskNotesInSidePanel == true}">
+            <div th:replace="~{fragments/task-timeline :: iterationCompletionNote(${past.iterationNumber}, ${past.completionNote})}"></div>
+          </th:block>
           <div th:replace="~{fragments/task-timeline :: iterationTimeline(${past.timeline}, ${past.workSessions})}"></div>
+          <div class="mt-3 pt-2 border-top d-flex justify-content-end"
+               th:if="${retainedTimeline != true and task != null and task.iteration > 1}">
+            <form th:replace="~{fragments/task-timeline :: iterationDeleteAction(${task.id}, ${past.iterationNumber}, ${null})}"></form>
+          </div>
         </div>
       </div>
     </div>
   </div>
+</div>
+
+<form th:fragment="iterationDeleteAction(taskId, number, redirectUrl)" method="post" data-delete-iteration-form
+      th:action="@{/tasks/{taskId}/iterations/{num}/delete(taskId=${taskId},num=${number})}"
+      th:data-confirm="|Delete Iteration ${number}? This permanently removes its notes, completion note, timeline updates, work sessions, files, and links.|">
+  <input type="hidden" name="_csrf" th:value="${_csrf}">
+  <input type="hidden" name="redirectUrl" th:if="${redirectUrl != null}" th:value="${redirectUrl}">
+  <button class="btn btn-outline-danger btn-sm" type="submit"
+          th:aria-label="|Delete Iteration ${number}|">
+    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+    <span>Delete iteration</span>
+  </button>
+</form>
+
+<div th:fragment="iterationTaskNotes(number, note)" class="mb-2">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+    <strong class="small mb-0">Task notes</strong>
+    <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
+            th:if="${retainedTimeline != true}"
+            data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
+            th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${number})}"
+            th:data-iteration="${number}" data-field="taskNotes" th:data-note="${note}"
+            th:aria-label="|Edit notes for Iteration ${number}|">
+      <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+      <span th:text="${#strings.isEmpty(note) ? 'Add' : 'Edit'}">Edit</span>
+    </button>
+  </div>
+  <div class="timeline-note-box" data-note-text th:unless="${#strings.isEmpty(note)}" th:text="${note}"></div>
+  <p class="mb-0 small muted" th:if="${#strings.isEmpty(note)}">No notes recorded.</p>
+</div>
+
+<div th:fragment="iterationCompletionNote(number, note)" class="mt-2">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+    <strong class="small mb-0">Completion note</strong>
+    <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
+            th:if="${retainedTimeline != true and (number != task.iteration or task.status.name() == 'COMPLETED')}"
+            data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
+            th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${number})}"
+            th:data-iteration="${number}" data-field="completionNote" th:data-note="${note}"
+            th:aria-label="|Edit completion note for Iteration ${number}|">
+      <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+      <span th:text="${#strings.isEmpty(note) ? 'Add' : 'Edit'}">Edit</span>
+    </button>
+  </div>
+  <div data-note-text class="timeline-copy mb-0" th:unless="${#strings.isEmpty(note)}" th:text="${note}"></div>
+  <p class="mb-0 small muted" th:if="${#strings.isEmpty(note)}">No completion note recorded.</p>
 </div>
 
 <th:block th:remove="all">
@@ -51,7 +120,9 @@
         <th:block th:if="${retainedTimeline == true}">
           <li th:replace="~{fragments/task-timeline :: retainedEvent(${retainedTaskId}, ${entry})}"></li>
         </th:block>
-        <li th:unless="${retainedTimeline == true}" th:classappend="${entry.tone}" data-timeline-card
+        <li th:unless="${retainedTimeline == true}" th:with="creation=${entry.tone == 'CREATED' and entry.status == null},
+                     completionNoteInSidePanel=${taskNotesInSidePanel == true and entry.tone == 'COMPLETED'}"
+            th:classappend="${entry.tone}" data-timeline-card
             th:data-timeline-status="${entry.status?.name()}"
             th:data-progress-edit-url="${entry.editPath != null} ? @{${entry.editPath}} : ''"
             th:data-progress-delete-url="${entry.update != null} ? @{/tasks/{taskId}/progress/{progressId}/delete(taskId=${task.id},progressId=${entry.update.id})} : ''"
@@ -68,16 +139,24 @@
               <span class="timeline-entry-badge" th:if="${entry.status != null}" th:text="${entry.status.label}">Status</span>
               <span class="timeline-entry-badge timeline-entry-badge-progress" th:if="${entry.status == null and entry.tone == 'PROGRESS'}">Update</span>
             </div>
-            <div data-note-text th:unless="${#strings.isEmpty(entry.description)}" class="timeline-copy timeline-note-box" th:text="${entry.description}">Details</div>
+            <div data-note-text th:if="${!creation and !completionNoteInSidePanel and !#strings.isEmpty(entry.description)}" class="timeline-copy timeline-note-box" th:text="${entry.description}">Details</div>
           </div>
           <div class="dropdown task-detail-entry-actions" th:if="${entry.editPath != null}" th:with="update=${entry.update}">
             <button class="timeline-more" type="button" data-bs-toggle="dropdown" aria-expanded="false"
                     aria-label="Manage timeline entry" title="Manage timeline entry">⋯</button>
             <ul class="dropdown-menu dropdown-menu-end">
               <li>
-                <button class="dropdown-item" type="button" data-timeline-open>
+                <a class="dropdown-item" th:if="${creation}" th:href="@{/tasks/{id}/edit(id=${task.id})}">
                   <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
-                  <span th:text="${entry.tone == 'PROGRESS'} ? 'Edit update' : (update != null ? 'Edit note' : 'Add note')">Edit update</span>
+                  <span>Edit task</span>
+                </a>
+                <button class="dropdown-item" type="button" th:if="${creation}" data-timeline-open>
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
+                  <span>Edit creation date</span>
+                </button>
+                <button class="dropdown-item" type="button" th:unless="${creation}" data-timeline-open>
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+                  <span th:text="${completionNoteInSidePanel ? 'Edit milestone' : (entry.tone == 'PROGRESS' ? 'Edit update' : (update != null ? 'Edit note' : 'Add note'))}">Edit update</span>
                 </button>
               </li>
               <li th:if="${update != null or entry.deletableActivityId != null}"><hr class="dropdown-divider"></li>
@@ -110,7 +189,11 @@
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
               <span th:text="${#temporals.format(entry.time, 'd MMM yyyy, HH:mm')}">Date</span>
             </time>
-            <button class="timeline-edit-hint" type="button" th:if="${entry.editPath != null}" data-timeline-open
+            <a class="timeline-edit-hint" th:if="${creation}" th:href="@{/tasks/{id}/edit(id=${task.id})}" aria-label="Edit task">
+              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+              <span>Edit</span>
+            </a>
+            <button class="timeline-edit-hint" type="button" th:if="${!creation and entry.editPath != null}" data-timeline-open
                     aria-haspopup="dialog" th:aria-label="|Edit ${entry.title}|">
               <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
               <span>Edit</span>
@@ -240,7 +323,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-        <label class="form-label" for="editIterationNoteInput">Completion note</label>
+        <label class="form-label" id="editIterationNoteLabel" for="editIterationNoteInput">Completion note</label>
         <textarea class="form-control" data-markdown-editor id="editIterationNoteInput" name="completionNote" rows="4" maxlength="2000"
                   placeholder="Summarize what was completed in this iteration"></textarea>
       </div>
@@ -264,7 +347,7 @@
       <span class="timeline-entry-badge timeline-entry-badge-progress" th:if="${event.status == null and event.tone == 'PROGRESS'}">Update</span>
     </div>
     <p class="timeline-copy" th:unless="${#strings.isEmpty(event.detail)}" th:text="${event.detail}"></p>
-    <div data-note-text class="timeline-copy" th:unless="${#strings.isEmpty(event.notes)}" th:text="${event.notes}"></div>
+    <div data-note-text class="timeline-copy" th:if="${event.tone != 'CREATED' and !#strings.isEmpty(event.notes)}" th:text="${event.notes}"></div>
   </div>
   <div class="task-detail-entry-extras"
        th:if="${!#strings.isEmpty(event.reminder) or !event.files.isEmpty() or !event.links.isEmpty()}">
@@ -283,3 +366,84 @@
     </time>
   </div>
 </li>
+<div class="attachment-row task-detail-reference" th:fragment="taskReferenceLinkRow(taskId, link)" th:attr="data-storage-link=${link.id}">
+  <span class="task-editor-item-icon task-editor-link-icon" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg></span>
+  <div class="attachment-name">
+    <strong class="attachment-filename" th:text="${link.label}">Link</strong>
+    <small class="attachment-filesize" th:text="${link.url}" th:title="${link.url}">URL</small>
+  </div>
+  <div class="inline-actions">
+    <a class="icon-button" th:href="${link.url}" target="_blank" rel="noopener noreferrer"
+       th:aria-label="|Open ${link.label} in a new tab|" title="Open link in a new tab">
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>
+    </a>
+    <button class="icon-button js-edit-link" type="button"
+            data-bs-toggle="modal" data-bs-target="#taskLinkModal"
+            th:data-action="@{/tasks/{taskId}/links/{id}/edit(taskId=${taskId},id=${link.id})}"
+            data-mode="edit"
+            th:data-label="${link.label}"
+            th:data-url="${link.url}"
+            th:aria-label="|Edit reference link ${link.label}|" title="Edit link">
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
+    </button>
+    <form method="post" th:action="@{/tasks/{taskId}/links/{id}/delete(taskId=${taskId},id=${link.id})}" data-confirm="Permanently delete this reference link? This action cannot be undone.">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <button class="icon-button delete-action" type="submit" th:aria-label="|Delete reference link ${link.label}|">
+        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+      </button>
+    </form>
+  </div>
+</div>
+<div class="task-resources-body" th:fragment="iterationResourcesGroups(taskId, iterNumber, iterFiles, iterLinks, idPrefix)"
+     th:with="fileCount=${iterFiles != null ? iterFiles.size() : 0},
+              linkCount=${iterLinks != null ? iterLinks.size() : 0}">
+  <section class="task-resource-group"
+           th:aria-labelledby="|${idPrefix}FilesTitle-${iterNumber}|">
+    <div class="task-resource-heading">
+      <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
+      <div class="task-resource-heading-copy">
+        <h4 th:id="|${idPrefix}FilesTitle-${iterNumber}|">
+          Files <span class="task-resource-count" th:text="${fileCount}">0</span>
+        </h4>
+        <p data-resource-empty th:hidden="${fileCount > 0}">No files attached to this iteration yet.</p>
+      </div>
+      <form method="post" enctype="multipart/form-data" data-task-upload-form
+            th:action="@{/tasks/{id}/iterations/{num}/attachments(id=${taskId},num=${iterNumber})}"
+            th:data-redirect-url="@{/tasks/{id}(id=${taskId},iteration=${iterNumber})} + '#taskNotesTitle'">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
+        <input type="file" name="files" multiple class="d-none" data-task-upload-input>
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-task-upload-trigger data-file-drop="true">
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg> Upload files
+        </button>
+      </form>
+    </div>
+    <div class="task-resource-items" th:if="${fileCount > 0}">
+      <th:block th:each="file : ${iterFiles}">
+        <div th:replace="~{fragments/layout :: taskAttachmentRow(${taskId}, ${file}, false)}"></div>
+      </th:block>
+    </div>
+  </section>
+  <section class="task-resource-group"
+           th:aria-labelledby="|${idPrefix}LinksTitle-${iterNumber}|">
+    <div class="task-resource-heading">
+      <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#link}"/></svg></span>
+      <div class="task-resource-heading-copy">
+        <h4 th:id="|${idPrefix}LinksTitle-${iterNumber}|">
+          Links <span class="task-resource-count" th:text="${linkCount}">0</span>
+        </h4>
+        <p data-resource-empty th:hidden="${linkCount > 0}">No links added to this iteration yet.</p>
+      </div>
+      <button class="btn btn-outline-secondary btn-sm" type="button"
+              data-bs-toggle="modal" data-bs-target="#taskLinkModal"
+              th:data-action="@{/tasks/{id}/iterations/{num}/links(id=${taskId},num=${iterNumber})}"
+              data-mode="create">
+        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Add link
+      </button>
+    </div>
+    <div class="task-resource-items" th:if="${linkCount > 0}">
+      <th:block th:each="link : ${iterLinks}">
+        <div th:replace="~{fragments/task-timeline :: taskReferenceLinkRow(${taskId}, ${link})}"></div>
+      </th:block>
+    </div>
+  </section>
+</div>

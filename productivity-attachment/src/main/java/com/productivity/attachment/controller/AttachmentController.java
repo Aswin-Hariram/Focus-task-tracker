@@ -146,6 +146,7 @@ public class AttachmentController {
                            @PathVariable Long linkId,
                            @RequestParam String label,
                            @RequestParam String url,
+                           HttpServletRequest request,
                            RedirectAttributes redirect) {
         try {
             attachments.editLink(taskId, linkId, label, url);
@@ -153,12 +154,13 @@ public class AttachmentController {
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/tasks/" + taskId + "#taskResourceLinksTitle";
+        return timelineRedirect(request, "/tasks/" + taskId + "#taskResourceLinksTitle");
     }
 
     @PostMapping("/{taskId}/links/{linkId}/delete")
     public String deleteLink(@PathVariable Long taskId,
                              @PathVariable Long linkId,
+                             HttpServletRequest request,
                              RedirectAttributes redirect) {
         try {
             attachments.deleteLink(taskId, linkId);
@@ -166,7 +168,7 @@ public class AttachmentController {
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/tasks/" + taskId + "#taskResourceLinksTitle";
+        return timelineRedirect(request, "/tasks/" + taskId + "#taskResourceLinksTitle");
     }
 
     private static String timelineRedirect(HttpServletRequest request, String fallback) {

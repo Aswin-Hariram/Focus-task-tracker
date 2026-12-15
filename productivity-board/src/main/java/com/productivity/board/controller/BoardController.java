@@ -118,7 +118,7 @@ public class BoardController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
         }
-        return moved(id, status);
+        return moved(id, tasks.get(id).getStatus());
     }
 
     public ResponseEntity<Map<String, Object>> placeTask(
@@ -154,7 +154,7 @@ public class BoardController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "error", ex.getMessage()));
         }
-        return moved(id, status);
+        return moved(id, tasks.get(id).getStatus());
     }
 
     private ResponseEntity<Map<String, Object>> moved(Long id, TaskStatus status) {

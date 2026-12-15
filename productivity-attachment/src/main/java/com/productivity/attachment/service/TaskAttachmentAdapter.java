@@ -7,10 +7,14 @@ import com.productivity.attachment.repository.ReferenceLinkRepository;
 import com.productivity.framework.port.TaskAttachmentExportPort;
 import com.productivity.framework.port.TaskAttachmentPort;
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,6 +75,12 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
 
     @Override
     @Transactional
+    public void storeTaskAttachment(Long taskId, Integer iterationNumber, MultipartFile file) throws IOException {
+        attachments.storeTaskAttachment(taskId, iterationNumber, file);
+    }
+
+    @Override
+    @Transactional
     public void storeCompletionAttachment(Long taskId, MultipartFile file) throws IOException {
         attachments.storeCompletionAttachment(taskId, file);
     }
@@ -79,6 +89,12 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
     @Transactional
     public void addTaskLink(Long taskId, String label, String url) {
         attachments.addLink(taskId, label, url);
+    }
+
+    @Override
+    @Transactional
+    public void addTaskLink(Long taskId, Integer iterationNumber, String label, String url) {
+        attachments.addLink(taskId, iterationNumber, label, url);
     }
 
     @Override
@@ -106,9 +122,75 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
     }
 
     @Override
-    public void populateTaskDetailModel(Long taskId, Model model) {
-        model.addAttribute("files", attachments.filesForTask(taskId));
-        model.addAttribute("links", attachments.linksForTask(taskId));
+    public void populateTaskDetailModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts,
+                                        Model model) {
+        List<Attachment> currentFiles = new ArrayList<>();
+        Map<Integer, List<Attachment>> previousFiles = new TreeMap<>();
+        partitionByIteration(attachments.filesForTask(taskId), Attachment::getIterationNumber, Attachment::getCreatedAt,
+                currentIteration, iterationStarts, currentFiles, previousFiles);
+
+        List<ReferenceLink> currentLinks = new ArrayList<>();
+        Map<Integer, List<ReferenceLink>> previousLinks = new TreeMap<>();
+        partitionByIteration(attachments.linksForTask(taskId), ReferenceLink::getIterationNumber, ReferenceLink::getCreatedAt,
+                currentIteration, iterationStarts, currentLinks, previousLinks);
+
+        model.addAttribute("files", currentFiles);
+        model.addAttribute("previousIterationFiles", previousFiles);
+        model.addAttribute("links", currentLinks);
+        model.addAttribute("previousIterationLinks", previousLinks);
+    }
+
+    @Override
+    @Transactional
+    public void deleteIterationResources(Long taskId, int deletedIteration, int currentIteration,
+                                         Map<Integer, LocalDateTime> iterationStarts) throws IOException {
+        for (Attachment file : new ArrayList<>(attachments.filesForTask(taskId))) {
+            int resolved = resolveIteration(file.getIterationNumber(), file.getCreatedAt(), currentIteration, iterationStarts);
+            if (resolved == deletedIteration) {
+                attachments.deleteFile(taskId, file.getId());
+            } else if (file.getIterationNumber() != null && file.getIterationNumber() > deletedIteration) {
+                file.setIterationNumber(file.getIterationNumber() - 1);
+                attachmentRepository.save(file);
+            }
+        }
+        for (ReferenceLink link : new ArrayList<>(attachments.linksForTask(taskId))) {
+            int resolved = resolveIteration(link.getIterationNumber(), link.getCreatedAt(), currentIteration, iterationStarts);
+            if (resolved == deletedIteration) {
+                attachments.deleteLink(taskId, link.getId());
+            } else if (link.getIterationNumber() != null && link.getIterationNumber() > deletedIteration) {
+                link.setIterationNumber(link.getIterationNumber() - 1);
+                linkRepository.save(link);
+            }
+        }
+    }
+
+    private <T> void partitionByIteration(List<T> items, Function<T, Integer> explicitIterationFn,
+                                          Function<T, LocalDateTime> createdAtFn, int currentIteration,
+                                          Map<Integer, LocalDateTime> iterationStarts,
+                                          List<T> current, Map<Integer, List<T>> previous) {
+        for (T item : items) {
+            int iteration = resolveIteration(explicitIterationFn.apply(item), createdAtFn.apply(item),
+                    currentIteration, iterationStarts);
+            if (iteration < currentIteration) {
+                previous.computeIfAbsent(iteration, unused -> new ArrayList<>()).add(item);
+            } else {
+                current.add(item);
+            }
+        }
+    }
+
+    private int resolveIteration(Integer explicit, LocalDateTime createdAt, int currentIteration,
+                                 Map<Integer, LocalDateTime> iterationStarts) {
+        if (explicit != null && explicit >= 1) {
+            return Math.min(explicit, currentIteration);
+        }
+        if (createdAt != null && iterationStarts != null && !iterationStarts.isEmpty()) {
+            return iterationStarts.entrySet().stream()
+                    .filter(entry -> !createdAt.isBefore(entry.getValue()))
+                    .mapToInt(Map.Entry::getKey)
+                    .max().orElse(1);
+        }
+        return currentIteration;
     }
 
     @Override

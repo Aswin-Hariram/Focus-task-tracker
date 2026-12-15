@@ -101,8 +101,9 @@ public class ProgressController {
         boolean isAjax = "XMLHttpRequest".equalsIgnoreCase(requestedWith) || (accept != null && accept.contains("application/json"));
 
         Task locked = tasks.lockForTimelineEdit(id);
-        if (expectedStatus != null && (date == null || status == null || locked.getStatus() != expectedStatus)) {
-            throw new TaskService.BoardMoveRejectedException("The task status changed. Refresh the board and try again.");
+        if (expectedStatus != null && (status == null || locked.getStatus() != expectedStatus
+                || (date == null && completionTransition == null))) {
+            throw new TaskService.BoardMoveRejectedException("The task status changed. Refresh the page and try again.");
         }
         if (completionTransition != null && (expectedStatus == null || status == null
                 || (completionTransition == TaskService.CompletionTransition.REOPEN
@@ -118,7 +119,10 @@ public class ProgressController {
         String description = update.getDescription();
         boolean hasDescription = description != null && !description.isBlank();
         if (!hasDescription) {
-            if (status == TaskStatus.IN_PROGRESS) {
+            if (locked.getStatus() == TaskStatus.COMPLETED && status != null && status != TaskStatus.COMPLETED
+                    && completionTransition != TaskService.CompletionTransition.REMOVE_COMPLETION) {
+                update.setDescription("Iteration " + (locked.getIteration() + 1) + " created");
+            } else if (status == TaskStatus.IN_PROGRESS) {
                 update.setDescription("Moved to In Progress");
             } else if (status == TaskStatus.YET_TO_START) {
                 update.setDescription("Yet to apply");
@@ -174,13 +178,20 @@ public class ProgressController {
         }
 
         TaskActivity statusActivity = null;
+        int originalIteration = locked.getIteration();
         if (status != null) {
             String note = status == TaskStatus.COMPLETED && hasDescription ? description : null;
             if (date != null) {
                 statusActivity = tasks.placeOnBoard(id, date, status, before, after, completionTransition, note, recordedAt);
+            } else if (completionTransition == TaskService.CompletionTransition.REMOVE_COMPLETION) {
+                tasks.restoreStatusBeforeCompletion(id, status);
             } else {
                 statusActivity = tasks.updateStatus(id, status, note, recordedAt);
             }
+        }
+
+        if (locked.getIteration() > originalIteration && hasDescription) {
+            tasks.updateDescription(id, description.strip());
         }
 
         boolean hasReminder = update.getReminder() != null && !update.getReminder().isBlank();
@@ -188,7 +199,9 @@ public class ProgressController {
                 || (linkUrls != null && linkUrls.stream().anyMatch(url -> url != null && !url.isBlank()));
         if (expectedStatus != null && !hasDescription && !hasReminder && !hasLinks
                 && allFiles.stream().noneMatch(filePart -> filePart != null && !filePart.isEmpty())) {
-            return ResponseEntity.ok(boardProgressPayload(id, tasks.get(id), null));
+            if (isAjax) return ResponseEntity.ok(boardProgressPayload(id, tasks.get(id), null));
+            redirect.addFlashAttribute("success", "Task status updated");
+            return "redirect:" + progressReturnTarget(redirectUrl, "/tasks/" + id);
         }
 
         update.setId(null);
@@ -431,6 +444,7 @@ public class ProgressController {
                     && (reminder == null || reminder.isBlank()) && newLinks.isEmpty() && !hasNewFiles;
             if (reopening != null) {
                 event = reopenAt(reopening, recordedAt);
+                if (!description.isBlank()) tasks.updateDescription(taskId, description.strip());
             } else if (event != null && recordedAt != null) {
                 tasks.correctMilestoneDate(event, recordedAt);
                 activity.save(event);
@@ -507,16 +521,7 @@ public class ProgressController {
                     task.getCategory().getName(), task.getCategory().getColor(), Action.COMPLETED, TaskStatus.COMPLETED, null,
                     completedAt, task.getCompletionNote()));
         }
-        long previousEventId = activity.findFirstByTaskIdOrderByIdDesc(taskId).map(TaskActivity::getId).orElse(0L);
-        tasks.reopenFromTimeline(task, startedAt);
-        TaskActivity reopened = activity.findFirstByTaskIdOrderByIdDesc(taskId)
-                .filter(event -> event.getId() > previousEventId && event.getAction() == Action.STATUS_CHANGED
-                        && event.getPreviousStatus() == TaskStatus.COMPLETED && event.getStatus() == TaskStatus.IN_PROGRESS)
-                .orElseGet(() -> new TaskActivity(taskId, task.getName(), task.getCategory().getId(),
-                        task.getCategory().getName(), task.getCategory().getColor(), Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED,
-                        startedAt, null));
-        reopened.setOccurredAt(startedAt);
-        return activity.save(reopened);
+        return tasks.reopenFromTimeline(task, startedAt);
     }
 
     private Map<String, Object> boardProgressPayload(Long id, Task currentTask, ProgressUpdate savedUpdate) {
@@ -525,6 +530,7 @@ public class ProgressController {
         payload.put("taskId", id);
         payload.put("status", currentTask.getStatus().name());
         payload.put("statusLabel", currentTask.getStatus().getLabel());
+        payload.put("iteration", currentTask.getIteration());
         payload.put("timerStatus", currentTask.getTimerStatus().name());
         payload.put("timerStartedAtMillis", currentTask.getTimerStartedAtMillis());
         payload.put("timerAccumulatedSeconds", currentTask.getTimerAccumulatedSeconds());

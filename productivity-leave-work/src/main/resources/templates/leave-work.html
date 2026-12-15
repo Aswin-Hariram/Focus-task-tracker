@@ -6,7 +6,8 @@
 <header th:replace="~{fragments/layout :: topbar}"></header>
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
-  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=15)}">
+  <link rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.50')}">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=19)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
       <div class="lw-title">
@@ -81,6 +82,8 @@
             <span th:if="${leading > 0}" th:each="index : ${#numbers.sequence(1, leading)}" class="lw-blank" aria-hidden="true"></span>
             <th:block th:each="day : ${days}">
               <a class="lw-cell"
+                 th:with="isLeave=${day.classification != null and day.classification.name() == 'LEAVE'}"
+                 th:title="${isLeave ? (day.category?.label ?: 'Leave') + ' · ' + (day.halfDay ? 'Half day' : 'Full day') + (#strings.isEmpty(day.note) ? '' : ' · ' + day.note) : null}"
                  th:classappend="${(day.classification ?: '') + (rangeFrom != null and (day.date.isBefore(rangeFrom) or day.date.isAfter(rangeTo)) ? ' lw-outside-range' : '')}"
                  th:href="@{/leave-work-management(month=${month},from=${rangeFrom},to=${rangeTo},date=${day.date})}"
                  th:attr="data-day=${day.date},data-classification=${day.classification},
@@ -144,7 +147,14 @@
                       <span th:text="${day.classification?.label ?: 'Unclassified'}"></span></span>
                         <small th:if="${day.halfDay}">½ day</small></td>
                     <td th:text="${!day.note.isEmpty() ? day.note : (day.reason?.label ?: '—')}"></td>
-                    <td th:text="${day.activity == 0 ? '—' : day.activity + (day.activity == 1 ? ' update' : ' updates')}"></td>
+                    <td>
+                      <button th:if="${day.visibleUpdates > 0}" type="button" class="lw-date-button lw-updates-button"
+                              aria-haspopup="dialog" aria-controls="lw-day-updates-dialog"
+                              th:data-day-updates="@{/leave-work-management/day-updates(date=${day.date})}"
+                              th:data-updates-date="${day.date}"
+                              th:text="${day.visibleUpdates + (day.visibleUpdates == 1 ? ' update' : ' updates')}"></button>
+                      <span th:unless="${day.visibleUpdates > 0}">—</span>
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -152,6 +162,19 @@
           </section>
         </div>
       </div>
+      <dialog class="lw-dialog lw-details-dialog lw-updates-dialog" id="lw-day-updates-dialog" aria-labelledby="lw-day-updates-title">
+        <header class="lw-section-head lw-updates-dialog-head">
+          <div class="lw-section-title">
+            <span class="lw-icon OFFICE" aria-hidden="true">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#activity'"/></svg>
+            </span>
+            <div><h2 id="lw-day-updates-title">Task updates</h2><p data-updates-heading></p></div>
+          </div>
+          <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
+        </header>
+        <p data-updates-status role="status" hidden></p>
+        <div class="lw-updates-body" data-updates-body></div>
+      </dialog>
       <dialog class="lw-dialog lw-details-dialog" id="lw-balance-details" aria-labelledby="lw-balance-title">
         <header class="lw-section-head"><h2 id="lw-balance-title" th:text="|Leave Balance · ${month.year}|"></h2>
           <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button></header>
@@ -199,7 +222,7 @@
             <footer class="lw-dialog-actions">
               <button type="submit" name="clear" value="true" formnovalidate class="btn btn-outline-danger me-auto" data-clear-day>Clear classification</button>
               <button type="button" class="btn btn-outline-secondary" data-dialog-close>Cancel</button>
-              <button class="btn btn-primary">Save</button>
+              <button type="submit" class="btn btn-primary" data-day-save disabled>Save</button>
             </footer>
           </div>
         </form>
@@ -218,7 +241,7 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script defer th:src="@{/js/leave-work.js(v=7)}"></script>
+<script defer th:src="@{/js/leave-work.js(v=11)}"></script>
 <th:block th:remove="all">
 <th:block th:fragment="rangeFields">
   <input type="hidden" name="from" th:if="${rangeFrom != null}" th:value="${rangeFrom}">
@@ -227,6 +250,71 @@
 <span th:fragment="panelIcon(icon, tone)" class="lw-icon lw-panel-icon" th:classappend="${tone}">
   <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${icon}"/></svg>
 </span>
+<div th:fragment="dayUpdates" class="task-detail lw-updates-timeline" data-day-update-list>
+  <div th:if="${dayUpdates.isEmpty()}" class="lw-updates-empty">
+    <span class="lw-icon NON_WORKING" aria-hidden="true">
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#inbox'"/></svg>
+    </span>
+    <p class="lw-empty">No task updates recorded for this date.</p>
+  </div>
+  <div th:unless="${dayUpdates.isEmpty()}" class="lw-updates-summary">
+    <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#check-square'"/></svg>
+    <span th:text="${dayUpdates.size() + (dayUpdates.size() == 1 ? ' recorded update' : ' recorded updates')}"></span>
+  </div>
+  <ol th:unless="${dayUpdates.isEmpty()}" class="task-detail-timeline lw-update-list">
+    <li th:each="update : ${dayUpdates}"
+        class="lw-update-card"
+        th:classappend="${update.tone()}"
+        data-timeline-card
+        th:data-timeline-status="${update.effectiveStatus()?.name()}">
+      <span class="task-detail-icon" aria-hidden="true">
+        <svg><use th:href="@{/images/icons.svg(v='8')} + '#' + ${update.actionIcon()}"/></svg>
+      </span>
+      <div class="task-detail-entry">
+        <div class="task-detail-entry-header lw-update-title">
+          <a th:if="${update.taskAvailable}" class="lw-update-task-link"
+             th:href="@{/tasks/{id}(id=${update.taskId})}">
+            <strong th:text="${update.taskName}"></strong>
+          </a>
+          <a th:if="${!update.taskAvailable and update.inTrash}" class="lw-update-task-link"
+             th:href="@{/trash/{id}(id=${update.taskId})}">
+            <strong th:text="${update.taskName}"></strong>
+          </a>
+          <strong th:unless="${update.taskAvailable or update.inTrash}" th:text="${update.taskName}"></strong>
+          <span class="timeline-entry-badge" th:text="${update.summary()}"></span>
+          <span th:if="${!#strings.isEmpty(update.categoryName)}" class="lw-update-category">
+            <i th:style="${'--category-color:' + (#strings.isEmpty(update.categoryColor) ? '#2563eb' : update.categoryColor)}" aria-hidden="true"></i>
+            <span th:text="${update.categoryName}"></span>
+          </span>
+          <span th:if="${!update.taskAvailable and update.inTrash}" class="lw-update-status-tag">In Trash</span>
+        </div>
+        <p data-note-text th:unless="${#strings.isEmpty(update.note)}" class="timeline-copy timeline-note-box" th:text="${update.note}"></p>
+      </div>
+      <div class="timeline-card-footer">
+        <time class="timeline-time" th:datetime="${update.occurredAt}">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#clock'"/></svg>
+          <span th:text="${#temporals.format(update.occurredAt, 'h:mm a')}"></span>
+        </time>
+        <a th:if="${update.taskAvailable}"
+           class="timeline-edit-hint lw-update-redirect"
+           th:href="@{/tasks/{id}(id=${update.taskId})}"
+           th:aria-label="|Open task ${update.taskName}|"
+           title="Open task">
+          <span>Open task</span>
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#external-link'"/></svg>
+        </a>
+        <a th:if="${!update.taskAvailable and update.inTrash}"
+           class="timeline-edit-hint lw-update-redirect lw-update-redirect-trash"
+           th:href="@{/trash/{id}(id=${update.taskId})}"
+           th:aria-label="|View trashed task ${update.taskName}|"
+           title="View in Trash">
+          <span>View in Trash</span>
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#trash'"/></svg>
+        </a>
+      </div>
+    </li>
+  </ol>
+</div>
 <button th:fragment="dayButton(day, style)" type="button"
         th:class="${style == 'edit' ? 'btn btn-outline-secondary btn-sm lw-inline-button' : 'lw-date-button'}"
         th:attr="data-day=${day.date},data-classification=${day.classification},data-reason=${day.reason},data-category=${day.category},

@@ -108,21 +108,31 @@ public class AttachmentService {
 
     @Transactional
     public Attachment store(Long taskId, MultipartFile file) throws IOException {
-        return store(taskId, null, file);
+        return store(taskId, null, null, file);
+    }
+
+    @Transactional
+    public Attachment storeTaskAttachment(Long taskId, Integer iterationNumber, MultipartFile file) throws IOException {
+        return store(taskId, null, iterationNumber, file);
     }
 
     @Transactional
     public Attachment storeCompletionAttachment(Long taskId, MultipartFile file) throws IOException {
-        return store(taskId, null, file);
+        return store(taskId, null, null, file);
     }
 
     @Transactional
     public Attachment storeProgressAttachment(Long taskId, Long progressUpdateId, MultipartFile file) throws IOException {
-        return store(taskId, progressUpdateId, file);
+        return store(taskId, progressUpdateId, null, file);
     }
 
     @Transactional
     public Attachment store(Long taskId, Long progressUpdateId, MultipartFile file) throws IOException {
+        return store(taskId, progressUpdateId, null, file);
+    }
+
+    @Transactional
+    public Attachment store(Long taskId, Long progressUpdateId, Integer iterationNumber, MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("Choose a file to upload");
         validateUploadSize(file);
         String contentType = MediaType.APPLICATION_OCTET_STREAM_VALUE;
@@ -175,11 +185,31 @@ public class AttachmentService {
         Attachment attachment = new Attachment();
         attachment.setTaskId(taskId);
         attachment.setProgressUpdateId(progressUpdateId);
+        attachment.setIterationNumber(iterationNumber);
         attachment.setOriginalName(original);
         attachment.setStoredName(stored);
         attachment.setContentType(contentType);
         attachment.setSizeBytes(file.getSize());
         return attachments.save(attachment);
+    }
+
+    @Transactional
+    public void reconcileMissingFiles(Long taskId) {
+        Path taskRoot = taskStorageRoot();
+        Path progressRoot = progressStorageRoot();
+        if (!Files.isDirectory(taskRoot.getParent())) return;
+
+        List<Attachment> candidates = taskId == null ? attachments.findAll() : allFilesForTask(taskId);
+        List<Long> missingIds = candidates.stream()
+                .filter(attachment -> isMissing(taskRoot, attachment) && isMissing(progressRoot, attachment))
+                .map(Attachment::getId)
+                .toList();
+        if (!missingIds.isEmpty()) attachments.deleteAllByIdInBatch(missingIds);
+    }
+
+    private boolean isMissing(Path root, Attachment attachment) {
+        Path file = SecurityUtils.validatePathWithinRoot(root.resolve(attachment.getStoredName()), root);
+        return Files.notExists(file, LinkOption.NOFOLLOW_LINKS);
     }
 
     public Resource load(Attachment attachment) throws IOException {
@@ -305,14 +335,25 @@ public class AttachmentService {
 
     @Transactional
     public ReferenceLink addLink(Long taskId, String label, String url) {
-        return addProgressLink(taskId, null, label, url);
+        return addProgressLink(taskId, null, null, label, url);
+    }
+
+    @Transactional
+    public ReferenceLink addLink(Long taskId, Integer iterationNumber, String label, String url) {
+        return addProgressLink(taskId, null, iterationNumber, label, url);
     }
 
     @Transactional
     public ReferenceLink addProgressLink(Long taskId, Long progressUpdateId, String label, String url) {
+        return addProgressLink(taskId, progressUpdateId, null, label, url);
+    }
+
+    @Transactional
+    public ReferenceLink addProgressLink(Long taskId, Long progressUpdateId, Integer iterationNumber, String label, String url) {
         ReferenceLink link = validatedLink(label, url);
         link.setTaskId(taskId);
         link.setProgressUpdateId(progressUpdateId);
+        link.setIterationNumber(iterationNumber);
         return links.save(link);
     }
 

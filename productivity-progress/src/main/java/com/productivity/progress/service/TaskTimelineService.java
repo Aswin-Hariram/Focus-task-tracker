@@ -41,7 +41,7 @@ public class TaskTimelineService {
                            List<PastIterationView> pastIterations, Map<Long, List<Attachment>> progressFiles,
                            Map<Long, List<ReferenceLink>> progressLinks, List<TaskTimeLog> timeLogs) {}
 
-    public record PastIterationView(int iterationNumber, LocalDateTime completedAt, String completionNote,
+    public record PastIterationView(int iterationNumber, LocalDateTime completedAt, String completionNote, String taskNotes,
                                     List<TimelineEntry> timeline, Map<Integer, TimelineWorkSessions> workSessions) {}
 
     public record TimelineEntry(LocalDateTime time, String title, String icon, String tone,
@@ -77,11 +77,11 @@ public class TaskTimelineService {
                 .sorted(Comparator.comparingInt(iteration -> -iteration.getIterationNumber()))
                 .forEach(iteration -> iterationStarts.put(iteration.getIterationNumber(), iteration.getStartedAt()));
 
-        Map<Integer, List<TimelineEntry>> entriesByIteration = taskTimeline(task, allUpdates, taskEvents).stream()
+        var timeLogs = tasks.timeLogsForTask(id);
+        Map<Integer, List<TimelineEntry>> entriesByIteration = taskTimeline(task, allUpdates, taskEvents, iterationStarts).stream()
                 .collect(Collectors.groupingBy(entry -> "PROGRESS".equals(entry.tone())
                         ? entry.update().getIteration()
                         : timelineIteration(entry.time(), iterationStarts)));
-        var timeLogs = tasks.timeLogsForTask(id);
         Map<Integer, List<TaskTimeLog>> sessionsByIteration = timeLogs.stream()
                 .collect(Collectors.groupingBy(session -> timelineIteration(session.getStartedAt(), iterationStarts)));
 
@@ -99,7 +99,7 @@ public class TaskTimelineService {
                         Action.COMPLETED.name(), completionNote, null, null, TaskStatus.COMPLETED, null));
                 entries.sort(Comparator.comparing(TimelineEntry::time).reversed());
             }
-            pastHistory.add(new PastIterationView(i, completedAt, completionNote,
+            pastHistory.add(new PastIterationView(i, completedAt, completionNote, stored == null ? null : stored.getTaskNotes(),
                     entries, timelineWorkSessions(entries, sessionsByIteration.getOrDefault(i, List.of()))));
         }
 
@@ -137,9 +137,15 @@ public class TaskTimelineService {
         return cards;
     }
 
-    private List<TimelineEntry> taskTimeline(Task task, List<ProgressUpdate> updates, List<TaskActivity> events) {
-        List<TaskActivity> taskEvents = TaskActivity.deduplicate(
-                events.stream().filter(event -> event.getAction() != Action.DELETED).toList());
+    private List<TimelineEntry> taskTimeline(Task task, List<ProgressUpdate> updates, List<TaskActivity> events,
+                                             Map<Integer, LocalDateTime> iterationStarts) {
+        List<TaskActivity> taskEvents = TaskActivity.deduplicate(events.stream()
+                .filter(event -> event.getAction() != Action.DELETED && event.getAction() != Action.UPDATED)
+                // Recovered starts have no previous status. Only recorded transitions start rework.
+                .filter(event -> !(event.getAction() == Action.STATUS_CHANGED
+                        && event.getStatus() == TaskStatus.IN_PROGRESS && event.getPreviousStatus() == null
+                        && event.getProgressUpdateId() == null && timelineIteration(event.getOccurredAt(), iterationStarts) > 1))
+                .toList());
 
         List<TimelineEntry> timeline = new ArrayList<>();
         Map<Long, ProgressUpdate> standaloneUpdates = new LinkedHashMap<>();
@@ -153,12 +159,19 @@ public class TaskTimelineService {
                 description = task.getCompletionNote();
             }
             ProgressUpdate update = standaloneUpdates.remove(event.getProgressUpdateId());
-            timeline.add(new TimelineEntry(event.getOccurredAt(), event.getSummary(), event.getAction().getIcon(),
-                    event.getAction().name(), update == null ? description : update.getDescription(), update,
+            int iteration = timelineIteration(event.getOccurredAt(), iterationStarts);
+            boolean iterationCreated = iteration > 1 && event.getAction() == Action.STATUS_CHANGED
+                    && event.getStatus() == TaskStatus.YET_TO_START
+                    && event.getOccurredAt().equals(iterationStarts.get(iteration));
+            String title = iterationCreated ? "Iteration " + iteration + " created" : event.getSummary();
+            Action tone = iterationCreated ? Action.CREATED : event.getAction();
+            String content = update == null ? (iterationCreated ? null : description) : update.getDescription();
+            timeline.add(new TimelineEntry(event.getOccurredAt(), title, tone.getIcon(),
+                    tone.name(), title.equals(content) && iterationCreated ? null : content, update,
                     event.getAction() == Action.RESTORED ? null : progressPath + "activity/" + event.getId() + "/edit",
                     event.getAction() == Action.COMPLETED ? TaskStatus.COMPLETED
                             : event.getAction() == Action.STATUS_CHANGED ? event.getStatus() : null,
-                    event.isTimelineDeletable(task) ? event.getId() : null));
+                    !iterationCreated && event.isTimelineDeletable(task) ? event.getId() : null));
         }
         if (task.getCreatedAt() != null
                 && taskEvents.stream().noneMatch(event -> event.getAction() == Action.CREATED)) {
@@ -176,6 +189,13 @@ public class TaskTimelineService {
             timeline.add(new TimelineEntry(update.getRecordedAt(), "Progress update",
                     "message-square", "PROGRESS", update.getDescription(), update, progressPath + update.getId() + "/edit", null, null));
         }
+        iterationStarts.forEach((iteration, startedAt) -> {
+            if (iteration > 1 && timeline.stream().noneMatch(entry -> startedAt.equals(entry.time())
+                    && entry.status() == TaskStatus.YET_TO_START && Action.CREATED.name().equals(entry.tone()))) {
+                timeline.add(new TimelineEntry(startedAt, "Iteration " + iteration + " created", Action.CREATED.getIcon(),
+                        Action.CREATED.name(), null, null, null, TaskStatus.YET_TO_START, null));
+            }
+        });
         timeline.sort(Comparator.comparing(TimelineEntry::time).reversed());
         return timeline;
     }

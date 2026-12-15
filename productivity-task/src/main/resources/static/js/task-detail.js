@@ -121,40 +121,35 @@
     : undefined;
 
   document.addEventListener('click', (event) => {
-    const detailTrigger = event.target.closest('[data-detail-progress-trigger]');
-    if (detailTrigger) {
-      const task = detailTrigger.closest('[data-timeline-root]');
-      const toggle = detailTrigger.closest('.dropdown').querySelector('[data-bs-toggle="dropdown"]');
-      bootstrap.Dropdown.getInstance(toggle)?.hide();
-      window.promptProgressUpdate?.({
-        taskId: task.dataset.taskId,
-        taskName: task.dataset.taskName,
-        boardStatus: task.dataset.taskStatus,
-        rollbackStatuses: task.dataset.rollbackStatuses || '',
-        moveStatus: detailTrigger.dataset.progressStatus,
-        opener: toggle
-      });
-      return;
-    }
-
-    const trigger = event.target.closest('[data-history-add-progress]');
+    const trigger = event.target.closest('[data-detail-progress-trigger]');
     if (!trigger) return;
-    const timeline = trigger.closest('[data-timeline-root]');
+    const task = trigger.closest('[data-timeline-root]');
+    const toggle = trigger.closest('.dropdown').querySelector('[data-bs-toggle="dropdown"]');
+    bootstrap.Dropdown.getInstance(toggle)?.hide();
     window.promptProgressUpdate?.({
-      taskId: timeline.dataset.taskId,
-      chooseStatus: true,
-      taskName: timeline.dataset.taskName,
+      taskId: task.dataset.taskId,
+      taskName: task.dataset.taskName,
+      boardStatus: task.dataset.taskStatus,
+      rollbackStatuses: task.dataset.rollbackStatuses || '',
+      moveStatus: trigger.dataset.progressStatus,
       redirectUrl: historyTimelineReturnUrl(),
-      onCancel: () => trigger.focus()
+      opener: toggle
     });
   });
 
-  document.addEventListener('submit', (event) => {
-    const url = historyTimelineReturnUrl();
-    const form = event.target;
-    if (!url || !form.matches('#renameAttachmentForm, #workSessionForm[action]:not([action=""]), #editIterationNoteForm, [data-timeline-root] form')) return;
-    if (form.elements.namedItem('redirectUrl')?.value) return;
+  const iterationReturnUrl = (element) => {
+    const iter = element?.closest?.('[data-iteration-details]')?.dataset.iterationDetails;
+    if (!iter) return undefined;
+    return `${window.location.pathname}?iteration=${encodeURIComponent(iter)}#taskNotesTitle`;
+  };
+
+  const setHiddenRedirect = (form, url) => {
+    if (!form) return;
     let field = form.elements.namedItem('redirectUrl');
+    if (!url) {
+      if (field instanceof HTMLElement) field.remove();
+      return;
+    }
     if (!field) {
       field = document.createElement('input');
       field.type = 'hidden';
@@ -162,6 +157,23 @@
       form.appendChild(field);
     }
     field.value = url;
+  };
+
+  document.addEventListener('submit', (event) => {
+    const deleteIterForm = event.target.closest?.('form[data-delete-iteration-form]');
+    if (!deleteIterForm) return;
+    const historyUrl = historyTimelineReturnUrl();
+    if (historyUrl) {
+      setHiddenRedirect(deleteIterForm, historyUrl);
+    }
+  }, true);
+
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    const url = historyTimelineReturnUrl() || iterationReturnUrl(form);
+    if (!url || !form.matches('#renameAttachmentForm, #workSessionForm[action]:not([action=""]), #editIterationNoteForm, [data-timeline-root] form')) return;
+    if (form.elements.namedItem('redirectUrl')?.value) return;
+    setHiddenRedirect(form, url);
   }, true);
 
   const timelineModal = document.getElementById('timelineEntryModal');
@@ -434,6 +446,7 @@
       const trigger = event.relatedTarget;
       if (!trigger) return;
       formEl.action = trigger.dataset.action || '';
+      setHiddenRedirect(formEl, historyTimelineReturnUrl() || iterationReturnUrl(trigger));
       populate(trigger, modalEl);
     });
     modalEl.addEventListener('shown.bs.modal', () => {
@@ -471,9 +484,24 @@
 
   bindEditModal('editIterationNoteModal', 'editIterationNoteForm', (trigger) => {
     const title = document.getElementById('editIterationNoteTitle');
+    const label = document.getElementById('editIterationNoteLabel');
     const input = document.getElementById('editIterationNoteInput');
-    if (title) title.textContent = trigger.dataset.iteration ? `Edit Iteration ${trigger.dataset.iteration} note` : 'Edit completion note';
-    if (input) input.value = trigger.dataset.note || '';
+    const field = trigger.dataset.field || 'completionNote';
+    const isTaskNotes = field === 'taskNotes';
+    if (title) {
+      title.textContent = trigger.dataset.iteration
+        ? `Edit Iteration ${trigger.dataset.iteration} ${isTaskNotes ? 'notes' : 'completion note'}`
+        : (isTaskNotes ? 'Edit iteration notes' : 'Edit completion note');
+    }
+    if (label) label.textContent = isTaskNotes ? 'Notes' : 'Completion note';
+    if (input) {
+      input.name = field;
+      input.maxLength = isTaskNotes ? 3000 : 2000;
+      input.placeholder = isTaskNotes
+        ? 'Add notes for this iteration'
+        : 'Summarize what was completed in this iteration';
+      input.value = trigger.dataset.note || '';
+    }
   });
 
   bindEditModal('workSessionModal', 'workSessionForm', (trigger) => {

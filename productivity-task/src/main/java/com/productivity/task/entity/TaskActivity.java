@@ -134,21 +134,19 @@ public class TaskActivity {
      */
     public static List<TaskActivity> deduplicate(List<TaskActivity> items) {
         if (items == null || items.isEmpty()) return List.of();
-        Map<Long, List<LocalDateTime>> createdTimes = new HashMap<>();
+        Map<Long, List<LocalDateTime>> specificActivityTimes = new HashMap<>();
         for (TaskActivity item : items) {
-            if (item.getAction() == Action.CREATED && item.getOccurredAt() != null) {
-                createdTimes.computeIfAbsent(item.getTaskId(), k -> new ArrayList<>()).add(item.getOccurredAt());
+            if (item.getAction() != Action.UPDATED) {
+                List<LocalDateTime> times = specificActivityTimes.computeIfAbsent(item.getTaskId(), k -> new ArrayList<>());
+                if (item.getOccurredAt() != null) times.add(item.getOccurredAt());
+                if (item.getSessionStartedAt() != null) times.add(item.getSessionStartedAt());
             }
         }
         List<TaskActivity> result = new ArrayList<>();
         Map<Long, Integer> lastStateEventIndex = new HashMap<>();
         for (TaskActivity current : items) {
-            if (current.getAction() == Action.UPDATED && current.getOccurredAt() != null) {
-                List<LocalDateTime> creates = createdTimes.get(current.getTaskId());
-                if (creates != null && creates.stream().anyMatch(t ->
-                        Math.abs(Duration.between(t, current.getOccurredAt()).toSeconds()) <= 3)) {
-                    continue;
-                }
+            if (current.isRedundantUpdate(specificActivityTimes.getOrDefault(current.getTaskId(), List.of()))) {
+                continue;
             }
             if (current.getAction() == Action.STATUS_CHANGED || current.getAction() == Action.COMPLETED) {
                 Integer prevIdx = lastStateEventIndex.get(current.getTaskId());
@@ -180,6 +178,13 @@ public class TaskActivity {
             }
         }
         return result;
+    }
+
+    public boolean isRedundantUpdate(List<LocalDateTime> specificActivityTimes) {
+        return action == Action.UPDATED && occurredAt != null && progressUpdateId == null
+                && (note == null || note.isBlank())
+                && specificActivityTimes.stream().anyMatch(time -> time != null
+                        && Duration.between(time, occurredAt).abs().compareTo(Duration.ofSeconds(3)) <= 0);
     }
 
     private static boolean shouldPreferCurrent(TaskActivity prev, TaskActivity current) {

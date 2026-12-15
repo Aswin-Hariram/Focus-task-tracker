@@ -317,7 +317,7 @@ try {
         $cloneDir = Join-Path ([IO.Path]::GetTempPath()) "fu-$PID-$shortId"
         $branchArgs = @(if ($Branch) { '--branch'; $Branch })
         Write-Host 'Fetching the Focus source from Git.'
-        & $git clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
+        & $git -c core.longpaths=true clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
         if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
         $sourceRevision = & $git -C $cloneDir rev-parse --short HEAD
         if ($LASTEXITCODE -ne 0) { throw 'Could not identify the fetched Focus revision.' }

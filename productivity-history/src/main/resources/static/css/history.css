@@ -108,27 +108,32 @@
 .history-empty p { margin-bottom: 0; }
 .history-empty .btn { margin-top: .45rem; }
 .history-toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: .55rem .75rem;
+  gap: .55rem .45rem;
+  inline-size: 100%;
   margin-bottom: 1rem;
   padding: .6rem .75rem;
   border-radius: .95rem;
 }
 .history-filters {
   display: flex;
-  flex: 1 1 40rem;
   min-inline-size: 0;
   align-items: end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: .2rem;
   gap: .45rem;
+}
+.history-filters > .btn {
+  flex: none;
 }
 .history-dates {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  flex: 0 1 17rem;
-  min-inline-size: min(100%, 17rem);
+  flex: 0 0 21rem;
   gap: .45rem;
 }
 .history-filters label {
@@ -139,13 +144,17 @@
   font-weight: 600;
   color: var(--history-muted);
 }
+.history-filters .history-dates label {
+  min-inline-size: 0;
+}
 .history-filters .history-filter-field {
   flex: 0 1 9rem;
-  min-inline-size: min(100%, 8.75rem);
+  min-inline-size: 8.75rem;
 }
 .history-filters .history-filter-search {
-  flex: 1 1 11rem;
-  min-inline-size: min(100%, 10rem);
+  flex: 1 1 12rem;
+  min-inline-size: 10rem;
+  max-inline-size: 22rem;
 }
 .history-toolbar :is(.form-control, .form-select, .btn) {
   min-height: 2.25rem;
@@ -158,7 +167,7 @@
   align-items: center;
   gap: .45rem;
   max-inline-size: 100%;
-  margin-inline-start: auto;
+  margin-block-end: .2rem;
 }
 
 .history-group { margin-bottom: 1.15rem; }
@@ -828,24 +837,6 @@
     flex: none;
     white-space: nowrap;
     min-height: 2.45rem;
-  }
-  .history-filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .6rem;
-    flex-basis: 100%;
-  }
-  .history-filters .history-filter-search,
-  .history-dates {
-    grid-column: 1 / -1;
-  }
-  .history-filters .history-filter-field {
-    min-inline-size: 0;
-    width: 100%;
-  }
-  .history-filters .btn {
-    grid-column: 1 / -1;
-    min-height: 2.65rem;
   }
   .history-panel-tabs a {
     min-height: 2.5rem;

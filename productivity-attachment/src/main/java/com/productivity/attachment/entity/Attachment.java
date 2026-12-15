@@ -17,6 +17,7 @@ public class Attachment extends AuditableEntity {
     private Long id;
     @Column(nullable = false) private Long taskId;
     private Long progressUpdateId;
+    private Integer iterationNumber;
     @Column(nullable = false, length = 255) private String originalName;
     @Column(nullable = false, unique = true, length = 255) private String storedName;
     @Column(nullable = false, length = 120) private String contentType;
@@ -28,6 +29,8 @@ public class Attachment extends AuditableEntity {
     public void setTaskId(Long taskId) { this.taskId = taskId; }
     public Long getProgressUpdateId() { return progressUpdateId; }
     public void setProgressUpdateId(Long progressUpdateId) { this.progressUpdateId = progressUpdateId; }
+    public Integer getIterationNumber() { return iterationNumber; }
+    public void setIterationNumber(Integer iterationNumber) { this.iterationNumber = iterationNumber; }
     public String getOriginalName() { return originalName; }
     public void setOriginalName(String originalName) { this.originalName = originalName; }
     public String getStoredName() { return storedName; }

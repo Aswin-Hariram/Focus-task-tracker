@@ -15,6 +15,7 @@ import com.productivity.task.service.TaskCsvExport;
 import com.productivity.task.service.TaskExcelExport;
 import com.productivity.task.service.TaskSearch;
 import com.productivity.task.service.TaskService;
+import com.productivity.task.service.TaskTableRow;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.io.IOException;
@@ -48,6 +49,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -101,7 +104,7 @@ public class TaskController {
                        @RequestParam(required = false) Priority priority,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                       @RequestParam(defaultValue = "recent") String sort,
+                       @RequestParam(defaultValue = "activity") String sort,
                        @RequestParam(defaultValue = "1") int page,
                        @RequestParam(required = false) Integer size,
                        Model model) {
@@ -119,12 +122,13 @@ public class TaskController {
         int currentPage = Math.max(1, Math.min(page, pageCount));
         int start = (currentPage - 1) * pageSize;
         int end = Math.min(start + pageSize, filteredSize);
-        List<Task> pageTasks = invalidRange || filteredSize == 0
+        List<TaskTableRow> pageRows = invalidRange || filteredSize == 0
                 ? List.of()
-                : taskSearch.findPage(query, field, category, status, priority, from, to, sort, start, pageSize);
+                : taskSearch.findTablePage(query, field, category, status, priority, from, to, sort, start, pageSize);
 
         model.addAttribute("pageTitle", "Tasks");
-        model.addAttribute("tasks", pageTasks);
+        model.addAttribute("tasks", pageRows.stream().map(TaskTableRow::task).toList());
+        model.addAttribute("taskRows", pageRows);
         model.addAttribute("taskCounts", counts);
         model.addAttribute("totalTasks", totalTasks);
         model.addAttribute("resultCount", filteredSize);
@@ -162,16 +166,23 @@ public class TaskController {
     public record SearchHit(String name, String category, String url, TaskSearch.Evidence evidence,
                             String status, String statusLabel, boolean starred) {}
 
-    public record SearchPreview(List<SearchHit> matches, Map<String, Long> counts) {}
+    public record SearchPreview(List<SearchHit> matches, Map<String, Long> counts,
+                                List<SearchHit> attachments, List<SearchHit> links, boolean hasMore) {}
 
     @GetMapping("/search-preview")
     @ResponseBody
     public SearchPreview searchPreview(@RequestParam(defaultValue = "") String query,
                                        @RequestParam(defaultValue = "all") String field,
+                                       @RequestParam(defaultValue = "0") int page,
                                        HttpServletRequest request) {
-        var preview = taskSearch.groupedPreview(query, field);
+        if (page < 0 || page > Integer.MAX_VALUE / TaskSearch.PREVIEW_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search page");
+        }
+        var preview = taskSearch.groupedPreview(query, field, page);
         return new SearchPreview(preview.matches().stream().map(match -> searchHit(match, request)).toList(),
-                preview.counts());
+                preview.counts(),
+                preview.attachments().stream().map(match -> searchHit(match, request)).toList(),
+                preview.links().stream().map(match -> searchHit(match, request)).toList(), preview.hasMore());
     }
 
     @GetMapping("/suggestions")
@@ -213,17 +224,7 @@ public class TaskController {
                        HttpServletRequest request, Model model, RedirectAttributes redirect,
                        @RequestParam(required = false) List<Long> removeFileIds,
                        @RequestParam(required = false) List<Long> removeLinkIds) {
-        List<TaskLinkInput> linkInputs = new ArrayList<>();
-        String[] urls = request.getParameterValues("linkUrls");
-        String[] labels = request.getParameterValues("linkLabels");
-        if (urls != null) {
-            for (int i = 0; i < urls.length; i++) {
-                linkInputs.add(new TaskLinkInput(urls[i], labels != null && i < labels.length ? labels[i] : ""));
-            }
-        }
-        if (taskForm.getLinkUrl() != null && !taskForm.getLinkUrl().isBlank()) {
-            linkInputs.add(new TaskLinkInput(taskForm.getLinkUrl(), taskForm.getLinkLabel()));
-        }
+        List<TaskLinkInput> linkInputs = collectLinkInputs(request, taskForm.getLinkUrl(), taskForm.getLinkLabel());
         model.addAttribute("taskLinkInputs", linkInputs.isEmpty() ? List.of(new TaskLinkInput("", "")) : linkInputs);
         var linksToSave = linkInputs.stream().filter(link -> !link.url().isBlank()).toList();
         try {
@@ -367,17 +368,34 @@ public class TaskController {
     }
 
     @GetMapping("/{id}")
-    public String detail(@PathVariable Long id, Model model) {
+    public String detail(@PathVariable Long id, @RequestParam(required = false) Integer iteration, Model model) {
         model.addAttribute("pageTitle", "Task details");
         Task task = tasks.get(id);
         model.addAttribute("task", task);
+        int selectedIteration = iteration != null && iteration > 0 && iteration <= task.getIteration()
+                ? iteration : task.getIteration();
+        model.addAttribute("selectedIteration", selectedIteration);
         model.addAttribute("rollbackStatuses", task.getStatus() == TaskStatus.COMPLETED
                 ? tasks.rollbackTargets(id).stream().map(Enum::name).collect(java.util.stream.Collectors.joining(","))
                 : "");
         model.addAttribute("maxDescriptionLength", Task.MAX_DESCRIPTION_LENGTH);
 
         taskTimelines.populateTaskDetailTimeline(id, model);
-        attachments.populateTaskDetailModel(id, model);
+        Map<Integer, LocalDateTime> attachmentIterationStarts = new LinkedHashMap<>();
+        if (task.getIteration() > 1) {
+            for (var recordedIteration : tasks.iterationsForTask(id)) {
+                if (recordedIteration.getIterationNumber() > 1) {
+                    // Uploads are dated by when they were saved, including when an iteration was backdated.
+                    LocalDateTime start = recordedIteration.getCreatedAt() != null
+                            ? recordedIteration.getCreatedAt()
+                            : recordedIteration.getStartedAt();
+                    if (start != null) {
+                        attachmentIterationStarts.put(recordedIteration.getIterationNumber(), start);
+                    }
+                }
+            }
+        }
+        attachments.populateTaskDetailModel(id, task.getIteration(), attachmentIterationStarts, model);
         model.addAttribute("statuses", TaskStatus.values());
         long currentSession = task.getActiveSessionSeconds(LocalDateTime.now());
         model.addAttribute("timerCurrentDisplay", Task.formatTimerDigits(currentSession));
@@ -418,16 +436,81 @@ public class TaskController {
 
     @PostMapping("/{id}/rework")
     public String rework(@PathVariable Long id,
-                         @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate plannedDate,
-                         @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate deadline,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate plannedDate,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate deadline,
+                         @RequestParam(defaultValue = "") String notes,
+                         @RequestParam(required = false) List<MultipartFile> files,
+                         @RequestParam(required = false) String linkUrl,
+                         @RequestParam(required = false) String linkLabel,
+                         HttpServletRequest request,
                          RedirectAttributes redirect) {
+        List<MultipartFile> reworkFiles = new ArrayList<>();
+        if (request instanceof MultipartHttpServletRequest multipartRequest) {
+            multipartRequest.getMultiFileMap().values().forEach(reworkFiles::addAll);
+        } else if (files != null) {
+            reworkFiles.addAll(files);
+        }
+        List<TaskLinkInput> linksToSave = collectLinkInputs(request, linkUrl, linkLabel).stream()
+                .filter(link -> link.url() != null && !link.url().isBlank())
+                .toList();
         try {
-            Task reworked = tasks.startRework(id, plannedDate != null ? plannedDate : java.time.LocalDate.now(), deadline);
-            redirect.addFlashAttribute("success", "Task rework started (Iteration " + reworked.getIteration() + "). Description and files are preserved.");
-        } catch (IllegalArgumentException ex) {
+            attachments.validateUploadSizes(reworkFiles);
+            linksToSave.forEach(link -> attachments.validateLink(link.label(), link.url()));
+            Task reworked = executeReworkWrites(id, plannedDate != null ? plannedDate : LocalDate.now(),
+                    deadline, notes, reworkFiles, linksToSave);
+            redirect.addFlashAttribute("success", "Task rework started (Iteration " + reworked.getIteration() + "). Previous notes are in iteration history.");
+        } catch (IllegalArgumentException | IOException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
         return "redirect:/tasks/" + id;
+    }
+
+    private Task executeReworkWrites(Long id, LocalDate plannedDate, LocalDate deadline, String notes,
+                                     List<MultipartFile> reworkFiles, List<TaskLinkInput> linksToSave) throws IOException {
+        if (transactionTemplate == null) {
+            return writeRework(id, plannedDate, deadline, notes, reworkFiles, linksToSave);
+        }
+        try {
+            return transactionTemplate.execute(txStatus -> {
+                try {
+                    return writeRework(id, plannedDate, deadline, notes, reworkFiles, linksToSave);
+                } catch (IOException ex) {
+                    txStatus.setRollbackOnly();
+                    throw new java.io.UncheckedIOException(ex);
+                }
+            });
+        } catch (java.io.UncheckedIOException ex) {
+            throw ex.getCause();
+        }
+    }
+
+    private Task writeRework(Long id, LocalDate plannedDate, LocalDate deadline, String notes,
+                             List<MultipartFile> reworkFiles, List<TaskLinkInput> linksToSave) throws IOException {
+        Task reworked = tasks.startRework(id, plannedDate, deadline, notes);
+        for (MultipartFile file : reworkFiles) {
+            if (file != null && !file.isEmpty()) {
+                attachments.storeTaskAttachment(id, reworked.getIteration(), file);
+            }
+        }
+        for (TaskLinkInput link : linksToSave) {
+            attachments.addTaskLink(id, reworked.getIteration(), link.label(), link.url());
+        }
+        return reworked;
+    }
+
+    private static List<TaskLinkInput> collectLinkInputs(HttpServletRequest request, String singleUrl, String singleLabel) {
+        List<TaskLinkInput> linkInputs = new ArrayList<>();
+        String[] urls = request != null ? request.getParameterValues("linkUrls") : null;
+        String[] labels = request != null ? request.getParameterValues("linkLabels") : null;
+        if (urls != null) {
+            for (int i = 0; i < urls.length; i++) {
+                linkInputs.add(new TaskLinkInput(urls[i], labels != null && i < labels.length ? labels[i] : ""));
+            }
+        }
+        if (singleUrl != null && !singleUrl.isBlank()) {
+            linkInputs.add(new TaskLinkInput(singleUrl, singleLabel != null ? singleLabel : ""));
+        }
+        return linkInputs;
     }
 
     @PostMapping("/complete-selected")
@@ -521,11 +604,12 @@ public class TaskController {
         }
 
         if (isAjax) {
+            TaskStatus savedStatus = tasks.get(id).getStatus();
             return ResponseEntity.ok(Map.of(
                     "success", true,
                     "id", id,
-                    "status", status.name(),
-                    "statusLabel", status.getLabel()
+                    "status", savedStatus.name(),
+                    "statusLabel", savedStatus.getLabel()
             ));
         }
 
@@ -741,16 +825,142 @@ public class TaskController {
     }
 
     @PostMapping("/{taskId}/iterations/{iterationNumber}/edit")
-    public String updateIterationCompletionNote(@PathVariable Long taskId, @PathVariable int iterationNumber,
-                                                @RequestParam(required = false) String completionNote,
-                                                HttpServletRequest request, RedirectAttributes redirect) {
+    public String updateIterationNote(@PathVariable Long taskId, @PathVariable int iterationNumber,
+                                      @RequestParam(required = false) String completionNote,
+                                      @RequestParam(required = false) String taskNotes,
+                                      HttpServletRequest request, RedirectAttributes redirect) {
         try {
-            tasks.updateIterationCompletionNote(taskId, iterationNumber, completionNote);
-            redirect.addFlashAttribute("success", "Iteration completion note updated.");
+            if (taskNotes != null) {
+                tasks.updateIterationTaskNotes(taskId, iterationNumber, taskNotes);
+                redirect.addFlashAttribute("success", "Iteration notes updated.");
+            } else {
+                tasks.updateIterationCompletionNote(taskId, iterationNumber, completionNote);
+                redirect.addFlashAttribute("success", "Iteration completion note updated.");
+            }
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return timelineRedirect(request, "/tasks/" + taskId + "#pastIterationsAccordion");
+        return timelineRedirect(request, "/tasks/" + taskId + "?iteration=" + iterationNumber + "#taskNotesTitle");
+    }
+
+    @PostMapping("/{taskId}/iterations/{iterationNumber}/attachments")
+    public Object uploadIterationAttachments(@PathVariable Long taskId, @PathVariable int iterationNumber,
+                                             @RequestParam(required = false) List<MultipartFile> files,
+                                             @RequestParam(required = false) List<MultipartFile> file,
+                                             HttpServletRequest request, RedirectAttributes redirect) {
+        boolean ajax = "XMLHttpRequest".equalsIgnoreCase(request.getHeader("X-Requested-With"));
+        String returnTarget = "/tasks/" + taskId + "?iteration=" + iterationNumber + "#taskNotesTitle";
+        List<MultipartFile> allFiles = new ArrayList<>();
+        if (request instanceof MultipartHttpServletRequest multipartRequest) {
+            multipartRequest.getMultiFileMap().values().forEach(allFiles::addAll);
+        } else {
+            if (files != null) allFiles.addAll(files);
+            if (file != null) allFiles.addAll(file);
+        }
+        int count = 0;
+        try {
+            Task task = tasks.get(taskId);
+            if (iterationNumber < 1 || iterationNumber > task.getIteration()) {
+                throw new IllegalArgumentException("Iteration not found.");
+            }
+            attachments.validateUploadSizes(allFiles);
+            for (MultipartFile f : allFiles) {
+                if (f != null && !f.isEmpty()) {
+                    attachments.storeTaskAttachment(taskId, iterationNumber, f);
+                    count++;
+                }
+            }
+            if (ajax) {
+                if (count == 0) {
+                    return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Choose a file to upload"));
+                }
+                return ResponseEntity.ok(Map.of("success", true, "redirectUrl", returnTarget));
+            }
+            if (count > 0) {
+                redirect.addFlashAttribute("success", count == 1 ? "Attachment uploaded" : count + " attachments uploaded");
+            }
+        } catch (IOException | IllegalArgumentException ex) {
+            String error = ex.getMessage() == null ? "Could not save the files." : ex.getMessage();
+            if (ajax) {
+                if (count > 0) {
+                    error = count + " file(s) saved before the upload stopped. Check the task before retrying. " + error;
+                }
+                return ResponseEntity.badRequest().body(Map.of("success", false, "error", error));
+            }
+            redirect.addFlashAttribute("error", error);
+        }
+        return timelineRedirect(request, returnTarget);
+    }
+
+    @PostMapping("/{taskId}/iterations/{iterationNumber}/links")
+    public String addIterationLink(@PathVariable Long taskId, @PathVariable int iterationNumber,
+                                   @RequestParam String label, @RequestParam String url,
+                                   HttpServletRequest request, RedirectAttributes redirect) {
+        try {
+            Task task = tasks.get(taskId);
+            if (iterationNumber < 1 || iterationNumber > task.getIteration()) {
+                throw new IllegalArgumentException("Iteration not found.");
+            }
+            attachments.addTaskLink(taskId, iterationNumber, label, url);
+            redirect.addFlashAttribute("success", "Reference link added");
+        } catch (IllegalArgumentException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+        }
+        return timelineRedirect(request, "/tasks/" + taskId + "?iteration=" + iterationNumber + "#taskNotesTitle");
+    }
+
+    @PostMapping("/{taskId}/iterations/{iterationNumber}/delete")
+    public String deleteIteration(@PathVariable Long taskId, @PathVariable int iterationNumber,
+                                  @RequestParam(required = false) String redirectUrl,
+                                  HttpServletRequest request, RedirectAttributes redirect) {
+        String safeRedirect = SecurityUtils.sanitizeRedirectUrl(redirectUrl, "");
+        boolean stayedOnTask = safeRedirect.isEmpty() || safeRedirect.startsWith("/tasks/" + taskId);
+        try {
+            int remaining = executeDeleteIteration(taskId, iterationNumber);
+            redirect.addFlashAttribute("success", "Iteration " + iterationNumber + " deleted");
+            if (!stayedOnTask) {
+                return "redirect:" + safeRedirect;
+            }
+            return remaining > 1
+                    ? "redirect:/tasks/" + taskId + "#taskNotesTitle"
+                    : "redirect:/tasks/" + taskId;
+        } catch (IllegalArgumentException | IOException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+            return stayedOnTask ? "redirect:/tasks/" + taskId : "redirect:" + safeRedirect;
+        }
+    }
+
+    private int executeDeleteIteration(Long taskId, int iterationNumber) throws IOException {
+        if (transactionTemplate == null) {
+            return performDeleteIteration(taskId, iterationNumber);
+        }
+        try {
+            return transactionTemplate.execute(txStatus -> {
+                try {
+                    return performDeleteIteration(taskId, iterationNumber);
+                } catch (IOException ex) {
+                    txStatus.setRollbackOnly();
+                    throw new java.io.UncheckedIOException(ex);
+                }
+            });
+        } catch (java.io.UncheckedIOException ex) {
+            throw ex.getCause();
+        }
+    }
+
+    private int performDeleteIteration(Long taskId, int iterationNumber) throws IOException {
+        Task task = tasks.get(taskId);
+        int current = task.getIteration();
+        if (iterationNumber < 1 || iterationNumber > current) {
+            throw new com.productivity.core.exception.ResourceNotFoundException("Iteration not found");
+        }
+        if (current <= 1) {
+            throw new IllegalArgumentException("Cannot delete the only iteration of a task. Move the task to Trash instead.");
+        }
+        Map<Integer, java.time.LocalDateTime> starts = tasks.iterationStartMap(taskId);
+        taskTimelines.deleteIterationProgress(taskId, iterationNumber);
+        attachments.deleteIterationResources(taskId, iterationNumber, current, starts);
+        return tasks.deleteIteration(taskId, iterationNumber);
     }
 
     @GetMapping("/{id}/timer/status")

@@ -314,6 +314,7 @@
             <!-- Task Title -->
             <h3 class="task-card-title mb-1">
               <a th:href="@{/tasks/{id}(id=${task.id})}" draggable="false" class="text-decoration-none" th:text="${task.name}">Task</a>
+              <span class="task-card-iteration" data-board-iteration th:text="|Iteration ${task.iteration}|">Iteration 1</span>
             </h3>
 
             <!-- Task Description -->
@@ -437,6 +438,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.36')}"></script>
+<script th:src="@{/js/board.js(v='1.0.38')}"></script>
 </body>
 </html>

@@ -149,6 +149,13 @@ class LeaveWorkController {
         return "leave-work :: workLogPanel";
     }
 
+    @GetMapping("/day-updates")
+    String dayUpdates(Model model,
+                      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        model.addAttribute("dayUpdates", leave.dayUpdates(date));
+        return "leave-work :: dayUpdates";
+    }
+
     private void populateWorkLog(Model model, LeaveWorkService.Day workLog) {
         LocalDate workLogDate = workLog.date();
         model.addAttribute("workLog", workLog);
@@ -194,12 +201,16 @@ class LeaveWorkController {
                               List<LeaveWorkService.Day> leaves, List<LeaveWorkService.Day> wfhTaken) {}
 
     record SearchResult(String name, String detail, String url) {}
-    record SearchPreview(List<SearchResult> matches, long count) {}
+    record SearchPreview(List<SearchResult> matches, long count, boolean hasMore) {}
 
     @GetMapping("/search-preview")
     @ResponseBody
-    SearchPreview searchPreview(@RequestParam(defaultValue = "") String query, HttpServletRequest request) {
-        var matches = leave.search(query);
+    SearchPreview searchPreview(@RequestParam(defaultValue = "") String query,
+                                @RequestParam(defaultValue = "0") int page, HttpServletRequest request) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid search page");
+        }
+        var matches = leave.search(query, page);
         var results = matches.stream().map(match -> {
             String range = "from=" + match.date() + "&to=" + match.date();
             String path = request.getContextPath() + "/leave-work-management?";
@@ -213,7 +224,8 @@ class LeaveWorkController {
                     "Leave request · " + description, path + "tab=requests&" + range + status +
                     "#request-" + match.requestId());
         }).toList();
-        return new SearchPreview(results, matches.isEmpty() ? 0 : matches.get(0).total());
+        long count = matches.isEmpty() ? 0 : matches.get(0).total();
+        return new SearchPreview(results, count, ((long) page + 1) * LeaveWorkService.SEARCH_PAGE_SIZE < count);
     }
 
     @PostMapping("/day")
@@ -226,9 +238,14 @@ class LeaveWorkController {
                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                RedirectAttributes redirect) {
         retainRange(redirect, from, to);
-        redirect.addAttribute("date", day);
+        redirect.addAttribute("date", day.toString());
         return change("overview", month, redirect, "Work log updated.",
-                () -> leave.saveDay(day, clear ? null : classification, reason, category, halfDay, note));
+                () -> {
+                    if (!clear && classification == null) {
+                        throw new IllegalArgumentException("Choose a classification.");
+                    }
+                    leave.saveDay(day, clear ? null : classification, reason, category, halfDay, note);
+                });
     }
 
     @PostMapping("/request")

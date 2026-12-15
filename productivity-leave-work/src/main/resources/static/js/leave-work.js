@@ -12,6 +12,16 @@
 
     const calendar = workspace.querySelector('[data-work-log-url]');
     if (calendar) {
+        const Tooltip = window.bootstrap?.Tooltip;
+        if (Tooltip) {
+            for (const date of calendar.querySelectorAll('.lw-cell.LEAVE[title]')) {
+                const tooltip = new Tooltip(date, { container: 'body', customClass: 'lw-leave-tooltip' });
+                date.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape') tooltip.hide();
+                });
+            }
+        }
+
         const panel = workspace.querySelector('.lw-today-panel');
         const error = workspace.querySelector('[data-work-log-error]');
         let pendingRequest;
@@ -44,6 +54,46 @@
                     pendingRequest = null;
                     panel.removeAttribute('aria-busy');
                 }
+            }
+        });
+    }
+
+    const updatesDialog = workspace.querySelector('#lw-day-updates-dialog');
+    if (updatesDialog) {
+        const heading = updatesDialog.querySelector('[data-updates-heading]');
+        const status = updatesDialog.querySelector('[data-updates-status]');
+        const body = updatesDialog.querySelector('[data-updates-body]');
+        let pendingUpdates;
+
+        updatesDialog.addEventListener('close', () => pendingUpdates?.abort());
+        updatesDialog.addEventListener('click', (event) => {
+            if (event.target === updatesDialog) updatesDialog.close();
+        });
+        workspace.addEventListener('click', async (event) => {
+            const button = event.target.closest('[data-day-updates]');
+            if (!button) return;
+            pendingUpdates?.abort();
+            const request = new AbortController();
+            pendingUpdates = request;
+            heading.textContent = formatDate(button.dataset.updatesDate);
+            body.replaceChildren();
+            status.hidden = false;
+            status.textContent = 'Loading updates…';
+            updatesDialog.showModal();
+
+            try {
+                const response = await fetch(button.dataset.dayUpdates, { signal: request.signal, cache: 'no-store' });
+                if (!response.ok) throw new Error('Task updates request failed');
+                const markup = await response.text();
+                if (request.signal.aborted) return;
+                const list = new DOMParser().parseFromString(markup, 'text/html').querySelector('[data-day-update-list]');
+                if (!list) throw new Error('Task updates are missing');
+                body.append(list);
+                status.hidden = true;
+            } catch {
+                if (!request.signal.aborted) status.textContent = 'Couldn’t load updates. Close and select the date’s updates again.';
+            } finally {
+                if (pendingUpdates === request) pendingUpdates = undefined;
             }
         });
     }
@@ -117,7 +167,8 @@
 
         const remove = event.target.closest('[data-confirm-delete], [data-clear-day]');
         if (remove && !window.confirm(remove.hasAttribute('data-clear-day')
-            ? 'Clear this day’s classification?' : 'Delete this request and its associated work log entries?')) {
+            ? 'Clear this day’s classification?'
+            : 'Delete this request? Any workday classifications set by the request will be cleared. Tasks and task activity will be kept.')) {
             event.preventDefault();
         }
     });
@@ -134,8 +185,10 @@
             form.querySelector('[data-day-note-label]').textContent = isLeave ? 'Reason' : 'Note (optional)';
             fields.note.required = isLeave;
             const choice = form.querySelector('[name="classification"]:checked');
-            const label = choice.closest('label').querySelector('strong').textContent;
-            form.querySelector('[data-day-summary]').textContent = formatDate(fields.day.value) + ' · ' + label;
+            const summary = form.querySelector('[data-day-summary]');
+            const label = choice?.closest('label').querySelector('strong').textContent;
+            summary.textContent = label ? formatDate(fields.day.value) + ' · ' + label : 'Choose a classification.';
+            form.querySelector('[data-day-save]').disabled = !choice;
             updateNoteCount(form);
         };
         form.addEventListener('input', sync);
@@ -147,7 +200,7 @@
             form.reset();
             fields.day.value = data.day;
             fields.classification.value = data.classification === 'HOLIDAY'
-                ? 'NON_WORKING' : (data.classification || 'OFFICE');
+                ? 'NON_WORKING' : (data.classification || '');
             fields.reason.value = ['WEEKEND', 'PUBLIC_HOLIDAY', 'BREAK'].includes(data.reason)
                 ? data.reason : (data.classification === 'HOLIDAY' ? 'PUBLIC_HOLIDAY' : 'WEEKEND');
             fields.category.value = data.category || (data.reason === 'SICK' ? 'SICK' : 'ANNUAL');

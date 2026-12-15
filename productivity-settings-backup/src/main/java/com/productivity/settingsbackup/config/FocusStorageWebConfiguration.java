@@ -1,5 +1,6 @@
 package com.productivity.settingsbackup.config;
 
+import com.productivity.attachment.service.AttachmentService;
 import com.productivity.settingsbackup.service.FocusStorage;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,9 +22,11 @@ public class FocusStorageWebConfiguration implements WebMvcConfigurer, HandlerIn
     private static final Logger LOG = LoggerFactory.getLogger(FocusStorageWebConfiguration.class);
     private static final Pattern TASK_REDIRECT = Pattern.compile("redirect:/tasks/(\\d+)");
     private final FocusStorage storage;
+    private final AttachmentService attachments;
 
-    public FocusStorageWebConfiguration(FocusStorage storage) {
+    public FocusStorageWebConfiguration(FocusStorage storage, AttachmentService attachments) {
         this.storage = storage;
+        this.attachments = attachments;
     }
 
     @Override
@@ -35,10 +38,16 @@ public class FocusStorageWebConfiguration implements WebMvcConfigurer, HandlerIn
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         String path = requestPath(request);
         if (path.startsWith("/settings/data/")) {
-            if ("GET".equals(request.getMethod()) && !path.equals("/settings/data/backup")) sync(request, null);
+            if ("GET".equals(request.getMethod())) {
+                attachments.reconcileMissingFiles(null);
+                if (!path.equals("/settings/data/backup")) sync(request, null);
+            }
         } else {
             Long id = taskId(request);
-            if (id != null && !path.contains("/timer")) sync(request, id);
+            if (id != null && !path.contains("/timer")) {
+                if ("GET".equals(request.getMethod())) attachments.reconcileMissingFiles(id);
+                sync(request, id);
+            }
         }
         return true;
     }
@@ -74,7 +83,8 @@ public class FocusStorageWebConfiguration implements WebMvcConfigurer, HandlerIn
             if (id == null) storage.syncAll();
             else storage.sync(id);
         } catch (IOException ex) {
-            LOG.warn("Could not synchronize Focus storage", ex);
+            LOG.warn("Could not synchronize Focus storage: {}", ex.getMessage());
+            LOG.debug("Focus storage sync details", ex);
             if ("POST".equals(request.getMethod())) {
                 var flash = RequestContextUtils.getOutputFlashMap(request);
                 if (flash != null) flash.putIfAbsent("error", "Could not sync the selected Focus folder. Check the location in Settings.");

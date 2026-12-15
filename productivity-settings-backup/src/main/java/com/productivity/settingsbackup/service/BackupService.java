@@ -797,7 +797,8 @@ public class BackupService {
             workSessions.put(position, new RetainedWorkSessions(sessions, Task.formatSeconds(total)));
         });
         return new RetainedIteration(number, iteration == null ? null : iteration.completedAt(),
-                iteration == null ? null : iteration.completionNote(), entries, workSessions);
+                iteration == null ? null : iteration.completionNote(), iteration == null ? null : iteration.taskNotes(),
+                entries, workSessions);
     }
 
     private DeletedEvent deletedEvent(LocalDateTime time, String title, String icon, String tone, String detail,
@@ -1000,6 +1001,7 @@ public class BackupService {
             iteration.setStartedAt(item.startedAt());
             iteration.setCompletedAt(item.completedAt());
             iteration.setCompletionNote(item.completionNote());
+            iteration.setTaskNotes(item.taskNotes());
             iteration.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
             iterations.save(iteration);
         }
@@ -1038,6 +1040,7 @@ public class BackupService {
             Long taskId = required(taskMap, item.taskId(), "task").getId();
             link.setTaskId(taskId);
             link.setProgressUpdateId(restoreProgressId(updateMap, item.progressUpdateId(), taskId));
+            link.setIterationNumber(item.iterationNumber());
             link.setLabel(item.label());
             link.setUrl(item.url());
             link.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
@@ -1051,6 +1054,7 @@ public class BackupService {
         Long taskId = required(taskMap, item.taskId(), "task").getId();
         attachment.setTaskId(taskId);
         attachment.setProgressUpdateId(restoreProgressId(updateMap, item.progressUpdateId(), taskId));
+        attachment.setIterationNumber(item.iterationNumber());
         attachment.setOriginalName(item.originalName());
         attachment.setStoredName(storedName);
         attachment.setContentType(item.contentType());
@@ -1288,8 +1292,8 @@ public class BackupService {
                 value.isStarred(), value.getStarredAt(), value.getTimerSessionNote());
     }
     private ProgressData progressData(ProgressUpdate value) { return new ProgressData(value.getId(), value.getTask().getId(), value.getDescription(), value.getReminder(), value.getRecordedAt(), value.getIteration(), value.getCreatedAt(), value.getUpdatedAt()); }
-    private AttachmentData attachmentData(Attachment value) { return new AttachmentData(value.getId(), value.getTaskId(), value.getProgressUpdateId(), value.getOriginalName(), value.getContentType(), value.getSizeBytes(), value.getCreatedAt(), value.getUpdatedAt()); }
-    private LinkData linkData(ReferenceLink value) { return new LinkData(value.getId(), value.getTaskId(), value.getLabel(), value.getUrl(), value.getCreatedAt(), value.getUpdatedAt(), value.getProgressUpdateId()); }
+    private AttachmentData attachmentData(Attachment value) { return new AttachmentData(value.getId(), value.getTaskId(), value.getProgressUpdateId(), value.getIterationNumber(), value.getOriginalName(), value.getContentType(), value.getSizeBytes(), value.getCreatedAt(), value.getUpdatedAt()); }
+    private LinkData linkData(ReferenceLink value) { return new LinkData(value.getId(), value.getTaskId(), value.getLabel(), value.getUrl(), value.getCreatedAt(), value.getUpdatedAt(), value.getProgressUpdateId(), value.getIterationNumber()); }
 
     private List<DeletedTaskArchiveData> collectDeletedTasksForBackup(List<StagedFileEntry> extraEntries) throws IOException {
         var rows = jdbc.query("select task_id, task_name, deleted_at, snapshot from deleted_tasks order by deleted_at desc, task_id desc",
@@ -1466,7 +1470,7 @@ public class BackupService {
     public record DeletedTaskPreview(TaskData task, String category, String categoryColor, LocalDateTime deletedAt,
                                      LocalDateTime lastCompleted, RetainedIteration currentIteration,
                                      List<RetainedIteration> pastIterations) {}
-    public record RetainedIteration(int iterationNumber, LocalDateTime completedAt, String completionNote,
+    public record RetainedIteration(int iterationNumber, LocalDateTime completedAt, String completionNote, String taskNotes,
                                     List<DeletedEvent> timeline, Map<Integer, RetainedWorkSessions> workSessions) {}
     public record RetainedWorkSessions(List<TimeLogData> sessions, String total) {}
     public record DeletedEvent(LocalDateTime time, String title, String icon, String tone, String detail,
@@ -1487,10 +1491,10 @@ public class BackupService {
     }
     private record RetainedAttachment(AttachmentData data, String storedName) {}
     public record IterationData(Long taskId, int number, LocalDateTime startedAt, LocalDateTime completedAt,
-                                String completionNote, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                                String completionNote, String taskNotes, LocalDateTime createdAt, LocalDateTime updatedAt) {
         public static IterationData from(TaskIteration item) {
             return new IterationData(item.getTask().getId(), item.getIterationNumber(), item.getStartedAt(),
-                    item.getCompletedAt(), item.getCompletionNote(), item.getCreatedAt(), item.getUpdatedAt());
+                    item.getCompletedAt(), item.getCompletionNote(), item.getTaskNotes(), item.getCreatedAt(), item.getUpdatedAt());
         }
     }
     public record TimeLogData(Long taskId, LocalDateTime startedAt, LocalDateTime endedAt, long durationSeconds,
@@ -1525,9 +1529,18 @@ public class BackupService {
                            String timerSessionNote) implements Identified {}
     public record ProgressData(Long id, Long taskId, String description, String reminder, LocalDateTime recordedAt, Integer iteration,
                                LocalDateTime createdAt, LocalDateTime updatedAt) implements Identified {}
-    public record AttachmentData(Long id, Long taskId, Long progressUpdateId, String originalName, String contentType,
-                                 long sizeBytes, LocalDateTime createdAt, LocalDateTime updatedAt) implements Identified {}
-    public record LinkData(Long id, Long taskId, String label, String url, LocalDateTime createdAt, LocalDateTime updatedAt, Long progressUpdateId) implements Identified {}
+    public record AttachmentData(Long id, Long taskId, Long progressUpdateId, Integer iterationNumber, String originalName, String contentType,
+                                 long sizeBytes, LocalDateTime createdAt, LocalDateTime updatedAt) implements Identified {
+        public AttachmentData(Long id, Long taskId, Long progressUpdateId, String originalName, String contentType,
+                              long sizeBytes, LocalDateTime createdAt, LocalDateTime updatedAt) {
+            this(id, taskId, progressUpdateId, null, originalName, contentType, sizeBytes, createdAt, updatedAt);
+        }
+    }
+    public record LinkData(Long id, Long taskId, String label, String url, LocalDateTime createdAt, LocalDateTime updatedAt, Long progressUpdateId, Integer iterationNumber) implements Identified {
+        public LinkData(Long id, Long taskId, String label, String url, LocalDateTime createdAt, LocalDateTime updatedAt, Long progressUpdateId) {
+            this(id, taskId, label, url, createdAt, updatedAt, progressUpdateId, null);
+        }
+    }
     private Path attachmentRoot() { return Workspace.directory(attachmentRoot); }
     private Path progressRoot() { return Workspace.directory(progressRoot); }
 }

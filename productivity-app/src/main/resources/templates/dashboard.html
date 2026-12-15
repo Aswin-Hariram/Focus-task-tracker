@@ -139,10 +139,10 @@
       </div>
 
       <div id="dashboardTaskList" th:attr="data-is-today=${isToday}">
-        <th:block th:if="${!todayTasks.isEmpty()}">
-          <div th:replace="~{fragments/task-table :: taskTable(${todayTasks}, @{/dashboard(date=${selectedDate})}, ${selectedDate}, 'dashboard-tasks')}"></div>
+        <th:block th:if="${!dashboardTaskRows.isEmpty()}">
+          <div th:replace="~{fragments/task-table :: taskTable(${dashboardTaskRows}, @{/dashboard(date=${selectedDate})}, ${selectedDate}, 'dashboard-tasks')}"></div>
           <footer class="tasks-pagination">
-            <span id="dashboardTaskRange" aria-live="polite" th:text="|Showing 1–${todayTasks.size()} of ${todayTasks.size()} tasks|">Showing tasks</span>
+            <span id="dashboardTaskRange" aria-live="polite" th:text="|Showing 1–${dashboardTaskRows.size()} of ${dashboardTaskRows.size()} tasks|">Showing tasks</span>
             <div class="align-items-center gap-2 ms-auto" id="dashboardPaginationControls" hidden>
               <label for="dashboardPageSize">Items per page</label>
               <select id="dashboardPageSize" class="form-select form-select-sm w-auto">
@@ -157,7 +157,7 @@
             </div>
           </footer>
         </th:block>
-        <div class="empty-state dashboard-empty-state" id="dashboardEmptyState" th:hidden="${!todayTasks.isEmpty()}">
+        <div class="empty-state dashboard-empty-state" id="dashboardEmptyState" th:hidden="${!dashboardTaskRows.isEmpty()}">
           <svg class="empty-state-illustration"
                xmlns="http://www.w3.org/2000/svg"
                width="360"

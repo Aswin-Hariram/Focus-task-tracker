@@ -16,25 +16,7 @@
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
         <span aria-current="page">View task</span>
       </nav>
-      <div class="dropdown">
-        <button class="btn btn-primary btn-sm task-detail-toolbar-add dropdown-toggle" id="taskProgressToggle"
-                type="button" data-bs-toggle="dropdown" aria-expanded="false">
-          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>Add progress update
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end task-detail-actions" aria-labelledby="taskProgressToggle">
-          <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock'},
-                                      {'IN_PROGRESS', 'In progress', 'hourglass'},
-                                      {'COMPLETED', 'Complete', 'check'},
-                                      {'BLOCKED', 'Blocked/Closed', 'slash'},
-                                      {'', 'Progress update only', 'message-square'} } }">
-            <button class="dropdown-item" type="button" data-detail-progress-trigger
-                    th:data-progress-status="${choice[0]}" aria-haspopup="dialog">
-              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice[2]}"/></svg>
-              <span th:text="${choice[1]}">Progress action</span>
-            </button>
-          </li>
-        </ul>
-      </div>
+      <div th:replace="~{fragments/task-timeline :: progressActions('btn-primary task-detail-toolbar-add')}"></div>
     </div>
 
     <div class="detail-grid">
@@ -139,7 +121,7 @@
 
       <div class="detail-stack" id="task-progress-timeline">
         <!-- Progress Timeline -->
-        <section class="surface task-detail-timeline-panel">
+        <section class="surface task-detail-timeline-panel" th:with="taskNotesInSidePanel=true">
           <div class="surface-header task-detail-timeline-header">
             <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#message-square}"/></svg></span>
             <div>
@@ -258,100 +240,124 @@
         <section class="surface" aria-labelledby="taskNotesTitle">
           <div class="surface-header">
             <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
-            <h2 class="section-heading" id="taskNotesTitle">Notes</h2>
-            <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="taskNotesToggle"
-                    aria-controls="taskNotesEditor" aria-expanded="false">Edit notes</button>
+            <h2 class="section-heading" id="taskNotesTitle">Iteration notes and resources</h2>
           </div>
           <div class="surface-body">
-            <div id="taskNotesView" data-note-text th:text="${#strings.isEmpty(task.description) ? 'No notes yet.' : task.description}"></div>
-            <div id="taskNotesEditor" hidden>
-              <textarea class="form-control" data-markdown-editor id="taskNotes" rows="2" placeholder="Add notes"
-                        aria-labelledby="taskNotesTitle" aria-describedby="taskNotesSaveStatus taskNotesCount"
-                        th:maxlength="${maxDescriptionLength}" th:data-save-url="@{/tasks/{id}/notes(id=${task.id})}"
-                        th:text="${task.description}"></textarea>
-              <input type="hidden" id="taskNotesCsrf" th:value="${_csrf}">
-              <div id="taskNotesCount" class="mt-1 section-caption text-end"></div>
-            </div>
-            <div class="section-caption" id="taskNotesSaveStatus" role="status"></div>
-            <div class="mt-3 pt-2 border-top" th:if="${!#strings.isEmpty(task.completionNote)}">
-              <strong class="text-success small d-block mb-1">Completion note:</strong>
-              <div data-note-text class="timeline-copy mb-0" th:text="${task.completionNote}">Completion note</div>
-            </div>
-          </div>
-        </section>
-
-        <section class="surface task-resources" aria-labelledby="taskResourcesTitle">
-          <div class="surface-header">
-            <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#paperclip}"/></svg></span>
-            <h2 class="section-heading" id="taskResourcesTitle">Resources</h2>
-          </div>
-          <div class="surface-body task-resources-body">
-            <section class="task-resource-group" aria-labelledby="taskResourceFilesTitle">
-              <div class="task-resource-heading">
-                <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
-                <div class="task-resource-heading-copy">
-                  <h3 id="taskResourceFilesTitle">Files <span class="task-resource-count" th:text="${files.size()}">0</span></h3>
-                  <p data-resource-empty th:hidden="${!files.isEmpty()}">No files attached yet.</p>
+            <details class="rounded border px-3 py-2 mb-2" name="task-iteration-details"
+                     th:data-iteration-details="${task.iteration}" th:open="${selectedIteration == task.iteration}">
+              <summary class="fw-semibold" th:text="|Iteration ${task.iteration}|">Iteration 1</summary>
+              <dl class="row g-2 small mt-2 mb-0" data-iteration-schedule>
+                <div class="col-6">
+                  <dt class="task-detail-meta-label">Planned date</dt>
+                  <dd class="task-detail-meta-value mb-0">
+                    <time th:if="${task.plannedDate != null}" th:datetime="${task.plannedDate}"
+                          th:text="${#temporals.format(task.plannedDate, 'd MMM yyyy')}"></time>
+                    <span th:if="${task.plannedDate == null}" class="muted">No planned date</span>
+                  </dd>
                 </div>
-                <form id="taskAttachmentUploadForm" method="post" enctype="multipart/form-data" th:action="@{/tasks/{id}/attachments(id=${task.id})}">
-                  <input type="hidden" name="_csrf" th:value="${_csrf}">
-                  <input type="file" id="taskAttachmentInput" name="files" multiple class="d-none">
-                  <button class="btn btn-outline-secondary btn-sm" type="button" id="taskAttachmentDropzone" data-file-drop="true">
-                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg> Upload files
-                  </button>
-                </form>
-              </div>
-              <div class="task-resource-items" th:unless="${files.isEmpty()}">
-                <th:block th:each="file : ${files}">
-                  <div th:replace="~{fragments/layout :: taskAttachmentRow(${task.id}, ${file}, false)}"></div>
-                </th:block>
-              </div>
-            </section>
-            <section class="task-resource-group" aria-labelledby="taskResourceLinksTitle">
-              <div class="task-resource-heading">
-                <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#link}"/></svg></span>
-                <div class="task-resource-heading-copy">
-                  <h3 id="taskResourceLinksTitle">Links <span class="task-resource-count" th:text="${links.size()}">0</span></h3>
-                  <p data-resource-empty th:hidden="${!links.isEmpty()}">No links added yet.</p>
+                <div class="col-6">
+                  <dt class="task-detail-meta-label">Due date</dt>
+                  <dd class="task-detail-meta-value mb-0">
+                    <time th:if="${task.deadline != null}" th:datetime="${task.deadline}"
+                          th:classappend="${task.overdue} ? 'danger-text' : ''"
+                          th:text="${#temporals.format(task.deadline, 'd MMM yyyy')}"></time>
+                    <span th:if="${task.deadline == null}" class="muted">No due date</span>
+                  </dd>
                 </div>
-                <button class="btn btn-outline-secondary btn-sm" type="button" id="taskResourceAddLink"
-                        data-bs-toggle="modal" data-bs-target="#taskLinkModal"
-                        th:data-action="@{/tasks/{id}/links(id=${task.id})}"
-                        data-mode="create">
-                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Add link
-                </button>
-              </div>
-              <div class="task-resource-items" th:unless="${links.isEmpty()}">
-                <div class="attachment-row task-detail-reference" th:each="link : ${links}" th:attr="data-storage-link=${link.id}">
-                  <span class="task-editor-item-icon task-editor-link-icon" aria-hidden="true"><svg class="btn-icon"><use th:href="@{/images/icons.svg#link}"/></svg></span>
-                  <div class="attachment-name">
-                    <strong class="attachment-filename" th:text="${link.label}">Link</strong>
-                    <small class="attachment-filesize" th:text="${link.url}" th:title="${link.url}">URL</small>
-                  </div>
-                  <div class="inline-actions">
-                    <a class="icon-button" th:href="${link.url}" target="_blank" rel="noopener noreferrer"
-                       th:aria-label="|Open ${link.label} in a new tab|" title="Open link in a new tab">
-                      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>
-                    </a>
-                    <button class="icon-button js-edit-link" type="button"
-                            data-bs-toggle="modal" data-bs-target="#taskLinkModal"
-                            th:data-action="@{/tasks/{taskId}/links/{id}/edit(taskId=${task.id},id=${link.id})}"
-                            data-mode="edit"
-                            th:data-label="${link.label}"
-                            th:data-url="${link.url}"
-                            th:aria-label="|Edit reference link ${link.label}|" title="Edit link">
-                      <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
-                    </button>
-                    <form method="post" th:action="@{/tasks/{taskId}/links/{id}/delete(taskId=${task.id},id=${link.id})}" data-confirm="Permanently delete this reference link? This action cannot be undone.">
-                      <input type="hidden" name="_csrf" th:value="${_csrf}">
-                      <button class="icon-button delete-action" type="submit" th:aria-label="|Delete reference link ${link.label}|">
-                        <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
+              </dl>
+              <section class="pt-3" aria-labelledby="currentIterationNotesTitle">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                  <h3 class="h6 mb-0" id="currentIterationNotesTitle">Notes</h3>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="taskNotesToggle"
+                          aria-controls="taskNotesEditor" aria-expanded="false">Edit notes</button>
+                </div>
+                <div id="taskNotesView" class="timeline-note-box" data-note-text th:text="${#strings.isEmpty(task.description) ? 'No notes yet.' : task.description}"></div>
+                <div id="taskNotesEditor" hidden>
+                  <textarea class="form-control" data-markdown-editor id="taskNotes" rows="2" placeholder="Add notes"
+                            aria-labelledby="currentIterationNotesTitle" aria-describedby="taskNotesSaveStatus taskNotesCount"
+                            th:maxlength="${maxDescriptionLength}" th:data-save-url="@{/tasks/{id}/notes(id=${task.id})}"
+                            th:text="${task.description}"></textarea>
+                  <input type="hidden" id="taskNotesCsrf" th:value="${_csrf}">
+                  <div id="taskNotesCount" class="mt-1 section-caption text-end"></div>
+                </div>
+                <div class="section-caption" id="taskNotesSaveStatus" role="status"></div>
+                <div class="mt-3 pt-2 border-top"
+                     th:if="${task.status.name() == 'COMPLETED' or !#strings.isEmpty(task.completionNote)}">
+                  <div th:replace="~{fragments/task-timeline :: iterationCompletionNote(${task.iteration}, ${task.completionNote})}"></div>
+                </div>
+              </section>
+              <section class="task-resources mt-3 pt-3 border-top" aria-labelledby="taskResourcesTitle">
+                <h3 class="h6 mb-2" id="taskResourcesTitle">Resources</h3>
+                <div class="task-resources-body">
+                  <section class="task-resource-group" aria-labelledby="taskResourceFilesTitle">
+                    <div class="task-resource-heading">
+                      <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
+                      <div class="task-resource-heading-copy">
+                        <h3 id="taskResourceFilesTitle">Files <span class="task-resource-count" th:text="${files.size()}">0</span></h3>
+                        <p data-resource-empty th:hidden="${!files.isEmpty()}"
+                           th:text="${task.iteration > 1 ? 'No files attached to this iteration yet.' : 'No files attached yet.'}">No files attached yet.</p>
+                      </div>
+                      <form id="taskAttachmentUploadForm" method="post" enctype="multipart/form-data" data-task-upload-form th:action="@{/tasks/{id}/attachments(id=${task.id})}">
+                        <input type="hidden" name="_csrf" th:value="${_csrf}">
+                        <input type="file" id="taskAttachmentInput" name="files" multiple class="d-none" data-task-upload-input>
+                        <button class="btn btn-outline-secondary btn-sm" type="button" id="taskAttachmentDropzone" data-task-upload-trigger data-file-drop="true">
+                          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg> Upload files
+                        </button>
+                      </form>
+                    </div>
+                    <div class="task-resource-items" th:unless="${files.isEmpty()}">
+                      <th:block th:each="file : ${files}">
+                        <div th:replace="~{fragments/layout :: taskAttachmentRow(${task.id}, ${file}, false)}"></div>
+                      </th:block>
+                    </div>
+                  </section>
+                  <section class="task-resource-group" aria-labelledby="taskResourceLinksTitle">
+                    <div class="task-resource-heading">
+                      <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#link}"/></svg></span>
+                      <div class="task-resource-heading-copy">
+                        <h3 id="taskResourceLinksTitle">Links <span class="task-resource-count" th:text="${links.size()}">0</span></h3>
+                        <p data-resource-empty th:hidden="${!links.isEmpty()}"
+                           th:text="${task.iteration > 1 ? 'No links added to this iteration yet.' : 'No links added yet.'}">No links added yet.</p>
+                      </div>
+                      <button class="btn btn-outline-secondary btn-sm" type="button" id="taskResourceAddLink"
+                              data-bs-toggle="modal" data-bs-target="#taskLinkModal"
+                              th:data-action="@{/tasks/{id}/links(id=${task.id})}"
+                              data-mode="create">
+                        <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Add link
                       </button>
-                    </form>
-                  </div>
+                    </div>
+                    <div class="task-resource-items" th:unless="${links.isEmpty()}">
+                      <th:block th:each="link : ${links}">
+                        <div th:replace="~{fragments/task-timeline :: taskReferenceLinkRow(${task.id}, ${link})}"></div>
+                      </th:block>
+                    </div>
+                  </section>
+                </div>
+              </section>
+              <div class="mt-3 pt-3 border-top d-flex justify-content-end" th:if="${task.iteration > 1}">
+                <form th:replace="~{fragments/task-timeline :: iterationDeleteAction(${task.id}, ${task.iteration}, ${null})}"></form>
+              </div>
+            </details>
+            <details class="rounded border px-3 py-2 mb-2" name="task-iteration-details"
+                     th:each="past : ${taskTimeline.pastIterations}"
+                     th:data-iteration-details="${past.iterationNumber}" th:open="${selectedIteration == past.iterationNumber}"
+                     th:with="iterFiles=${previousIterationFiles[past.iterationNumber]},
+                              iterLinks=${previousIterationLinks[past.iterationNumber]}">
+              <summary class="fw-semibold" th:text="|Iteration ${past.iterationNumber}|">Iteration 1</summary>
+              <div class="pt-3">
+                <div th:replace="~{fragments/task-timeline :: iterationTaskNotes(${past.iterationNumber}, ${past.taskNotes})}"></div>
+                <div class="mt-3 pt-2 border-top">
+                  <div th:replace="~{fragments/task-timeline :: iterationCompletionNote(${past.iterationNumber}, ${past.completionNote})}"></div>
                 </div>
               </div>
-            </section>
+              <section class="task-resources mt-3 pt-3 border-top" th:aria-label="|Iteration ${past.iterationNumber} resources|">
+                <h3 class="h6 mb-2">Resources</h3>
+                <div th:replace="~{fragments/task-timeline :: iterationResourcesGroups(${task.id}, ${past.iterationNumber}, ${iterFiles}, ${iterLinks}, 'rightIteration')}"></div>
+              </section>
+              <div class="mt-3 pt-3 border-top d-flex justify-content-end" th:if="${task.iteration > 1}">
+                <form th:replace="~{fragments/task-timeline :: iterationDeleteAction(${task.id}, ${past.iterationNumber}, ${null})}"></form>
+              </div>
+            </details>
           </div>
         </section>
       </div>
@@ -381,9 +387,9 @@
 
   <!-- Rework Task Modal -->
   <div class="modal fade" id="reworkModal" tabindex="-1" aria-labelledby="reworkModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <form method="post" th:action="@{/tasks/{id}/rework(id=${task.id})}" data-confirm="Advance this task to a new rework iteration? Current progress notes will move to iteration history.">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content progress-dialog rework-dialog">
+        <form id="reworkForm" class="d-flex flex-column overflow-hidden" method="post" enctype="multipart/form-data" th:action="@{/tasks/{id}/rework(id=${task.id})}">
           <input type="hidden" name="_csrf" th:value="${_csrf}">
           <div class="modal-header">
             <h5 class="modal-title" id="reworkModalLabel">Start task rework</h5>
@@ -391,16 +397,31 @@
           </div>
           <div class="modal-body">
             <div class="alert alert-info py-2 mb-3" style="font-size: var(--text-sm);">
-              Starting rework advances this task to <strong>Iteration [[${task.iteration + 1}]]</strong> with a fresh progress log. Earlier milestones remain on the timeline.
+              Earlier notes, resources, and progress will be available under <strong>Previous iterations history</strong>.
             </div>
             <div class="mb-3">
-              <label class="form-label" for="reworkPlannedDate">Planned rework date</label>
-              <input class="form-control" id="reworkPlannedDate" name="plannedDate" type="date" th:value="${#temporals.format(#temporals.createToday(), 'yyyy-MM-dd')}" required>
+              <label class="form-label" for="reworkNotes">Notes for iteration [[${task.iteration + 1}]] <span class="muted">(optional)</span></label>
+              <textarea class="form-control" id="reworkNotes" name="notes" maxlength="3000" rows="3"
+                        placeholder="What needs attention in this iteration?"></textarea>
             </div>
-            <div class="mb-3">
-              <label class="form-label" for="reworkDeadline">New deadline <span class="muted">(optional)</span></label>
-              <input class="form-control" id="reworkDeadline" name="deadline" type="date">
+            <div class="row g-3 mb-3">
+              <div class="col-sm-6">
+                <label class="form-label" for="reworkPlannedDate">Planned rework date</label>
+                <input class="form-control" id="reworkPlannedDate" name="plannedDate" type="date" th:value="${#temporals.format(#temporals.createToday(), 'yyyy-MM-dd')}" required>
+              </div>
+              <div class="col-sm-6">
+                <label class="form-label" for="reworkDeadline">New deadline <span class="muted">(optional)</span></label>
+                <input class="form-control" id="reworkDeadline" name="deadline" type="date">
+              </div>
             </div>
+            <fieldset class="progress-dialog-resources">
+              <div class="progress-dialog-panel">
+                <div th:replace="~{fragments/layout :: supportingFiles('reworkModalFiles', 'files')}"></div>
+              </div>
+              <div class="progress-dialog-panel">
+                <div th:replace="~{fragments/layout :: draftReferenceLinks('reworkModal', false)}"></div>
+              </div>
+            </fieldset>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
@@ -438,7 +459,7 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.27')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.30')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 </body>
 </html>

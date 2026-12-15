@@ -206,6 +206,10 @@ public class HistoryController {
         model.addAttribute("taskEvents", events);
         if (!deleted && selectedTask != null && !"details".equals(tab) && !"related".equals(tab)) {
             model.addAttribute("task", selectedTask);
+            model.addAttribute("rollbackStatuses", selectedTask.getStatus() == TaskStatus.COMPLETED
+                    ? tasks.rollbackTargets(selectedTask.getId()).stream().map(Enum::name)
+                            .collect(java.util.stream.Collectors.joining(","))
+                    : "");
             model.addAttribute("taskTimeline", taskTimelines.forTask(selectedTask));
         }
         model.addAttribute("deleted", deleted);

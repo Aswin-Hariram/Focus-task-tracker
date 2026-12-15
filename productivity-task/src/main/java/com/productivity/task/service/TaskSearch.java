@@ -1,6 +1,7 @@
 package com.productivity.task.service;
 
 import com.productivity.task.entity.Task;
+import com.productivity.task.entity.TaskIteration;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
 import jakarta.persistence.EntityManager;
@@ -22,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class TaskSearch {
     private enum Field { NAME, DESCRIPTION, CATEGORY, NOTES, ATTACHMENT, LINK, TASKS }
 
+    public static final int PREVIEW_PAGE_SIZE = 6;
+    private static final int MATERIAL_PAGE_SIZE = 3;
     private static final List<Field> RESULT_GROUPS = List.of(Field.TASKS, Field.NOTES, Field.ATTACHMENT, Field.LINK);
 
     private record Source(Field field, String label, String entity, String taskId, String text) {
@@ -92,7 +95,9 @@ public class TaskSearch {
     public record Excerpt(String before, String match, String after) {}
     public record Evidence(String field, boolean title, Excerpt text) {}
     public record Match(Task task, Evidence evidence) {}
-    public record Preview(List<Match> matches, Map<String, Long> counts) {}
+    public record Preview(List<Match> matches, Map<String, Long> counts,
+                          List<Match> attachments, List<Match> links, boolean hasMore) {}
+    private record MatchPage(List<Match> matches, boolean hasMore) {}
 
     private final EntityManager entityManager;
 
@@ -109,10 +114,66 @@ public class TaskSearch {
         return find(term, category, priority, null, null, null, relevance ? "relevance" : "recent", 0, limit);
     }
 
+    private static final String CURRENT_ACTIVITY = """
+            greatest(
+                t.updatedAt,
+                coalesce((select max(a.occurredAt) from TaskActivity a where a.taskId = t.id), t.createdAt),
+                coalesce((select max(greatest(p.recordedAt, p.updatedAt))
+                          from ProgressUpdate p where p.task.id = t.id), t.createdAt),
+                coalesce((select max(greatest(s.endedAt, s.updatedAt))
+                          from TaskTimeLog s where s.task.id = t.id), t.createdAt)
+            )
+            """;
+
     @Transactional(readOnly = true)
-    public List<Task> findPage(String input, String selectedField, Long category, TaskStatus status,
-                               Priority priority, LocalDate from, LocalDate to, String sort, int offset, int limit) {
-        return find(SearchTerm.parse(input, selectedField), category, priority, status, from, to, sort, offset, limit);
+    public List<TaskTableRow> findTablePage(String input, String selectedField, Long category, TaskStatus status,
+                                             Priority priority, LocalDate from, LocalDate to, String sort,
+                                             int offset, int limit) {
+        SearchTerm term = SearchTerm.parse(input, selectedField);
+        boolean hasText = !term.text().isEmpty();
+        if (!hasText && term.field() != null) return List.of();
+
+        StringBuilder current = new StringBuilder(" from Task t where t.archived = false");
+        appendFilters(current, term, hasText, category, priority, status, from, to);
+        boolean activity = "activity".equals(sort);
+        boolean rankNames = "relevance".equals(sort) && hasText
+                && (term.field() == null || term.field() == Field.NAME || term.field() == Field.TASKS);
+        String rank = rankNames ? """
+                case when lower(t.name) = :exact then 0
+                     when lower(t.name) like :prefix escape '!' then 1
+                     when lower(t.name) like :pattern escape '!' then 2
+                     else 3 end
+                """ : "0";
+        String columns = "select t.id as taskId, %s as pastId, %s as startedAt, %s as lastActivity, %s as dueDate, "
+                + rank + " as nameRank";
+        String currentStart = """
+                coalesce((select max(c.startedAt) from TaskIteration c
+                          where c.task.id = t.id and c.iterationNumber = t.iteration and t.iteration > 1), t.createdAt)
+                """;
+        String rows = columns.formatted("cast(null as Long)", currentStart,
+                activity ? CURRENT_ACTIVITY : "t.updatedAt", "t.deadline") + current;
+        rows += " union all " + columns.formatted("i.id", "i.startedAt",
+                "coalesce(i.completedAt, i.startedAt)", "cast(null as LocalDate)")
+                + historicalRows(term, hasText, category, priority, from, to);
+        if (status != null && status != TaskStatus.COMPLETED) rows += " and 1 = 0";
+
+        String order = switch (sort) {
+            case "activity" -> "r.lastActivity desc, ";
+            case "due" -> "r.dueDate asc nulls last, ";
+            case "due-desc" -> "r.dueDate desc nulls last, ";
+            default -> rankNames ? "r.nameRank, " : "";
+        };
+        var query = entityManager.createQuery("select t, i from (" + rows + ") r "
+                + "join Task t on t.id = r.taskId left join TaskIteration i on i.id = r.pastId "
+                + "join fetch t.category order by " + order + "r.startedAt desc, r.taskId desc, r.pastId desc",
+                Object[].class);
+        bindFilterParameters(query, term, hasText, category, priority, status, from, to);
+        if (rankNames) {
+            query.setParameter("exact", term.text().toLowerCase(Locale.ROOT));
+            query.setParameter("prefix", term.escaped() + "%");
+        }
+        return query.setFirstResult(offset).setMaxResults(limit).getResultList().stream()
+                .map(row -> new TaskTableRow((Task) row[0], (TaskIteration) row[1])).toList();
     }
 
     @Transactional(readOnly = true)
@@ -139,20 +200,54 @@ public class TaskSearch {
                 counts.put(rowStatus.name(), count);
             }
         }
+        var past = entityManager.createQuery("select count(i)" + historicalRows(term, hasText, category, priority, from, to), Long.class);
+        bindFilterParameters(past, term, hasText, category, priority, null, from, to);
+        counts.merge(TaskStatus.COMPLETED.name(), past.getSingleResult(), Long::sum);
         return counts;
+    }
+
+    private String historicalRows(SearchTerm term, boolean hasText, Long category, Priority priority,
+                                  LocalDate from, LocalDate to) {
+        var query = new StringBuilder(" from TaskIteration i join i.task t where t.archived = false and i.iterationNumber < t.iteration");
+        appendFilters(query, term, false, category, priority, null, null, null);
+        if (from != null || to != null) {
+            String dateRange = "cast(%s as LocalDate)";
+            if (from != null) dateRange += " >= :fromDate";
+            if (from != null && to != null) dateRange += " and cast(%s as LocalDate)";
+            if (to != null) dateRange += " <= :toDate";
+            query.append(" and ((").append(dateRange.formatted("i.startedAt", "i.startedAt"))
+                    .append(") or (").append(dateRange.formatted("i.completedAt", "i.completedAt")).append("))");
+        }
+        if (hasText) {
+            String predicate = term.predicate().replace("lower(t.description)", "lower(i.taskNotes)")
+                    .replace("lower(t.completionNote)", "lower(i.completionNote)");
+            query.append(" and (").append(predicate);
+            if (term.field() == Field.NOTES) query.append(" or lower(i.taskNotes) like :pattern escape '!'");
+            query.append(")");
+        }
+        return query.toString();
     }
 
     @Transactional(readOnly = true)
     public List<Match> preview(String input, String selectedField) {
-        return preview(SearchTerm.parse(input, selectedField));
+        return preview(SearchTerm.parse(input, selectedField), 0, PREVIEW_PAGE_SIZE, false).matches();
     }
 
     @Transactional(readOnly = true)
-    public Preview groupedPreview(String input, String selectedField) {
+    public Preview groupedPreview(String input, String selectedField, int page) {
         SearchTerm term = SearchTerm.parse(input, selectedField == null ? "all" : selectedField);
         if (term.text().isEmpty()) {
-            return new Preview(List.of(), Map.of());
+            return new Preview(List.of(), Map.of(), List.of(), List.of(), false);
         }
+        Map<String, Long> totals = page == 0 ? groupCounts(term) : Map.of();
+        MatchPage matches = preview(term, page, PREVIEW_PAGE_SIZE, true);
+        MatchPage attachments = materialPreview(term, Field.ATTACHMENT, totals, page);
+        MatchPage links = materialPreview(term, Field.LINK, totals, page);
+        return new Preview(matches.matches(), totals, attachments.matches(), links.matches(),
+                matches.hasMore() || attachments.hasMore() || links.hasMore());
+    }
+
+    private Map<String, Long> groupCounts(SearchTerm term) {
         String groupCounts = RESULT_GROUPS.stream()
                 .map(group -> "count(case when " + new SearchTerm(term.text(), group).predicate() + " then 1 end)")
                 .collect(Collectors.joining(", "));
@@ -166,14 +261,23 @@ public class TaskSearch {
         for (int index = 0; index < RESULT_GROUPS.size(); index++) {
             totals.put(RESULT_GROUPS.get(index).name().toLowerCase(Locale.ROOT), (Long) counts[index + 1]);
         }
-        return new Preview(preview(term), totals);
+        return totals;
     }
 
-    private List<Match> preview(SearchTerm term) {
-        if (term.text().isEmpty()) {
-            return List.of();
+    private MatchPage materialPreview(SearchTerm term, Field field, Map<String, Long> totals, int page) {
+        if (term.field() != null || (page == 0 && totals.get(field.name().toLowerCase(Locale.ROOT)) == 0)) {
+            return new MatchPage(List.of(), false);
         }
-        var tasks = find(term, null, null, null, null, null, "relevance", 0, 6);
+        return preview(new SearchTerm(term.text(), field), page, MATERIAL_PAGE_SIZE, true);
+    }
+
+    private MatchPage preview(SearchTerm term, int page, int limit, boolean checkForMore) {
+        if (term.text().isEmpty()) {
+            return new MatchPage(List.of(), false);
+        }
+        var fetched = find(term, null, null, null, null, null, "relevance", page * limit, limit + (checkForMore ? 1 : 0));
+        boolean hasMore = fetched.size() > limit;
+        var tasks = hasMore ? fetched.subList(0, limit) : fetched;
         var pending = tasks.stream().map(Task::getId).collect(Collectors.toCollection(LinkedHashSet::new));
         Map<Long, Evidence> evidence = new HashMap<>();
         Pattern literal = Pattern.compile(term.text(), Pattern.LITERAL | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -192,7 +296,7 @@ public class TaskSearch {
                 pending.remove(id);
             }
         }
-        return tasks.stream().map(task -> new Match(task, evidence.get(task.getId()))).toList();
+        return new MatchPage(tasks.stream().map(task -> new Match(task, evidence.get(task.getId()))).toList(), hasMore);
     }
 
     private static Excerpt excerpt(String value, Pattern literal, boolean title) {
@@ -218,7 +322,9 @@ public class TaskSearch {
         boolean relevance = "relevance".equals(sort);
         boolean rankNames = relevance && hasText && (term.field() == null || term.field() == Field.NAME || term.field() == Field.TASKS);
         jpql.append(" order by ");
-        if ("due".equals(sort)) {
+        if ("activity".equals(sort)) {
+            jpql.append(CURRENT_ACTIVITY).append(" desc, ");
+        } else if ("due".equals(sort)) {
             jpql.append("case when t.deadline is null then 1 else 0 end, t.deadline asc, ");
         } else if ("due-desc".equals(sort)) {
             jpql.append("case when t.deadline is null then 1 else 0 end, t.deadline desc, ");

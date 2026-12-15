@@ -123,17 +123,16 @@ class TaskServiceTest {
         task.setIteration(1);
 
         when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
-        when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         LocalDate newPlanned = LocalDate.now();
         LocalDate newDeadline = LocalDate.now().plusDays(3);
-        Task reworked = service.startRework(10L, newPlanned, newDeadline);
+        Task reworked = service.startRework(10L, newPlanned, newDeadline, "Second iteration notes");
 
         assertThat(reworked.getIteration()).isEqualTo(2);
-        assertThat(reworked.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(reworked.getStatus()).isEqualTo(TaskStatus.YET_TO_START);
         assertThat(reworked.getCompletedAt()).isNull();
         assertThat(reworked.getCompletionNote()).isNull();
-        assertThat(reworked.getDescription()).isEqualTo("Shared description");
+        assertThat(reworked.getDescription()).isEqualTo("Second iteration notes");
         assertThat(reworked.getPlannedDate()).isEqualTo(newPlanned);
         assertThat(reworked.getDeadline()).isEqualTo(newDeadline);
         verify(taskIterations, atLeastOnce()).save(any());
@@ -150,9 +149,8 @@ class TaskServiceTest {
         task.setIteration(1);
 
         when(repository.findByIdForUpdate(15L)).thenReturn(Optional.of(task));
-        when(repository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Task reworked = service.startRework(15L, LocalDate.now(), null);
+        Task reworked = service.startRework(15L, LocalDate.now(), null, "");
 
         assertThat(reworked.getIteration()).isEqualTo(2);
         assertThat(reworked.getDeadline()).isNull();

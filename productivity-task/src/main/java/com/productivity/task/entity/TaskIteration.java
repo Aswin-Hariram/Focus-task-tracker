@@ -28,6 +28,12 @@ public class TaskIteration extends AuditableEntity {
     @Column(length = 2000)
     private String completionNote;
 
+    @Column(length = Task.MAX_DESCRIPTION_LENGTH)
+    private String taskNotes;
+
+    public String getTaskNotes() { return taskNotes; }
+    public void setTaskNotes(String taskNotes) { this.taskNotes = taskNotes; }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Task getTask() { return task; }

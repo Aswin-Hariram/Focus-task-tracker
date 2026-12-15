@@ -1,5 +1,6 @@
 package com.productivity.framework.port;
 
+import java.io.IOException;
 import org.springframework.ui.Model;
 
 /**
@@ -8,4 +9,6 @@ import org.springframework.ui.Model;
  */
 public interface TaskTimelinePort {
     void populateTaskDetailTimeline(Long taskId, Model model);
+
+    void deleteIterationProgress(Long taskId, int deletedIteration) throws IOException;
 }

@@ -110,10 +110,17 @@ public class WorkCalendarController {
 
     @PostMapping("/work-log/check-in/claim")
     @ResponseBody
-    public ResponseEntity<Map<String, LocalDate>> claim() {
+    public ResponseEntity<Map<String, LocalDate>> claim(@RequestParam(defaultValue = "false") boolean afterTaskUpdate) {
         LocalDate today = LocalDate.now();
-        return calendar.claimCheckIn(today) ? ResponseEntity.ok(Map.of("date", today))
+        return calendar.claimCheckIn(today, afterTaskUpdate) ? ResponseEntity.ok(Map.of("date", today))
                 : ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/work-log/check-in/defer")
+    @ResponseBody
+    public ResponseEntity<Void> deferCheckIn() {
+        calendar.deferLocationCheckIn(LocalDate.now());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/work-log/check-in")
@@ -126,7 +133,11 @@ public class WorkCalendarController {
     @PostMapping("/work-log/check-in")
     @ResponseBody
     public ResponseEntity<?> checkIn(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day,
-                                     @RequestParam Location location, @RequestParam(defaultValue = "") String note) {
+                                     @RequestParam(required = false) Location location,
+                                     @RequestParam(defaultValue = "") String note) {
+        if (location == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Choose a work location."));
+        }
         try {
             calendar.saveLocation(day, location, note, LocalDate.now(), false);
             return ResponseEntity.noContent().build();

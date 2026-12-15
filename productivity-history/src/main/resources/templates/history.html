@@ -138,7 +138,7 @@
              class="btn btn-outline-secondary btn-sm" data-clear-filter="history">Clear filters</a>
           <p th:unless="${hasFilters}">Task activity will appear here as you create and update tasks.</p>
         </div>
-        <div th:classappend="${timeline} ? ' history-timeline' : ''">
+        <div data-history-entries th:classappend="${timeline} ? ' history-timeline' : ''">
           <th:block th:each="group : ${groups}" th:if="${historySort == 'oldest' or !group.key.isBefore(yesterday)}">
             <section th:replace="~{history-group :: activityGroup(${group})}"></section>
           </th:block>
@@ -182,12 +182,10 @@
         </nav>
         <div class="task-detail history-shared-timeline" data-timeline-root
              th:if="${tab == 'activity' and taskTimeline != null}"
-             th:attr="data-storage-materials=@{/tasks/{id}/storage-materials(id=${task.id})},data-task-id=${task.id},data-task-name=${task.name},data-completed-at=${task.completedAt?.toString()},data-iteration=${task.iteration}">
+             th:attr="data-storage-materials=@{/tasks/{id}/storage-materials(id=${task.id})},data-task-id=${task.id},data-task-name=${task.name},data-task-status=${task.status.name()},data-rollback-statuses=${rollbackStatuses},data-completed-at=${task.completedAt?.toString()},data-iteration=${task.iteration}">
           <div class="history-shared-timeline-heading">
             <h3>Progress timeline</h3>
-            <button class="btn btn-outline-secondary btn-sm" type="button" data-history-add-progress aria-haspopup="dialog">
-              <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Log status or progress
-            </button>
+            <div th:replace="~{fragments/task-timeline :: progressActions('btn-outline-secondary')}"></div>
           </div>
           <div th:replace="~{fragments/task-timeline :: timelineContent}"></div>
         </div>
@@ -231,9 +229,9 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.26')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.30')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
-<script th:src="@{/js/history.js(v='1.1.13')}"></script>
+<script th:src="@{/js/history.js(v='1.1.14')}"></script>
 
 
 </body>

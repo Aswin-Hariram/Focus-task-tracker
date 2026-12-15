@@ -306,7 +306,7 @@
   color: var(--detail-accent);
 }
 .task-resource-symbol svg { width: 1rem; height: 1rem; }
-.task-resource-heading-copy h3 {
+.task-resource-heading-copy :is(h3, h4) {
   display: flex;
   align-items: center;
   gap: .4rem;

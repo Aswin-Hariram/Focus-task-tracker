@@ -1,11 +1,14 @@
 package com.productivity.leavework;
 
+import com.productivity.task.entity.TaskActivity.Action;
+import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskTimeLogRepository;
 import com.productivity.task.service.WorkCalendar;
 import com.productivity.task.service.WorkCalendar.Location;
 import com.productivity.task.service.WorkCalendar.Reason;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LeaveWorkService {
+    private static final String VISIBLE_ACTIONS = "'CREATED', 'STATUS_CHANGED', 'COMPLETED', 'SESSION'";
+
     public enum Category {
         ANNUAL("Annual Leave"), SICK("Sick Leave"), CASUAL("Casual Leave");
 
@@ -53,7 +58,7 @@ public class LeaveWorkService {
     }
 
     public record Day(LocalDate date, Classification classification, Reason reason, Category category, String note,
-               boolean halfDay, Long requestId, long activity, long seconds, boolean logged) {}
+               boolean halfDay, Long requestId, long activity, long visibleUpdates, long seconds, boolean logged) {}
     public record Draft(Kind kind, Category category, LocalDate start, LocalDate end, boolean halfDay, String note) {}
     public record Request(long id, LocalDate created, Draft draft, Status status, double days) {}
     public record Balance(Category category, int entitlement, double remaining) {}
@@ -105,6 +110,8 @@ public class LeaveWorkService {
         return selections.stream().mapToInt(value -> 1 << value.ordinal()).sum();
     }
 
+    private record DayActivity(long total, long visible) {}
+
     List<Day> days(LocalDate start, LocalDate end) {
         var preferences = calendar.preferences();
         var holidays = Set.copyOf(calendar.holidays());
@@ -117,28 +124,89 @@ public class LeaveWorkService {
             var location = parse(Classification.class, rs.getString(2));
             return new Day(date, classify(location, reason), reason, parse(Category.class, rs.getString(4)),
                     rs.getString(5), rs.getBoolean(6), rs.getObject(7, Long.class),
-                    (rs.getBoolean(8) ? 1 : 0), 0, reason != null || location != null);
+                    (rs.getBoolean(8) ? 1 : 0), 0, 0, reason != null || location != null);
         }, start, end).stream().collect(Collectors.toMap(Day::date, day -> day));
         var sessions = timeLogs.findOverlapping(start.atStartOfDay(), end.plusDays(1).atStartOfDay());
-        Map<LocalDate, Long> activity = jdbc.query("""
-                select cast(occurred_at as date), count(*) from task_activity
+        Map<LocalDate, DayActivity> activity = jdbc.query("""
+                select cast(occurred_at as date), count(*),
+                       count(case when action <> 'UPDATED' then 1 end) from task_activity
                 where occurred_at >= ? and occurred_at < ?
-                  and action in ('CREATED', 'UPDATED', 'STATUS_CHANGED', 'COMPLETED', 'SESSION')
+                  and (action in (%s) or action = 'UPDATED')
                 group by cast(occurred_at as date)
-                """, (rs, row) -> Map.entry(rs.getObject(1, LocalDate.class), rs.getLong(2)),
+                """.formatted(VISIBLE_ACTIONS), (rs, row) -> Map.entry(rs.getObject(1, LocalDate.class),
+                new DayActivity(rs.getLong(2), rs.getLong(3))),
                 start.atStartOfDay(), end.plusDays(1).atStartOfDay())
                 .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         return start.datesUntil(end.plusDays(1)).map(date -> {
-            Day day = logged.getOrDefault(date, new Day(date, null, null, null, "", false, null, 0, 0, false));
+            Day day = logged.getOrDefault(date, new Day(date, null, null, null, "", false, null, 0, 0, 0, false));
+            DayActivity dayActivity = activity.getOrDefault(date, new DayActivity(day.activity(), 0));
             Classification classification = day.classification();
             if (classification == null) {
                 if (holidays.contains(date)) classification = Classification.HOLIDAY;
                 else if (!preferences.worksOn(date.getDayOfWeek())) classification = Classification.NON_WORKING;
             }
             return new Day(date, classification, day.reason(), day.category(), day.note(), day.halfDay(),
-                    day.requestId(), activity.getOrDefault(date, day.activity()),
+                    day.requestId(), dayActivity.total(), dayActivity.visible(),
                     sessions.stream().mapToLong(session -> session.secondsOn(date)).sum(), day.logged());
         }).toList();
+    }
+
+    public record DayUpdate(long id, long taskId, String taskName, String categoryName, String categoryColor,
+                            Action action, TaskStatus status, TaskStatus previousStatus,
+                            LocalDateTime occurredAt, String note, boolean taskAvailable, boolean inTrash) {
+        public String actionTitle() {
+            return action.getTitle();
+        }
+
+        public String actionIcon() {
+            return action.getIcon();
+        }
+
+        public String summary() {
+            if (action == Action.STATUS_CHANGED && status != null) {
+                return previousStatus != null
+                        ? previousStatus.getLabel() + " → " + status.getLabel()
+                        : "Moved to " + status.getLabel();
+            }
+            return action.getTitle();
+        }
+
+        public TaskStatus effectiveStatus() {
+            if (status != null) return status;
+            return action == Action.COMPLETED ? TaskStatus.COMPLETED : null;
+        }
+
+        public String tone() {
+            if (action == Action.COMPLETED || status == TaskStatus.COMPLETED) return "COMPLETED";
+            if (status == TaskStatus.BLOCKED) return "BLOCKED";
+            if (action == Action.STATUS_CHANGED && status == TaskStatus.IN_PROGRESS) return "IN_PROGRESS";
+            return action.name();
+        }
+    }
+
+    List<DayUpdate> dayUpdates(LocalDate date) {
+        return jdbc.query("""
+                select a.id, a.task_id, a.task_name, a.category_name, a.category_color,
+                       a.action, a.status, a.previous_status, a.occurred_at, a.note,
+                       exists (select 1 from tasks t where t.id = a.task_id) as task_available,
+                       exists (select 1 from deleted_tasks dt where dt.task_id = a.task_id) as in_trash
+                from task_activity a
+                where a.occurred_at >= ? and a.occurred_at < ? and a.action in (%s)
+                order by a.occurred_at desc, a.id desc
+                """.formatted(VISIBLE_ACTIONS), (rs, row) -> new DayUpdate(
+                rs.getLong("id"),
+                rs.getLong("task_id"),
+                rs.getString("task_name"),
+                rs.getString("category_name"),
+                rs.getString("category_color"),
+                Action.valueOf(rs.getString("action")),
+                parse(TaskStatus.class, rs.getString("status")),
+                parse(TaskStatus.class, rs.getString("previous_status")),
+                rs.getObject("occurred_at", LocalDateTime.class),
+                rs.getString("note"),
+                rs.getBoolean("task_available"),
+                rs.getBoolean("in_trash")),
+                date.atStartOfDay(), date.plusDays(1).atStartOfDay());
     }
 
     private Classification classify(Classification location, Reason reason) {
@@ -164,8 +232,11 @@ public class LeaveWorkService {
     private Balance balance(Category category, int year, int entitlement) {
         Double used = jdbc.queryForObject("""
                 select coalesce(sum(case when half_day then 0.5 else 1 end), 0)
-                from daily_work_log where leave_category = ? and work_date between ? and ?
-                """, Double.class, category.name(), LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
+                from daily_work_log
+                where work_date between ? and ?
+                  and location is null and reason in ('LEAVE', 'SICK')
+                  and coalesce(leave_category, case reason when 'LEAVE' then 'ANNUAL' when 'SICK' then 'SICK' end) = ?
+                """, Double.class, LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31), category.name());
         return new Balance(category, entitlement, entitlement - used);
     }
 
@@ -213,7 +284,9 @@ public class LeaveWorkService {
 
     record SearchMatch(Long requestId, LocalDate date, String type, String status, String note, long total) {}
 
-    List<SearchMatch> search(String query) {
+    static final int SEARCH_PAGE_SIZE = 8;
+
+    List<SearchMatch> search(String query, int page) {
         if (query.isBlank() || query.length() > 500) return List.of();
         return jdbc.query("""
                 select request_id, record_date, record_type, status, coalesce(note, '') as note, count(*) over () as total
@@ -226,8 +299,9 @@ public class LeaveWorkService {
                            case when half_day then 'half day' else '' end as details
                     from leave_requests
                     union all
-                    select null, work_date, coalesce(replace(location, '_', ' '), replace(reason, '_', ' '), 'WORK'),
-                           null, note, concat_ws(' ', leave_category, replace(reason, '_', ' '),
+                    select null, work_date, null, note,
+                           coalesce(replace(location, '_', ' '), replace(reason, '_', ' '), 'WORK'),
+                           concat_ws(' ', leave_category, replace(reason, '_', ' '),
                                case when location in ('WFH_OFFERED', 'WFH_TAKEN') then 'work from home' end,
                                case when half_day then 'half day' end)
                     from daily_work_log
@@ -235,10 +309,11 @@ public class LeaveWorkService {
                 ) records
                 where position(? in lower(concat_ws(' ', note, record_type, status, cast(record_date as varchar), details))) > 0
                 order by record_date desc, request_id desc
-                limit 8
+                limit ? offset ?
                 """, (rs, row) -> new SearchMatch(rs.getObject("request_id", Long.class),
                 rs.getObject("record_date", LocalDate.class), rs.getString("record_type"),
-                rs.getString("status"), rs.getString("note"), rs.getLong("total")), query.strip().toLowerCase(Locale.ROOT));
+                rs.getString("status"), rs.getString("note"), rs.getLong("total")),
+                query.strip().toLowerCase(Locale.ROOT), SEARCH_PAGE_SIZE, (long) page * SEARCH_PAGE_SIZE);
     }
 
     double approvedDays(LocalDate start, LocalDate end) {

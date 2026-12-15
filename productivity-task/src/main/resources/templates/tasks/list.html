@@ -59,16 +59,17 @@
         </select>
       </label>
       <div class="tasks-filter-dates">
-        <label class="tasks-filter-field">Planned from
+        <label class="tasks-filter-field">From date
           <input class="form-control" type="date" name="from" th:value="${from}">
         </label>
         <span class="tasks-filter-dash" aria-hidden="true">–</span>
-        <label class="tasks-filter-field">Planned to
+        <label class="tasks-filter-field">To date
           <input class="form-control" type="date" name="to" th:value="${to}">
         </label>
       </div>
       <label class="tasks-filter-field tasks-sort">Sort by
         <select class="form-select" name="sort">
+          <option value="activity" th:selected="${sort == 'activity'}">Recent Activity</option>
           <option value="recent" th:selected="${sort == 'recent'}">Newest first</option>
           <option value="relevance" th:selected="${sort == 'relevance'}">Best match</option>
           <option value="due" th:selected="${sort == 'due'}">Due date (Asc)</option>
@@ -88,13 +89,13 @@
     <section class="surface tasks-results" aria-label="Task results">
       <div class="empty-state py-5" th:if="${tasks.isEmpty()}">
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
-        <h2 th:text="${invalidRange ? 'Check the planned date range' : 'No matching tasks'}">No matching tasks</h2>
+        <h2 th:text="${invalidRange ? 'Check the date range' : 'No matching tasks'}">No matching tasks</h2>
         <p th:text="${invalidRange ? 'Planned to must be on or after Planned from.' : 'Try adjusting your search or filters, or create a new task.'}">Try adjusting your search or filters, or create a new task.</p>
         <a th:unless="${invalidRange}" class="btn btn-primary btn-sm" th:href="@{/tasks/new}">Create task</a>
       </div>
 
       <th:block th:if="${!tasks.isEmpty()}">
-        <div th:replace="~{fragments/task-table :: taskTable(${tasks}, @{/tasks}, ${null}, 'tasks')}"></div>
+        <div th:replace="~{fragments/task-table :: taskTable(${taskRows}, @{/tasks}, ${null}, 'tasks')}"></div>
       </th:block>
 
       <footer class="tasks-pagination">

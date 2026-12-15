@@ -50,11 +50,16 @@
                 <input class="form-control" th:classappend="${#fields.hasErrors('name')} ? ' is-invalid'" id="name" th:field="*{name}" maxlength="140" placeholder="Enter a clear, short task name" required>
                 <div class="invalid-feedback" th:errors="*{name}">Error</div>
               </div>
-              <div class="form-span-2">
+              <div class="form-span-2" data-existing-task-notes>
                 <label class="form-label" for="description">Description <span class="muted">(optional)</span></label>
                 <textarea class="form-control" data-markdown-editor id="description" th:field="*{description}" th:classappend="${#fields.hasErrors('description')} ? ' is-invalid'" maxlength="3000" aria-describedby="task-description-count" rows="3" placeholder="Add context, acceptance criteria, or instructions"></textarea>
                 <div class="invalid-feedback" th:errors="*{description}">Error</div>
                 <div id="task-description-count" class="form-text text-end" th:text="|${taskForm.description == null ? 0 : #strings.length(taskForm.description)} / 3000|">0 / 3000</div>
+              </div>
+              <div class="form-span-2" th:if="${taskForm.id != null}" data-reopen-task-notes hidden>
+                <label class="form-label" for="reopenTaskNotes">Notes for the new iteration <span class="muted">(optional)</span></label>
+                <textarea class="form-control" name="description" id="reopenTaskNotes" maxlength="3000" rows="3"
+                          placeholder="What needs attention in this iteration?" disabled></textarea>
               </div>
               <div>
                 <div class="d-flex align-items-center justify-content-between gap-2">

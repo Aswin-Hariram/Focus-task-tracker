@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class FocusStorageTest {
@@ -127,6 +128,32 @@ class FocusStorageTest {
         Path timelineFile = updateFolder.resolve("timeline.txt");
         assertThat(timelineFile).isRegularFile();
         assertThat(Files.readString(timelineFile)).contains("Task created", "Task completed");
+
+        Files.move(focusFolder, documents.resolve("old-focus"));
+        storage.sync(42L);
+        assertThat(linkFile).isRegularFile();
+        assertThat(Files.readString(linkFile)).contains("https://wiki.example.com/arch");
+        assertThat(timelineFile).isRegularFile();
+        org.mockito.Mockito.verify(links, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void keepsAnUnavailableCustomLocationUntilItReturns(@TempDir Path directory) throws Exception {
+        Path custom = Files.createDirectory(directory.resolve("Custom")).toRealPath();
+        Path offline = directory.resolve("Offline");
+        var storage = new FocusStorage(directory.resolve("storage").toString(), directory.resolve("Documents").toString(),
+                mock(TaskRepository.class), mock(ProgressUpdateRepository.class), mock(TaskActivityRepository.class),
+                mock(AttachmentService.class), mock(ReferenceLinkRepository.class));
+        storage.select(custom);
+        Files.move(custom, offline);
+
+        assertThatThrownBy(storage::syncAll).isInstanceOf(java.io.IOException.class).hasMessageContaining(custom.toString());
+        assertThat(storage.location()).isEqualTo(custom);
+        assertThat(custom).doesNotExist();
+
+        Files.move(offline, custom);
+        storage.syncAll();
+        assertThat(storage.workspaceFolder(custom)).isDirectory();
     }
 
     @Test

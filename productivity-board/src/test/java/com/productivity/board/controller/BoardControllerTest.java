@@ -72,6 +72,9 @@ class BoardControllerTest {
     void testMoveTaskUpdatesStatusAndReturnsJson() {
         Long taskId = 99L;
         TaskStatus newStatus = TaskStatus.COMPLETED;
+        Task task = new Task();
+        task.setStatus(newStatus);
+        when(taskService.get(taskId)).thenReturn(task);
 
         ResponseEntity<Map<String, Object>> response = controller.moveTask(taskId, newStatus, "Done via drag and drop");
 

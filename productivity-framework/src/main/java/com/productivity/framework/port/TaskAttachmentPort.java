@@ -1,8 +1,10 @@
 package com.productivity.framework.port;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import org.springframework.ui.Model;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -21,11 +23,15 @@ public interface TaskAttachmentPort {
 
     void storeTaskAttachment(Long taskId, MultipartFile file) throws IOException;
 
+    void storeTaskAttachment(Long taskId, Integer iterationNumber, MultipartFile file) throws IOException;
+
     void storeCompletionAttachment(Long taskId, MultipartFile file) throws IOException;
 
     void validateUploadSize(MultipartFile file);
 
     void addTaskLink(Long taskId, String label, String url);
+
+    void addTaskLink(Long taskId, Integer iterationNumber, String label, String url);
 
     void editTaskLink(Long taskId, Long linkId, String label, String url);
 
@@ -35,7 +41,10 @@ public interface TaskAttachmentPort {
 
     void populateTaskFormModel(Long taskId, Model model);
 
-    void populateTaskDetailModel(Long taskId, Model model);
+    void populateTaskDetailModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts, Model model);
+
+    void deleteIterationResources(Long taskId, int deletedIteration, int currentIteration, Map<Integer, LocalDateTime> iterationStarts)
+            throws IOException;
 
     record SavedLinkInfo(Long id, String label, String url) {}
 }

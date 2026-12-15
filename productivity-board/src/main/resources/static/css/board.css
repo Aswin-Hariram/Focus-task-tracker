@@ -526,6 +526,20 @@
   color: var(--color-primary);
 }
 
+.task-card-iteration {
+  display: inline-block;
+  margin-inline-start: .25rem;
+  padding: .08rem .4rem;
+  border: 1px solid var(--color-border);
+  border-radius: .35rem;
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  vertical-align: .1em;
+  white-space: nowrap;
+}
+
 /* Card Description */
 .task-card-desc {
   display: -webkit-box;

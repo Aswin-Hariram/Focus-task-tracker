@@ -37,7 +37,7 @@
         <endpoint id="task-duplicate" path="/tasks/{id}/duplicate" methods="POST" max-body-bytes="8192" description="Duplicate task">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
-        <endpoint id="task-rework" path="/tasks/{id}/rework" methods="POST" max-body-bytes="16384" description="Rework completed task into new iteration">
+        <endpoint id="task-rework" path="/tasks/{id}/rework" methods="POST" description="Rework completed task into new iteration">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
         <endpoint id="task-complete-selected" path="/tasks/complete-selected" methods="POST" max-body-bytes="32768" description="Complete selected tasks in bulk"/>
@@ -83,6 +83,18 @@
             <path-var name="activityId" regex-ref="common:positive-id"/>
         </endpoint>
         <endpoint id="task-iteration-edit" path="/tasks/{taskId}/iterations/{iterationNumber}/edit" methods="POST" max-body-bytes="32768" description="Edit task iteration metadata">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="iterationNumber" regex-ref="common:positive-int"/>
+        </endpoint>
+        <endpoint id="task-iteration-attachments" path="/tasks/{taskId}/iterations/{iterationNumber}/attachments" methods="POST" description="Upload attachments to a specific task iteration">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="iterationNumber" regex-ref="common:positive-int"/>
+        </endpoint>
+        <endpoint id="task-iteration-links" path="/tasks/{taskId}/iterations/{iterationNumber}/links" methods="POST" max-body-bytes="16384" description="Add reference link to a specific task iteration">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="iterationNumber" regex-ref="common:positive-int"/>
+        </endpoint>
+        <endpoint id="task-iteration-delete" path="/tasks/{taskId}/iterations/{iterationNumber}/delete" methods="POST" max-body-bytes="4096" description="Delete an iteration from a multi-iteration task">
             <path-var name="taskId" regex-ref="common:positive-id"/>
             <path-var name="iterationNumber" regex-ref="common:positive-int"/>
         </endpoint>

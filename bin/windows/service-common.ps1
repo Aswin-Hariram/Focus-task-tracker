@@ -659,12 +659,12 @@ function Wait-FocusPortFree([int]$Port, [int]$TimeoutSeconds = 15) {
 function Clear-FocusDefaultPort([int]$Port = (Get-FocusPort)) {
     if ($Port -ne 8484 -or (Wait-FocusPortFree -Port $Port -TimeoutSeconds 2)) { return }
 
-    $listeners = Get-NetTCPConnection -State Listen -ErrorAction Stop |
-        Where-Object { $_.LocalPort -eq $Port -and $_.OwningProcess -gt 4 -and $_.OwningProcess -ne $PID } |
+    $listeners = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+        Where-Object { $_.OwningProcess -gt 4 -and $_.OwningProcess -ne $PID } |
         Select-Object -ExpandProperty OwningProcess -Unique
     foreach ($listenerId in $listeners) {
         Write-Host "Stopping process $listenerId listening on TCP port $Port."
-        Stop-Process -Id $listenerId -Force -ErrorAction Stop
+        Stop-Process -Id $listenerId -Force -ErrorAction SilentlyContinue
     }
     if (-not (Wait-FocusPortFree -Port $Port -TimeoutSeconds 5)) {
         throw "Port $Port is still occupied. Check the listener and your permissions."

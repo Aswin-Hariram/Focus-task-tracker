@@ -92,7 +92,8 @@ public class FocusStorageController {
             Path previous = storage.location();
             Path base = storage.resolveBaseLocation(Path.of(folder.strip()));
             storage.select(base);
-            boolean moved = previous != null && !base.toRealPath().equals(previous.toRealPath());
+            boolean moved = previous != null && previous.isAbsolute() && Files.isDirectory(previous)
+                    && !base.toRealPath().equals(previous.toRealPath());
             redirect.addFlashAttribute("success", moved
                     ? "Workspace files moved to the new location."
                     : "Focus storage folder saved.");
@@ -118,14 +119,12 @@ public class FocusStorageController {
     @ResponseBody
     public ResponseEntity<Void> openWorkspaceFolder(HttpServletRequest request) throws IOException {
         requireLocal(request);
+        storage.syncAll();
         Path location = storage.location();
         if (location == null) {
             return ResponseEntity.notFound().build();
         }
         Path folder = storage.workspaceFolder(location);
-        if (!Files.isDirectory(folder)) {
-            Files.createDirectories(folder);
-        }
         List<String> command;
         if (isMac()) {
             command = List.of("/usr/bin/open", folder.toString());

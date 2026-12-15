@@ -2,8 +2,9 @@
   'use strict';
   const key = 'focus-theme';
   const system = window.matchMedia('(prefers-color-scheme: dark)');
-  const normalize = value => ['light', 'dark'].includes(value) ? value : 'auto';
-  let preference = 'auto';
+  const normalize = value => ['light', 'dark', 'auto'].includes(value) ? value : 'light';
+  const workspaceMeta = document.querySelector('meta[name="workspace-theme"]');
+  let preference = 'light';
   let transitionTimer;
 
   function csrfToken() {
@@ -14,9 +15,8 @@
   }
 
   function syncWorkspaceTheme(value) {
-    const meta = document.querySelector('meta[name="workspace-theme"]');
-    if (!meta) return;
-    meta.content = value;
+    if (!workspaceMeta) return;
+    workspaceMeta.content = value;
     const token = csrfToken();
     if (!token || typeof fetch !== 'function') return;
     fetch('/settings/preferences', {
@@ -31,16 +31,16 @@
   }
 
   function read() {
-    const workspaceMeta = document.querySelector('meta[name="workspace-theme"]');
     if (workspaceMeta) {
       preference = normalize(workspaceMeta.content);
-      try {
-        if (preference === 'auto') localStorage.removeItem(key);
-        else localStorage.setItem(key, preference);
-      } catch { /* Storage is optional. */ }
+      storePreference();
       return;
     }
     try { preference = normalize(localStorage.getItem(key)); } catch { /* Storage is optional. */ }
+  }
+
+  function storePreference() {
+    try { localStorage.setItem(key, preference); } catch { /* Keep the selection for this page. */ }
   }
 
   function apply(animate = false) {
@@ -72,10 +72,7 @@
 
   function set(value, animate = true) {
     preference = normalize(value);
-    try {
-      if (preference === 'auto') localStorage.removeItem(key);
-      else localStorage.setItem(key, preference);
-    } catch { /* Keep the selection for this page. */ }
+    storePreference();
     syncWorkspaceTheme(preference);
     apply(animate);
   }
@@ -85,9 +82,12 @@
   window.FocusTheme = { set };
   system.addEventListener('change', () => { if (preference === 'auto') apply(true); });
   window.addEventListener('storage', event => {
-    if (event.key === key || event.key === null) { read(); apply(); }
+    if (!workspaceMeta && (event.key === key || event.key === null)) { read(); apply(); }
   });
-  window.addEventListener('pageshow', () => { read(); apply(); });
+  window.addEventListener('pageshow', () => {
+    if (!workspaceMeta) read();
+    apply();
+  });
   document.addEventListener('DOMContentLoaded', () => {
     apply();
     document.querySelectorAll('[data-theme-toggle]').forEach(button => {

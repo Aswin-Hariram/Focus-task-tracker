@@ -213,7 +213,7 @@ class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
                 .extracting(TaskActivity::getAction)
                 .containsExactly(Action.COMPLETED, Action.STATUS_CHANGED, Action.CREATED);
 
-        // 3. Reopen COMPLETED -> IN_PROGRESS from board without note
+        // 3. Reopen from the board to start a new iteration in YET_TO_START
         mvc.perform(multipart("/tasks/{id}/progress", task.getId())
                         .param("status", "IN_PROGRESS")
                         .param("expectedStatus", "COMPLETED")
@@ -221,9 +221,9 @@ class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
                         .param("completionTransition", "REOPEN")
                         .header("Accept", "application/json"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+                .andExpect(jsonPath("$.status").value("YET_TO_START"));
 
-        // 4. Move IN_PROGRESS -> BLOCKED via status endpoint
+        // 4. Move YET_TO_START -> BLOCKED via status endpoint
         mvc.perform(post("/tasks/{id}/status", task.getId())
                         .param("status", "BLOCKED")
                         .header("Accept", "application/json"))
@@ -239,7 +239,8 @@ class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
                 .andReturn().getResponse().getContentAsString();
         assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy timeline-note-box\">Started implementation</div>")).isEqualTo(1);
         assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy timeline-note-box\">Finished implementation</div>")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Moved to In progress<")).isEqualTo(2); // once in iteration 1, once on reopen in iteration 2
+        assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Moved to In progress<")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Iteration 2 created<")).isEqualTo(1);
         assertThat(StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(5);
         assertThat(detailHtml).doesNotContain(">Progress update<");
 

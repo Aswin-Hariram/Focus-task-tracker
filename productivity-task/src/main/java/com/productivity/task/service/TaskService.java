@@ -195,11 +195,13 @@ public class TaskService {
             throw new ResourceNotFoundException("Task is no longer on this board");
         }
 
+        TaskStatus destinationStatus = moved.getStatus() == TaskStatus.COMPLETED && status != TaskStatus.COMPLETED
+                && completionTransition != CompletionTransition.REMOVE_COMPLETION ? TaskStatus.YET_TO_START : status;
         List<Task> destination = new ArrayList<>(boardTasks.stream()
-                .filter(task -> task.getStatus().getBoardColumn() == status.getBoardColumn() && !task.getId().equals(id))
+                .filter(task -> task.getStatus().getBoardColumn() == destinationStatus.getBoardColumn() && !task.getId().equals(id))
                 .toList());
         int position = destination.size();
-        Long anchor = before != null ? before : after;
+        Long anchor = destinationStatus.getBoardColumn() == status.getBoardColumn() ? (before != null ? before : after) : null;
         if (anchor != null) {
             position = 0;
             while (position < destination.size() && !destination.get(position).getId().equals(anchor)) {
@@ -319,8 +321,11 @@ public class TaskService {
         Task saved = getForUpdate(task.getId());
         long previousActivityId = latestActivityId(saved.getId());
         TaskStatus targetStatus = status != null ? status : saved.getStatus();
+        boolean reopening = saved.getStatus() == TaskStatus.COMPLETED && targetStatus != TaskStatus.COMPLETED;
+        String submittedNotes = task.getDescription();
+        boolean hasNewNotes = !java.util.Objects.equals(saved.getDescription(), submittedNotes);
         saved.setName(task.getName());
-        saved.setDescription(task.getDescription());
+        if (!reopening) saved.setDescription(submittedNotes);
         if (!java.util.Objects.equals(saved.getPlannedDate(), task.getPlannedDate())
                 || saved.getStatus().getBoardColumn() != targetStatus.getBoardColumn()) {
             saved.setBoardPosition(null);
@@ -341,6 +346,7 @@ public class TaskService {
                 saved.setCompletionNote(normalizedNote);
             }
             changeStatus(saved, targetStatus, normalizedNote, previousActivityId);
+            if (reopening && hasNewNotes) saved.setDescription(submittedNotes);
         }
         return saved;
     }
@@ -349,7 +355,8 @@ public class TaskService {
         String normalized = completionNote == null || completionNote.isBlank() ? null : completionNote.trim();
         task.setCompletionNote(normalized);
         if (taskIterations != null) {
-            recordIterationCompletion(task, task.getIteration(), task.getCompletedAt(), normalized);
+            recordIterationCompletion(task, task.getIteration(), task.getCompletedAt(), normalized)
+                    .setCompletionNote(normalized);
         }
         if (activityRepository == null || task.getId() == null) {
             return;
@@ -435,10 +442,21 @@ public class TaskService {
         Task task = getForUpdate(id);
         TaskStatus previousColumn = task.getStatus().getBoardColumn();
         TaskActivity event = changeStatus(task, status, completionNote, latestActivityId(id), occurredAt);
-        if (previousColumn != status.getBoardColumn()) {
+        if (previousColumn != task.getStatus().getBoardColumn()) {
             task.setBoardPosition(null);
         }
         return event;
+    }
+
+    @Transactional
+    public void restoreStatusBeforeCompletion(Long id, TaskStatus status) {
+        Task task = getForUpdate(id);
+        if (task.getStatus().getBoardColumn() != TaskStatus.COMPLETED
+                || status.getBoardColumn() == TaskStatus.COMPLETED) {
+            throw new BoardMoveRejectedException("This task is no longer eligible for that completion change.");
+        }
+        rollBackStatus(task, status, latestActivityId(id));
+        task.setBoardPosition(null);
     }
 
     private TaskActivity changeStatus(Task task, TaskStatus status, String completionNote, long previousActivityId) {
@@ -448,16 +466,8 @@ public class TaskService {
     private TaskActivity changeStatus(Task task, TaskStatus status, String completionNote,
                                       long previousActivityId, LocalDateTime occurredAt) {
         TaskStatus previous = task.getStatus();
-        if (reopenCompletedTask(task, status, occurredAt)) {
-            repository.flush();
-            LocalDateTime eventTime = occurredAt != null ? occurredAt : task.getUpdatedAt();
-            TaskActivity event = syncOrRecordActivity(task, previousActivityId, TaskActivity.Action.STATUS_CHANGED,
-                    status, previous, eventTime, null);
-            if (event != null && occurredAt != null && !occurredAt.equals(event.getOccurredAt())) {
-                event.setOccurredAt(occurredAt);
-                event = activityRepository.save(event);
-            }
-            return event;
+        if (previous == TaskStatus.COMPLETED && status != TaskStatus.COMPLETED) {
+            return startIteration(task, previousActivityId, occurredAt);
         }
         if ((status == TaskStatus.COMPLETED || status == TaskStatus.BLOCKED
                 || (previous == TaskStatus.IN_PROGRESS && status == TaskStatus.YET_TO_START))
@@ -513,18 +523,8 @@ public class TaskService {
     }
 
     @Transactional
-    public void reopenFromTimeline(Task task, LocalDateTime startedAt) {
-        long previousActivityId = latestActivityId(task.getId());
-        TaskStatus previous = task.getStatus();
-        beginNewIteration(task, TaskStatus.IN_PROGRESS, startedAt);
-        repository.flush();
-        LocalDateTime eventTime = startedAt != null ? startedAt : LocalDateTime.now();
-        TaskActivity event = syncOrRecordActivity(task, previousActivityId, TaskActivity.Action.STATUS_CHANGED,
-                TaskStatus.IN_PROGRESS, previous, eventTime, "Reopened from timeline");
-        if (event != null && !eventTime.equals(event.getOccurredAt())) {
-            event.setOccurredAt(eventTime);
-            activityRepository.save(event);
-        }
+    public TaskActivity reopenFromTimeline(Task task, LocalDateTime startedAt) {
+        return startIteration(task, latestActivityId(task.getId()), startedAt);
     }
 
     @Transactional
@@ -535,6 +535,10 @@ public class TaskService {
 
         Long taskId = event.getTaskId();
         if (event.getAction() == TaskActivity.Action.CREATED) {
+            Task task = getForUpdate(taskId);
+            if (task.getIteration() == 1 && previousAt.equals(task.getCreatedAt())) {
+                syncPlannedDateWithStart(task, previousAt, correctedAt);
+            }
             repository.correctCreatedAt(taskId, previousAt, correctedAt);
             if (event.getStatus() == TaskStatus.IN_PROGRESS && activityRepository != null) {
                 activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
@@ -554,16 +558,29 @@ public class TaskService {
             for (TaskIteration iteration : iterationsForTask(taskId)) {
                 if (previousAt.equals(iteration.getCompletedAt())) iteration.setCompletedAt(correctedAt);
             }
-        } else if (event.getAction() == TaskActivity.Action.STATUS_CHANGED
-                && event.getPreviousStatus() == TaskStatus.COMPLETED) {
+        } else if (event.getAction() == TaskActivity.Action.STATUS_CHANGED && event.getStatus() == TaskStatus.YET_TO_START) {
+            Task task = getForUpdate(taskId);
             for (TaskIteration iteration : iterationsForTask(taskId)) {
                 if (iteration.getIterationNumber() > 1 && previousAt.equals(iteration.getStartedAt())) {
+                    if (iteration.getIterationNumber() == task.getIteration()) {
+                        syncPlannedDateWithStart(task, previousAt, correctedAt);
+                    }
                     iteration.setStartedAt(correctedAt);
                 }
             }
         }
 
         event.setOccurredAt(correctedAt);
+    }
+
+    private void syncPlannedDateWithStart(Task task, LocalDateTime previousAt, LocalDateTime correctedAt) {
+        LocalDate correctedDay = correctedAt.toLocalDate();
+        if (correctedDay.equals(previousAt.toLocalDate()) || correctedDay.equals(task.getPlannedDate())) return;
+        if (task.getDeadline() != null && task.getDeadline().isBefore(correctedDay)) {
+            throw new IllegalArgumentException("The planned date cannot be after the due date.");
+        }
+        task.setPlannedDate(correctedDay);
+        task.setBoardPosition(null);
     }
 
     @Transactional
@@ -626,11 +643,30 @@ public class TaskService {
         return taskIterations != null ? taskIterations.findByTaskIdOrderByIterationNumberAsc(taskId) : List.of();
     }
 
+    public List<TaskTableRow> tableRowsForDay(List<Task> currentTasks, LocalDate day) {
+        List<TaskTableRow> rows = new ArrayList<>(currentTasks.stream().map(TaskTableRow::current).toList());
+        if (taskIterations == null) return rows;
+
+        var currentIds = currentTasks.stream().map(Task::getId).collect(Collectors.toSet());
+        for (TaskIteration iteration : taskIterations.findTableIterationsForDay(day.atStartOfDay(), day.plusDays(1).atStartOfDay())) {
+            Task task = iteration.getTask();
+            if (iteration.getIterationNumber() < task.getIteration()) {
+                rows.add(new TaskTableRow(task, iteration));
+            } else if (currentIds.add(task.getId())) {
+                rows.add(TaskTableRow.current(task));
+            }
+        }
+        return rows;
+    }
+
     @Transactional
-    public Task startRework(Long id, LocalDate newPlannedDate, LocalDate newDeadline) {
+    public Task startRework(Long id, LocalDate newPlannedDate, LocalDate newDeadline, String notes) {
+        String newNotes = notes == null ? "" : notes.strip();
+        if (newNotes.length() > Task.MAX_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException("Use 3,000 characters or fewer for iteration notes.");
+        }
         Task task = getForUpdate(id);
         long previousActivityId = latestActivityId(id);
-        TaskStatus previous = task.getStatus();
         if (task.getTimerStatus() != TaskTimerStatus.STOPPED) {
             stopTimer(task, "Started rework");
         }
@@ -645,12 +681,9 @@ public class TaskService {
         } else {
             task.setDeadline(null);
         }
-        beginNewIteration(task, TaskStatus.IN_PROGRESS);
-        Task saved = repository.save(task);
-        repository.flush();
-        syncOrRecordActivity(saved, previousActivityId, TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
-                previous, saved.getUpdatedAt(), "Started rework");
-        return saved;
+        startIteration(task, previousActivityId, null);
+        if (!newNotes.isEmpty()) task.setDescription(newNotes);
+        return task;
     }
 
     private void rollBackStatus(Task task, TaskStatus status, long previousActivityId) {
@@ -736,24 +769,29 @@ public class TaskService {
         return detected;
     }
 
-    private boolean reopenCompletedTask(Task task, TaskStatus status, LocalDateTime startedAt) {
-        if (task.getStatus() != TaskStatus.COMPLETED || status == TaskStatus.COMPLETED) {
-            return false;
+    private TaskActivity startIteration(Task task, long previousActivityId, LocalDateTime occurredAt) {
+        LocalDateTime startedAt = occurredAt != null ? occurredAt : LocalDateTime.now();
+        TaskStatus previous = task.getStatus();
+        beginNewIteration(task, startedAt);
+        task.setBoardPosition(null);
+        repository.flush();
+        TaskActivity event = syncOrRecordActivity(task, previousActivityId, TaskActivity.Action.STATUS_CHANGED,
+                TaskStatus.YET_TO_START, previous, startedAt, null);
+        if (event != null && !startedAt.equals(event.getOccurredAt())) {
+            event.setOccurredAt(startedAt);
+            activityRepository.save(event);
         }
-        beginNewIteration(task, status, startedAt != null ? startedAt : LocalDateTime.now());
-        return true;
+        return event;
     }
 
-    private void beginNewIteration(Task task, TaskStatus status) {
-        beginNewIteration(task, status, LocalDateTime.now());
-    }
-
-    private void beginNewIteration(Task task, TaskStatus status, LocalDateTime startedAt) {
+    private void beginNewIteration(Task task, LocalDateTime startedAt) {
         int previousIteration = task.getIteration();
-        recordIterationCompletion(task, previousIteration, task.getCompletedAt(), task.getCompletionNote());
+        TaskIteration previous = recordIterationCompletion(task, previousIteration, task.getCompletedAt(), task.getCompletionNote());
+        if (previous != null) previous.setTaskNotes(task.getDescription());
 
+        task.setDescription(null);
         task.setIteration(previousIteration + 1);
-        task.setStatus(status);
+        task.setStatus(TaskStatus.YET_TO_START);
         task.setCompletedAt(null);
         task.setCompletionNote(null);
 
@@ -766,8 +804,8 @@ public class TaskService {
         }
     }
 
-    private void recordIterationCompletion(Task task, int iteration, LocalDateTime completedAt, String note) {
-        if (taskIterations == null) return;
+    private TaskIteration recordIterationCompletion(Task task, int iteration, LocalDateTime completedAt, String note) {
+        if (taskIterations == null) return null;
         TaskIteration record = taskIterations.findByTaskIdAndIterationNumber(task.getId(), iteration)
                 .orElseGet(() -> {
                     TaskIteration iter = new TaskIteration();
@@ -779,6 +817,7 @@ public class TaskService {
         record.setCompletedAt(completedAt != null ? completedAt : LocalDateTime.now());
         if (note != null && !note.isBlank()) record.setCompletionNote(note);
         taskIterations.save(record);
+        return record;
     }
 
     @Transactional
@@ -1053,14 +1092,197 @@ public class TaskService {
 
     @Transactional
     public void updateIterationCompletionNote(Long taskId, int iterationNumber, String completionNote) {
+        Task task = requireIterationTarget(taskId, iterationNumber);
+        String normalized = completionNote == null || completionNote.isBlank() ? null : completionNote.trim();
+        if (normalized != null && normalized.length() > 2000) {
+            throw new IllegalArgumentException("Completion note must be 2,000 characters or fewer.");
+        }
+        if (iterationNumber == task.getIteration()) {
+            if (task.getStatus() != TaskStatus.COMPLETED) {
+                throw new IllegalArgumentException("Complete this iteration before adding a completion note.");
+            }
+            syncCompletedIterationAndActivityNote(task, normalized);
+            return;
+        }
+        TaskIteration iteration = findOrCreateIteration(task, iterationNumber);
+        iteration.setCompletionNote(normalized);
+        taskIterations.save(iteration);
+    }
+
+    @Transactional
+    public void updateIterationTaskNotes(Long taskId, int iterationNumber, String taskNotes) {
+        Task task = requireIterationTarget(taskId, iterationNumber);
+        String normalized = taskNotes == null || taskNotes.isBlank() ? null : taskNotes.trim();
+        if (normalized != null && normalized.length() > Task.MAX_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException("Notes must be " + Task.MAX_DESCRIPTION_LENGTH + " characters or fewer.");
+        }
+        if (iterationNumber == task.getIteration()) {
+            task.setDescription(normalized == null ? "" : normalized);
+            repository.save(task);
+            return;
+        }
+        TaskIteration iteration = findOrCreateIteration(task, iterationNumber);
+        iteration.setTaskNotes(normalized);
+        taskIterations.save(iteration);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Integer, LocalDateTime> iterationStartMap(Long taskId) {
+        return buildIterationStartMap(get(taskId));
+    }
+
+    @Transactional
+    public int deleteIteration(Long taskId, int iterationNumber) {
+        Task task = requireIterationTarget(taskId, iterationNumber);
+        int current = task.getIteration();
+        if (current <= 1) {
+            throw new IllegalArgumentException("Cannot delete the only iteration of a task. Move the task to Trash instead.");
+        }
+        Map<Integer, LocalDateTime> starts = buildIterationStartMap(task);
+        boolean deletingCurrent = iterationNumber == current;
+        if (deletingCurrent && task.getTimerStatus() != TaskTimerStatus.STOPPED) {
+            stopTimer(task, null);
+        }
+
+        if (timeLogs != null) {
+            long removedSeconds = 0L;
+            List<TaskTimeLog> removedLogs = new ArrayList<>();
+            for (TaskTimeLog log : timeLogs.findByTaskIdOrderByStartedAtDesc(taskId)) {
+                if (resolveIterationForTimestamp(log.getStartedAt(), starts) == iterationNumber) {
+                    removedLogs.add(log);
+                    removedSeconds += log.getDurationSeconds();
+                }
+            }
+            if (!removedLogs.isEmpty()) {
+                timeLogs.deleteAll(removedLogs);
+                task.setTotalTimeSpentSeconds(Math.max(0L, task.getTotalTimeSpentSeconds() - removedSeconds));
+            }
+        }
+
+        LocalDateTime nextFirstStart = iterationNumber == 1 ? starts.get(2) : null;
+        if (activityRepository != null) {
+            List<TaskActivity> allEvents = activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(taskId);
+            List<TaskActivity> removedEvents = new ArrayList<>();
+            boolean hasPromotedCreated = false;
+            for (TaskActivity event : allEvents) {
+                if (event.getAction() == TaskActivity.Action.DELETED) {
+                    continue;
+                }
+                int eventIter = resolveIterationForTimestamp(event.getOccurredAt(), starts);
+                if (eventIter == iterationNumber) {
+                    removedEvents.add(event);
+                } else if (iterationNumber == 1 && eventIter == 2 && nextFirstStart != null
+                        && event.getAction() == TaskActivity.Action.STATUS_CHANGED
+                        && event.getStatus() == TaskStatus.YET_TO_START
+                        && nextFirstStart.equals(event.getOccurredAt())) {
+                    removedEvents.add(event);
+                } else if (iterationNumber == 1 && event.getAction() == TaskActivity.Action.CREATED) {
+                    hasPromotedCreated = true;
+                }
+            }
+            if (!removedEvents.isEmpty()) {
+                activityRepository.deleteAll(removedEvents);
+            }
+            if (iterationNumber == 1 && nextFirstStart != null && !hasPromotedCreated) {
+                var category = task.getCategory();
+                activityRepository.save(new TaskActivity(
+                        task.getId(),
+                        task.getName(),
+                        category.getId(),
+                        category.getName(),
+                        category.getColor(),
+                        TaskActivity.Action.CREATED,
+                        null,
+                        null,
+                        nextFirstStart,
+                        null));
+            }
+        }
+
+        List<TaskIteration> stored = taskIterations.findByTaskIdOrderByIterationNumberAsc(taskId);
+        TaskIteration targetRecord = null;
+        TaskIteration previousRecord = null;
+        List<TaskIteration> shifted = new ArrayList<>();
+        for (TaskIteration item : stored) {
+            int num = item.getIterationNumber();
+            if (num == iterationNumber) {
+                targetRecord = item;
+            } else if (num > iterationNumber) {
+                item.setIterationNumber(num - 1);
+                shifted.add(item);
+            } else if (deletingCurrent && num == iterationNumber - 1) {
+                previousRecord = item;
+            }
+        }
+        if (targetRecord != null) {
+            taskIterations.delete(targetRecord);
+        }
+        if (!shifted.isEmpty()) {
+            taskIterations.saveAll(shifted);
+        }
+
+        boolean postgres = isPostgresDatabase();
+        if (postgres) {
+            setTaskActivitySuppressed(true);
+        }
+        try {
+            if (deletingCurrent) {
+                task.setDescription(previousRecord != null ? previousRecord.getTaskNotes() : null);
+                task.setCompletionNote(previousRecord != null ? previousRecord.getCompletionNote() : null);
+                LocalDateTime prevCompletedAt = previousRecord != null ? previousRecord.getCompletedAt() : null;
+                task.setCompletedAt(prevCompletedAt);
+                task.setStatus(prevCompletedAt != null ? TaskStatus.COMPLETED : TaskStatus.YET_TO_START);
+                if (task.getStatus() == TaskStatus.COMPLETED) {
+                    task.setBoardPosition(null);
+                }
+            }
+            task.setIteration(current - 1);
+            repository.save(task);
+            repository.flush();
+        } finally {
+            if (postgres) {
+                setTaskActivitySuppressed(false);
+            }
+        }
+        return task.getIteration();
+    }
+
+    private Map<Integer, LocalDateTime> buildIterationStartMap(Task task) {
+        Map<Integer, LocalDateTime> starts = new java.util.LinkedHashMap<>();
+        if (taskIterations != null) {
+            taskIterations.findByTaskIdOrderByIterationNumberAsc(task.getId()).stream()
+                    .filter(item -> item.getStartedAt() != null)
+                    .forEach(item -> starts.put(item.getIterationNumber(), item.getStartedAt()));
+        }
+        if (!starts.containsKey(1) && task.getCreatedAt() != null) {
+            starts.put(1, task.getCreatedAt());
+        }
+        return starts;
+    }
+
+    private int resolveIterationForTimestamp(LocalDateTime time, Map<Integer, LocalDateTime> starts) {
+        if (time == null || starts == null || starts.isEmpty()) {
+            return 1;
+        }
+        return starts.entrySet().stream()
+                .filter(entry -> !time.isBefore(entry.getValue()))
+                .mapToInt(Map.Entry::getKey)
+                .max().orElse(1);
+    }
+
+    private Task requireIterationTarget(Long taskId, int iterationNumber) {
         if (taskIterations == null) {
             throw new ResourceNotFoundException("Iteration not found");
         }
-        Task task = get(taskId);
+        Task task = getForUpdate(taskId);
         if (iterationNumber < 1 || iterationNumber > task.getIteration()) {
             throw new ResourceNotFoundException("Iteration not found");
         }
-        TaskIteration iteration = taskIterations.findByTaskIdAndIterationNumber(taskId, iterationNumber)
+        return task;
+    }
+
+    private TaskIteration findOrCreateIteration(Task task, int iterationNumber) {
+        return taskIterations.findByTaskIdAndIterationNumber(task.getId(), iterationNumber)
                 .orElseGet(() -> {
                     TaskIteration iter = new TaskIteration();
                     iter.setTask(task);
@@ -1068,12 +1290,6 @@ public class TaskService {
                     iter.setStartedAt(task.getCreatedAt() != null ? task.getCreatedAt() : LocalDateTime.now());
                     return iter;
                 });
-        String normalized = completionNote == null || completionNote.isBlank() ? null : completionNote.trim();
-        if (normalized != null && normalized.length() > 2000) {
-            throw new IllegalArgumentException("Completion note must be 2,000 characters or fewer.");
-        }
-        iteration.setCompletionNote(normalized);
-        taskIterations.save(iteration);
     }
 
     private String normalizeSessionNote(String note) {

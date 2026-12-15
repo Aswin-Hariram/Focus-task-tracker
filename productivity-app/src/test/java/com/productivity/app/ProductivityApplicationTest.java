@@ -957,6 +957,12 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
             var attachment = attachments.findByTaskIdOrderByCreatedAtDesc(task.getId()).get(0);
             Path attachmentFile = updateFolder.resolve("attachments/" + attachment.getId() + " - notes.txt");
             assertThat(Files.readString(attachmentFile)).isEqualTo("attachment content");
+
+            Files.move(directory.resolve("focus"), directory.resolve("previous-focus"));
+            mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk());
+            assertThat(Files.readString(attachmentFile)).isEqualTo("attachment content");
+            assertThat(Files.readString(linkFile)).contains("https://example.com/review");
+
             Files.delete(attachmentFile);
             Files.delete(linkFile);
 
@@ -1701,6 +1707,35 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
+    void viewingTaskRemovesManuallyDeletedAttachmentRecords() throws Exception {
+        Task task = createTask("Task with a deleted attachment", TaskStatus.IN_PROGRESS);
+        var missing = attachmentService.store(task.getId(),
+                new MockMultipartFile("file", "manually-deleted.txt", "text/plain", new byte[]{1}));
+        var available = attachmentService.store(task.getId(),
+                new MockMultipartFile("file", "still-available.txt", "text/plain", new byte[]{1}));
+        var update = new ProgressUpdate();
+        update.setTask(task);
+        update.setDescription("Progress with a deleted attachment");
+        update = updates.save(update);
+        var missingProgress = attachmentService.storeProgressAttachment(task.getId(), update.getId(),
+                new MockMultipartFile("file", "deleted-progress.txt", "text/plain", new byte[]{1}));
+        java.nio.file.Files.delete(Path.of("target/test-storage/task-attachments").resolve(missing.getStoredName()));
+        java.nio.file.Files.delete(Path.of("target/test-storage/progress-attachments").resolve(missingProgress.getStoredName()));
+
+        mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("still-available.txt")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("manually-deleted.txt"))));
+
+        assertThat(attachments.findById(missing.getId())).isEmpty();
+        assertThat(attachments.findById(missingProgress.getId())).isEmpty();
+        assertThat(attachments.findById(available.getId())).isPresent();
+        mvc.perform(get("/tasks/{taskId}/attachments/{attachmentId}", task.getId(), missing.getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void bulkTrashRestoreRollsBackIfAnAttachmentIsMissing() throws Exception {
         Task first = createTask("Bulk restore ready", TaskStatus.YET_TO_START);
         Task second = createTask("Bulk restore missing file", TaskStatus.IN_PROGRESS);
@@ -1914,7 +1949,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void reworkSameTaskPreservesDescriptionAndFilesWithNewHistory() throws Exception {
+    void reworkSameTaskSeparatesIterationNotesAndKeepsFiles() throws Exception {
         // 1. Create task with description and initial file attachment
         MockMultipartFile file = new MockMultipartFile("attachment", "design_spec.txt", "text/plain", "Specification v1".getBytes());
         mvc.perform(multipart("/tasks/save")
@@ -1956,20 +1991,48 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         // 4. Trigger Rework on the SAME task
         mvc.perform(post("/tasks/{id}/rework", taskId)
                         .param("plannedDate", LocalDate.now().plusDays(1).toString())
+                        .param("notes", "Refine the layout for iteration two")
                         .param("deadline", LocalDate.now().plusDays(5).toString()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/tasks/" + taskId));
 
-        // 5. Verify task is reworked: same ID, same description, same files, but iteration = 2 and status = IN_PROGRESS
+        // 5. Verify task is reworked: same ID, new notes, same files, with iteration 2 in Yet to Start
         Task reworked = tasks.findById(taskId).orElseThrow();
         assertThat(reworked.getId()).isEqualTo(taskId);
         assertThat(reworked.getIteration()).isEqualTo(2);
-        assertThat(reworked.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(reworked.getStatus()).isEqualTo(TaskStatus.YET_TO_START);
         assertThat(reworked.getCompletedAt()).isNull();
         assertThat(reworked.getCompletionNote()).isNull();
-        assertThat(reworked.getDescription()).isEqualTo("Unified homepage with enterprise visual style.");
+        assertThat(reworked.getDescription()).isEqualTo("Refine the layout for iteration two");
+        assertThat(iterations.findByTaskIdAndIterationNumber(taskId, 1)).hasValueSatisfying(first ->
+                assertThat(first.getTaskNotes()).isEqualTo("Unified homepage with enterprise visual style."));
+        var reworkPage = mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk()).andReturn();
+        var document = org.jsoup.Jsoup.parse(reworkPage.getResponse().getContentAsString());
+        assertThat(document.selectFirst("#taskNotesView").text()).isEqualTo("Refine the layout for iteration two");
+        var schedule = document.selectFirst("details[data-iteration-details=2] [data-iteration-schedule]");
+        assertThat(schedule.select("dt").eachText()).containsExactly("Planned date", "Due date");
+        assertThat(schedule.select("time").eachAttr("datetime"))
+                .containsExactly(reworked.getPlannedDate().toString(), reworked.getDeadline().toString());
+        assertThat(document.select("details[data-iteration-details=1] [data-iteration-schedule]")).isEmpty();
+        assertThat(document.select("#pastIterationsAccordion .accordion-button").eachAttr("aria-expanded"))
+                .containsExactly("false");
+        assertThat(document.selectFirst("details[data-iteration-details=1] .timeline-note-box").text())
+                .isEqualTo("Unified homepage with enterprise visual style.");
+        assertThat(document.select("#task-progress-timeline").text())
+                .doesNotContain("Unified homepage with enterprise visual style.", "Mockup sent for client approval");
+        assertThat(document.select("details[data-iteration-details=1] .js-edit-iteration-note").eachAttr("data-field"))
+                .containsExactly("taskNotes", "completionNote");
         assertThat(attachments.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(taskId)).hasSize(1);
         assertThat(links.findByTaskIdOrderByCreatedAtDesc(taskId)).hasSize(1);
+
+        Task ordinary = createTask("First iteration task", TaskStatus.YET_TO_START);
+        String table = mvc.perform(get("/tasks")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var tableRows = org.jsoup.Jsoup.parse(table).select(".tasks-results tbody tr");
+        assertThat(tableRows.select("tr:has(.tasks-name a[href='/tasks/" + taskId + "?iteration=2']) .tasks-iteration-badge").eachText())
+                .containsExactly("Reopened · Iteration 2");
+        assertThat(tableRows.select("tr:has(.tasks-name a[href='/tasks/" + ordinary.getId() + "']) .tasks-iteration-badge"))
+                .isEmpty();
 
         // 6. Add progress update for Iteration 2 (new history)
         mvc.perform(post("/tasks/{id}/progress", taskId)
@@ -1992,9 +2055,390 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .contains("Refining layout based on client feedback")
                 .doesNotContain("Completed initial draft mockup", "data-timeline-status=\"COMPLETED\"");
         assertThat(detail.substring(historyStart))
-                .contains("task-detail-timeline", "Completed initial draft mockup", "Mockup sent for client approval",
+                .contains("task-detail-timeline", "Completed initial draft mockup",
                         "data-timeline-status=\"COMPLETED\"")
                 .doesNotContain("Refining layout based on client feedback");
+
+        assertThat(document.select("#taskResourceFilesTitle .task-resource-count").text()).isEqualTo("0");
+        assertThat(document.select("section[aria-labelledby=previousIterationFilesTitle]")).isEmpty();
+        assertThat(document.select("#pastIterationsAccordion [aria-labelledby^=iterationResourcesTitle-]")).isEmpty();
+        var initialIteration = document.selectFirst("details[data-iteration-details=1]");
+        assertThat(initialIteration.hasAttr("open")).isFalse();
+        assertThat(initialIteration.select("section[aria-labelledby=rightIterationFilesTitle-1] .attachment-filename").eachText())
+                .containsExactly("design_spec.txt");
+        assertThat(initialIteration.select("section[aria-labelledby=rightIterationLinksTitle-1] .attachment-filename").eachText())
+                .containsExactly("Figma Design");
+        mvc.perform(multipart("/tasks/{id}/attachments", taskId)
+                        .file(new MockMultipartFile("files", "iteration-two.txt", "text/plain", "v2".getBytes())))
+                .andExpect(flash().attribute("success", "Attachment uploaded"));
+        mvc.perform(post("/tasks/{id}/links", taskId)
+                        .param("label", "Iteration Two Spec")
+                        .param("url", "https://example.com/spec-v2"))
+                .andExpect(flash().attribute("success", "Reference link added"));
+
+        var legacyIteration = iterations.findByTaskIdAndIterationNumber(taskId, 1).orElseThrow();
+        legacyIteration.setTaskNotes(null);
+        iterations.save(legacyIteration);
+        mvc.perform(post("/tasks/{id}/rework", taskId).param("notes", "Follow-up review for iteration three"))
+                .andExpect(redirectedUrl("/tasks/" + taskId));
+
+        mvc.perform(multipart("/tasks/{id}/attachments", taskId)
+                        .file(new MockMultipartFile("files", "iteration-three.txt", "text/plain", "v3".getBytes())))
+                .andExpect(flash().attribute("success", "Attachment uploaded"));
+        mvc.perform(post("/tasks/{id}/links", taskId)
+                        .param("label", "Iteration Three Spec")
+                        .param("url", "https://example.com/spec-v3"))
+                .andExpect(flash().attribute("success", "Reference link added"));
+
+        var latest = mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk()).andReturn();
+        var notes = org.jsoup.Jsoup.parse(latest.getResponse().getContentAsString());
+        assertThat(notes.selectFirst("#taskNotesView").text()).isEqualTo("Follow-up review for iteration three");
+        assertThat(notes.selectFirst("details[data-iteration-details=3] [data-iteration-schedule]").text())
+                .contains("No due date");
+        var folds = notes.select("details[name=task-iteration-details]");
+        assertThat(folds.select("summary").eachText()).containsExactly("Iteration 3", "Iteration 1", "Iteration 2");
+        assertThat(notes.select("details[name=task-iteration-details][open]").eachAttr("data-iteration-details"))
+                .containsExactly("3");
+        assertThat(folds.get(1).text()).contains("Mockup sent for client approval");
+        assertThat(folds.get(1).select(".attachment-filename").eachText()).containsExactly("design_spec.txt", "Figma Design");
+        assertThat(folds.get(2).text()).contains("Refine the layout for iteration two");
+        assertThat(folds.get(2).select(".attachment-filename").eachText()).containsExactly("iteration-two.txt", "Iteration Two Spec");
+        assertThat(folds.get(0).select(".attachment-filename").eachText()).containsExactly("iteration-three.txt", "Iteration Three Spec");
+        assertThat(notes.select("#pastIterationsAccordion .accordion-collapse.show")).isEmpty();
+        assertThat(notes.select("#pastIterationsAccordion [aria-labelledby^=iterationResourcesTitle-]")).isEmpty();
+
+        var older = mvc.perform(get("/tasks/{id}", taskId).param("iteration", "2")).andExpect(status().isOk()).andReturn();
+        var olderPage = org.jsoup.Jsoup.parse(older.getResponse().getContentAsString());
+        assertThat(olderPage.select("details[name=task-iteration-details][open]").eachAttr("data-iteration-details"))
+                .containsExactly("2");
+        String priorDownload = folds.get(1).selectFirst("a.download-action").attr("href");
+        mvc.perform(get(priorDownload)).andExpect(status().isOk()).andExpect(content().string("Specification v1"));
+    }
+
+    @Test
+    void reworkModalAcceptsOptionalFilesAndLinksForNewIteration() throws Exception {
+        Task task = createTask("Task reopened with resources", TaskStatus.COMPLETED);
+        MockMultipartFile initialFile = new MockMultipartFile("files", "v1-doc.txt", "text/plain", "v1".getBytes());
+        mvc.perform(multipart("/tasks/{id}/attachments", task.getId()).file(initialFile))
+                .andExpect(status().is3xxRedirection());
+
+        var detail = mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk()).andReturn();
+        var doc = org.jsoup.Jsoup.parse(detail.getResponse().getContentAsString());
+        assertThat(doc.selectFirst("#reworkForm").attr("enctype")).isEqualTo("multipart/form-data");
+        assertThat(doc.selectFirst("#reworkModal #reworkModalFiles")).isNotNull();
+        assertThat(doc.selectFirst("#reworkModal #reworkModalAddFilesBtn")).isNotNull();
+        assertThat(doc.selectFirst("#reworkModal #reworkModalAddLinkBtn")).isNotNull();
+        assertThat(doc.selectFirst("#reworkModal #reworkModalLinksContainer")).isNotNull();
+
+        // Invalid link rolls back rework cleanly without advancing the iteration
+        mvc.perform(multipart("/tasks/{id}/rework", task.getId())
+                        .file(new MockMultipartFile("files", "v2-spec.txt", "text/plain", "v2".getBytes()))
+                        .param("notes", "Should roll back")
+                        .param("linkUrls", "not-a-valid-url")
+                        .param("linkLabels", "Broken"))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()))
+                .andExpect(flash().attributeExists("error"));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getIteration()).isEqualTo(1);
+
+        // Valid rework upload attaches files and links to the new iteration
+        mvc.perform(multipart("/tasks/{id}/rework", task.getId())
+                        .file(new MockMultipartFile("files", "v2-spec.txt", "text/plain", "v2 content".getBytes()))
+                        .param("notes", "Rework iteration with assets")
+                        .param("plannedDate", LocalDate.now().toString())
+                        .param("linkUrls", "https://example.com/rework-spec")
+                        .param("linkLabels", "Rework Spec"))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()))
+                .andExpect(flash().attributeExists("success"));
+
+        Task reworked = tasks.findById(task.getId()).orElseThrow();
+        assertThat(reworked.getIteration()).isEqualTo(2);
+
+        var updated = mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk()).andReturn();
+        var updatedDoc = org.jsoup.Jsoup.parse(updated.getResponse().getContentAsString());
+        assertThat(updatedDoc.select("section[aria-labelledby=taskResourceFilesTitle] > .task-resource-items .attachment-filename").eachText())
+                .containsExactly("v2-spec.txt");
+        assertThat(updatedDoc.select("section[aria-labelledby=taskResourceLinksTitle] > .task-resource-items .attachment-filename").eachText())
+                .containsExactly("Rework Spec");
+        assertThat(updatedDoc.select("#pastIterationsAccordion [aria-labelledby^=iterationResourcesTitle-]")).isEmpty();
+        assertThat(updatedDoc.select("details[data-iteration-details=1] .attachment-filename").eachText())
+                .containsExactly("v1-doc.txt");
+    }
+
+    @Test
+    void oldIterationSupportsEditingNotesUploadingFilesAndAddingLinks() throws Exception {
+        Task task = createTask("Task with editable history", TaskStatus.COMPLETED);
+        task.setDescription(null);
+        task.setCompletionNote(null);
+        tasks.save(task);
+        mvc.perform(post("/tasks/{id}/rework", task.getId())
+                        .param("notes", "Iteration 2 active notes"))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+
+        var initialDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        var iter1Fold = initialDoc.selectFirst("details[data-iteration-details=1]");
+        assertThat(iter1Fold.select(".js-edit-iteration-note").eachAttr("data-field"))
+                .containsExactly("taskNotes", "completionNote");
+        assertThat(iter1Fold.selectFirst("[data-task-upload-form]")).isNotNull();
+        assertThat(iter1Fold.selectFirst("button[data-bs-target='#taskLinkModal'][data-action='/tasks/" + task.getId() + "/iterations/1/links']"))
+                .isNotNull();
+
+        // Add task notes and completion note to old iteration 1
+        mvc.perform(post("/tasks/{id}/iterations/1/edit", task.getId())
+                        .param("taskNotes", "Retroactive notes for iteration 1"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "?iteration=1#taskNotesTitle"));
+        mvc.perform(post("/tasks/{id}/iterations/1/edit", task.getId())
+                        .param("completionNote", "Retroactive completion note for iteration 1"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "?iteration=1#taskNotesTitle"));
+
+        // Update existing notes on old iteration 1
+        mvc.perform(post("/tasks/{id}/iterations/1/edit", task.getId())
+                        .param("taskNotes", "Updated notes for iteration 1"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "?iteration=1#taskNotesTitle"));
+
+        // Upload file to old iteration 1 via standard form submit and AJAX JSON submit
+        mvc.perform(multipart("/tasks/{id}/iterations/1/attachments", task.getId())
+                        .file(new MockMultipartFile("files", "old-iter-form.txt", "text/plain", "old-1".getBytes())))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "?iteration=1#taskNotesTitle"))
+                .andExpect(flash().attribute("success", "Attachment uploaded"));
+        var ajaxUpload = mvc.perform(multipart("/tasks/{id}/iterations/1/attachments", task.getId())
+                        .file(new MockMultipartFile("files", "old-iter-ajax.txt", "text/plain", "old-2".getBytes()))
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andReturn();
+        assertThat(ajaxUpload.getResponse().getContentAsString())
+                .contains("/tasks/" + task.getId() + "?iteration=1#taskNotesTitle");
+
+        // Add reference link to old iteration 1
+        mvc.perform(post("/tasks/{id}/iterations/1/links", task.getId())
+                        .param("label", "Iteration 1 Archive")
+                        .param("url", "https://example.com/iter-1"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "?iteration=1#taskNotesTitle"))
+                .andExpect(flash().attribute("success", "Reference link added"));
+
+        // Reject out-of-range iteration numbers
+        mvc.perform(post("/tasks/{id}/iterations/99/edit", task.getId())
+                        .param("taskNotes", "Invalid"))
+                .andExpect(status().isNotFound());
+        mvc.perform(multipart("/tasks/{id}/iterations/99/attachments", task.getId())
+                        .file(new MockMultipartFile("files", "bad.txt", "text/plain", "bad".getBytes())))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("error"));
+        mvc.perform(post("/tasks/{id}/iterations/99/links", task.getId())
+                        .param("label", "Bad")
+                        .param("url", "https://example.com/bad"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attributeExists("error"));
+
+        var afterDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", task.getId()).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(afterDoc.select("details[name=task-iteration-details][open]").eachAttr("data-iteration-details"))
+                .containsExactly("1");
+        var updatedIter1 = afterDoc.selectFirst("details[data-iteration-details=1]");
+        assertThat(updatedIter1.text())
+                .contains("Updated notes for iteration 1", "Retroactive completion note for iteration 1");
+        assertThat(updatedIter1.select("section[aria-labelledby=rightIterationFilesTitle-1] .attachment-filename").eachText())
+                .containsExactlyInAnyOrder("old-iter-form.txt", "old-iter-ajax.txt");
+        assertThat(updatedIter1.select("section[aria-labelledby=rightIterationLinksTitle-1] .attachment-filename").eachText())
+                .containsExactly("Iteration 1 Archive");
+
+        var iter2Fold = afterDoc.selectFirst("details[data-iteration-details=2]");
+        assertThat(iter2Fold.select(".attachment-filename")).isEmpty();
+        assertThat(afterDoc.selectFirst("#taskNotesView").text()).isEqualTo("Iteration 2 active notes");
+    }
+
+    @Test
+    void taskTablesLinkEachIterationToItsOwnFold() throws Exception {
+        Task task = createTask("Iteration table example", TaskStatus.YET_TO_START);
+        LocalDate first = LocalDate.of(2026, 10, 19);
+        LocalDate second = first.plusDays(7);
+        LocalDate third = second.plusDays(7);
+        task.setIteration(3);
+        task.setPlannedDate(third);
+        task.setDescription("Current iteration notes");
+        tasks.save(task);
+        for (int number = 1; number <= 3; number++) {
+            LocalDate date = first.plusWeeks(number - 1);
+            var iteration = new com.productivity.task.entity.TaskIteration();
+            iteration.setTask(task);
+            iteration.setIterationNumber(number);
+            iteration.setStartedAt(date.atTime(9, 0));
+            if (number < 3) {
+                iteration.setCompletedAt(date.plusDays(1).atTime(17, 0));
+                iteration.setTaskNotes("Notes from iteration " + number);
+            }
+            iterations.save(iteration);
+        }
+
+        String taskPath = "/tasks/" + task.getId();
+        var list = mvc.perform(get("/tasks").param("query", "Iteration table example"))
+                .andExpect(status().isOk()).andExpect(model().attribute("resultCount", 3)).andReturn();
+        var table = org.jsoup.Jsoup.parse(list.getResponse().getContentAsString());
+        assertThat(table.select(".tasks-name a[href^='" + taskPath + "?iteration=']").eachAttr("href"))
+                .containsExactlyInAnyOrder(taskPath + "?iteration=1", taskPath + "?iteration=2", taskPath + "?iteration=3");
+        assertThat(table.select(".tasks-row-actions > a.btn")).isEmpty();
+        assertThat(table.select("tr[data-past-iteration] .tasks-row-actions .dropdown button.tasks-actions")).hasSize(2);
+        assertThat(table.select("tr[data-past-iteration] .tasks-row-actions .dropdown-menu a.dropdown-item").eachText())
+                .containsExactly("View iteration", "View iteration");
+
+        for (LocalDate day : List.of(second, second.plusDays(1))) {
+            var datedList = mvc.perform(get("/tasks").param("from", day.toString()).param("to", day.toString())
+                            .param("status", "COMPLETED"))
+                    .andExpect(status().isOk()).andExpect(model().attribute("resultCount", 1)).andReturn();
+            assertThat(org.jsoup.Jsoup.parse(datedList.getResponse().getContentAsString())
+                    .select(".tasks-name a[href^='" + taskPath + "?iteration=']").eachAttr("href"))
+                    .containsExactly(taskPath + "?iteration=2");
+        }
+
+        for (LocalDate day : List.of(first, first.plusDays(1))) {
+            var dashboard = mvc.perform(get("/dashboard").param("date", day.toString())).andExpect(status().isOk()).andReturn();
+            assertThat(org.jsoup.Jsoup.parse(dashboard.getResponse().getContentAsString())
+                    .select("#dashboardTaskList .tasks-name a[href^='" + taskPath + "?iteration=']").eachAttr("href"))
+                    .containsExactly(taskPath + "?iteration=1");
+        }
+
+        var detail = mvc.perform(get(taskPath).param("iteration", "2")).andExpect(status().isOk()).andReturn();
+        var document = org.jsoup.Jsoup.parse(detail.getResponse().getContentAsString());
+        assertThat(document.select("#pastIterationsAccordion .accordion-collapse.show").eachAttr("id"))
+                .containsExactly("collapse-2");
+        assertThat(document.select("details[name=task-iteration-details][open] summary").eachText())
+                .containsExactly("Iteration 2");
+        assertThat(document.select("details[name=task-iteration-details]:not([open]) summary").eachText())
+                .containsExactly("Iteration 3", "Iteration 1");
+    }
+
+    @Test
+    void deleteIterationRemovesPastOrCurrentIterationAndGuardsSingleIteration() throws Exception {
+        Task task = createTask("Task with deletable iterations", TaskStatus.IN_PROGRESS);
+        Long taskId = task.getId();
+        LocalDateTime iter1Start = task.getCreatedAt();
+        task.setDescription("Notes v1");
+        task.setTotalTimeSpentSeconds(3600L);
+        tasks.save(task);
+        timeLogs.save(new com.productivity.task.entity.TaskTimeLog(
+                task, iter1Start.minusMinutes(10), iter1Start.minusMinutes(5), 3600L, "Session v1"));
+
+        mvc.perform(multipart("/tasks/{id}/attachments", taskId)
+                        .file(new MockMultipartFile("files", "iter1-file.txt", "text/plain", "f1".getBytes())))
+                .andExpect(flash().attribute("success", "Attachment uploaded"));
+        mvc.perform(post("/tasks/{id}/links", taskId)
+                        .param("label", "Iter 1 Link")
+                        .param("url", "https://example.com/1"))
+                .andExpect(flash().attribute("success", "Reference link added"));
+        mvc.perform(post("/tasks/{id}/status", taskId)
+                        .param("status", "COMPLETED")
+                        .param("completionNote", "Done v1"))
+                .andExpect(status().is3xxRedirection());
+
+        // Start Iteration 2 and complete it
+        mvc.perform(post("/tasks/{id}/rework", taskId)
+                        .param("notes", "Notes v2"))
+                .andExpect(redirectedUrl("/tasks/" + taskId));
+        mvc.perform(multipart("/tasks/{id}/attachments", taskId)
+                        .file(new MockMultipartFile("files", "iter2-file.txt", "text/plain", "f2".getBytes())))
+                .andExpect(flash().attribute("success", "Attachment uploaded"));
+        mvc.perform(post("/tasks/{id}/links", taskId)
+                        .param("label", "Iter 2 Link")
+                        .param("url", "https://example.com/2"))
+                .andExpect(flash().attribute("success", "Reference link added"));
+        mvc.perform(post("/tasks/{id}/progress", taskId)
+                        .param("description", "Finished v2"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/status", taskId)
+                        .param("status", "COMPLETED")
+                        .param("completionNote", "Done v2"))
+                .andExpect(status().is3xxRedirection());
+
+        // Start Iteration 3 (current active)
+        mvc.perform(post("/tasks/{id}/rework", taskId)
+                        .param("notes", "Notes v3"))
+                .andExpect(redirectedUrl("/tasks/" + taskId));
+        mvc.perform(multipart("/tasks/{id}/attachments", taskId)
+                        .file(new MockMultipartFile("files", "iter3-file.txt", "text/plain", "f3".getBytes())))
+                .andExpect(flash().attribute("success", "Attachment uploaded"));
+        mvc.perform(post("/tasks/{id}/progress", taskId)
+                        .param("description", "Progress v3"))
+                .andExpect(status().is3xxRedirection());
+        Task currentTask = tasks.findById(taskId).orElseThrow();
+        timeLogs.save(new com.productivity.task.entity.TaskTimeLog(
+                currentTask, LocalDateTime.now().plusMinutes(1), LocalDateTime.now().plusMinutes(11), 600L, null));
+        currentTask.setTotalTimeSpentSeconds(currentTask.getTotalTimeSpentSeconds() + 600L);
+        tasks.save(currentTask);
+
+        // UI checks: detail page + /tasks dropdowns expose delete iteration actions
+        var detailDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(detailDoc.select("details[data-iteration-details] form[data-delete-iteration-form]")).hasSize(3);
+        assertThat(detailDoc.select("#pastIterationsAccordion form[data-delete-iteration-form]")).hasSize(2);
+
+        var listDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks").param("query", "Task with deletable iterations")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(listDoc.select("form[action='/tasks/" + taskId + "/iterations/1/delete']")).hasSize(1);
+        assertThat(listDoc.select("form[action='/tasks/" + taskId + "/iterations/2/delete']")).hasSize(1);
+        assertThat(listDoc.select("form[action='/tasks/" + taskId + "/iterations/3/delete']")).hasSize(1);
+
+        // Delete Iteration 1 -> remaining iterations shift to 1 (old 2) and 2 (old 3)
+        mvc.perform(post("/tasks/{id}/iterations/1/delete", taskId))
+                .andExpect(redirectedUrl("/tasks/" + taskId + "#taskNotesTitle"))
+                .andExpect(flash().attribute("success", "Iteration 1 deleted"));
+
+        Task afterFirstDelete = tasks.findById(taskId).orElseThrow();
+        assertThat(afterFirstDelete.getIteration()).isEqualTo(2);
+        assertThat(afterFirstDelete.getTotalTimeSpentSeconds()).isEqualTo(600L);
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(taskId)).hasSize(1);
+        assertThat(updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 1))
+                .singleElement().satisfies(u -> assertThat(u.getDescription()).isEqualTo("Finished v2"));
+        assertThat(updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 2))
+                .singleElement().satisfies(u -> assertThat(u.getDescription()).isEqualTo("Progress v3"));
+
+        var afterIter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(afterIter1Doc.select("details[name=task-iteration-details] summary").eachText())
+                .containsExactly("Iteration 2", "Iteration 1");
+        assertThat(afterIter1Doc.select("details[data-iteration-details=1]").text())
+                .contains("Notes v2", "Done v2", "iter2-file.txt", "Iter 2 Link")
+                .doesNotContain("Notes v1", "Done v1", "iter1-file.txt", "Iter 1 Link");
+        assertThat(afterIter1Doc.select("details[data-iteration-details=2]").text())
+                .contains("Notes v3", "iter3-file.txt");
+
+        // Delete current Iteration 2 (old 3) via /tasks table redirect -> reverts to Iteration 1 (COMPLETED)
+        mvc.perform(post("/tasks/{id}/iterations/2/delete", taskId)
+                        .param("redirectUrl", "/tasks"))
+                .andExpect(redirectedUrl("/tasks"))
+                .andExpect(flash().attribute("success", "Iteration 2 deleted"));
+
+        Task reverted = tasks.findById(taskId).orElseThrow();
+        assertThat(reverted.getIteration()).isEqualTo(1);
+        assertThat(reverted.getStatus()).isEqualTo(TaskStatus.COMPLETED);
+        assertThat(reverted.getDescription()).isEqualTo("Notes v2");
+        assertThat(reverted.getCompletionNote()).isEqualTo("Done v2");
+        assertThat(reverted.getTotalTimeSpentSeconds()).isZero();
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(taskId)).isEmpty();
+        assertThat(attachments.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(taskId))
+                .singleElement().satisfies(file -> assertThat(file.getOriginalName()).isEqualTo("iter2-file.txt"));
+        assertThat(links.findByTaskIdOrderByCreatedAtDesc(taskId))
+                .singleElement().satisfies(link -> assertThat(link.getLabel()).isEqualTo("Iter 2 Link"));
+
+        // Guard: single remaining iteration cannot be deleted and controls are hidden
+        var singleDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(singleDoc.select("form[data-delete-iteration-form]")).isEmpty();
+        mvc.perform(post("/tasks/{id}/iterations/1/delete", taskId))
+                .andExpect(redirectedUrl("/tasks/" + taskId))
+                .andExpect(flash().attributeExists("error"));
+        assertThat(tasks.findById(taskId)).isPresent();
     }
 
     @Test
@@ -2009,6 +2453,10 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("data-task-status=\"YET_TO_START\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("icons.svg#grip")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("status-actions")));
+        var board = mvc.perform(get("/board")).andExpect(status().isOk()).andReturn();
+        assertThat(org.jsoup.Jsoup.parse(board.getResponse().getContentAsString())
+                .select(".task-card[data-task-id=" + task.getId() + "] .task-card-title [data-board-iteration]").eachText())
+                .containsExactly("Iteration 1");
     }
 
     @Test
@@ -2461,8 +2909,10 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         task.setCompletionNote("First iteration delivered");
         tasks.save(task);
 
+        Task anchor = createTask("Existing in-progress card", TaskStatus.IN_PROGRESS);
         mvc.perform(post("/board/tasks/{id}/move", task.getId())
-                        .param("status", "YET_TO_START").param("date", task.getPlannedDate().toString())
+                        .param("before", anchor.getId().toString())
+                        .param("status", "IN_PROGRESS").param("date", task.getPlannedDate().toString())
                         .param("completionTransition", "REOPEN"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("YET_TO_START"));
@@ -2476,7 +2926,52 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("First iteration delivered")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("First iteration delivered")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Iteration 2 created")));
+
+        var board = mvc.perform(get("/board").param("date", task.getPlannedDate().toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var card = org.jsoup.Jsoup.parse(board).selectFirst(
+                ".kanban-column[data-status=YET_TO_START] .task-card[data-task-id=" + task.getId() + "]");
+        assertThat(card).isNotNull();
+        assertThat(card.select(".task-card-title [data-board-iteration]").eachText()).containsExactly("Iteration 2");
+    }
+
+    @Test
+    void reworkTimelineOmitsInferredStartUntilExplicitTransition() throws Exception {
+        Task task = createTask("Rework with inferred start", TaskStatus.YET_TO_START);
+        taskService.updateStatus(task.getId(), TaskStatus.COMPLETED, null);
+        LocalDateTime startedAt = LocalDateTime.now().withNano(0).plusDays(1);
+        taskService.updateStatus(task.getId(), TaskStatus.IN_PROGRESS, null, startedAt);
+        activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(),
+                category.getName(), category.getColor(), TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
+                null, startedAt.plusMinutes(1), "Started work on " + task.getName() + "."));
+
+        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.YET_TO_START);
+        String page = mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(org.jsoup.Jsoup.parse(page).select("ol.task-detail-timeline").first()
+                .select("[data-timeline-status]").eachAttr("data-timeline-status"))
+                .containsExactly("YET_TO_START");
+    }
+
+    @Test
+    void iterationTimelineShowsYetToStartWhenReopenActivityIsMissing() throws Exception {
+        Task task = createTask("Reopened task with incomplete activity history", TaskStatus.IN_PROGRESS);
+        taskService.updateStatus(task.getId(), TaskStatus.COMPLETED, null);
+        var startedAt = tasks.findById(task.getId()).orElseThrow().getCompletedAt().plusDays(1);
+        taskService.updateStatus(task.getId(), TaskStatus.YET_TO_START, null, startedAt);
+        taskService.updateStatus(task.getId(), TaskStatus.IN_PROGRESS, null, startedAt.plusHours(1));
+        activity.deleteAll(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()).stream()
+                .filter(event -> event.getStatus() == TaskStatus.YET_TO_START).toList());
+
+        var page = mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var currentTimeline = org.jsoup.Jsoup.parse(page).selectFirst("ol.task-detail-timeline");
+        assertThat(currentTimeline.select("[data-timeline-status]").eachAttr("data-timeline-status"))
+                .containsExactly("IN_PROGRESS", "YET_TO_START");
+        assertThat(currentTimeline.selectFirst("[data-timeline-status=YET_TO_START]").text())
+                .contains("Iteration 2 created", "Yet to start");
     }
 
     @Test
@@ -2491,6 +2986,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(post(move, task.getId()).param("status", "IN_PROGRESS").param("date", date)
                         .param("completionTransition", "REOPEN"))
                 .andExpect(status().isOk());
+        mvc.perform(post(move, task.getId()).param("status", "IN_PROGRESS")).andExpect(status().isOk());
         mvc.perform(multipart("/tasks/{id}/progress", task.getId())
                         .file(new MockMultipartFile("files", "notes.txt", "text/plain", "sample".getBytes()))
                         .param("description", "Second iteration progress"))
@@ -2506,12 +3002,6 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
                         "progressUpdateModal", "boardStatusOptions", "Start a new iteration", "Move back")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("boardReverseMoveModal"))));
-
-        mvc.perform(post(move, task.getId()).param("status", "YET_TO_START").param("date", date)
-                        .param("completionTransition", "REMOVE_COMPLETION"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("This task has no recorded history for Yet to start."));
-        assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.COMPLETED);
 
         mvc.perform(multipart("/tasks/{id}/progress", task.getId())
                         .param("status", "IN_PROGRESS").param("expectedStatus", "COMPLETED").param("date", date)
@@ -2538,7 +3028,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
                 .filteredOn(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED)
                 .extracting(TaskActivity::getStatus)
-                .containsExactly(TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED, TaskStatus.IN_PROGRESS);
+                .containsExactly(TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED, TaskStatus.IN_PROGRESS, TaskStatus.YET_TO_START);
         var progress = updates.findByTaskIdOrderByRecordedAtDesc(task.getId());
         assertThat(progress).extracting(ProgressUpdate::getDescription)
                 .containsExactly("Restored task for follow-up", "Second iteration progress");
@@ -2633,12 +3123,14 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(post(move, task.getId()).param("status", "COMPLETED").param("completionNote", "Second delivery"))
                 .andExpect(status().isOk());
 
-        mvc.perform(post(move, task.getId()).param("status", "YET_TO_START").param("date", date)
+        mvc.perform(post(move, task.getId()).param("status", "IN_PROGRESS").param("date", date)
                         .param("completionTransition", "REMOVE_COMPLETION"))
                 .andExpect(status().isOk());
         assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
-                .noneMatch(event -> event.getAction() == TaskActivity.Action.COMPLETED
-                        || event.getAction() == TaskActivity.Action.STATUS_CHANGED);
+                .noneMatch(event -> event.getAction() == TaskActivity.Action.COMPLETED);
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .filteredOn(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED)
+                .extracting(TaskActivity::getStatus).containsExactly(TaskStatus.IN_PROGRESS);
         assertThat(iterations.findByTaskIdOrderByIterationNumberAsc(task.getId()))
                 .hasSize(2)
                 .allSatisfy(iteration -> {
@@ -2706,7 +3198,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                             .header("X-Requested-With", "XMLHttpRequest"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true));
-            assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+            TaskStatus expected = initialStatus == TaskStatus.COMPLETED ? TaskStatus.YET_TO_START : TaskStatus.IN_PROGRESS;
+            assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(expected);
             assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).hasSize(1);
         }
 
@@ -2991,7 +3484,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void taskCreationAndMovementUseTheProgressEditor() throws Exception {
+    void taskCreationLinksToTaskEditorAndMovementUsesProgressEditor() throws Exception {
         Task task = createTask("Progress activity task", TaskStatus.IN_PROGRESS);
         TaskActivity move = activity.save(new TaskActivity(task.getId(), task.getName(), category.getId(),
                 category.getName(), category.getColor(), TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS,
@@ -3002,13 +3495,19 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "class=\"timeline-edit-hint\" href=\"/tasks/" + task.getId() + "/edit\"", "aria-label=\"Edit task\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(creationEdit)))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Edit creation date")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(moveEdit)))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("data-timeline-status=\"IN_PROGRESS\"")));
         var createdAt = LocalDateTime.of(2026, 1, 1, 7, 30);
         mvc.perform(post(creationEdit).param("description", "").param("recordedAt", createdAt.toString()))
                 .andExpect(redirectedUrl("/tasks/" + task.getId()));
-        assertThat(tasks.findById(task.getId()).orElseThrow().getCreatedAt()).isEqualTo(createdAt);
+        assertThat(tasks.findById(task.getId()).orElseThrow()).satisfies(saved -> {
+            assertThat(saved.getCreatedAt()).isEqualTo(createdAt);
+            assertThat(saved.getPlannedDate()).isEqualTo(createdAt.toLocalDate());
+        });
         assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).isEmpty();
         mvc.perform(post(creationEdit).param("description", "Created from the weekly plan"))
                 .andExpect(redirectedUrl("/tasks/" + task.getId()));
@@ -3035,8 +3534,10 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Created from the weekly plan")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Started the work")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("data-progress-description=\"Created from the weekly plan\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString(">Created from the weekly plan</div>"))))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">Started the work</div>")));
     
         mvc.perform(post(prefix + noteId + "/delete"))
                 .andExpect(redirectedUrl("/tasks/" + task.getId()));
@@ -3047,6 +3548,43 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
         mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(moveEdit)));
+    }
+
+    @Test
+    void correctingIterationCreationMovesOnlyTheCurrentPlanAndHonorsTheDueDate() throws Exception {
+        Task task = createTask("Reschedule iteration", TaskStatus.YET_TO_START);
+        LocalDate planned = LocalDate.of(2026, 9, 23);
+        LocalDate due = planned.plusDays(3);
+        mvc.perform(post("/tasks/{id}/rework", task.getId())
+                        .param("plannedDate", planned.toString()).param("deadline", due.toString()))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+        var current = activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()).stream()
+                .filter(event -> event.getAction() == TaskActivity.Action.STATUS_CHANGED
+                        && event.getStatus() == TaskStatus.YET_TO_START)
+                .findFirst().orElseThrow();
+        String edit = "/tasks/" + task.getId() + "/progress/activity/" + current.getId() + "/edit";
+        LocalDateTime corrected = planned.plusDays(1).atTime(9, 0);
+
+        mvc.perform(post(edit).param("description", "").param("recordedAt", corrected.toString())
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk());
+        assertThat(tasks.findById(task.getId()).orElseThrow()).satisfies(saved -> {
+            assertThat(saved.getPlannedDate()).isEqualTo(corrected.toLocalDate());
+            assertThat(saved.getDeadline()).isEqualTo(due);
+        });
+        assertThat(iterations.findByTaskIdAndIterationNumber(task.getId(), 2).orElseThrow().getStartedAt())
+                .isEqualTo(corrected);
+
+        mvc.perform(post(edit).param("description", "").param("recordedAt", due.plusDays(1).atStartOfDay().toString())
+                        .header("Accept", "application/json"))
+                .andExpect(status().isBadRequest());
+        assertThat(tasks.findById(task.getId()).orElseThrow().getPlannedDate()).isEqualTo(corrected.toLocalDate());
+        assertThat(activity.findById(current.getId()).orElseThrow().getOccurredAt()).isEqualTo(corrected);
+
+        mvc.perform(post("/tasks/{id}/progress/event/CREATED/edit", task.getId())
+                        .param("description", "").param("recordedAt", planned.minusDays(5).atStartOfDay().toString()))
+                .andExpect(redirectedUrl("/tasks/" + task.getId()));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getPlannedDate()).isEqualTo(corrected.toLocalDate());
     }
 
     @Test
@@ -3099,8 +3637,9 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         assertThat(tasks.findById(task.getId()).orElseThrow()).satisfies(reopened -> {
             assertThat(reopened.getIteration()).isEqualTo(2);
-            assertThat(reopened.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+            assertThat(reopened.getStatus()).isEqualTo(TaskStatus.YET_TO_START);
             assertThat(reopened.getCompletedAt()).isNull();
+            assertThat(reopened.getDescription()).isEqualTo("Started the rework");
             assertThat(reopened.getPlannedDate()).isEqualTo(task.getPlannedDate());
         });
         assertThat(iterations.findByTaskIdAndIterationNumber(task.getId(), 1).orElseThrow().getCompletedAt())
@@ -3142,7 +3681,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "id=\"taskNotesView\" data-note-text", "**First line**\nSecond line &lt;with markup&gt;</div>",
+                        "id=\"taskNotesView\" class=\"timeline-note-box\" data-note-text", "**First line**\nSecond line &lt;with markup&gt;</div>",
                         "id=\"taskNotesEditor\" hidden", "id=\"taskNotes\"",
                         "**First line**\nSecond line &lt;with markup&gt;</textarea>", "Delivered")));
 
@@ -3305,8 +3844,10 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(post("/tasks/{id}/status", task.getId())
                         .param("status", "COMPLETED").param("completionNote", "First iteration shipped"))
                 .andExpect(status().is3xxRedirection());
-        mvc.perform(post("/tasks/{id}/status", task.getId()).param("status", "IN_PROGRESS"))
-                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/status", task.getId())
+                        .param("status", "IN_PROGRESS").header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("YET_TO_START"));
         Long eventId = activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()).get(0).getId();
         mvc.perform(multipart("/tasks/{id}/progress", task.getId())
                         .file(new MockMultipartFile("files", "history-note.txt", "text/plain", "example".getBytes()))
@@ -3341,6 +3882,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Edit Session 1")))
                 .andReturn().getResponse().getContentAsString();
         var historyDocument = org.jsoup.Jsoup.parse(page);
+        var progressActions = historyDocument.select("#history-task [data-detail-progress-trigger]");
+        assertThat(progressActions).extracting(action -> action.attr("data-progress-status"))
+                .containsExactly("YET_TO_START", "IN_PROGRESS", "COMPLETED", "BLOCKED", "");
+        assertThat(historyDocument.selectFirst("#history-task [data-timeline-root]").attr("data-task-status"))
+                .isEqualTo("BLOCKED");
         for (String location : List.of("#history-feed", "#history-task")) {
             for (String deleteUrl : List.of(sessionDeleteUrl, statusDeleteUrl)) {
                 var deleteForm = historyDocument.selectFirst(location + " form[action='" + deleteUrl + "']");
@@ -3351,6 +3897,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         }
 
         String history = "/history?event=" + eventId + "&view=timeline&query=History%20timeline#history-task";
+        mvc.perform(post("/tasks/{id}/progress", task.getId())
+                        .param("description", "Added in History").param("redirectUrl", history))
+                .andExpect(redirectedUrl(history));
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId()))
+                .anyMatch(item -> "Added in History".equals(item.getDescription()));
         mvc.perform(post("/tasks/{id}/progress/{progressId}/edit", task.getId(), update.getId())
                         .param("description", "Edited in History").param("redirectUrl", history))
                 .andExpect(redirectedUrl(history));
@@ -3362,6 +3913,47 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(post(statusDeleteUrl).param("redirectUrl", history)).andExpect(redirectedUrl(history));
         assertThat(timeLogs.findById(session.getId())).isEmpty();
         assertThat(activity.findById(blocked.getId())).isEmpty();
+    }
+
+    @Test
+    void sharedProgressFormCanRestoreStatusFromHistory() throws Exception {
+        Task task = createTask("Restore an earlier status in History", TaskStatus.YET_TO_START);
+        taskService.updateStatus(task.getId(), TaskStatus.IN_PROGRESS, null);
+        taskService.updateStatus(task.getId(), TaskStatus.COMPLETED, null);
+        String history = "/history?view=timeline#history-task";
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("status", "IN_PROGRESS").param("expectedStatus", "COMPLETED")
+                        .param("completionTransition", "REMOVE_COMPLETION").param("redirectUrl", history))
+                .andExpect(redirectedUrl(history));
+
+        assertThat(tasks.findById(task.getId())).hasValueSatisfying(restored -> {
+            assertThat(restored.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+            assertThat(restored.getIteration()).isEqualTo(1);
+        });
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(task.getId())).isEmpty();
+    }
+
+    @Test
+    void taskTimelineHidesExistingGenericUpdatesAndKeepsWorkSessions() throws Exception {
+        Task task = createTask("Task with a work session", TaskStatus.IN_PROGRESS);
+        LocalDateTime start = task.getCreatedAt().plusHours(1);
+        LocalDateTime end = start.plusMinutes(20);
+        timeLogs.save(new TaskTimeLog(task, start, end, 1200, "Recorded work"));
+        activity.save(new TaskActivity(task.getId(), task.getName(), task.getCategory().getId(),
+                task.getCategory().getName(), task.getCategory().getColor(), TaskActivity.Action.UPDATED,
+                TaskStatus.IN_PROGRESS, null, end, null));
+        activity.save(new TaskActivity(task.getId(), task.getName(), task.getCategory().getId(),
+                task.getCategory().getName(), task.getCategory().getColor(), TaskActivity.Action.UPDATED,
+                TaskStatus.IN_PROGRESS, null, end.plusHours(1), "Old task edit note"));
+
+        mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Recorded work")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString(">Task updated</strong>"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Old task edit note"))));
     }
 
     @Test
@@ -3949,7 +4541,15 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         updates.save(update);
 
         assertThat(searchTaskIds("release_100%")).containsExactly(exact.getId(), related.getId());
-        var newestFirst = mvc.perform(get("/tasks").param("query", "release"))
+        var recentActivity = mvc.perform(get("/tasks").param("query", "release"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("sort", "activity"))
+                .andReturn();
+        var activityMatches = (List<?>) recentActivity.getModelAndView().getModel().get("tasks");
+        assertThat(activityMatches.stream().map(Task.class::cast).map(Task::getId).toList())
+                .containsExactly(related.getId(), newer.getId(), exact.getId());
+
+        var newestFirst = mvc.perform(get("/tasks").param("query", "release").param("sort", "recent"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("sort", "recent"))
                 .andReturn();
@@ -4011,6 +4611,73 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(searchTaskIds("name:")).isEmpty();
         assertThat(searchTaskIds("category:work")).contains(exact.getId(), related.getId())
                 .doesNotContain(archived.getId());
+    }
+
+    @Test
+    void workspaceSearchPreviewKeepsAttachmentsAndLinksWhenTaskTitlesFillThePreview() throws Exception {
+        for (int index = 1; index <= 6; index++) {
+            createTask("Handoff " + index, TaskStatus.YET_TO_START);
+        }
+        Task related = createTask("Review delivery", TaskStatus.IN_PROGRESS);
+        var attachment = new Attachment();
+        attachment.setTaskId(related.getId());
+        attachment.setOriginalName("Handoff.pdf");
+        attachment.setStoredName("handoff-preview.pdf");
+        attachment.setContentType("application/pdf");
+        attachments.save(attachment);
+
+        var link = new ReferenceLink();
+        link.setTaskId(related.getId());
+        link.setLabel("Handoff guide");
+        link.setUrl("https://example.com/handoff");
+        links.save(link);
+
+        mvc.perform(get("/tasks/search-preview").param("query", "handoff").param("field", "all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matches.length()").value(6))
+                .andExpect(jsonPath("$.matches[0].evidence.title").value(true))
+                .andExpect(jsonPath("$.counts.all").value(7))
+                .andExpect(jsonPath("$.attachments.length()").value(1))
+                .andExpect(jsonPath("$.attachments[0].url").value("/tasks/" + related.getId()))
+                .andExpect(jsonPath("$.attachments[0].evidence.field").value("Attachment"))
+                .andExpect(jsonPath("$.attachments[0].evidence.text.after").value(".pdf"))
+                .andExpect(jsonPath("$.links.length()").value(1))
+                .andExpect(jsonPath("$.links[0].url").value("/tasks/" + related.getId()))
+                .andExpect(jsonPath("$.links[0].evidence.field").value("Link title"))
+                .andExpect(jsonPath("$.links[0].evidence.text.after").value(" guide"));
+
+        for (int index = 1; index <= 3; index++) {
+            Task another = createTask("Review delivery " + index, TaskStatus.YET_TO_START);
+            var file = new Attachment();
+            file.setTaskId(another.getId());
+            file.setOriginalName("Handoff-" + index + ".pdf");
+            file.setStoredName("handoff-" + index + ".pdf");
+            file.setContentType("application/pdf");
+            attachments.save(file);
+
+            var reference = new ReferenceLink();
+            reference.setTaskId(another.getId());
+            reference.setLabel("Handoff guide " + index);
+            reference.setUrl("https://example.com/handoff/" + index);
+            links.save(reference);
+        }
+
+        mvc.perform(get("/tasks/search-preview").param("query", "handoff"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matches.length()").value(6))
+                .andExpect(jsonPath("$.attachments.length()").value(3))
+                .andExpect(jsonPath("$.links.length()").value(3))
+                .andExpect(jsonPath("$.hasMore").value(true));
+        mvc.perform(get("/tasks/search-preview").param("query", "handoff").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.matches.length()").value(4))
+                .andExpect(jsonPath("$.attachments.length()").value(1))
+                .andExpect(jsonPath("$.attachments[0].url").value("/tasks/" + related.getId()))
+                .andExpect(jsonPath("$.links.length()").value(1))
+                .andExpect(jsonPath("$.links[0].url").value("/tasks/" + related.getId()))
+                .andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get("/tasks/search-preview").param("query", "handoff").param("page", "-1"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -4103,10 +4770,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void editingCompletedTaskSyncsCompletionNoteToTimeline() throws Exception {
-        Task task = createTask("Release Notes", TaskStatus.COMPLETED);
-        task.setCompletionNote("Initial sign-off");
-        task = tasks.save(task);
+    void completedTaskNotesStayInTheRightPanelAndCanBeEditedThere() throws Exception {
+        Task task = createTask("Release Notes", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/status", task.getId())
+                        .param("status", "COMPLETED").param("completionNote", "Initial sign-off"))
+                .andExpect(status().is3xxRedirection());
 
         mvc.perform(post("/tasks/save")
                         .param("id", task.getId().toString())
@@ -4125,7 +4793,17 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(detailHtml).contains("Updated completion summary");
+        var detail = org.jsoup.Jsoup.parse(detailHtml);
+        assertThat(detail.select("section[aria-labelledby=taskNotesTitle]").text()).contains("Updated completion summary");
+        assertThat(detail.select("#task-progress-timeline").text()).doesNotContain("Updated completion summary");
+        assertThat(detail.select("#task-progress-timeline [data-timeline-status=COMPLETED]")).isNotEmpty();
+
+        var edit = detail.selectFirst("section[aria-labelledby=taskNotesTitle] .js-edit-iteration-note");
+        mvc.perform(post(edit.attr("data-action")).param("completionNote", "Final sign-off"))
+                .andExpect(redirectedUrl("/tasks/" + task.getId() + "?iteration=1#taskNotesTitle"));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getCompletionNote()).isEqualTo("Final sign-off");
+        assertThat(iterations.findByTaskIdAndIterationNumber(task.getId(), 1).orElseThrow().getCompletionNote())
+                .isEqualTo("Final sign-off");
     }
 
     @Test
@@ -4311,6 +4989,46 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         } finally {
             jdbc.update("update workspace_settings set max_upload_bytes = -1 where id = 1");
         }
+    }
+
+    @Test
+    void leaveWorkDayUpdatesRenderSvgCardsAndRedirectLinks() throws Exception {
+        Task liveTask = createTask("Custom ADMX import recovery", TaskStatus.COMPLETED);
+        Task trashedTask = createTask("Add Crawler to Custom ADMX", TaskStatus.YET_TO_START);
+        Long trashedId = trashedTask.getId();
+        mvc.perform(post("/tasks/{id}/delete", trashedId)).andExpect(status().is3xxRedirection());
+
+        LocalDate date = LocalDate.of(2026, 12, 11);
+        jdbc.update("delete from task_activity where occurred_at >= ? and occurred_at < ?",
+                date.atStartOfDay(), date.plusDays(1).atStartOfDay());
+        String insert = """
+                insert into task_activity (task_id, task_name, category_id, category_name, category_color,
+                                           action, status, previous_status, occurred_at, note)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+        jdbc.update(insert, liveTask.getId(), liveTask.getName(), category.getId(), category.getName(),
+                category.getColor(), "COMPLETED", "COMPLETED", "IN_PROGRESS", date.atTime(16, 0),
+                "Added retry for failed Custom ADMX uploads.");
+        jdbc.update(insert, trashedId, trashedTask.getName(), category.getId(), category.getName(),
+                category.getColor(), "STATUS_CHANGED", "IN_PROGRESS", "YET_TO_START", date.atTime(11, 0),
+                "The crawler approach was dropped.");
+
+        var fragment = mvc.perform(get("/leave-work-management/day-updates").param("date", date.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var updates = org.jsoup.Jsoup.parse(fragment);
+        var cards = updates.select("ol.task-detail-timeline > li.lw-update-card");
+        assertThat(cards).hasSize(2);
+        assertThat(cards.get(0).selectFirst(".task-detail-icon svg use").attr("href")).endsWith("#check-circle");
+        assertThat(cards.get(0).selectFirst("a.lw-update-redirect").attr("href"))
+                .isEqualTo("/tasks/" + liveTask.getId());
+        assertThat(cards.get(0).selectFirst("a.lw-update-redirect svg use").attr("href"))
+                .endsWith("#external-link");
+        assertThat(cards.get(1).selectFirst(".task-detail-icon svg use").attr("href")).endsWith("#arrow");
+        assertThat(cards.get(1).selectFirst(".timeline-entry-badge").text()).contains("Yet to start → In progress");
+        assertThat(cards.get(1).selectFirst("a.lw-update-redirect").attr("href"))
+                .isEqualTo("/trash/" + trashedId);
+        assertThat(cards.get(1).selectFirst("a.lw-update-redirect svg use").attr("href"))
+                .endsWith("#trash");
     }
 
     private List<Long> searchTaskIds(String query) throws Exception {

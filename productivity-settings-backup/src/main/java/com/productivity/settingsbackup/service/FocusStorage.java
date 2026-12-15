@@ -82,9 +82,14 @@ public class FocusStorage implements ExportArchivePort {
             previous = previous.toRealPath();
         }
         boolean sameLocation = previous != null && selected.equals(previous);
-        boolean reconcileDeletions = sameLocation && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS);
+        Path rebuildMarker = indexDirectory(selected).resolve("rebuilding");
+        if (sameLocation && Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) {
+            markRebuild(rebuildMarker);
+        }
+        boolean reconcileDeletions = sameLocation && Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)
+                && Files.notExists(rebuildMarker);
 
-        if (previous != null && !sameLocation) {
+        if (previous != null && previous.isAbsolute() && !sameLocation) {
             Path oldRoot = workspaceFolder(previous);
             if (Files.isDirectory(oldRoot, LinkOption.NOFOLLOW_LINKS)
                     && (root.startsWith(oldRoot) || oldRoot.startsWith(root))) {
@@ -92,19 +97,16 @@ public class FocusStorage implements ExportArchivePort {
             }
         }
 
-        ensureDirectory(root);
-        if (Workspace.current() != null) {
-            for (String section : List.of("Tasks", "Exports/Tasks", "Exports/Analytics", "Trash"))
-                ensureDirectory(managedPath(root, section));
-        }
+        createWorkspaceDirectories(root);
         Path probe = Files.createTempFile(root, ".focus-write-", ".tmp");
         Files.delete(probe);
 
-        if (previous != null && !sameLocation) {
+        if (previous != null && previous.isAbsolute() && !sameLocation) {
             moveWorkspaceContents(previous, selected, root);
         }
 
         syncAll(selected, reconcileDeletions);
+        Files.deleteIfExists(rebuildMarker);
         Files.createDirectories(state());
         if (Workspace.current() != null) {
             Files.createDirectories(indexDirectory(selected));
@@ -217,7 +219,7 @@ public class FocusStorage implements ExportArchivePort {
     public synchronized void syncAll() throws IOException {
         if (initializeDefault()) return;
         Path selected = location();
-        if (selected != null) syncAll(selected, true);
+        if (selected != null && !rebuildMissingWorkspace(selected)) syncAll(selected, true);
     }
 
     private void syncAll(Path selected, boolean reconcileDeletions) throws IOException {
@@ -235,7 +237,46 @@ public class FocusStorage implements ExportArchivePort {
     public synchronized void sync(long taskId) throws IOException {
         if (initializeDefault()) return;
         Path selected = location();
-        if (selected != null) sync(selected, taskId, true);
+        if (selected != null && !rebuildMissingWorkspace(selected)) sync(selected, taskId, true);
+    }
+
+    private boolean rebuildMissingWorkspace(Path selected) throws IOException {
+        if (!selected.isAbsolute() || !Files.isDirectory(selected)) {
+            if (!selected.equals(defaultLocation()) || !Files.notExists(selected)) {
+                throw new IOException("The selected Focus folder is unavailable: " + selected);
+            }
+            Files.createDirectories(selected);
+        }
+
+        Path root = workspaceFolder(selected);
+        Path rebuildMarker = indexDirectory(selected).resolve("rebuilding");
+        if (!Files.notExists(root, LinkOption.NOFOLLOW_LINKS) && !Files.exists(rebuildMarker)) {
+            if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("The selected Focus folder is unavailable: " + root);
+            }
+            return false;
+        }
+
+        markRebuild(rebuildMarker);
+        createWorkspaceDirectories(root);
+        // Retry a partial rebuild without interpreting its missing files as user deletions.
+        syncAll(selected, false);
+        Files.delete(rebuildMarker);
+        return true;
+    }
+
+    private static void markRebuild(Path marker) throws IOException {
+        Files.createDirectories(marker.getParent());
+        replace(marker, "1");
+    }
+
+    private static void createWorkspaceDirectories(Path root) throws IOException {
+        ensureDirectory(root);
+        if (Workspace.current() != null) {
+            for (String section : List.of("Tasks", "Exports/Tasks", "Exports/Analytics", "Trash")) {
+                ensureDirectory(managedPath(root, section));
+            }
+        }
     }
 
     private boolean initializeDefault() throws IOException {
@@ -243,6 +284,7 @@ public class FocusStorage implements ExportArchivePort {
         if (Files.exists(locationFile())) {
             Path legacy = state().resolve("files");
             Path selected = location();
+            if (!selected.isAbsolute()) return false;
             if (Workspace.current() != null && Files.isDirectory(selected) && !(Files.exists(legacy) && Files.isSameFile(selected, legacy))
                     && Files.notExists(indexDirectory(selected).resolve("initialized"))) {
                 select(selected);

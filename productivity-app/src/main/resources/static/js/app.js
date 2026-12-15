@@ -781,6 +781,19 @@
   if (taskEditor) {
     const description = taskEditor.querySelector('#description');
     const counter = taskEditor.querySelector('#task-description-count');
+    const reopenNotes = taskEditor.querySelector('[data-reopen-task-notes]');
+    const status = taskEditor.querySelector('#status');
+    if (reopenNotes && status && taskEditor.dataset.originalStatus === 'COMPLETED') {
+      const currentNotes = taskEditor.querySelector('[data-existing-task-notes]');
+      const newNotes = reopenNotes.querySelector('textarea');
+      const syncIterationNotes = () => {
+        const reopening = status.value !== 'COMPLETED';
+        currentNotes.hidden = description.disabled = reopening;
+        reopenNotes.hidden = newNotes.disabled = !reopening;
+      };
+      status.addEventListener('change', syncIterationNotes);
+      syncIterationNotes();
+    }
     const plannedDate = taskEditor.querySelector('#plannedDate');
     const deadline = taskEditor.querySelector('#deadline');
     description.addEventListener('input', () => {
@@ -942,7 +955,7 @@
       const input = picker.querySelector('input');
       const upload = input.id === 'attachmentFile'
         ? document.getElementById('taskEditorDropzone') || picker.querySelector('.supporting-files-upload')
-        : picker.querySelector('#progressModalAddFilesBtn, .supporting-files-upload');
+        : picker.querySelector('[data-supporting-files-trigger], #progressModalAddFilesBtn, .supporting-files-upload');
       if (!upload) return;
       const list = picker.querySelector('ul');
       const template = picker.querySelector('template');
@@ -1012,7 +1025,7 @@
       };
 
       upload.addEventListener('click', () => input.click());
-      const dropTarget = input.id === 'progressModalFiles' ? picker : upload;
+      const dropTarget = input.id === 'progressModalFiles' || input.id === 'reworkModalFiles' ? picker : upload;
       if (dropTarget !== upload || upload.id === 'taskEditorDropzone' || upload.hasAttribute('data-file-drop') || upload.classList.contains('file-dropzone')) {
         window.FocusFramework.bindFileDrop(dropTarget, addFiles, upload);
       }
@@ -1034,12 +1047,10 @@
   }
 
   // Direct Task Attachments with File Uploading Pop-up and Cancel Option
-  const taskAttachmentDropzone = document.getElementById('taskAttachmentDropzone');
-  const taskAttachmentInput = document.getElementById('taskAttachmentInput');
-  const taskAttachmentForm = document.getElementById('taskAttachmentUploadForm');
+  const taskUploadForms = Array.from(document.querySelectorAll('[data-task-upload-form]'));
   const fileUploadModalEl = document.getElementById('fileUploadModal');
 
-  if (taskAttachmentDropzone && taskAttachmentInput && taskAttachmentForm && fileUploadModalEl && typeof bootstrap !== 'undefined') {
+  if (taskUploadForms.length > 0 && fileUploadModalEl && typeof bootstrap !== 'undefined') {
     const uploadModal = bootstrap.Modal.getOrCreateInstance(fileUploadModalEl);
     const modalTitle = document.getElementById('fileUploadModalTitle');
     const countEl = document.getElementById('fileUploadCount');
@@ -1056,13 +1067,15 @@
     const closeBtn = document.getElementById('fileUploadModalCloseBtn');
 
     let activeXhr = null;
+    let activeForm = null;
+    let activeInput = null;
 
     const resetModalState = ({ clearFiles = true } = {}) => {
       if (activeXhr) {
         try { activeXhr.abort(); } catch (e) {}
         activeXhr = null;
       }
-      if (clearFiles) taskAttachmentInput.value = '';
+      if (clearFiles && activeInput) activeInput.value = '';
       if (progressSection) progressSection.style.display = 'none';
       if (progressBar) {
         progressBar.style.width = '0%';
@@ -1083,14 +1096,16 @@
       }
     };
 
-    const showUploadModal = (files) => {
+    const showUploadModal = (form, input, files) => {
       if (!files || !files.length) return;
       const oversized = Array.from(files).find(isFileOverUploadLimit);
       if (oversized) {
-        taskAttachmentInput.value = '';
+        input.value = '';
         window.showToast?.(uploadLimitErrorMessage(oversized), 'error');
         return;
       }
+      activeForm = form;
+      activeInput = input;
       resetModalState({ clearFiles: false });
 
       let totalBytes = 0;
@@ -1130,8 +1145,8 @@
     closeBtn?.addEventListener('click', cancelAndClose);
 
     submitBtn?.addEventListener('click', () => {
-      const files = taskAttachmentInput.files;
-      if (!files || !files.length) return;
+      const files = activeInput?.files;
+      if (!activeForm || !files || !files.length) return;
 
       submitBtn.disabled = true;
       if (errorAlert) errorAlert.style.display = 'none';
@@ -1141,7 +1156,7 @@
         cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;"><use href="/images/icons.svg#x"/></svg> Cancel upload';
       }
 
-      const formData = new FormData(taskAttachmentForm);
+      const formData = new FormData(activeForm);
       const xhr = new XMLHttpRequest();
       activeXhr = xhr;
 
@@ -1169,7 +1184,10 @@
         if (cancelBtn) cancelBtn.disabled = false;
         if (closeBtn) closeBtn.disabled = false;
         if (progressSection) progressSection.style.display = 'none';
-        if (progressBar) progressBar.style.width = '0%';
+        if (progressBar) {
+          progressBar.style.width = '0%';
+          progressBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-primary';
+        }
         progressBar?.parentElement.setAttribute('aria-valuenow', '0');
         if (percentEl) percentEl.textContent = '0%';
         if (errorAlert) errorAlert.style.display = '';
@@ -1188,9 +1206,19 @@
           if (cancelBtn) cancelBtn.style.display = 'none';
           if (submitBtn) submitBtn.style.display = 'none';
           if (window.showToast) window.showToast('Files uploaded successfully.', 'success');
+          const nextUrl = xhr.response?.redirectUrl || activeForm?.dataset.redirectUrl;
           setTimeout(() => {
             uploadModal.hide();
-            window.location.reload();
+            if (nextUrl) {
+              const targetUrl = new URL(nextUrl, window.location.href);
+              if (targetUrl.pathname + targetUrl.search === window.location.pathname + window.location.search) {
+                window.location.reload();
+              } else {
+                window.location.assign(targetUrl.href);
+              }
+            } else {
+              window.location.reload();
+            }
           }, 600);
         } else {
           showUploadError(xhr.response?.error || `Upload failed (HTTP ${xhr.status}). Please try again.`);
@@ -1203,25 +1231,30 @@
         activeXhr = null;
       };
 
-      const csrf = taskAttachmentForm.querySelector('input[name="_csrf"]')?.value || getCsrfToken();
-      xhr.open('POST', taskAttachmentForm.action);
+      const csrf = activeForm.querySelector('input[name="_csrf"]')?.value || getCsrfToken();
+      xhr.open('POST', activeForm.action);
       xhr.responseType = 'json';
       if (csrf) xhr.setRequestHeader('X-CSRF-TOKEN', csrf);
       xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
       xhr.send(formData);
     });
 
-    taskAttachmentInput.classList.add('d-none');
-    taskAttachmentDropzone.hidden = false;
-    taskAttachmentDropzone.addEventListener('click', () => taskAttachmentInput.click());
-    window.FocusFramework.bindFileDrop(taskAttachmentDropzone, files => {
-      taskAttachmentInput.files = files;
-      showUploadModal(taskAttachmentInput.files);
-    });
-    taskAttachmentInput.addEventListener('change', () => {
-      if (taskAttachmentInput.files && taskAttachmentInput.files.length) {
-        showUploadModal(taskAttachmentInput.files);
-      }
+    taskUploadForms.forEach((form) => {
+      const input = form.querySelector('[data-task-upload-input]');
+      const trigger = form.querySelector('[data-task-upload-trigger]');
+      if (!input || !trigger) return;
+      input.classList.add('d-none');
+      trigger.hidden = false;
+      trigger.addEventListener('click', () => input.click());
+      window.FocusFramework.bindFileDrop(trigger, files => {
+        input.files = files;
+        showUploadModal(form, input, input.files);
+      });
+      input.addEventListener('change', () => {
+        if (input.files && input.files.length) {
+          showUploadModal(form, input, input.files);
+        }
+      });
     });
   }
 
@@ -2050,7 +2083,14 @@
     const results = searchPanel.querySelector('.search-suggestions-results');
     const status = searchPanel.querySelector('.search-suggestions-status');
     const viewAll = searchPanel.querySelector('.search-suggestions-all');
+    const moreButton = searchPanel.querySelector('.search-suggestions-more');
+    const scrollEnd = results.querySelector('.search-scroll-end');
     const star = searchPanel.querySelector('[data-search-star]');
+    const taskIcon = searchPanel.querySelector('[data-search-task-icon]');
+    const groups = Object.fromEntries([...results.querySelectorAll('[data-search-results]')]
+      .map((list) => [list.dataset.searchResults, list]));
+    const facetBar = searchPanel.querySelector('.search-facets');
+    const pageHeading = searchPanel.querySelector('#searchPageGroup');
     const pages = [...searchPanel.querySelector('[data-search-pages]').content.querySelectorAll('li')];
     const leaveIcon = searchPanel.querySelector('[data-search-leave-icon]');
     const facets = [...searchPanel.querySelectorAll('[data-search-field]')];
@@ -2058,15 +2098,21 @@
     form.querySelector('.search-kbd').textContent = isMac ? '⌘ K' : 'Ctrl K';
     searchPanel.querySelector('[data-search-new-tab]').textContent = isMac ? '⌘ ↵' : 'Ctrl ↵';
     clear.hidden = !searchInput.value;
-    let request;
+    let search;
     let debounce;
     let currentCounts;
 
-    searchInput.setAttribute('aria-controls', searchPanel.id);
+    const scrollObserver = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting && search?.started && !search.sources.some((source) => source.failed)) {
+        loadMore();
+      }
+    }, { root: results });
 
     const cancelRequest = () => {
       clearTimeout(debounce);
-      request?.abort();
+      scrollObserver.unobserve(scrollEnd);
+      search?.controller.abort();
+      search = undefined;
     };
 
     const closeSearch = () => {
@@ -2097,7 +2143,7 @@
       indicator.className = 'search-result-star';
       indicator.classList.toggle('is-starred', match.starred);
       if (match.starred) indicator.setAttribute('aria-label', 'Starred');
-      indicator.append(star.content.cloneNode(true));
+      indicator.append((match.starred ? star : taskIcon).content.cloneNode(true));
 
       const body = document.createElement('span');
       body.className = 'search-result-body';
@@ -2143,76 +2189,165 @@
       return item;
     };
 
-    const showResults = (counts) => {
-      cancelRequest();
-      const query = searchInput.value.trim();
-      clear.hidden = !searchInput.value;
-      searchPanel.hidden = !query;
-      results.replaceChildren();
-      viewAll.hidden = true;
-      status.textContent = query ? 'Searching…' : '';
-      updateFacets(counts);
-      if (!query) return;
-      const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-      const matchingPages = terms.length
-        ? pages.filter((page) => terms.every((term) => page.firstElementChild.dataset.searchKeywords.includes(term)))
-        : [];
-      if (field.value === 'all' && matchingPages.length) {
-        results.append(...matchingPages.map((page) => page.cloneNode(true)));
-        status.textContent = '';
-      }
-
-      debounce = setTimeout(async () => {
-        const controller = new AbortController();
-        request = controller;
-        const fetchPreview = async (endpoint, searchField) => {
-          const url = new URL(endpoint, window.location.href);
-          url.searchParams.set('query', query);
-          if (searchField) url.searchParams.set('field', searchField);
-          const response = await fetch(url, { signal: controller.signal });
-          if (!response.ok) throw new Error('Search request failed');
-          return response.json();
-        };
-
-        const [taskSearch, leaveSearch] = await Promise.allSettled([
-          fetchPreview(form.dataset.suggestionsUrl, field.value),
-          field.value === 'all' ? fetchPreview(form.dataset.leaveSearchUrl) : null
-        ]);
-        if (controller.signal.aborted) return;
-
-        const taskPreview = taskSearch.value;
-        const leavePreview = leaveSearch.value;
-        if (taskPreview) {
-          const all = leavePreview || field.value === 'all'
-            ? taskPreview.counts.all + matchingPages.length + (leavePreview?.count ?? 0)
-            : currentCounts?.all ?? taskPreview.counts.all;
-          currentCounts = { ...taskPreview.counts, all };
-          updateFacets(currentCounts);
-          results.append(...taskPreview.matches.map(renderSearchHit));
-        }
-        if (leavePreview) results.append(...leavePreview.matches.map(renderLeaveHit));
-
-        const failed = taskSearch.status === 'rejected' || leaveSearch.status === 'rejected';
-        status.textContent = failed ? 'Some search results are unavailable.'
-          : results.childElementCount ? '' : 'No matching results.';
-        viewAll.hidden = taskSearch.status !== 'rejected' && !taskPreview?.matches.length;
-      }, 180);
+    const renderGroup = (list, items) => {
+      list.replaceChildren(...items);
+      list.parentElement.hidden = items.length === 0;
     };
 
+    const appendMatches = (session, group, matches, render) => {
+      const list = groups[group];
+      const urls = session.seen[group] ??= new Set();
+      const rows = [];
+      matches.forEach((match) => {
+        if (urls.has(match.url)) return;
+        urls.add(match.url);
+        rows.push(render(match));
+      });
+      list.append(...rows);
+      list.parentElement.hidden = list.childElementCount === 0;
+      return rows;
+    };
+
+    const updateSearchState = (session) => {
+      const canContinue = session.sources.some((source) => source.more);
+      const failed = session.sources.some((source) => source.failed);
+      const shown = Object.values(groups).reduce((total, list) => total + list.childElementCount, 0);
+      scrollObserver.unobserve(scrollEnd);
+      scrollEnd.hidden = !canContinue || failed;
+      if (!scrollEnd.hidden) scrollObserver.observe(scrollEnd);
+
+      status.textContent = failed ? 'Some results are unavailable.'
+        : shown ? `Showing ${shown} ${shown === 1 ? 'result' : 'results'}`
+        : 'No matches. Try a different term or filter.';
+      if (!canContinue && document.activeElement === moreButton) searchInput.focus();
+      moreButton.hidden = !canContinue;
+      moreButton.removeAttribute('aria-disabled');
+      moreButton.textContent = failed ? 'Retry loading' : 'Load more';
+    };
+
+    const loadPage = async (session, source) => {
+      const url = new URL(source.endpoint, window.location.href);
+      url.searchParams.set('query', session.query);
+      url.searchParams.set('page', source.page);
+      if (source.field) url.searchParams.set('field', source.field);
+      const response = await fetch(url, { signal: session.controller.signal });
+      if (!response.ok) throw new Error('Search request failed');
+      const preview = await response.json();
+      if (session !== search) return [];
+
+      const firstPage = source.page === 0;
+      source.more = preview.hasMore;
+      source.page += 1;
+      source.failed = false;
+      if (firstPage) {
+        if (source.field) session.taskCounts = preview.counts;
+        else session.leaveCount = preview.count;
+        if (session.taskCounts) {
+          const all = session.field === 'all'
+            ? (session.leaveCount === undefined ? undefined : session.taskCounts.all + session.pages + session.leaveCount)
+            : currentCounts?.all;
+          currentCounts = { ...session.taskCounts, all };
+          updateFacets(currentCounts);
+        }
+      }
+
+      if (!source.field) return appendMatches(session, 'leave', preview.matches, renderLeaveHit);
+      if (source.field === 'attachment' || source.field === 'link') {
+        return appendMatches(session, source.field, preview.matches, renderSearchHit);
+      }
+      const matches = source.field === 'all' ? preview.matches.filter((match) =>
+        !['Attachment', 'Link title', 'Link URL'].includes(match.evidence?.field)) : preview.matches;
+      return [
+        ...appendMatches(session, 'tasks', matches, renderSearchHit),
+        ...appendMatches(session, 'attachment', preview.attachments ?? [], renderSearchHit),
+        ...appendMatches(session, 'link', preview.links ?? [], renderSearchHit)
+      ];
+    };
+
+    const loadMore = () => {
+      const session = search;
+      if (!session?.started) return Promise.resolve([]);
+      if (session.pending) return session.pending;
+      const retry = session.sources.some((source) => source.failed);
+      const sources = session.sources.filter((source) => source.more && (!retry || source.failed));
+      if (!sources.length) return Promise.resolve([]);
+
+      moreButton.setAttribute('aria-disabled', 'true');
+      moreButton.textContent = 'Loading…';
+      session.pending = Promise.all(sources.map(async (source) => {
+        try {
+          return await loadPage(session, source);
+        } catch {
+          if (session === search) source.failed = true;
+          return [];
+        }
+      })).then((rows) => {
+        if (session !== search) return [];
+        session.pending = undefined;
+        updateSearchState(session);
+        return rows.flat();
+      });
+      return session.pending;
+    };
+
+    const showResults = (counts = currentCounts) => {
+      cancelRequest();
+      const query = searchInput.value.trim();
+      const searchField = field.value;
+      const allFields = searchField === 'all';
+      clear.hidden = !searchInput.value;
+      searchPanel.hidden = false;
+      facetBar.hidden = !query;
+      Object.values(groups).forEach((list) => renderGroup(list, []));
+      scrollEnd.hidden = true;
+      results.scrollTop = 0;
+      moreButton.hidden = true;
+      viewAll.hidden = !query;
+      updateFacets(counts);
+
+      const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+      const matchingPages = pages.filter((page) => !query || (allFields && terms.length
+        && terms.every((term) => page.firstElementChild.dataset.searchKeywords.includes(term))));
+      renderGroup(groups.pages, matchingPages.map((page) => page.cloneNode(true)));
+      pageHeading.textContent = query ? 'Pages' : 'Quick links';
+      status.textContent = query ? 'Searching workspace…' : '';
+      if (!query) return;
+
+      const sources = [{ endpoint: form.dataset.suggestionsUrl, field: searchField, page: 0, more: true }];
+      if (allFields) sources.push({ endpoint: form.dataset.leaveSearchUrl, page: 0, more: true });
+      const session = {
+        query, field: searchField, sources, pages: matchingPages.length,
+        seen: {}, controller: new AbortController()
+      };
+      search = session;
+      debounce = setTimeout(() => {
+        if (session !== search) return;
+        session.started = true;
+        loadMore();
+      }, 160);
+    };
+
+    moreButton.addEventListener('click', () => loadMore());
     searchInput.addEventListener('focus', () => {
       if (searchPanel.hidden) showResults();
     });
     searchInput.addEventListener('click', () => {
       if (searchPanel.hidden) showResults();
     });
-    searchInput.addEventListener('input', () => {
-      field.value = 'all';
+    searchInput.addEventListener('input', (event) => {
+      clear.hidden = !searchInput.value;
+      if (event.isComposing) {
+        closeSearch();
+        return;
+      }
+      if (!searchInput.value.trim()) field.value = 'all';
       currentCounts = undefined;
       showResults();
     });
     clear.addEventListener('click', () => {
       searchInput.value = '';
       field.value = 'all';
+      currentCounts = undefined;
       searchInput.focus();
       showResults();
     });
@@ -2224,13 +2359,17 @@
       });
     });
     form.addEventListener('focusout', (event) => {
-      if (!form.contains(event.relatedTarget)) closeSearch();
+      if (event.relatedTarget && !form.contains(event.relatedTarget)) closeSearch();
     });
     document.addEventListener('pointerdown', (event) => {
       if (!form.contains(event.target)) closeSearch();
     });
     form.addEventListener('keydown', (event) => {
-      if (event.isComposing || searchPanel.hidden) return;
+      if (event.isComposing) return;
+      if (searchPanel.hidden && event.target === searchInput && event.key === 'ArrowDown') {
+        showResults(currentCounts);
+      }
+      if (searchPanel.hidden) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         searchInput.focus();
@@ -2240,7 +2379,7 @@
       const links = [...results.querySelectorAll('a')];
       const current = links.indexOf(event.target);
       if (!links.length || (event.target !== searchInput && current < 0)) return;
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         const link = links[Math.max(0, current)];
         if (event.metaKey || event.ctrlKey) {
@@ -2251,11 +2390,19 @@
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const next = event.key === 'ArrowDown' ? current + 1 : (current < 0 ? links.length - 1 : current - 1);
-        (links[next] || searchInput).focus();
+        if (next === links.length && search?.sources.some((source) => source.more)) {
+          const origin = event.target;
+          loadMore().then((rows) => {
+            if (document.activeElement === origin) rows[0]?.querySelector('a').focus();
+          });
+        } else {
+          (links[next] || searchInput).focus();
+        }
       }
     });
     document.addEventListener('keydown', (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      if (!event.isComposing && !event.defaultPrevented && (event.metaKey || event.ctrlKey)
+          && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         searchInput.focus();
         searchInput.select();
@@ -2495,6 +2642,37 @@
     };
   };
 
+  const bindModalMaterialCounts = (formId, prefix) => {
+    const form = document.getElementById(formId);
+    const files = document.getElementById(`${prefix}Files`);
+    if (!form || !files) return () => {};
+    const fileCount = document.getElementById(`${prefix}FileCount`);
+    const linkCount = document.getElementById(`${prefix}LinkCount`);
+    const savedFiles = document.querySelector(`#${prefix}ExistingFiles [data-existing-items]`);
+    const savedLinks = document.querySelector(`#${prefix}ExistingLinks [data-existing-items]`);
+    const draftLinks = document.getElementById(`${prefix}LinksContainer`);
+    const committedLinks = document.getElementById(`${prefix}DraftLinks`);
+    const updateCounts = () => {
+      const totalFiles = files.files.length + (savedFiles ? savedFiles.querySelectorAll('[data-remove]:not(:checked)').length : 0);
+      const totalLinks = (committedLinks ? committedLinks.querySelectorAll('[data-draft-link]').length : 0)
+        + (draftLinks ? Array.from(draftLinks.querySelectorAll('[name="linkUrls"]:not(:disabled)'))
+          .filter((input) => parseReferenceUrl(input.value)).length : 0)
+        + (savedLinks ? savedLinks.querySelectorAll('[data-remove]:not(:checked)').length : 0);
+      if (fileCount) fileCount.textContent = totalFiles ? ` (${totalFiles})` : '';
+      if (linkCount) linkCount.textContent = totalLinks ? ` (${totalLinks})` : '';
+    };
+    const observer = new MutationObserver(updateCounts);
+    [files.closest('[data-supporting-files]')?.querySelector('ul'), savedFiles, savedLinks, draftLinks, committedLinks]
+      .filter(Boolean)
+      .forEach((list) => observer.observe(list, { childList: true, subtree: true }));
+    form.addEventListener('input', updateCounts);
+    form.addEventListener('click', (event) => {
+      if (event.target.closest('[data-remove-toggle]')) updateCounts();
+    });
+    updateCounts();
+    return updateCounts;
+  };
+
   let updateProgressMaterialCounts = () => {};
   const progressLinkComposer = setupOneByOneLinks({
     containerId: 'progressModalLinksContainer',
@@ -2503,34 +2681,25 @@
     templateId: 'progressModalDraftLinkRow',
     onSync: () => updateProgressMaterialCounts()
   });
+  updateProgressMaterialCounts = bindModalMaterialCounts('progressUpdateForm', 'progressModal');
 
-  const progressMaterials = document.getElementById('progressUpdateForm');
-  if (progressMaterials) {
-    const files = document.getElementById('progressModalFiles');
-    const fileCount = document.getElementById('progressModalFileCount');
-    const linkCount = document.getElementById('progressModalLinkCount');
-    const savedFiles = document.querySelector('#progressModalExistingFiles [data-existing-items]');
-    const savedLinks = document.querySelector('#progressModalExistingLinks [data-existing-items]');
-    const draftLinks = document.getElementById('progressModalLinksContainer');
-    const committedLinks = document.getElementById('progressModalDraftLinks');
-    updateProgressMaterialCounts = () => {
-      const totalFiles = files.files.length + savedFiles.querySelectorAll('[data-remove]:not(:checked)').length;
-      const totalLinks = (committedLinks ? committedLinks.querySelectorAll('[data-draft-link]').length : 0)
-        + Array.from(draftLinks.querySelectorAll('[name="linkUrls"]:not(:disabled)'))
-          .filter((input) => parseReferenceUrl(input.value)).length
-        + savedLinks.querySelectorAll('[data-remove]:not(:checked)').length;
-      fileCount.textContent = totalFiles ? ` (${totalFiles})` : '';
-      linkCount.textContent = totalLinks ? ` (${totalLinks})` : '';
-    };
-    const observer = new MutationObserver(updateProgressMaterialCounts);
-    [files.closest('[data-supporting-files]').querySelector('ul'), savedFiles, savedLinks, draftLinks, committedLinks]
-      .filter(Boolean)
-      .forEach((list) => observer.observe(list, { childList: true, subtree: true }));
-    progressMaterials.addEventListener('input', updateProgressMaterialCounts);
-    progressMaterials.addEventListener('click', (event) => {
-      if (event.target.closest('[data-remove-toggle]')) updateProgressMaterialCounts();
+  let updateReworkMaterialCounts = () => {};
+  const reworkLinkComposer = setupOneByOneLinks({
+    containerId: 'reworkModalLinksContainer',
+    addBtnId: 'reworkModalAddLinkBtn',
+    listId: 'reworkModalDraftLinks',
+    templateId: 'reworkModalDraftLinkRow',
+    onSync: () => updateReworkMaterialCounts()
+  });
+  updateReworkMaterialCounts = bindModalMaterialCounts('reworkForm', 'reworkModal');
+  const reworkModal = document.getElementById('reworkModal');
+  const reworkForm = document.getElementById('reworkForm');
+  if (reworkModal && reworkForm) {
+    reworkModal.addEventListener('hidden.bs.modal', () => {
+      reworkForm.reset();
+      reworkLinkComposer?.reset();
+      updateReworkMaterialCounts();
     });
-    updateProgressMaterialCounts();
   }
 
   const taskLinkCards = document.getElementById('taskEditorLinkCards');
@@ -2669,7 +2838,7 @@
     if (choice) submitTimelineDeletion(form, choice);
   });
 
-  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, boardStatus, rollbackStatuses, chooseStatus = false, opener, onComplete, onCancel }) {
+  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, boardStatus, rollbackStatuses, opener, onComplete, onCancel }) {
     const modalEl = document.getElementById('progressUpdateModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       if (onComplete) onComplete(new FormData());
@@ -2949,10 +3118,18 @@
     const completionActionLabel = () => {
       if (options.hidden || !status) return;
       const selectedTransition = options.querySelector('input[name="completionTransition"]:checked')?.value;
+      const reopening = selectedTransition === 'REOPEN';
+      const action = progressActions[status] || logAction;
+      document.getElementById('progressModalDetailsLabel').textContent = reopening ? 'Notes for the new iteration' : action.details;
+      descInput.placeholder = reopening ? 'What needs attention in this iteration?' : action.placeholder;
+      const destination = reopening ? 'YET_TO_START' : status;
+      const to = document.getElementById('boardStatusTo');
+      to.dataset.status = destination;
+      to.textContent = boardLabels[destination] || destination;
       const statusLabel = boardLabels[status] || status;
       document.getElementById('progressModalSubmitLabel').textContent = selectedTransition === 'REMOVE_COMPLETION'
         ? `Move back to ${statusLabel}`
-        : selectedTransition === 'REOPEN' ? `Start new iteration in ${statusLabel}` : `Choose how to move to ${statusLabel}`;
+        : selectedTransition === 'REOPEN' ? `Start new iteration in ${boardLabels.YET_TO_START}` : `Choose how to move to ${statusLabel}`;
     };
     options.querySelectorAll('input[name="completionTransition"]').forEach((input) => {
       input.addEventListener('change', completionActionLabel);
@@ -2978,9 +3155,6 @@
       recordedAtInput.addEventListener('input', refreshBoardDate);
       recordedAtInput.addEventListener('change', refreshBoardDate);
     }
-    const statusChoice = document.getElementById('progressModalStatusChoice');
-    document.getElementById('progressModalStatusPicker').hidden = !chooseStatus;
-    statusChoice.value = status;
     const renderStatus = (nextStatus) => {
       const action = editUrl ? (editingMilestone ? milestoneAction : editAction) : progressActions[nextStatus] || logAction;
       descInput.maxLength = !editUrl && nextStatus === 'COMPLETED' ? 2000 : 3000;
@@ -2999,10 +3173,11 @@
         ? `Use ${descInput.maxLength.toLocaleString()} characters or fewer.` : '');
       descInput.dispatchEvent(new Event('input', { bubbles: true }));
     };
-    const updateChosenStatus = () => renderStatus(statusChoice.value);
     renderStatus(status);
     completionActionLabel();
-    if (chooseStatus) statusChoice.addEventListener('change', updateChosenStatus);
+    const expectedStatusInput = document.getElementById('progressModalExpectedStatus');
+    expectedStatusInput.disabled = Boolean(boardDate) || options.hidden;
+    expectedStatusInput.value = boardStatus || '';
     const clearDescriptionValidity = () => {
       if (descInput.value.length <= descInput.maxLength) descInput.setCustomValidity('');
     };
@@ -3107,7 +3282,6 @@
       lastUpdateRequest.abort();
       form.removeEventListener('submit', handleSubmit);
       modalEl.removeEventListener('hidden.bs.modal', handleHidden);
-      statusChoice.removeEventListener('change', updateChosenStatus);
       options.querySelectorAll('input[name="completionTransition"]').forEach((input) => {
         input.removeEventListener('change', completionActionLabel);
       });
@@ -3213,12 +3387,38 @@
       const taskId = row.dataset.taskId;
       const taskName = row.querySelector('.tasks-name a').textContent.trim();
       const previousStatus = row.dataset.status;
-      const nextStatus = previousStatus === 'COMPLETED' ? 'IN_PROGRESS' : 'COMPLETED';
+      if (previousStatus === 'COMPLETED') {
+        window.promptProgressUpdate({
+          taskId,
+          taskName,
+          boardStatus: previousStatus,
+          rollbackStatuses: [],
+          moveStatus: 'YET_TO_START',
+          opener: btn,
+          onComplete: async (formData) => {
+            try {
+              const response = await window.sendFocusUpload(`/tasks/${taskId}/progress`, formData);
+              const data = await response.json().catch(() => null);
+              if (!response.ok || !data?.success) {
+                throw new Error(data?.error || 'Could not reopen the task.');
+              }
+              await navigateCalendar(location.href, false);
+              window.showToast?.(`Task "${taskName}" reopened`, 'success');
+              return true;
+            } catch (error) {
+              window.showToast?.(error.message, 'error');
+              return false;
+            }
+          }
+        });
+        return;
+      }
+
       const statusPill = row.querySelector('.status-pill');
       const previousLabel = statusPill.textContent;
       const progress = row.querySelector('.tasks-progress progress');
       const progressLabel = row.querySelector('.tasks-progress span');
-      const previousProgress = progress.value;
+      const previousProgress = progress?.value ?? 0;
 
       function updateRow(status) {
         if (!dashboardTaskList.isConnected) return;
@@ -3230,12 +3430,14 @@
         statusPill.className = `status-pill status-${status}`;
         statusPill.textContent = status === previousStatus ? previousLabel : completed ? 'Completed' : 'In progress';
         btn.textContent = completed ? 'Reopen task' : 'Mark completed';
-        progress.value = percent;
-        progress.classList.toggle('is-completed', completed);
-        progressLabel.textContent = `${percent}%`;
+        if (progress && progressLabel) {
+          progress.value = percent;
+          progress.classList.toggle('is-completed', completed);
+          progressLabel.textContent = `${percent}%`;
+        }
         renderDashboardPage();
 
-        const rows = dashboardVisibleRows();
+        const rows = dashboardVisibleRows().filter((taskRow) => !taskRow.hasAttribute('data-past-iteration'));
         const completedCount = rows.filter((taskRow) => taskRow.dataset.status === 'COMPLETED').length;
         const activeCount = rows.filter((taskRow) => taskRow.dataset.status === 'IN_PROGRESS').length;
         const completedMetric = document.querySelector('.metric-card-green .metric-card-value');
@@ -3285,20 +3487,16 @@
         }
       }
 
-      if (nextStatus === 'COMPLETED') {
-        window.promptProgressUpdate({
-          taskId,
-          taskName,
-          moveStatus: nextStatus,
-          onComplete: (formData) => {
-            const description = formData.get('description');
-            if (description) formData.set('completionNote', description);
-            return saveStatus(nextStatus, formData, true);
-          }
-        });
-      } else {
-        saveStatus(nextStatus, new FormData(), true);
-      }
+      window.promptProgressUpdate({
+        taskId,
+        taskName,
+        moveStatus: 'COMPLETED',
+        onComplete: (formData) => {
+          const description = formData.get('description');
+          if (description) formData.set('completionNote', description);
+          return saveStatus('COMPLETED', formData, true);
+        }
+      });
     });
   }
   initDashboardTasks();

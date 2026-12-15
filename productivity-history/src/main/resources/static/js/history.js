@@ -13,43 +13,86 @@
   if (!from.value || !to.value || from.value <= to.value) setDateLimits();
 
   const stackedLayout = window.matchMedia('(max-width: 1024px)');
-  const eventLinks = document.querySelectorAll('[data-select-event]');
+  const feed = document.querySelector('.history-feed');
+  const eventLinks = () => feed?.querySelectorAll('a[data-select-event]') || [];
   const updateEventLinks = () => {
-    for (const link of eventLinks) {
+    for (const link of eventLinks()) {
       link.hash = stackedLayout.matches ? 'history-task' : '';
     }
   };
   stackedLayout.addEventListener('change', updateEventLinks);
   updateEventLinks();
 
-  const feed = document.querySelector('.history-feed');
   const panel = document.querySelector('#history-task');
   const scrollKey = 'focus.history.activityScroll';
-  const saveScrollPosition = (url, restoreOnMobile = false) => {
+  const saveScrollPosition = (url) => {
     try {
-      sessionStorage.setItem(scrollKey, JSON.stringify({ url, top: window.scrollY, restoreOnMobile }));
+      sessionStorage.setItem(scrollKey, JSON.stringify({ url, top: window.scrollY }));
     } catch {
       // Full-page navigation still works without session storage.
     }
   };
-  const earlierSection = feed?.querySelector('.history-earlier');
-  const showMore = feed?.querySelector('[data-history-show-more]');
-  const syncEarlierState = () => {
-    if (!earlierSection) return;
-    const url = new URL(showMore.href);
-    url.searchParams.set('earlierOpen', String(earlierSection.open));
-    showMore.href = url.href;
-  };
-  if (earlierSection && showMore) {
-    earlierSection.addEventListener('toggle', syncEarlierState);
-    syncEarlierState();
-  }
-
-  showMore?.addEventListener('click', (event) => {
-    if (event.defaultPrevented || event.button !== 0
+  let moreRequest;
+  feed?.addEventListener('click', async (event) => {
+    const showMore = event.target.closest('[data-history-show-more]');
+    if (!showMore || event.defaultPrevented || event.button !== 0
         || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    syncEarlierState();
-    saveScrollPosition(showMore.href, true);
+    event.preventDefault();
+    if (moreRequest) return;
+
+    const entries = feed.querySelector('[data-history-entries]');
+    const footer = showMore.closest('.history-feed-more');
+    const url = new URL(showMore.href);
+    const earlier = () => feed.querySelector('.history-earlier');
+    if (earlier()) url.searchParams.set('earlierOpen', String(earlier().open));
+    const controller = new AbortController();
+    moreRequest = controller;
+    showMore.setAttribute('aria-disabled', 'true');
+    const label = showMore.textContent;
+    const loading = document.createElement('span');
+    loading.setAttribute('role', 'status');
+    loading.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Loading…';
+    showMore.replaceChildren(loading);
+
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw new Error('History request failed');
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const nextEntries = page.querySelector('#history-feed [data-history-entries]');
+      if (controller.signal.aborted) return;
+      if (!nextEntries) throw new Error('History entries missing');
+
+      const nextEarlier = nextEntries.querySelector('.history-earlier');
+      if (nextEarlier) nextEarlier.open = earlier()?.open ?? true;
+      const nextFooter = page.querySelector('#history-feed .history-feed-more');
+      const hadFocus = document.activeElement === showMore;
+      const top = window.scrollY;
+      entries.replaceWith(nextEntries);
+      if (nextFooter) footer.replaceWith(nextFooter);
+      else footer.remove();
+      updateEventLinks();
+
+      const currentUrl = new URL(window.location.href);
+      currentUrl.searchParams.set('limit', url.searchParams.get('limit'));
+      if (nextEarlier) currentUrl.searchParams.set('earlierOpen', String(nextEarlier.open));
+      window.history.replaceState(window.history.state, '', currentUrl);
+      if (hadFocus) {
+        const focusTarget = nextFooter?.querySelector('[data-history-show-more]') || feed;
+        if (focusTarget === feed) feed.tabIndex = -1;
+        focusTarget.focus({ preventScroll: true });
+      }
+      if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
+    } catch {
+      if (!controller.signal.aborted) {
+        window.showToast?.('Could not load more activity. Try again.', 'error');
+      }
+    } finally {
+      if (moreRequest === controller) moreRequest = null;
+      if (showMore.isConnected) {
+        showMore.removeAttribute('aria-disabled');
+        showMore.textContent = label;
+      }
+    }
   });
 
   if (feed && panel) {
@@ -68,6 +111,7 @@
     let request;
     let animation;
     const showActivity = async (url, push) => {
+      moreRequest?.abort();
       request?.abort();
       const controller = new AbortController();
       request = controller;
@@ -82,7 +126,7 @@
         const nextCard = page.querySelector(`.history-feed ${activityCard}[aria-current="true"]`);
         const eventId = nextCard?.matches('[data-select-event]')
           ? nextCard.dataset.selectEvent : nextCard?.querySelector('[data-select-event]')?.dataset.selectEvent;
-        const nextLink = Array.from(eventLinks).find((link) => link.dataset.selectEvent === eventId);
+        const nextLink = Array.from(eventLinks()).find((link) => link.dataset.selectEvent === eventId);
         if (!nextPanel || !nextLink || stackedLayout.matches) throw new Error('History layout changed');
 
         if (push && url !== window.location.href) window.history.pushState(null, '', url);
@@ -129,8 +173,8 @@
     const saved = sessionStorage.getItem(scrollKey);
     sessionStorage.removeItem(scrollKey);
     if (saved) {
-      const { url, top, restoreOnMobile } = JSON.parse(saved);
-      if (url === window.location.href && (restoreOnMobile || !stackedLayout.matches)) {
+      const { url, top } = JSON.parse(saved);
+      if (url === window.location.href && !stackedLayout.matches) {
         window.scrollTo({ top, behavior: 'instant' });
       }
     }

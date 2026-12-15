@@ -186,6 +186,26 @@ class HistoryControllerTest {
     }
 
     @Test
+    void hidesGenericUpdatesAlongsideStatusChangesAndWorkSessions() {
+        var start = java.time.LocalDateTime.of(2026, 12, 14, 9, 0);
+        var end = start.plusHours(1);
+        TaskActivity started = new TaskActivity(10L, "Task", 1L, "General", "#2563EB",
+                Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, TaskStatus.YET_TO_START, start, "Started");
+        TaskActivity session = new TaskActivity(10L, "Task", 1L, "General", "#2563EB",
+                Action.SESSION, TaskStatus.IN_PROGRESS, null, end, "Session notes");
+        session.setSessionStartedAt(start.plusMinutes(5));
+        TaskActivity extraAtStart = new TaskActivity(10L, "Task", 1L, "General", "#2563EB",
+                Action.UPDATED, TaskStatus.IN_PROGRESS, null, start.plusSeconds(1), null);
+        TaskActivity extraAtEnd = new TaskActivity(10L, "Task", 1L, "General", "#2563EB",
+                Action.UPDATED, TaskStatus.IN_PROGRESS, null, end, null);
+        TaskActivity otherTaskUpdate = new TaskActivity(11L, "Other task", 1L, "General", "#2563EB",
+                Action.UPDATED, TaskStatus.IN_PROGRESS, null, end, null);
+
+        assertThat(controller.deduplicateActivities(List.of(extraAtEnd, session, otherTaskUpdate, extraAtStart, started)))
+                .containsExactly(session, otherTaskUpdate, started);
+    }
+
+    @Test
     void preservesLegitimateUpdateLater() {
         java.time.LocalDateTime createdTime = java.time.LocalDateTime.now().minusHours(2);
         java.time.LocalDateTime updatedTime = java.time.LocalDateTime.now();

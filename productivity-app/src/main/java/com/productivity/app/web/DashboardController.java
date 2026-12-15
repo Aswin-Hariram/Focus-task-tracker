@@ -203,6 +203,7 @@ public class DashboardController {
                 trend, average, change, delivered.isEmpty() ? null : percent(onTime, delivered.size()),
                 Task.formatCompactSeconds(focusSeconds)));
         model.addAttribute("todayTasks", dateTasks);
+        model.addAttribute("dashboardTaskRows", tasks == null ? List.of() : tasks.tableRowsForDay(dateTasks, selectedDate));
         model.addAttribute("todayCount", dateTasks.size());
         model.addAttribute("todayCompletedCount", (int) selectedDay.completed());
         model.addAttribute("overduePreview", buildOverduePreview(overdueTasks, today));

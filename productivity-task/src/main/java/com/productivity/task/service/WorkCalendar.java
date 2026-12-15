@@ -212,13 +212,24 @@ public class WorkCalendar {
                 holidays.stream().map(day -> new Object[] {day}).toList());
     }
 
-    public boolean claimCheckIn(LocalDate today) {
+    public boolean claimCheckIn(LocalDate today, boolean afterTaskUpdate) {
         return jdbc.update("""
                 update daily_work_log set prompted_revision = activity_revision
-                where work_date = ? and location is null and reason is null
-                  and activity_revision > prompted_revision
+                where work_date = ? and location is null and leave_request_id is null
+                  and (reason is null or reason = 'WEEKEND')
+                  and (activity_revision > prompted_revision or (? and remind_on_task_update))
                   and (select work_check_in from workspace_settings where id = 1)
-                """, today) == 1;
+                """, today, afterTaskUpdate) == 1;
+    }
+
+    @Transactional
+    public void deferLocationCheckIn(LocalDate today) {
+        jdbc.update("insert into daily_work_log (work_date) values (?) on conflict do nothing", today);
+        jdbc.update("""
+                update daily_work_log set remind_on_task_update = true
+                where work_date = ? and location is null and leave_request_id is null
+                  and (reason is null or reason = 'WEEKEND')
+                """, today);
     }
 
     public Map<LocalDate, CheckIn> locations(LocalDate start, LocalDate end) {
@@ -251,7 +262,8 @@ public class WorkCalendar {
         }
         jdbc.update("insert into daily_work_log (work_date) values (?) on conflict do nothing", day);
         if (jdbc.update("""
-                update daily_work_log set location = ?, note = ?, reason = null, leave_category = null, half_day = false
+                update daily_work_log set location = ?, note = ?, reason = null, leave_category = null, half_day = false,
+                                          remind_on_task_update = false
                 where work_date = ? and (reason is null or reason = 'WEEKEND') and leave_request_id is null
                 """, location.name(), note.strip(), day) == 0) {
             throw new IllegalArgumentException("This day has a leave request or an absence classification. Review it in Leave and Work Management.");

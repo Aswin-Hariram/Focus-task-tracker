@@ -408,7 +408,7 @@
     menu.replaceChildren();
     candidates.forEach((card) => {
       const taskId = card.dataset.taskId;
-      const taskName = card.querySelector('.task-card-title')?.textContent.trim() || `Task #${taskId}`;
+      const taskName = card.querySelector('.task-card-title a')?.textContent.trim() || `Task #${taskId}`;
       const li = document.createElement('li');
       li.dataset.candidateTaskId = taskId;
 
@@ -735,6 +735,10 @@
     if (serverData && typeof serverData.rollbackStatuses === 'string') {
       card.dataset.rollbackStatuses = serverData.rollbackStatuses;
     }
+    const iteration = card.querySelector('[data-board-iteration]');
+    if (iteration && Number.isInteger(serverData?.iteration)) {
+      iteration.textContent = `Iteration ${serverData.iteration}`;
+    }
     updateCardStatusDisplay(card, status);
     clearActiveTimer(card, status, serverData);
     updateBoardCounts();
@@ -780,7 +784,7 @@
     const originalPrevious = card.previousElementSibling?.classList.contains('task-card') ? card.previousElementSibling.dataset.taskId : undefined;
     window.promptProgressUpdate({
       taskId: card.dataset.taskId,
-      taskName: card.querySelector('.task-card-title')?.textContent.trim(),
+      taskName: card.querySelector('.task-card-title a')?.textContent.trim(),
       boardDate: board.dataset.date,
       boardStatus: previousStatus,
       rollbackStatuses: card.dataset.rollbackStatuses || '',
@@ -800,7 +804,10 @@
             showToast(data?.error || 'Could not save the task update. Please try again.', 'error');
             return;
           }
-          if (targetStatus) placeCard(card, data.status, before, after, data);
+          if (targetStatus) {
+            const sameColumn = boardColumn(targetStatus) === boardColumn(data.status);
+            placeCard(card, data.status, sameColumn ? before : null, sameColumn ? after : null, data);
+          }
           const transition = body.get('completionTransition');
           const message = transition === 'REOPEN' ? 'Task reopened'
             : transition === 'REMOVE_COMPLETION' ? 'Task state restored'
