@@ -19,13 +19,25 @@ public interface TaskAttachmentPort {
 
     List<Long> taskLevelAttachmentIds(Long taskId);
 
+    default List<Long> taskLevelAttachmentIds(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts) {
+        return taskLevelAttachmentIds(taskId);
+    }
+
     List<SavedLinkInfo> taskLevelLinks(Long taskId);
+
+    default List<SavedLinkInfo> taskLevelLinks(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts) {
+        return taskLevelLinks(taskId);
+    }
 
     void storeTaskAttachment(Long taskId, MultipartFile file) throws IOException;
 
     void storeTaskAttachment(Long taskId, Integer iterationNumber, MultipartFile file) throws IOException;
 
     void storeCompletionAttachment(Long taskId, MultipartFile file) throws IOException;
+
+    default void storeCompletionAttachment(Long taskId, Integer iterationNumber, MultipartFile file) throws IOException {
+        storeCompletionAttachment(taskId, file);
+    }
 
     void validateUploadSize(MultipartFile file);
 
@@ -40,6 +52,10 @@ public interface TaskAttachmentPort {
     void deleteTaskLink(Long taskId, Long linkId);
 
     void populateTaskFormModel(Long taskId, Model model);
+
+    default void populateTaskFormModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts, Model model) {
+        populateTaskFormModel(taskId, model);
+    }
 
     void populateTaskDetailModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts, Model model);
 

@@ -9,27 +9,33 @@
 <main class="page-shell">
   <div class="page-container">
     <header class="workspace-list-header">
-      <h1 class="page-title">Tasks</h1>
-      <p class="page-subtitle">Manage, track, and organize your tasks.</p>
+      <h1 class="page-title" th:text="${archived ? 'Archived tasks' : 'Tasks'}">Tasks</h1>
+      <p class="page-subtitle" th:text="${archived ? 'View and restore archived tasks.' : 'Manage, track, and organize your tasks.'}">Manage, track, and organize your tasks.</p>
     </header>
 
     <div class="workspace-list-toolbar">
       <nav class="workspace-status-tabs" aria-label="Filter tasks by status">
-        <a th:aria-current="${selectedStatus == null ? 'page' : null}"
+        <a th:aria-current="${selectedStatus == null and !archived ? 'page' : null}"
            th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
           <span>All</span>
-          <span class="workspace-tab-count" data-task-count="ALL" th:text="${totalTasks}">0</span>
+          <span class="workspace-tab-count" data-task-count="ALL" th:unless="${archived}" th:text="${totalTasks}">0</span>
         </a>
         <a th:each="status : ${statuses}" th:aria-current="${status == selectedStatus ? 'page' : null}"
-           th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${status},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
+           th:href="${archived} ? @{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${status},priority=${selectedPriority},from=${from},to=${to},sort=${sort},archived='true',size=${pageSize})} : @{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${status},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">
           <span th:text="${status.label}">Status</span>
           <span class="workspace-tab-count" th:data-task-count="${status.name()}" th:text="${taskCounts[status.name()]}">0</span>
+        </a>
+        <a th:aria-current="${archived and selectedStatus == null ? 'page' : null}"
+           th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},priority=${selectedPriority},from=${from},to=${to},sort=${sort},archived='true',size=${pageSize})}">
+          <span>Archived</span>
+          <span class="workspace-tab-count" data-task-count="ARCHIVED" th:text="${archivedCount != null ? archivedCount : 0}">0</span>
         </a>
       </nav>
 
       <form class="workspace-list-search tasks-list-search" role="search" method="get" th:action="@{/tasks}">
         <input type="hidden" name="size" th:value="${pageSize}">
         <input type="hidden" name="sort" th:value="${sort}">
+        <input th:if="${archived}" type="hidden" name="archived" value="true">
         <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
         <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
         <input th:if="${selectedCategory != null}" type="hidden" name="category" th:value="${selectedCategory}">
@@ -44,6 +50,7 @@
     <form class="tasks-filters" id="tasksFiltersForm" method="get" th:action="@{/tasks}" aria-label="Task filters">
       <input type="hidden" name="size" th:value="${pageSize}">
       <input type="hidden" name="query" id="tasksFiltersQuery" th:value="${query}">
+      <input th:if="${archived}" type="hidden" name="archived" value="true">
       <input th:if="${searchField != null}" type="hidden" name="field" th:value="${searchField}">
       <input th:if="${selectedStatus != null}" type="hidden" name="status" th:value="${selectedStatus}">
       <label class="tasks-filter-field tasks-filter-select">Category
@@ -78,13 +85,13 @@
       </label>
       <div class="tasks-filter-actions">
         <button class="btn btn-primary btn-sm" type="submit">Apply filters</button>
-        <a th:href="@{/tasks(clear='true',size=${pageSize})}" class="btn btn-outline-secondary btn-sm" data-clear-filter="tasks" id="clearTasksFiltersBtn">Clear</a>
+        <a th:href="${archived} ? @{/tasks(clear='true',archived='true',size=${pageSize})} : @{/tasks(clear='true',size=${pageSize})}" class="btn btn-outline-secondary btn-sm" data-clear-filter="tasks" id="clearTasksFiltersBtn">Clear</a>
       </div>
     </form>
 
     <p class="small text-body-secondary mb-2" th:if="${query != null and !query.isBlank()}">
       <span th:text="|${resultCount} matching tasks for “${query}”|">Search results</span>
-      <a class="ms-2" th:href="@{/tasks(category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">Clear search</a>
+      <a class="ms-2" th:href="${archived} ? @{/tasks(category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},archived='true',size=${pageSize})} : @{/tasks(category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize})}">Clear search</a>
     </p>
     <section class="surface tasks-results" aria-label="Task results">
       <div class="empty-state py-5" th:if="${tasks.isEmpty()}">
@@ -108,6 +115,7 @@
           <input th:if="${selectedPriority != null}" type="hidden" name="priority" th:value="${selectedPriority}">
           <input th:if="${from != null}" type="hidden" name="from" th:value="${from}">
           <input th:if="${to != null}" type="hidden" name="to" th:value="${to}">
+          <input th:if="${archived}" type="hidden" name="archived" value="true">
           <input type="hidden" name="sort" th:value="${sort}">
           <label for="taskPageSize">Items per page</label>
           <select id="taskPageSize" class="form-select form-select-sm w-auto" name="size">
@@ -135,7 +143,7 @@
 
 <th:block th:remove="all">
   <a th:fragment="pageLink(number, label, accessibleLabel)"
-     th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize},page=${number})}"
+     th:href="${archived} ? @{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},archived='true',size=${pageSize},page=${number})} : @{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${sort},size=${pageSize},page=${number})}"
      th:attr="aria-current=${number == currentPage ? 'page' : null},aria-label=${accessibleLabel}"
      th:text="${label}">1</a>
 </th:block>

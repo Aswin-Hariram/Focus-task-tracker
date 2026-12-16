@@ -18,12 +18,13 @@
     <tbody role="rowgroup">
     <tr role="row" th:each="row : ${rows}"
         th:with="task=${row.task}, historical=${row.historical()}, status=${row.status()},
-                 detailUrl=@{/tasks/{id}(id=${row.task.id},iteration=${row.task.iteration > 1 ? row.iteration() : null})}"
+                 detailUrl=${row.task.iteration > 1} ? @{/tasks/{id}(id=${row.task.id},iteration=${row.iteration()})} : @{/tasks/{id}(id=${row.task.id})}"
         th:data-task-status="${status.name()}"
         th:attr="data-past-iteration=${historical ? row.iteration() : null},
                  data-task-id=${selectedDate != null and !historical ? task.id : null},
                  data-status=${selectedDate != null ? status.name() : null},
-                 data-planned-for-date=${selectedDate != null and !historical ? task.plannedDate == selectedDate : null}">
+                 data-planned-for-date=${selectedDate != null and !historical ? task.plannedDate == selectedDate : null},
+                 data-rollback-statuses=${!historical and rollbackStatusesByTask != null ? rollbackStatusesByTask[task.id] : null}">
       <td class="tasks-name" role="cell">
         <div class="tasks-name-content">
           <form th:unless="${historical}" th:action="@{/tasks/{id}/star(id=${task.id})}" method="post" th:data-confirm="${task.starred ? 'Unstar this task?' : null}" data-confirm-variant="unstar" class="d-inline">
@@ -56,10 +57,13 @@
       <td role="cell" data-label="Status"><span th:class="'status-pill status-' + ${status}" th:text="${status.label}">Status</span></td>
       <td role="cell" data-label="Priority"><span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span></td>
       <td role="cell" data-label="Time spent">
-        <span th:if="${historical}">—</span>
+        <span th:if="${historical}" class="tasks-time-badge">
+          <svg class="btn-icon" aria-hidden="true" style="width:.85rem;height:.85rem;"><use th:href="@{/images/icons.svg#clock}"/></svg>
+          <span th:text="${row.loggedSeconds() != null ? row.formattedCompactTime() : '—'}">—</span>
+        </span>
         <span th:unless="${historical}" class="tasks-time-badge" th:classappend="${task.timerStatus.name() == 'RUNNING'} ? 'is-running' : ''" th:title="'Time spent: ' + ${task.formattedTotalTime}">
           <svg class="btn-icon" aria-hidden="true" style="width:.85rem;height:.85rem;"><use th:href="@{/images/icons.svg#clock}"/></svg>
-          <span th:text="${task.formattedCompactTime}">0m</span>
+          <span th:text="${row.loggedSeconds() != null ? row.formattedCompactTime() : task.formattedCompactTime}">0m</span>
           <span th:if="${task.timerStatus.name() == 'RUNNING'}" class="timer-live-dot" title="Timer is actively running"></span>
         </span>
       </td>
@@ -122,6 +126,14 @@
                 <button class="dropdown-item text-danger" type="submit">
                   <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
                   <span th:text="|Delete iteration ${row.iteration()}|">Delete iteration</span>
+                </button>
+              </form>
+            </li>
+            <li th:if="${task.archived}">
+              <form th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post">
+                <input type="hidden" name="_csrf" th:value="${_csrf}">
+                <button class="dropdown-item" type="submit">
+                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg> Unarchive
                 </button>
               </form>
             </li>

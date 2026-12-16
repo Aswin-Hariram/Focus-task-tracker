@@ -61,8 +61,24 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
     }
 
     @Override
+    public List<Long> taskLevelAttachmentIds(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts) {
+        return attachments.filesForTask(taskId).stream()
+                .filter(file -> resolveIteration(file.getIterationNumber(), file.getCreatedAt(), currentIteration, iterationStarts) == currentIteration)
+                .map(Attachment::getId)
+                .toList();
+    }
+
+    @Override
     public List<SavedLinkInfo> taskLevelLinks(Long taskId) {
         return attachments.linksForTask(taskId).stream()
+                .map(link -> new SavedLinkInfo(link.getId(), link.getLabel(), link.getUrl()))
+                .toList();
+    }
+
+    @Override
+    public List<SavedLinkInfo> taskLevelLinks(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts) {
+        return attachments.linksForTask(taskId).stream()
+                .filter(link -> resolveIteration(link.getIterationNumber(), link.getCreatedAt(), currentIteration, iterationStarts) == currentIteration)
                 .map(link -> new SavedLinkInfo(link.getId(), link.getLabel(), link.getUrl()))
                 .toList();
     }
@@ -83,6 +99,12 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
     @Transactional
     public void storeCompletionAttachment(Long taskId, MultipartFile file) throws IOException {
         attachments.storeCompletionAttachment(taskId, file);
+    }
+
+    @Override
+    @Transactional
+    public void storeCompletionAttachment(Long taskId, Integer iterationNumber, MultipartFile file) throws IOException {
+        attachments.storeCompletionAttachment(taskId, iterationNumber, file);
     }
 
     @Override
@@ -122,6 +144,28 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
     }
 
     @Override
+    public void populateTaskFormModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts,
+                                      Model model) {
+        if (taskId == null) {
+            model.addAttribute("savedFiles", List.of());
+            model.addAttribute("savedLinks", List.of());
+            return;
+        }
+        List<Attachment> currentFiles = new ArrayList<>();
+        Map<Integer, List<Attachment>> previousFiles = new TreeMap<>();
+        partitionByIteration(attachments.filesForTask(taskId), Attachment::getIterationNumber, Attachment::getCreatedAt,
+                currentIteration, iterationStarts, currentFiles, previousFiles);
+
+        List<ReferenceLink> currentLinks = new ArrayList<>();
+        Map<Integer, List<ReferenceLink>> previousLinks = new TreeMap<>();
+        partitionByIteration(attachments.linksForTask(taskId), ReferenceLink::getIterationNumber, ReferenceLink::getCreatedAt,
+                currentIteration, iterationStarts, currentLinks, previousLinks);
+
+        model.addAttribute("savedFiles", currentFiles);
+        model.addAttribute("savedLinks", currentLinks);
+    }
+
+    @Override
     public void populateTaskDetailModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts,
                                         Model model) {
         List<Attachment> currentFiles = new ArrayList<>();
@@ -148,8 +192,8 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
             int resolved = resolveIteration(file.getIterationNumber(), file.getCreatedAt(), currentIteration, iterationStarts);
             if (resolved == deletedIteration) {
                 attachments.deleteFile(taskId, file.getId());
-            } else if (file.getIterationNumber() != null && file.getIterationNumber() > deletedIteration) {
-                file.setIterationNumber(file.getIterationNumber() - 1);
+            } else if (resolved > deletedIteration) {
+                file.setIterationNumber(resolved - 1);
                 attachmentRepository.save(file);
             }
         }
@@ -157,8 +201,8 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
             int resolved = resolveIteration(link.getIterationNumber(), link.getCreatedAt(), currentIteration, iterationStarts);
             if (resolved == deletedIteration) {
                 attachments.deleteLink(taskId, link.getId());
-            } else if (link.getIterationNumber() != null && link.getIterationNumber() > deletedIteration) {
-                link.setIterationNumber(link.getIterationNumber() - 1);
+            } else if (resolved > deletedIteration) {
+                link.setIterationNumber(resolved - 1);
                 linkRepository.save(link);
             }
         }
@@ -201,6 +245,7 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
         return attachmentRepository.findByTaskIdInOrderByCreatedAtDesc(taskIds).stream()
                 .map(item -> new AttachmentItem(
                         item.getId(), item.getTaskId(), item.getProgressUpdateId(),
+                        item.getIterationNumber(),
                         item.getOriginalName(), item.getContentType(), item.getSizeBytes(),
                         item.getCreatedAt(), item.getUpdatedAt()))
                 .collect(Collectors.groupingBy(AttachmentItem::taskId, LinkedHashMap::new, Collectors.toList()));
@@ -214,6 +259,7 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
         return linkRepository.findByTaskIdInOrderByCreatedAtDesc(taskIds).stream()
                 .map(item -> new LinkItem(
                         item.getId(), item.getTaskId(), item.getProgressUpdateId(),
+                        item.getIterationNumber(),
                         item.getLabel(), item.getUrl(),
                         item.getCreatedAt(), item.getUpdatedAt()))
                 .collect(Collectors.groupingBy(LinkItem::taskId, LinkedHashMap::new, Collectors.toList()));

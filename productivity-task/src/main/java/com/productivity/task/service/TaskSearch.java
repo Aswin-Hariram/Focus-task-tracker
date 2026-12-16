@@ -53,6 +53,7 @@ public class TaskSearch {
             new Source(Field.NOTES, "Timer note", "Task", "s.id", "s.timerSessionNote"),
             new Source(Field.NOTES, "Progress update", "ProgressUpdate", "s.task.id", "s.description"),
             new Source(Field.NOTES, "Reminder", "ProgressUpdate", "s.task.id", "s.reminder"),
+            new Source(Field.DESCRIPTION, "Iteration notes", "TaskIteration", "s.task.id", "s.taskNotes"),
             new Source(Field.NOTES, "Completion note", "TaskIteration", "s.task.id", "s.completionNote"),
             new Source(Field.NOTES, "Timer note", "TaskTimeLog", "s.task.id", "s.note"),
             new Source(Field.NOTES, "Activity note", "TaskActivity", "s.taskId", "s.note"),
@@ -129,11 +130,18 @@ public class TaskSearch {
     public List<TaskTableRow> findTablePage(String input, String selectedField, Long category, TaskStatus status,
                                              Priority priority, LocalDate from, LocalDate to, String sort,
                                              int offset, int limit) {
+        return findTablePage(input, selectedField, category, status, priority, from, to, sort, false, offset, limit);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TaskTableRow> findTablePage(String input, String selectedField, Long category, TaskStatus status,
+                                             Priority priority, LocalDate from, LocalDate to, String sort,
+                                             boolean archived, int offset, int limit) {
         SearchTerm term = SearchTerm.parse(input, selectedField);
         boolean hasText = !term.text().isEmpty();
         if (!hasText && term.field() != null) return List.of();
 
-        StringBuilder current = new StringBuilder(" from Task t where t.archived = false");
+        StringBuilder current = new StringBuilder(" from Task t where t.archived = :archived");
         appendFilters(current, term, hasText, category, priority, status, from, to);
         boolean activity = "activity".equals(sort);
         boolean rankNames = "relevance".equals(sort) && hasText
@@ -153,9 +161,15 @@ public class TaskSearch {
         String rows = columns.formatted("cast(null as Long)", currentStart,
                 activity ? CURRENT_ACTIVITY : "t.updatedAt", "t.deadline") + current;
         rows += " union all " + columns.formatted("i.id", "i.startedAt",
-                "coalesce(i.completedAt, i.startedAt)", "cast(null as LocalDate)")
+                "coalesce(i.completedAt, i.startedAt)", "i.deadline")
                 + historicalRows(term, hasText, category, priority, from, to);
-        if (status != null && status != TaskStatus.COMPLETED) rows += " and 1 = 0";
+        if (status == TaskStatus.COMPLETED) {
+            rows += " and i.completedAt is not null";
+        } else if (status == TaskStatus.BLOCKED) {
+            rows += " and i.completedAt is null";
+        } else if (status != null) {
+            rows += " and 1 = 0";
+        }
 
         String order = switch (sort) {
             case "activity" -> "r.lastActivity desc, ";
@@ -167,6 +181,7 @@ public class TaskSearch {
                 + "join Task t on t.id = r.taskId left join TaskIteration i on i.id = r.pastId "
                 + "join fetch t.category order by " + order + "r.startedAt desc, r.taskId desc, r.pastId desc",
                 Object[].class);
+        query.setParameter("archived", archived);
         bindFilterParameters(query, term, hasText, category, priority, status, from, to);
         if (rankNames) {
             query.setParameter("exact", term.text().toLowerCase(Locale.ROOT));
@@ -179,6 +194,12 @@ public class TaskSearch {
     @Transactional(readOnly = true)
     public Map<String, Long> countByStatus(String input, String selectedField, Long category,
                                            Priority priority, LocalDate from, LocalDate to) {
+        return countByStatus(input, selectedField, category, priority, from, to, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> countByStatus(String input, String selectedField, Long category,
+                                           Priority priority, LocalDate from, LocalDate to, boolean archived) {
         Map<String, Long> counts = new LinkedHashMap<>();
         for (TaskStatus value : TaskStatus.values()) {
             counts.put(value.name(), 0L);
@@ -188,10 +209,11 @@ public class TaskSearch {
         if (!hasText && term.field() != null) {
             return counts;
         }
-        StringBuilder jpql = new StringBuilder("select t.status, count(t) from Task t where t.archived = false");
+        StringBuilder jpql = new StringBuilder("select t.status, count(t) from Task t where t.archived = :archived");
         appendFilters(jpql, term, hasText, category, priority, null, from, to);
         jpql.append(" group by t.status");
         TypedQuery<Object[]> query = entityManager.createQuery(jpql.toString(), Object[].class);
+        query.setParameter("archived", archived);
         bindFilterParameters(query, term, hasText, category, priority, null, from, to);
         for (Object[] row : query.getResultList()) {
             TaskStatus rowStatus = (TaskStatus) row[0];
@@ -200,27 +222,52 @@ public class TaskSearch {
                 counts.put(rowStatus.name(), count);
             }
         }
-        var past = entityManager.createQuery("select count(i)" + historicalRows(term, hasText, category, priority, from, to), Long.class);
+        String pastJpql = "select count(case when i.completedAt is null then 1 end), "
+                + "count(case when i.completedAt is not null then 1 end)"
+                + historicalRows(term, hasText, category, priority, from, to);
+        var past = entityManager.createQuery(pastJpql, Object[].class);
+        past.setParameter("archived", archived);
         bindFilterParameters(past, term, hasText, category, priority, null, from, to);
-        counts.merge(TaskStatus.COMPLETED.name(), past.getSingleResult(), Long::sum);
+        Object[] pastCounts = past.getSingleResult();
+        if (pastCounts != null) {
+            if (pastCounts[0] instanceof Number blockedCount && blockedCount.longValue() > 0) {
+                counts.merge(TaskStatus.BLOCKED.name(), blockedCount.longValue(), Long::sum);
+            }
+            if (pastCounts[1] instanceof Number completedCount && completedCount.longValue() > 0) {
+                counts.merge(TaskStatus.COMPLETED.name(), completedCount.longValue(), Long::sum);
+            }
+        }
         return counts;
     }
 
     private String historicalRows(SearchTerm term, boolean hasText, Long category, Priority priority,
                                   LocalDate from, LocalDate to) {
-        var query = new StringBuilder(" from TaskIteration i join i.task t where t.archived = false and i.iterationNumber < t.iteration");
+        var query = new StringBuilder(" from TaskIteration i join i.task t where t.archived = :archived and i.iterationNumber < t.iteration");
         appendFilters(query, term, false, category, priority, null, null, null);
         if (from != null || to != null) {
             String dateRange = "cast(%s as LocalDate)";
             if (from != null) dateRange += " >= :fromDate";
             if (from != null && to != null) dateRange += " and cast(%s as LocalDate)";
             if (to != null) dateRange += " <= :toDate";
+            String plannedRange = "i.plannedDate is not null";
+            if (from != null) plannedRange += " and i.plannedDate >= :fromDate";
+            if (to != null) plannedRange += " and i.plannedDate <= :toDate";
             query.append(" and ((").append(dateRange.formatted("i.startedAt", "i.startedAt"))
-                    .append(") or (").append(dateRange.formatted("i.completedAt", "i.completedAt")).append("))");
+                    .append(") or (").append(dateRange.formatted("i.completedAt", "i.completedAt"))
+                    .append(") or (").append(plannedRange).append("))");
         }
         if (hasText) {
-            String predicate = term.predicate().replace("lower(t.description)", "lower(i.taskNotes)")
-                    .replace("lower(t.completionNote)", "lower(i.completionNote)");
+            String predicate = term.predicate()
+                    .replace("lower(t.description)", "lower(i.taskNotes)")
+                    .replace("lower(t.completionNote)", "lower(i.completionNote)")
+                    .replace("from ProgressUpdate s where s.task.id = t.id and ",
+                            "from ProgressUpdate s where s.task.id = t.id and s.iteration = i.iterationNumber and ")
+                    .replace("from TaskIteration s where s.task.id = t.id and ",
+                            "from TaskIteration s where s.id = i.id and ")
+                    .replace("from Attachment s where s.taskId = t.id and ",
+                            "from Attachment s where s.taskId = t.id and (s.iterationNumber = i.iterationNumber or s.iterationNumber is null) and ")
+                    .replace("from ReferenceLink s where s.taskId = t.id and ",
+                            "from ReferenceLink s where s.taskId = t.id and (s.iterationNumber = i.iterationNumber or s.iterationNumber is null) and ");
             query.append(" and (").append(predicate);
             if (term.field() == Field.NOTES) query.append(" or lower(i.taskNotes) like :pattern escape '!'");
             query.append(")");

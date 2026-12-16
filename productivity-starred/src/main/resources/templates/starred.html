@@ -143,7 +143,11 @@
               </button>
             </td>
             <td class="starred-task-cell">
-              <a class="starred-task-link" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task name</a>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a class="starred-task-link" th:href="@{/tasks/{id}(id=${task.id})}" th:text="${task.name}">Task name</a>
+                <span class="tasks-iteration-badge" th:if="${task.iteration > 1}"
+                      th:text="|Iteration ${task.iteration}|">Iteration 1</span>
+              </div>
               <p class="starred-task-desc" th:if="${!#strings.isEmpty(task.description)}" th:text="${task.description}">Description</p>
             </td>
             <td data-label="Category">

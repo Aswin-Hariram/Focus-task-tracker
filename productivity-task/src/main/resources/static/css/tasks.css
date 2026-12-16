@@ -142,7 +142,7 @@
   background: transparent;
   padding: 0.15rem;
   margin-top: 0.1rem;
-  color: #cbd5e1;
+  color: color-mix(in srgb, var(--color-muted) 65%, transparent);
   display: inline-flex;
   align-items: center;
   justify-content: center;

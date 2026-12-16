@@ -122,6 +122,11 @@ public class AttachmentService {
     }
 
     @Transactional
+    public Attachment storeCompletionAttachment(Long taskId, Integer iterationNumber, MultipartFile file) throws IOException {
+        return store(taskId, null, iterationNumber, file);
+    }
+
+    @Transactional
     public Attachment storeProgressAttachment(Long taskId, Long progressUpdateId, MultipartFile file) throws IOException {
         return store(taskId, progressUpdateId, null, file);
     }
@@ -198,6 +203,7 @@ public class AttachmentService {
         Path taskRoot = taskStorageRoot();
         Path progressRoot = progressStorageRoot();
         if (!Files.isDirectory(taskRoot.getParent())) return;
+        if (!Files.isDirectory(taskRoot) && !Files.isDirectory(progressRoot)) return;
 
         List<Attachment> candidates = taskId == null ? attachments.findAll() : allFilesForTask(taskId);
         List<Long> missingIds = candidates.stream()
@@ -284,8 +290,23 @@ public class AttachmentService {
 
     @Transactional
     public void moveProgressResourcesToTask(Long progressUpdateId) {
-        filesForProgress(progressUpdateId).forEach(file -> file.setProgressUpdateId(null));
-        linksForProgress(progressUpdateId).forEach(link -> link.setProgressUpdateId(null));
+        moveProgressResourcesToTask(progressUpdateId, null);
+    }
+
+    @Transactional
+    public void moveProgressResourcesToTask(Long progressUpdateId, Integer iterationNumber) {
+        filesForProgress(progressUpdateId).forEach(file -> {
+            file.setProgressUpdateId(null);
+            if (iterationNumber != null) {
+                file.setIterationNumber(iterationNumber);
+            }
+        });
+        linksForProgress(progressUpdateId).forEach(link -> {
+            link.setProgressUpdateId(null);
+            if (iterationNumber != null) {
+                link.setIterationNumber(iterationNumber);
+            }
+        });
         attachments.flush();
         links.flush();
     }

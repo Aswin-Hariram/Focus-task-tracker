@@ -41,6 +41,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     Optional<Task> findFirstByTimerStatus(TaskTimerStatus timerStatus);
     long countByStatusAndArchivedFalse(TaskStatus status);
     long countByArchivedFalse();
+    long countByArchivedTrue();
     long countByPlannedDateAndArchivedFalse(LocalDate date);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -86,7 +87,9 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Object[]> completionByCategory();
 
     @Query("select t from Task t where t.status = 'COMPLETED' and t.archived = false and " +
-           "lower(t.name) like lower(concat('%', :query, '%')) and " +
+           "(lower(t.name) like lower(concat('%', :query, '%')) " +
+           "or lower(coalesce(t.description, '')) like lower(concat('%', :query, '%')) " +
+           "or lower(coalesce(t.completionNote, '')) like lower(concat('%', :query, '%'))) and " +
            "(:categoryId is null or t.category.id = :categoryId) and " +
            "t.completedAt >= :completedFrom and t.completedAt < :completedBefore order by t.completedAt desc")
     List<Task> searchCompleted(@Param("query") String query, @Param("categoryId") Long categoryId,
@@ -123,4 +126,16 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
                                                LocalDateTime todayEnd) {
         return findForBoardWithRollover(today, completedStatus, TaskStatus.BLOCKED, todayStart, todayEnd);
     }
+
+    @Query("""
+            select distinct t from Task t join fetch t.category
+            where t.archived = false
+              and exists (
+                  select 1 from TaskIteration i
+                  where i.task = t
+                    and i.iterationNumber < t.iteration
+                    and (i.plannedDate <= :end or (i.plannedDate is null and i.startedAt < :endExclusive))
+              )
+            """)
+    List<Task> findHistoricalBoardCandidates(@Param("end") LocalDate end, @Param("endExclusive") LocalDateTime endExclusive);
 }

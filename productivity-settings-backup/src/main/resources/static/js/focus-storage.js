@@ -18,11 +18,14 @@
       const visibleFiles = new Set(materials.files.map(String));
       const visibleLinks = new Set(materials.links.map(String));
       const changedGroups = new Set();
+      const changedTimelines = new Set();
       const removeMissing = (rows, visible, key) => {
         rows.forEach(row => {
           if (visible.has(row.dataset[key])) return;
           const group = row.closest('.task-resource-group');
           if (group) changedGroups.add(group);
+          const timelineGroup = row.closest('.timeline-materials');
+          if (timelineGroup) changedTimelines.add(timelineGroup);
           row.remove();
         });
       };
@@ -33,6 +36,10 @@
         group.querySelector('.task-resource-count').textContent = count;
         group.querySelector('[data-resource-empty]').hidden = count > 0;
         group.querySelector('.task-resource-items')?.classList.toggle('d-none', count === 0);
+      });
+      changedTimelines.forEach(container => {
+        const remaining = container.querySelectorAll('[data-storage-file], [data-storage-link]').length;
+        if (remaining === 0) container.remove();
       });
     } catch {
       // Keep the current view if the local service is unavailable.

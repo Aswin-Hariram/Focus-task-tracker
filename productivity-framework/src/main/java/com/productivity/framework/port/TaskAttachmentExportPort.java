@@ -13,9 +13,19 @@ public interface TaskAttachmentExportPort {
 
     Map<Long, List<LinkItem>> linksByTaskIds(Collection<Long> taskIds);
 
-    record AttachmentItem(Long id, Long taskId, Long progressUpdateId, String originalName,
-                          String contentType, long sizeBytes, LocalDateTime createdAt, LocalDateTime updatedAt) {}
+    record AttachmentItem(Long id, Long taskId, Long progressUpdateId, Integer iterationNumber, String originalName,
+                          String contentType, long sizeBytes, LocalDateTime createdAt, LocalDateTime updatedAt) {
+        public AttachmentItem(Long id, Long taskId, Long progressUpdateId, String originalName,
+                              String contentType, long sizeBytes, LocalDateTime createdAt, LocalDateTime updatedAt) {
+            this(id, taskId, progressUpdateId, null, originalName, contentType, sizeBytes, createdAt, updatedAt);
+        }
+    }
 
-    record LinkItem(Long id, Long taskId, Long progressUpdateId, String label, String url,
-                    LocalDateTime createdAt, LocalDateTime updatedAt) {}
+    record LinkItem(Long id, Long taskId, Long progressUpdateId, Integer iterationNumber, String label, String url,
+                    LocalDateTime createdAt, LocalDateTime updatedAt) {
+        public LinkItem(Long id, Long taskId, Long progressUpdateId, String label, String url,
+                        LocalDateTime createdAt, LocalDateTime updatedAt) {
+            this(id, taskId, progressUpdateId, null, label, url, createdAt, updatedAt);
+        }
+    }
 }

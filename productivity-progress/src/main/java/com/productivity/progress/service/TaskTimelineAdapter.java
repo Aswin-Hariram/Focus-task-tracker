@@ -6,8 +6,11 @@ import com.productivity.framework.port.TaskTimelinePort;
 import com.productivity.progress.entity.ProgressUpdate;
 import com.productivity.progress.repository.ProgressUpdateRepository;
 import com.productivity.task.entity.Task;
+import com.productivity.task.entity.TaskActivity;
+import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.service.TaskService;
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -29,16 +32,19 @@ public class TaskTimelineAdapter implements TaskTimelinePort, TaskProgressExport
     private final TaskTimelineService taskTimelines;
     private final ProgressUpdateRepository progressRepository;
     private final AttachmentService attachments;
+    private final TaskActivityRepository activityRepository;
 
     public TaskTimelineAdapter(
             TaskService tasks,
             TaskTimelineService taskTimelines,
             ProgressUpdateRepository progressRepository,
-            @Autowired(required = false) AttachmentService attachments) {
+            @Autowired(required = false) AttachmentService attachments,
+            @Autowired(required = false) TaskActivityRepository activityRepository) {
         this.tasks = tasks;
         this.taskTimelines = taskTimelines;
         this.progressRepository = progressRepository;
         this.attachments = attachments;
+        this.activityRepository = activityRepository;
     }
 
     @Override
@@ -74,6 +80,50 @@ public class TaskTimelineAdapter implements TaskTimelinePort, TaskProgressExport
             progressRepository.saveAll(toShift);
         }
         progressRepository.flush();
+    }
+
+    @Override
+    @Transactional
+    public void syncIterationCompletionNote(Long taskId, int iterationNumber, LocalDateTime completedAt, String completionNote) {
+        if (taskId == null) return;
+        String normalized = completionNote == null || completionNote.isBlank() ? "" : completionNote.trim();
+        if (activityRepository != null) {
+            for (TaskActivity event : activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(taskId)) {
+                if (event.getAction() == TaskActivity.Action.COMPLETED
+                        && event.getProgressUpdateId() != null
+                        && (completedAt == null || completedAt.equals(event.getOccurredAt()))) {
+                    var match = progressRepository.findById(event.getProgressUpdateId())
+                            .filter(update -> completedAt != null || update.getIteration() == iterationNumber);
+                    if (match.isPresent()) {
+                        ProgressUpdate update = match.get();
+                        update.setDescription(normalized);
+                        progressRepository.save(update);
+                        return;
+                    }
+                }
+            }
+        }
+        for (ProgressUpdate update : progressRepository.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, iterationNumber)) {
+            if (completedAt != null && completedAt.equals(update.getRecordedAt())) {
+                update.setDescription(normalized);
+                progressRepository.save(update);
+                break;
+            }
+        }
+    }
+
+    @Override
+    public Map<Long, Integer> progressCountsByTaskIds(Collection<Long> taskIds) {
+        if (taskIds == null || taskIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Integer> counts = new LinkedHashMap<>();
+        for (ProgressUpdateRepository.TaskCount row : progressRepository.countByTaskIds(taskIds)) {
+            if (row.getTaskId() != null) {
+                counts.put(row.getTaskId(), Math.toIntExact(row.getTotal()));
+            }
+        }
+        return counts;
     }
 
     @Override

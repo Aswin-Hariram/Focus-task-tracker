@@ -107,10 +107,12 @@ public class TaskCsvExport {
     }
 
     private record IterationDetail(Long taskId, int number, LocalDateTime startedAt, LocalDateTime completedAt,
-                                   String completionNote, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                                   String completionNote, LocalDateTime createdAt, LocalDateTime updatedAt,
+                                   String taskNotes, LocalDate plannedDate, LocalDate deadline) {
         static IterationDetail from(TaskIteration item) {
             return new IterationDetail(item.getTask().getId(), item.getIterationNumber(), item.getStartedAt(),
-                    item.getCompletedAt(), item.getCompletionNote(), item.getCreatedAt(), item.getUpdatedAt());
+                    item.getCompletedAt(), item.getCompletionNote(), item.getCreatedAt(), item.getUpdatedAt(),
+                    item.getTaskNotes(), item.getPlannedDate(), item.getDeadline());
         }
     }
 
@@ -143,19 +145,20 @@ public class TaskCsvExport {
     }
 
     private record LinkDetail(Long id, Long progressUpdateId, String label, String url,
-                              LocalDateTime createdAt, LocalDateTime updatedAt) {
+                              LocalDateTime createdAt, LocalDateTime updatedAt, Integer iterationNumber) {
         static LinkDetail from(LinkItem value) {
             return new LinkDetail(value.id(), value.progressUpdateId(), value.label(), value.url(),
-                    value.createdAt(), value.updatedAt());
+                    value.createdAt(), value.updatedAt(), value.iterationNumber());
         }
     }
 
     private record FileDetail(Long id, Long progressUpdateId, String filename, String contentType, long sizeBytes, String downloadPath,
-                              LocalDateTime createdAt, LocalDateTime updatedAt) {
+                              LocalDateTime createdAt, LocalDateTime updatedAt, Integer iterationNumber) {
         static FileDetail from(AttachmentItem value) {
             return new FileDetail(value.id(), value.progressUpdateId(), value.originalName(),
                     value.contentType(), value.sizeBytes(),
-                    "/tasks/" + value.taskId() + "/attachments/" + value.id(), value.createdAt(), value.updatedAt());
+                    "/tasks/" + value.taskId() + "/attachments/" + value.id(), value.createdAt(), value.updatedAt(),
+                    value.iterationNumber());
         }
     }
 }

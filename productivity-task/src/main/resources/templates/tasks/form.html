@@ -17,13 +17,17 @@
       <span aria-current="page" th:text="${pageTitle}">Create task</span>
     </nav>
     <form class="surface task-editor" th:classappend="${taskForm.id == null} ? 'task-editor-create'" method="post" enctype="multipart/form-data" th:action="@{/tasks/save}" th:object="${taskForm}"
-          th:attr="data-confirm=${taskForm.id != null ? 'Save modifications to this task?' : null},data-status-confirm=${taskForm.id != null},data-original-status=${taskForm.status}">
+          th:attr="data-confirm=${taskForm.id != null ? 'Save modifications to this task?' : null},data-status-confirm=${taskForm.id != null},data-original-status=${originalStatus != null ? originalStatus : taskForm.status}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
       <div class="task-editor-hero-frame">
         <header class="task-editor-hero">
           <span th:if="${taskForm.id != null}" class="task-editor-mode">
             <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
             <span>Editing task</span>
+          </span>
+          <span th:if="${taskForm.id == null and initialStatus != null}" class="task-editor-mode">
+            <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#check-circle}"/></svg>
+            <span th:text="|Initial status: ${initialStatus.label}|">Initial status</span>
           </span>
           <div class="task-editor-intro">
             <h1 th:text="${pageTitle}">Create task</h1>
@@ -33,6 +37,7 @@
       </div>
       <div class="surface-body">
         <input type="hidden" th:field="*{id}">
+        <input type="hidden" name="initialStatus" th:if="${taskForm.id == null and initialStatus != null}" th:value="${initialStatus}">
         <div class="field-error-summary" th:if="${#fields.hasGlobalErrors()}" role="alert">
           <div th:each="error : ${#fields.globalErrors()}" th:text="${error}">Error</div>
         </div>
@@ -59,7 +64,9 @@
               <div class="form-span-2" th:if="${taskForm.id != null}" data-reopen-task-notes hidden>
                 <label class="form-label" for="reopenTaskNotes">Notes for the new iteration <span class="muted">(optional)</span></label>
                 <textarea class="form-control" name="description" id="reopenTaskNotes" maxlength="3000" rows="3"
+                          aria-describedby="task-reopen-notes-count"
                           placeholder="What needs attention in this iteration?" disabled></textarea>
+                <div id="task-reopen-notes-count" class="form-text text-end">0 / 3000</div>
               </div>
               <div>
                 <div class="d-flex align-items-center justify-content-between gap-2">
@@ -110,7 +117,20 @@
                     </select>
                   </div>
                 </div>
-                <div>
+                <div class="form-span-2" data-completion-transition-group hidden>
+                  <span class="form-label d-block">How should this completed task move?</span>
+                  <div class="d-flex flex-column gap-2">
+                    <label class="form-check">
+                      <input class="form-check-input" type="radio" name="completionTransition" value="REOPEN" checked disabled>
+                      <span class="form-check-label">Start a new iteration (preserve completed work in iteration history)</span>
+                    </label>
+                    <label class="form-check">
+                      <input class="form-check-input" type="radio" name="completionTransition" value="REMOVE_COMPLETION" disabled>
+                      <span class="form-check-label">Remove completion &amp; roll back current iteration</span>
+                    </label>
+                  </div>
+                </div>
+                <div data-completion-note-group>
                   <label class="form-label" for="completionNote">Completion note <span class="muted">(optional)</span></label>
                   <textarea class="form-control" data-markdown-editor id="completionNote" th:field="*{completionNote}" rows="2" maxlength="2000" placeholder="What was completed or decided"></textarea>
                 </div>
@@ -210,7 +230,7 @@
                 <button type="button" class="task-editor-item-action" data-edit-link aria-expanded="false"
                         th:aria-label="|Edit ${#strings.isEmpty(currentLabel) ? currentUrl : currentLabel}|"
                         th:disabled="${removeLinkIds.contains(link.id)}" title="Edit link">
-                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit-3}"/></svg>
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg>
                 </button>
                 <a class="task-editor-item-action" th:href="${currentUrl}" target="_blank" rel="noopener noreferrer"
                    th:aria-label="|Open ${#strings.isEmpty(currentLabel) ? currentUrl : currentLabel} in a new tab|" title="Open link" data-saved-link-open>

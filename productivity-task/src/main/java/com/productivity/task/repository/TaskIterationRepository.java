@@ -1,5 +1,6 @@
 package com.productivity.task.repository;
 
+import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TaskIteration;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -22,5 +23,6 @@ public interface TaskIterationRepository extends JpaRepository<TaskIteration, Lo
             order by i.startedAt desc, i.id desc
             """)
     List<TaskIteration> findTableIterationsForDay(LocalDateTime start, LocalDateTime end);
+
     void deleteByTaskId(Long taskId);
 }

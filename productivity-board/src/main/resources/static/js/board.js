@@ -739,6 +739,20 @@
     if (iteration && Number.isInteger(serverData?.iteration)) {
       iteration.textContent = `Iteration ${serverData.iteration}`;
     }
+    if (serverData && Object.prototype.hasOwnProperty.call(serverData, 'taskDescription')) {
+      const nextDesc = (serverData.taskDescription || '').trim();
+      let descEl = card.querySelector('.task-card-desc');
+      if (nextDesc) {
+        if (!descEl) {
+          descEl = document.createElement('p');
+          descEl.className = 'task-card-desc';
+          card.querySelector('.task-card-title')?.after(descEl);
+        }
+        descEl.textContent = nextDesc;
+      } else {
+        descEl?.remove();
+      }
+    }
     updateCardStatusDisplay(card, status);
     clearActiveTimer(card, status, serverData);
     updateBoardCounts();
@@ -850,7 +864,7 @@
     itemSelector: '.task-card',
     zoneSelector: '.kanban-column',
     listSelector: '.kanban-list',
-    canStart: () => !boardUpdatePending,
+    canStart: () => !boardUpdatePending && board.dataset.pastBoard !== 'true',
     itemKey: card => card.dataset.taskId,
     onEnd: () => { dragEndTime = Date.now(); },
     onMove: (card, column, before, after) => {

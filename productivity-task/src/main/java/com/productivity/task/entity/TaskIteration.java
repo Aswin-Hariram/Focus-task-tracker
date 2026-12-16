@@ -2,6 +2,7 @@ package com.productivity.task.entity;
 
 import com.productivity.core.entity.AuditableEntity;
 import jakarta.persistence.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -31,8 +32,16 @@ public class TaskIteration extends AuditableEntity {
     @Column(length = Task.MAX_DESCRIPTION_LENGTH)
     private String taskNotes;
 
+    private LocalDate plannedDate;
+
+    private LocalDate deadline;
+
     public String getTaskNotes() { return taskNotes; }
     public void setTaskNotes(String taskNotes) { this.taskNotes = taskNotes; }
+    public LocalDate getPlannedDate() { return plannedDate; }
+    public void setPlannedDate(LocalDate plannedDate) { this.plannedDate = plannedDate; }
+    public LocalDate getDeadline() { return deadline; }
+    public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

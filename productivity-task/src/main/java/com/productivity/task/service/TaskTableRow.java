@@ -6,9 +6,13 @@ import com.productivity.task.enums.TaskStatus;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-public record TaskTableRow(Task task, TaskIteration past) {
+public record TaskTableRow(Task task, TaskIteration past, Long loggedSeconds) {
+    public TaskTableRow(Task task, TaskIteration past) {
+        this(task, past, null);
+    }
+
     public static TaskTableRow current(Task task) {
-        return new TaskTableRow(task, null);
+        return new TaskTableRow(task, null, null);
     }
 
     public boolean historical() {
@@ -20,11 +24,15 @@ public record TaskTableRow(Task task, TaskIteration past) {
     }
 
     public TaskStatus status() {
-        return historical() ? TaskStatus.COMPLETED : task.getStatus();
+        return historical()
+                ? (past.getCompletedAt() != null ? TaskStatus.COMPLETED : TaskStatus.BLOCKED)
+                : task.getStatus();
     }
 
     public LocalDate plannedDate() {
-        return historical() ? past.getStartedAt().toLocalDate() : task.getPlannedDate();
+        return historical()
+                ? (past.getPlannedDate() != null ? past.getPlannedDate() : past.getStartedAt().toLocalDate())
+                : task.getPlannedDate();
     }
 
     public LocalDateTime completedAt() {
@@ -33,5 +41,9 @@ public record TaskTableRow(Task task, TaskIteration past) {
 
     public String description() {
         return historical() ? past.getTaskNotes() : task.getDescription();
+    }
+
+    public String formattedCompactTime() {
+        return loggedSeconds == null ? null : Task.formatCompactSeconds(loggedSeconds);
     }
 }

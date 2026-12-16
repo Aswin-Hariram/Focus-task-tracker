@@ -32,7 +32,7 @@
       <p class="small text-body-secondary mb-2" id="workHolidaysHelp">Enter one date per line in YYYY-MM-DD format.</p>
       <textarea class="form-control mb-3" name="holidays" id="workHolidays" rows="5" maxlength="20000"
                 aria-describedby="workHolidaysHelp" th:text="${holidays}"></textarea>
-      <button class="btn btn-primary">Save settings</button>
+      <button type="submit" class="btn btn-primary">Save settings</button>
       <a class="btn btn-outline-secondary" th:href="@{/settings/work-calendar/preview}">Preview inactivity reminder</a>
       <a class="btn btn-outline-secondary" th:href="@{/settings/work-calendar/location-preview}">Preview work location check-in</a>
     </form>
@@ -42,7 +42,7 @@
         <label>Month
           <input type="month" class="form-control" name="month" required th:value="${workLogMonth}">
         </label>
-        <button class="btn btn-outline-secondary">View month</button>
+        <button type="submit" class="btn btn-outline-secondary">View month</button>
       </form>
       <dl class="work-location-counts mb-0">
         <div th:each="entry : ${locationCounts}">
@@ -68,7 +68,7 @@
           <label class="flex-grow-1">Note
             <input class="form-control" name="note" maxlength="200" th:value="${entry.note}">
           </label>
-          <button class="btn btn-outline-secondary">Save change</button>
+          <button type="submit" class="btn btn-outline-secondary">Save change</button>
         </div>
       </form>
     </section>
@@ -85,7 +85,7 @@
             <option th:each="reason : ${workReasons}" th:value="${reason.name()}" th:text="${reason.label}">Leave</option>
           </select>
         </label>
-        <button class="btn btn-primary">Record reason</button>
+        <button type="submit" class="btn btn-primary">Record reason</button>
       </form>
       <p th:if="${history.isEmpty()}" class="text-body-secondary mb-0">No dates have been classified yet.</p>
       <form th:each="day : ${history}" method="post" th:action="@{/settings/work-calendar/reason}"
@@ -97,7 +97,7 @@
           <option th:each="reason : ${workReasons}" th:value="${reason.name()}" th:text="${reason.label}"
                   th:selected="${reason == day.reason}">Leave</option>
         </select>
-        <button class="btn btn-outline-secondary">Save change</button>
+        <button type="submit" class="btn btn-outline-secondary">Save change</button>
       </form>
     </section>
   </div>

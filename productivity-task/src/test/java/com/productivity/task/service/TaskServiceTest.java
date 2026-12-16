@@ -494,4 +494,64 @@ class TaskServiceTest {
         verify(timeLogs).deleteByTaskId(24L);
         verify(repository).delete(task);
     }
+
+    @Test
+    void testReworkSnapshotsScheduleAndRejectsOutOfOrderTimelineReopen() {
+        LocalDate iter1Planned = LocalDate.now().minusDays(2);
+        LocalDate iter1Deadline = LocalDate.now().plusDays(1);
+        Task task = new Task();
+        task.setId(30L);
+        task.setName("Multi-iteration task");
+        task.setStatus(TaskStatus.COMPLETED);
+        task.setCompletedAt(LocalDateTime.now().minusHours(2));
+        task.setPlannedDate(iter1Planned);
+        task.setDeadline(iter1Deadline);
+        task.setDescription("Iter 1 plan");
+        when(repository.findByIdForUpdate(30L)).thenReturn(Optional.of(task));
+
+        assertThatThrownBy(() -> service.reopenFromTimeline(task, task.getCompletedAt().minusMinutes(5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("before the previous iteration completed");
+
+        LocalDate iter2Planned = LocalDate.now();
+        Task reworked = service.startRework(30L, iter2Planned, iter2Planned.plusDays(4), "Iter 2 plan");
+        assertThat(reworked.getIteration()).isEqualTo(2);
+        verify(taskIterations, atLeastOnce()).save(argThat(iter ->
+                iter.getIterationNumber() == 1
+                        && iter1Planned.equals(iter.getPlannedDate())
+                        && iter1Deadline.equals(iter.getDeadline())
+                        && "Iter 1 plan".equals(iter.getTaskNotes())));
+    }
+
+    @Test
+    void testBoardHistoryIncludesReworkedTaskOnOriginalIterationPlannedDate() {
+        LocalDate day = LocalDate.now().minusDays(4);
+        Task task = new Task();
+        task.setId(31L);
+        task.setName("Reworked later");
+        task.setIteration(2);
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(LocalDate.now());
+        com.productivity.task.entity.TaskIteration iter1 = new com.productivity.task.entity.TaskIteration();
+        iter1.setTask(task);
+        iter1.setIterationNumber(1);
+        iter1.setStartedAt(day.atTime(9, 0));
+        iter1.setPlannedDate(day);
+        iter1.setCompletedAt(day.atTime(17, 0));
+        iter1.setTaskNotes("First round notes");
+
+        when(repository.findByPlannedDateLessThanEqualAndArchivedFalseOrderByBoardPositionAscIdAsc(day.plusDays(1)))
+                .thenReturn(List.of());
+        when(repository.findHistoricalBoardCandidates(day.plusDays(1), day.plusDays(2).atStartOfDay()))
+                .thenReturn(List.of(task));
+        when(taskIterations.findByTaskIdInOrderByIterationNumberAsc(java.util.Set.of(31L))).thenReturn(List.of(iter1));
+
+        var boards = service.boardHistory(day, day.plusDays(1));
+        assertThat(boards.get(day)).singleElement().satisfies(snapshot -> {
+            assertThat(snapshot.getIteration()).isEqualTo(1);
+            assertThat(snapshot.getStatus()).isEqualTo(TaskStatus.COMPLETED);
+            assertThat(snapshot.getDescription()).isEqualTo("First round notes");
+        });
+        assertThat(boards.get(day.plusDays(1))).isEmpty();
+    }
 }

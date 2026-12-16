@@ -67,6 +67,40 @@ public final class SecurityUtils {
     }
 
     /**
+     * Validates return URLs for task detail, iteration, and history timeline actions.
+     */
+    public static String sanitizeTaskTimelineRedirect(String target, Long taskId, String fallback) {
+        if (target == null || target.isBlank()) {
+            return fallback;
+        }
+        String trimmed = target.trim();
+        if (trimmed.indexOf('\r') != -1 || trimmed.indexOf('\n') != -1 || trimmed.indexOf('\0') != -1
+                || !trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+            return fallback;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            if (uri.isAbsolute() || uri.getRawAuthority() != null) {
+                return fallback;
+            }
+            String rawPath = uri.getRawPath();
+            if (rawPath == null || hasUnsafePathSequences(rawPath)) {
+                return fallback;
+            }
+            String rawFragment = uri.getRawFragment();
+            if ("/history".equals(rawPath) && (rawFragment == null || "history-task".equals(rawFragment))) {
+                return uri.toASCIIString();
+            }
+            if (taskId != null && ("/tasks/" + taskId).equals(rawPath)) {
+                return uri.toASCIIString();
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Invalid return URLs fall back to the caller-supplied target.
+        }
+        return fallback;
+    }
+
+    /**
      * Verifies that a resolved path remains strictly within the intended root directory.
      */
     public static Path validatePathWithinRoot(Path targetPath, Path rootDir) {

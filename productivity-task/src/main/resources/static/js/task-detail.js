@@ -3,7 +3,18 @@
   if (notes) {
     const view = document.getElementById('taskNotesView');
     const editor = document.getElementById('taskNotesEditor');
+    const notesBody = document.getElementById('taskNotesBody');
     const toggle = document.getElementById('taskNotesToggle');
+    const toggleLabel = toggle?.querySelector('[data-notes-toggle-label]') || toggle;
+    const toggleIconUse = toggle?.querySelector('use');
+    const setToggleAppearance = (editing, hasNotes) => {
+      if (toggleLabel) toggleLabel.textContent = editing ? 'Done' : (hasNotes ? 'Edit notes' : 'Add notes');
+      if (toggleIconUse) {
+        const iconName = editing ? 'check' : (hasNotes ? 'edit' : 'plus');
+        const base = (toggleIconUse.getAttribute('href') || '/images/icons.svg').split('#')[0];
+        toggleIconUse.setAttribute('href', `${base}#${iconName}`);
+      }
+    };
     const status = document.getElementById('taskNotesSaveStatus');
     const getNotesCsrf = () => document.getElementById('taskNotesCsrf')?.value
       || document.querySelector('meta[name="_csrf"]')?.content || '';
@@ -72,7 +83,11 @@
         if (response.status !== 204 || response.redirected) throw new Error('Notes were not saved');
         savedNotes = description;
         notes.defaultValue = description;
-        view.textContent = description.trim() ? description : 'No notes yet.';
+        const hasNotes = Boolean(description.trim());
+        view.textContent = hasNotes ? description : '';
+        view.hidden = !editor.hidden || !hasNotes;
+        if (notesBody) notesBody.hidden = editor.hidden && !hasNotes;
+        if (editor.hidden) setToggleAppearance(false, hasNotes);
         view.dispatchEvent(new Event('notes:saved'));
         showSaveStatus('Saved');
       } catch {
@@ -92,10 +107,12 @@
 
     toggle.addEventListener('click', () => {
       const editing = editor.hidden;
+      const hasNotes = Boolean(notes.value.trim());
       editor.hidden = !editing;
-      view.hidden = editing;
+      view.hidden = editing || !hasNotes;
+      if (notesBody) notesBody.hidden = !editing && !hasNotes;
       toggle.setAttribute('aria-expanded', String(editing));
-      toggle.textContent = editing ? 'Done' : 'Edit notes';
+      setToggleAppearance(editing, hasNotes);
       if (editing) {
         resizeNotes();
         notes.focus();
@@ -139,8 +156,14 @@
 
   const iterationReturnUrl = (element) => {
     const iter = element?.closest?.('[data-iteration-details]')?.dataset.iterationDetails;
-    if (!iter) return undefined;
-    return `${window.location.pathname}?iteration=${encodeURIComponent(iter)}#taskNotesTitle`;
+    if (iter) {
+      return `${window.location.pathname}?iteration=${encodeURIComponent(iter)}#taskNotesTitle`;
+    }
+    const pastIter = element?.closest?.('[data-past-iteration-card]')?.dataset.pastIterationCard;
+    if (pastIter) {
+      return `${window.location.pathname}?iteration=${encodeURIComponent(pastIter)}#collapse-${encodeURIComponent(pastIter)}`;
+    }
+    return undefined;
   };
 
   const setHiddenRedirect = (form, url) => {
@@ -192,7 +215,7 @@
         window.promptProgressUpdate?.({
           taskId: timeline.dataset.taskId,
           taskName: timeline.dataset.taskName,
-          redirectUrl: historyTimelineReturnUrl(),
+          redirectUrl: historyTimelineReturnUrl() || iterationReturnUrl(card),
           editUrl: card.dataset.progressEditUrl,
           deleteUrl: card.dataset.progressDeleteUrl,
           progressId: card.dataset.progressId,
@@ -482,16 +505,27 @@
     }
   });
 
+  const updateEditIterationNoteCounter = () => {
+    const input = document.getElementById('editIterationNoteInput');
+    const counter = document.getElementById('editIterationNoteCount');
+    if (input && counter) {
+      counter.textContent = `${input.value.length} / ${input.maxLength}`;
+    }
+  };
+  document.getElementById('editIterationNoteInput')?.addEventListener('input', updateEditIterationNoteCounter);
+
   bindEditModal('editIterationNoteModal', 'editIterationNoteForm', (trigger) => {
     const title = document.getElementById('editIterationNoteTitle');
     const label = document.getElementById('editIterationNoteLabel');
     const input = document.getElementById('editIterationNoteInput');
     const field = trigger.dataset.field || 'completionNote';
     const isTaskNotes = field === 'taskNotes';
+    const existingNote = trigger.dataset.note || '';
+    const verb = existingNote.trim() ? 'Edit' : 'Add';
     if (title) {
       title.textContent = trigger.dataset.iteration
-        ? `Edit Iteration ${trigger.dataset.iteration} ${isTaskNotes ? 'notes' : 'completion note'}`
-        : (isTaskNotes ? 'Edit iteration notes' : 'Edit completion note');
+        ? `${verb} Iteration ${trigger.dataset.iteration} ${isTaskNotes ? 'notes' : 'completion note'}`
+        : (isTaskNotes ? `${verb} iteration notes` : `${verb} completion note`);
     }
     if (label) label.textContent = isTaskNotes ? 'Notes' : 'Completion note';
     if (input) {
@@ -500,7 +534,8 @@
       input.placeholder = isTaskNotes
         ? 'Add notes for this iteration'
         : 'Summarize what was completed in this iteration';
-      input.value = trigger.dataset.note || '';
+      input.value = existingNote;
+      updateEditIterationNoteCounter();
     }
   });
 

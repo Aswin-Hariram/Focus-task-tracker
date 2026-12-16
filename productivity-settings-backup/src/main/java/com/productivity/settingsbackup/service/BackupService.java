@@ -751,14 +751,38 @@ public class BackupService {
                     null, null, null, null, 1, List.of(), List.of()));
         }
         if (!taskFiles.isEmpty() || !taskLinks.isEmpty()) {
-            var entry = entries.stream().filter(event -> "CREATED".equals(event.tone())).findFirst()
-                    .orElse(entries.get(0));
-            var entryFiles = new ArrayList<>(entry.files());
-            entryFiles.addAll(taskFiles);
-            var entryLinks = new ArrayList<>(entry.links());
-            entryLinks.addAll(taskLinks);
-            entries.set(entries.indexOf(entry), new DeletedEvent(entry.time(), entry.title(), entry.icon(), entry.tone(),
-                    entry.detail(), entry.notes(), entry.reminder(), entry.status(), entry.iteration(), entryFiles, entryLinks));
+            Map<Integer, List<AttachmentData>> filesByIter = new LinkedHashMap<>();
+            for (AttachmentData file : taskFiles) {
+                int iter = file.iterationNumber() != null ? file.iterationNumber()
+                        : Objects.requireNonNullElse(iterationAt(deleted, file.createdAt()), 1);
+                filesByIter.computeIfAbsent(iter, unused -> new ArrayList<>()).add(file);
+            }
+            Map<Integer, List<LinkData>> linksByIter = new LinkedHashMap<>();
+            for (LinkData link : taskLinks) {
+                int iter = link.iterationNumber() != null ? link.iterationNumber()
+                        : Objects.requireNonNullElse(iterationAt(deleted, link.createdAt()), 1);
+                linksByIter.computeIfAbsent(iter, unused -> new ArrayList<>()).add(link);
+            }
+            Set<Integer> allIters = new java.util.TreeSet<>();
+            allIters.addAll(filesByIter.keySet());
+            allIters.addAll(linksByIter.keySet());
+            for (int iter : allIters) {
+                DeletedEvent target = entries.stream()
+                        .filter(event -> iter == 1
+                                ? "CREATED".equals(event.tone())
+                                : ("REOPENED".equals(event.tone()) && Objects.equals(event.iteration(), iter)))
+                        .findFirst()
+                        .orElseGet(() -> entries.stream()
+                                .filter(event -> Objects.equals(event.iteration(), iter))
+                                .findFirst()
+                                .orElse(entries.get(0)));
+                var entryFiles = new ArrayList<>(target.files());
+                entryFiles.addAll(filesByIter.getOrDefault(iter, List.of()));
+                var entryLinks = new ArrayList<>(target.links());
+                entryLinks.addAll(linksByIter.getOrDefault(iter, List.of()));
+                entries.set(entries.indexOf(target), new DeletedEvent(target.time(), target.title(), target.icon(), target.tone(),
+                        target.detail(), target.notes(), target.reminder(), target.status(), target.iteration(), entryFiles, entryLinks));
+            }
         }
         entries.sort(Comparator.comparing(DeletedEvent::time).reversed());
         return List.copyOf(entries);
@@ -1002,6 +1026,8 @@ public class BackupService {
             iteration.setCompletedAt(item.completedAt());
             iteration.setCompletionNote(item.completionNote());
             iteration.setTaskNotes(item.taskNotes());
+            iteration.setPlannedDate(item.plannedDate());
+            iteration.setDeadline(item.deadline());
             iteration.restoreAuditTimestamps(item.createdAt(), item.updatedAt());
             iterations.save(iteration);
         }
@@ -1491,10 +1517,17 @@ public class BackupService {
     }
     private record RetainedAttachment(AttachmentData data, String storedName) {}
     public record IterationData(Long taskId, int number, LocalDateTime startedAt, LocalDateTime completedAt,
-                                String completionNote, String taskNotes, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                                String completionNote, String taskNotes, LocalDateTime createdAt, LocalDateTime updatedAt,
+                                LocalDate plannedDate, LocalDate deadline) {
+        public IterationData(Long taskId, int number, LocalDateTime startedAt, LocalDateTime completedAt,
+                             String completionNote, String taskNotes, LocalDateTime createdAt, LocalDateTime updatedAt) {
+            this(taskId, number, startedAt, completedAt, completionNote, taskNotes, createdAt, updatedAt, null, null);
+        }
+
         public static IterationData from(TaskIteration item) {
             return new IterationData(item.getTask().getId(), item.getIterationNumber(), item.getStartedAt(),
-                    item.getCompletedAt(), item.getCompletionNote(), item.getTaskNotes(), item.getCreatedAt(), item.getUpdatedAt());
+                    item.getCompletedAt(), item.getCompletionNote(), item.getTaskNotes(), item.getCreatedAt(), item.getUpdatedAt(),
+                    item.getPlannedDate(), item.getDeadline());
         }
     }
     public record TimeLogData(Long taskId, LocalDateTime startedAt, LocalDateTime endedAt, long durationSeconds,

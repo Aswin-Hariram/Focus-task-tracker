@@ -107,7 +107,8 @@ public class TaskExcelExport {
                     col("Progress ID", 16), col("Category", 24), col("Category ID", 16), col("Category Color", 18));
             var iterations = new Sheet(book, styles, "Iterations", 2,
                     col("Task ID", 14), col("Task", 35), col("Iteration", 12), col("Started At", 23),
-                    col("Completed At", 23), col("Completion Note", 52), col("Created At", 23), col("Last Updated", 23));
+                    col("Completed At", 23), col("Completion Note", 52), col("Created At", 23), col("Last Updated", 23),
+                    col("Task Notes", 52), col("Planned Date", 17), col("Deadline", 17));
             var timeLogs = new Sheet(book, styles, "Time Logs", 2,
                     col("Task ID", 14), col("Task", 35), col("Time Log ID", 16), col("Started At", 23),
                     col("Ended At", 23), col("Time Spent", 16), col("Note", 52), col("Created At", 23), col("Last Updated", 23));
@@ -115,11 +116,12 @@ public class TaskExcelExport {
                     col("Task ID", 14), col("Task", 35), col("Time Log ID", 16), col("Date", 17), col("Time Spent", 16));
             var links = new Sheet(book, styles, "Reference Links", 2,
                     col("Task ID", 14), col("Task", 35), col("Link ID", 12), col("Progress ID", 16),
-                    col("Label", 32), col("URL", 65), col("Created At", 23), col("Last Updated", 23));
+                    col("Label", 32), col("URL", 65), col("Created At", 23), col("Last Updated", 23),
+                    col("Iteration", 12));
             var files = new Sheet(book, styles, "Attachments", 2,
                     col("Task ID", 14), col("Task", 35), col("File ID", 12), col("Progress ID", 16),
                     col("Filename", 42), col("File Type", 32), col("Size (bytes)", 17), col("Download Path", 42),
-                    col("Created At", 23), col("Last Updated", 23));
+                    col("Created At", 23), col("Last Updated", 23), col("Iteration", 12));
 
             Map<Long, TaskExportData.Details> batchedDetails = records.isEmpty()
                     ? Map.of()
@@ -153,7 +155,8 @@ public class TaskExcelExport {
                 }
                 for (var value : details.iterations()) {
                     iterations.add(id, name, value.getIterationNumber(), value.getStartedAt(), value.getCompletedAt(),
-                            value.getCompletionNote(), value.getCreatedAt(), value.getUpdatedAt());
+                            value.getCompletionNote(), value.getCreatedAt(), value.getUpdatedAt(),
+                            value.getTaskNotes(), value.getPlannedDate(), value.getDeadline());
                 }
                 for (var value : details.timeLogs()) {
                     timeLogs.add(id, name, id(value.getId()), value.getStartedAt(), value.getEndedAt(),
@@ -163,12 +166,13 @@ public class TaskExcelExport {
                 addDaily(daily, id, name, null, task.getTimerDailySeconds());
                 for (var value : details.links()) {
                     links.add(id, name, id(value.id()), id(value.progressUpdateId()), value.label(),
-                            new WebLink(value.url(), value.url()), value.createdAt(), value.updatedAt());
+                            new WebLink(value.url(), value.url()), value.createdAt(), value.updatedAt(),
+                            value.iterationNumber());
                 }
                 for (var value : details.attachments()) {
                     files.add(id, name, id(value.id()), id(value.progressUpdateId()), value.originalName(),
                             value.contentType(), value.sizeBytes(), "/tasks/" + id + "/attachments/" + value.id(),
-                            value.createdAt(), value.updatedAt());
+                            value.createdAt(), value.updatedAt(), value.iterationNumber());
                 }
             }
 
@@ -253,6 +257,12 @@ public class TaskExcelExport {
                 .sorted(Comparator.comparingInt(TaskIteration::getIterationNumber))
                 .toList();
         for (TaskIteration iteration : sortedIterations) {
+            if (iteration.getIterationNumber() < task.getIteration()) {
+                String taskNotes = cleanText(iteration.getTaskNotes());
+                if (taskNotes != null && seenTexts.add(taskNotes)) {
+                    items.add(new NoteItem("Iteration " + iteration.getIterationNumber() + " · Notes", taskNotes));
+                }
+            }
             String note = cleanText(iteration.getCompletionNote());
             if (note != null && seenTexts.add(note)) {
                 items.add(new NoteItem("Iteration " + iteration.getIterationNumber() + " · Completed", note));
@@ -298,10 +308,12 @@ public class TaskExcelExport {
         for (LinkItem link : sortedLinks) {
             String url = cleanText(link.url());
             if (url == null) continue;
-            String context = link.progressUpdateId() == null ? null : updateContexts.getOrDefault(link.progressUpdateId(), "Progress update");
+            String context = link.progressUpdateId() == null
+                    ? (link.iterationNumber() != null ? "Iteration " + link.iterationNumber() : null)
+                    : updateContexts.getOrDefault(link.progressUpdateId(), "Progress update");
             String label = cleanText(link.label());
             if (url.equals(label)) label = null;
-            uniqueLinks.putIfAbsent(url, new LinkEntry(context, label, url));
+            uniqueLinks.putIfAbsent(Objects.toString(context, "") + "\0" + url, new LinkEntry(context, label, url));
         }
 
         collectInlineLinks(uniqueLinks, null, task.getDescription());
@@ -319,6 +331,10 @@ public class TaskExcelExport {
             collectInlineLinks(uniqueLinks, context, update.reminder());
         }
         for (TaskIteration iteration : details.iterations()) {
+            if (iteration.getIterationNumber() < task.getIteration()) {
+                collectInlineLinks(uniqueLinks, "Iteration " + iteration.getIterationNumber(),
+                        iteration.getTaskNotes());
+            }
             collectInlineLinks(uniqueLinks, "Iteration " + iteration.getIterationNumber() + " · Completed",
                     iteration.getCompletionNote());
         }
@@ -390,7 +406,7 @@ public class TaskExcelExport {
         while (matcher.find()) {
             String url = trimTrailingPunctuation(matcher.group());
             if (!url.isEmpty()) {
-                uniqueLinks.putIfAbsent(url, new LinkEntry(context, null, url));
+                uniqueLinks.putIfAbsent(Objects.toString(context, "") + "\0" + url, new LinkEntry(context, null, url));
             }
         }
     }

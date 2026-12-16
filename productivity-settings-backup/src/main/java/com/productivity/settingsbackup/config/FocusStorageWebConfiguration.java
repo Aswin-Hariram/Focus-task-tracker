@@ -56,8 +56,9 @@ public class FocusStorageWebConfiguration implements WebMvcConfigurer, HandlerIn
     public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler, ModelAndView view) {
         if (!"POST".equals(request.getMethod()) || response.getStatus() >= 400) return;
         String path = requestPath(request);
-        if (path.contains("/timer") || path.equals("/settings/data/restore") &&
-                Boolean.TRUE.equals(request.getAttribute("fullAccountRestored"))) return;
+        if (path.contains("/timer/status") || path.contains("/timer/active")
+                || path.endsWith("/timer/start") || path.endsWith("/timer/pause")
+                || path.equals("/settings/data/restore") && Boolean.TRUE.equals(request.getAttribute("fullAccountRestored"))) return;
         if (path.startsWith("/settings/data/") || path.endsWith("/undo-delete")) {
             sync(request, null);
             return;

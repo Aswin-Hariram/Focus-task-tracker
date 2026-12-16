@@ -42,6 +42,8 @@ public class FocusStorage implements ExportArchivePort {
     private com.productivity.task.repository.TaskTimeLogRepository sessions;
     @org.springframework.beans.factory.annotation.Autowired
     private BackupService backups;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.productivity.task.repository.TaskIterationRepository taskIterations;
 
     private final Path state;
     private final Path defaultLocation;
@@ -399,6 +401,31 @@ public class FocusStorage implements ExportArchivePort {
             }
         }
         final String taskFiles = created;
+        var storedIterations = taskIterations == null ? List.<com.productivity.task.entity.TaskIteration>of()
+                : taskIterations.findByTaskIdOrderByIterationNumberAsc(id);
+        Map<Integer, String> pastIterationFolders = new HashMap<>();
+        for (var iter : storedIterations) {
+            if (iter.getIterationNumber() < task.getIteration()) {
+                String iterFolder = folder + "Iterations/Iteration " + iter.getIterationNumber() + "/";
+                pastIterationFolders.put(iter.getIterationNumber(), iterFolder);
+                String iterNotes = iter.getTaskNotes() == null ? "" : iter.getTaskNotes();
+                String scheduleLine = "";
+                if (iter.getPlannedDate() != null || iter.getDeadline() != null) {
+                    scheduleLine = "\n\n"
+                            + (iter.getPlannedDate() != null ? "Planned: " + iter.getPlannedDate() : "")
+                            + (iter.getPlannedDate() != null && iter.getDeadline() != null ? " | " : "")
+                            + (iter.getDeadline() != null ? "Due: " + iter.getDeadline() : "");
+                }
+                writeText(root, current, "iter-" + iter.getIterationNumber() + "-message",
+                        iterFolder + "message.txt", task.getName() + " (Iteration " + iter.getIterationNumber() + ")"
+                                + scheduleLine + "\n\n" + iterNotes);
+                if (iter.getCompletedAt() != null) {
+                    String iterComp = iter.getCompletionNote() == null ? "" : iter.getCompletionNote();
+                    writeText(root, current, "iter-" + iter.getIterationNumber() + "-completion",
+                            iterFolder + "completion.txt", iterComp);
+                }
+            }
+        }
         var events = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id);
         events.stream()
                 .filter(event -> event.getAction() != TaskActivity.Action.CREATED && event.getProgressUpdateId() == null)
@@ -442,9 +469,16 @@ public class FocusStorage implements ExportArchivePort {
                 continue;
             }
             String targetFolder = updateFolders.getOrDefault(attachment.getProgressUpdateId(), created);
-            String relativePath = targetFolder + "attachments/" + attachment.getId() + " - " + attachmentName(attachment.getOriginalName());
+            Integer iterNum = attachment.getIterationNumber();
+            boolean pastTaskAttachment = attachment.getProgressUpdateId() == null
+                    && iterNum != null && iterNum < task.getIteration()
+                    && pastIterationFolders.containsKey(iterNum);
+            String relativePath = (pastTaskAttachment ? pastIterationFolders.get(iterNum) : targetFolder)
+                    + "attachments/" + attachment.getId() + " - " + attachmentName(attachment.getOriginalName());
             if (account) {
-                String parent = attachment.getProgressUpdateId() == null ? folder + "Attachments/" : targetFolder;
+                String parent = attachment.getProgressUpdateId() == null
+                        ? (pastTaskAttachment ? pastIterationFolders.get(iterNum) + "Attachments/" : folder + "Attachments/")
+                        : targetFolder;
                 String name = attachmentName(attachment.getOriginalName());
                 relativePath = parent + name;
                 int n = 2;
@@ -474,11 +508,23 @@ public class FocusStorage implements ExportArchivePort {
         }
 
         Map<String, List<ReferenceLink>> linksByFolder = links.findByTaskIdOrderByCreatedAtDesc(id).stream()
-                .collect(Collectors.groupingBy(link -> updateFolders.getOrDefault(link.getProgressUpdateId(), taskFiles)));
+                .collect(Collectors.groupingBy(link -> {
+                    if (link.getProgressUpdateId() != null) {
+                        return updateFolders.getOrDefault(link.getProgressUpdateId(), taskFiles);
+                    }
+                    Integer iterNum = link.getIterationNumber();
+                    if (iterNum != null && iterNum < task.getIteration() && pastIterationFolders.containsKey(iterNum)) {
+                        return pastIterationFolders.get(iterNum);
+                    }
+                    return taskFiles;
+                }));
         for (var group : linksByFolder.entrySet()) {
             List<ReferenceLink> references = group.getValue();
             Long updateId = references.get(0).getProgressUpdateId();
-            String key = updateId == null ? "links-created" : "links-" + updateId;
+            Integer iterNum = references.get(0).getIterationNumber();
+            String key = updateId != null
+                    ? "links-" + updateId
+                    : (iterNum != null && iterNum < task.getIteration() ? "links-iter-" + iterNum : "links-created");
             String oldPath = previous.getProperty(key);
             Path oldLinkFile = oldPath == null ? null : managedPath(root, oldPath);
             if (reconcileDeletions && oldLinkFile != null && Files.isDirectory(oldLinkFile.getParent(), LinkOption.NOFOLLOW_LINKS)

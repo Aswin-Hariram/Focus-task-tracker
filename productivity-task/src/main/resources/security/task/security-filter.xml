@@ -47,6 +47,9 @@
         <endpoint id="task-archive" path="/tasks/{id}/archive" methods="POST" max-body-bytes="8192" description="Archive task">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
+        <endpoint id="task-unarchive" path="/tasks/{id}/unarchive" methods="POST" max-body-bytes="8192" description="Unarchive task">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
         <endpoint id="task-star" path="/tasks/{id}/star" methods="POST" max-body-bytes="8192" description="Toggle task star flag">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>

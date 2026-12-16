@@ -2379,7 +2379,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         var detailDoc = org.jsoup.Jsoup.parse(
                 mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
-        assertThat(detailDoc.select("details[data-iteration-details] form[data-delete-iteration-form]")).hasSize(3);
+        assertThat(detailDoc.select("details[data-iteration-details] .task-iteration-fold-delete form[data-delete-iteration-form]")).hasSize(3);
         assertThat(detailDoc.select("#pastIterationsAccordion form[data-delete-iteration-form]")).hasSize(2);
 
         var listDoc = org.jsoup.Jsoup.parse(
@@ -5032,6 +5032,226 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .isEqualTo("/trash/" + trashedId);
         assertThat(cards.get(1).selectFirst("a.lw-update-redirect svg use").attr("href"))
                 .endsWith("#trash");
+    }
+
+    @Test
+    void multiIterationViewSyncsCompletionNotesPreservesIterationRedirectsAndIsolatesResources() throws Exception {
+        Task task = createTask("Multi iteration view fixes", TaskStatus.IN_PROGRESS);
+        Long taskId = task.getId();
+
+        // Complete Iteration 1 via progress modal (creates linked ProgressUpdate + COMPLETED activity)
+        mvc.perform(multipart("/tasks/{id}/progress", taskId)
+                        .param("status", "COMPLETED")
+                        .param("description", "Initial v1 completion"))
+                .andExpect(status().is3xxRedirection());
+
+        // Upload an attachment and link in Iteration 1, plus a progress update with an attachment
+        mvc.perform(multipart("/tasks/{id}/attachments", taskId)
+                        .file(new MockMultipartFile("files", "iter1-doc.txt", "text/plain", "v1".getBytes())))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/links", taskId)
+                        .param("label", "Iter 1 Docs")
+                        .param("url", "https://example.com/v1"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(multipart("/tasks/{id}/progress", taskId)
+                        .file(new MockMultipartFile("files", "progress-v1.txt", "text/plain", "pv1".getBytes()))
+                        .param("description", "Progress note v1"))
+                .andExpect(status().is3xxRedirection());
+
+        // Start Iteration 2
+        mvc.perform(post("/tasks/{id}/rework", taskId)
+                        .param("notes", "Iteration 2 notes"))
+                .andExpect(redirectedUrl("/tasks/" + taskId));
+
+        // 1. Editing past iteration completion note in right panel syncs TaskActivity & ProgressUpdate
+        mvc.perform(post("/tasks/{id}/iterations/1/edit", taskId)
+                        .param("completionNote", "Updated v1 completion"))
+                .andExpect(redirectedUrl("/tasks/" + taskId + "?iteration=1#taskNotesTitle"));
+        var iter1CompletedActivity = activity.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
+                .filter(a -> a.getAction() == TaskActivity.Action.COMPLETED)
+                .findFirst().orElseThrow();
+        assertThat(iter1CompletedActivity.getNote()).isEqualTo("Updated v1 completion");
+        assertThat(updates.findById(iter1CompletedActivity.getProgressUpdateId()).orElseThrow().getDescription())
+                .isEqualTo("Updated v1 completion");
+
+        // 2. Editing COMPLETED milestone from left timeline syncs back to TaskIteration.completionNote
+        mvc.perform(multipart("/tasks/{id}/progress/activity/{activityId}/edit", taskId, iter1CompletedActivity.getId())
+                        .param("description", "Timeline edited v1 completion")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk());
+        assertThat(iterations.findByTaskIdAndIterationNumber(taskId, 1).orElseThrow().getCompletionNote())
+                .isEqualTo("Timeline edited v1 completion");
+
+        // 3. View with ?iteration=1 renders polished fold UI and preserves ?iteration=1 on edits/deletes
+        var viewIter1 = mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var doc = org.jsoup.Jsoup.parse(viewIter1);
+        assertThat(doc.selectFirst("#task-progress-timeline .section-caption").text())
+                .isEqualTo("Viewing Iteration 1 history alongside Iteration 2.");
+        assertThat(doc.selectFirst("details.task-timeline-current-fold")).isNotNull();
+        assertThat(doc.select("details[name=task-iteration-details].task-iteration-fold")).hasSize(2);
+        assertThat(doc.select("details[data-iteration-details=2].is-current[data-iteration-state=current]")).hasSize(1);
+        assertThat(doc.select("details[data-iteration-details=1].is-past.is-completed[data-iteration-state=completed]")).hasSize(1);
+        assertThat(doc.select(".task-iteration-section-label").eachText())
+                .containsExactly("Current iteration", "Previous iterations");
+        assertThat(doc.selectFirst("#pastIterationsAccordion [data-past-iteration-card=1]")).isNotNull();
+        assertThat(doc.selectFirst("#taskAttachmentUploadForm").attr("data-redirect-url"))
+                .isEqualTo("/tasks/" + taskId + "?iteration=2#taskNotesTitle");
+        assertThat(doc.selectFirst("details[data-iteration-details=1] .task-iteration-closed-meta").text())
+                .startsWith("Completed ");
+
+        Long iter1FileId = attachments.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(taskId).get(0).getId();
+        Long iter1LinkId = links.findByTaskIdOrderByCreatedAtDesc(taskId).get(0).getId();
+        String iter1Return = "/tasks/" + taskId + "?iteration=1#taskNotesTitle";
+        String leftReturn = "/tasks/" + taskId + "?iteration=1#collapse-1";
+
+        mvc.perform(post("/tasks/{id}/attachments/{fileId}/rename", taskId, iter1FileId)
+                        .param("name", "iter1-renamed")
+                        .param("redirectUrl", iter1Return))
+                .andExpect(redirectedUrl(iter1Return));
+        mvc.perform(post("/tasks/{id}/links/{linkId}/edit", taskId, iter1LinkId)
+                        .param("label", "Iter 1 Docs Edited")
+                        .param("url", "https://example.com/v1-edited")
+                        .param("redirectUrl", iter1Return))
+                .andExpect(redirectedUrl(iter1Return));
+        mvc.perform(post("/tasks/{id}/links/{linkId}/delete", taskId, iter1LinkId)
+                        .param("redirectUrl", iter1Return))
+                .andExpect(redirectedUrl(iter1Return));
+
+        // 4. Deleting a progress update with MOVE preserves its iteration (1) even after Iteration 2 started
+        var iter1Progress = updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 1).stream()
+                .filter(u -> "Progress note v1".equals(u.getDescription()))
+                .findFirst().orElseThrow();
+        mvc.perform(post("/tasks/{id}/progress/{progressId}/delete", taskId, iter1Progress.getId())
+                        .param("resourceDisposition", "MOVE")
+                        .param("redirectUrl", leftReturn))
+                .andExpect(redirectedUrl(leftReturn));
+        var movedDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(movedDoc.select("details[data-iteration-details=1] .attachment-filename").eachText())
+                .containsExactlyInAnyOrder("iter1-renamed.txt", "progress-v1.txt");
+        assertThat(movedDoc.select("details[data-iteration-details=2] .attachment-filename")).isEmpty();
+
+        // 5. Backdated Iteration 2 start does not let deleteIteration(2) delete Iteration 1 files
+        TaskIteration iter2 = iterations.findByTaskIdAndIterationNumber(taskId, 2).orElseThrow();
+        iter2.setStartedAt(iter2.getStartedAt().minusDays(2));
+        iterations.save(iter2);
+        mvc.perform(post("/tasks/{id}/iterations/2/delete", taskId))
+                .andExpect(status().is3xxRedirection());
+        assertThat(attachments.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(taskId))
+                .extracting(Attachment::getOriginalName)
+                .containsExactlyInAnyOrder("iter1-renamed.txt", "progress-v1.txt");
+
+        // 6. Reworking an IN_PROGRESS task does not fabricate a fake COMPLETED milestone on Iteration 1
+        Task unfinished = createTask("Unfinished rework", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/rework", unfinished.getId())
+                        .param("notes", "Restarted cleanly"))
+                .andExpect(redirectedUrl("/tasks/" + unfinished.getId()));
+        var unfinishedIter1 = iterations.findByTaskIdAndIterationNumber(unfinished.getId(), 1).orElseThrow();
+        assertThat(unfinishedIter1.getCompletedAt()).isNull();
+        var unfinishedDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", unfinished.getId())).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(unfinishedDoc.select("#pastIterationsAccordion [data-timeline-status=COMPLETED]")).isEmpty();
+        assertThat(unfinishedDoc.selectFirst("#pastIterationsAccordion [data-past-iteration-card=1] .accordion-button").text())
+                .contains("Closed without completion");
+        assertThat(unfinishedDoc.select("details[data-iteration-details=1].is-past.is-incomplete[data-iteration-state=incomplete]")).hasSize(1);
+    }
+
+    @Test
+    void taskLifecycleGapsUseCaseFixesWorkEndToEnd() throws Exception {
+        // 1. Unfinished reworked iteration renders as BLOCKED in task list & status counts (not COMPLETED)
+        Task unfinished = createTask("Interrupted Iteration Task", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/rework", unfinished.getId())
+                        .param("notes", "Restarted second round"))
+                .andExpect(status().is3xxRedirection());
+        var listDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks").param("query", "Interrupted Iteration Task").param("status", "BLOCKED"))
+                        .andExpect(status().isOk())
+                        .andExpect(model().attribute("resultCount", 1))
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(listDoc.select("tr[data-past-iteration=1] .status-pill").text()).isEqualTo("Blocked/Closed");
+
+        // 2. Search archived list shows archived count & preserved filter clear link, and detail shows Archived banner & uncompleted past iteration badge
+        mvc.perform(post("/tasks/{id}/archive", unfinished.getId())).andExpect(status().is3xxRedirection());
+        var archivedListDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks").param("archived", "true").param("query", "Interrupted Iteration Task"))
+                        .andExpect(status().isOk())
+                        .andExpect(model().attribute("resultCount", 2))
+                        .andExpect(model().attribute("archivedCount", 1L))
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(archivedListDoc.selectFirst("[data-task-count=ARCHIVED]").text()).isEqualTo("1");
+        assertThat(archivedListDoc.selectFirst("#clearTasksFiltersBtn").attr("href")).contains("archived=true");
+        var archivedDetailDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", unfinished.getId())).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(archivedDetailDoc.text()).contains("Archived task", "Unarchive task");
+        assertThat(archivedDetailDoc.selectFirst("details[data-iteration-details=1]").text())
+                .contains("Closed without completion");
+        mvc.perform(post("/tasks/{id}/unarchive", unfinished.getId())).andExpect(status().is3xxRedirection());
+        assertThat(tasks.findById(unfinished.getId()).orElseThrow().isArchived()).isFalse();
+
+        // 3. Long URL (>120 chars) with blank label succeeds on status completion & progress update (falls back to host)
+        String longUrl = "https://example.com/very/long/path/that/exceeds/one/hundred/and/twenty/characters/to/verify/blank/label/fallback/handling?param=1234567890";
+        Task linkTask = createTask("Long URL link task", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/progress", linkTask.getId())
+                        .param("description", "Added progress with long link")
+                        .param("linkUrls", longUrl)
+                        .param("linkLabels", "")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        mvc.perform(post("/tasks/{id}/status", linkTask.getId())
+                        .param("status", "COMPLETED")
+                        .param("completionNote", "Done with long URL")
+                        .param("linkUrl", longUrl)
+                        .param("linkLabel", ""))
+                .andExpect(status().is3xxRedirection());
+        assertThat(links.findByTaskIdOrderByCreatedAtDesc(linkTask.getId()))
+                .allSatisfy(l -> assertThat(l.getLabel()).isEqualTo("example.com"));
+
+        // 4. Edit form isolates current iteration attachments/links and supports REMOVE_COMPLETION without advancing iteration
+        mvc.perform(post("/tasks/save")
+                        .param("id", linkTask.getId().toString())
+                        .param("name", linkTask.getName())
+                        .param("description", "Rolled back notes")
+                        .param("categoryId", category.getId().toString())
+                        .param("plannedDate", linkTask.getPlannedDate().toString())
+                        .param("deadline", linkTask.getDeadline().toString())
+                        .param("priority", Priority.MEDIUM.name())
+                        .param("status", TaskStatus.IN_PROGRESS.name())
+                        .param("completionTransition", "REMOVE_COMPLETION"))
+                .andExpect(status().is3xxRedirection());
+        Task rolledBack = tasks.findById(linkTask.getId()).orElseThrow();
+        assertThat(rolledBack.getIteration()).isEqualTo(1);
+        assertThat(rolledBack.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(rolledBack.getCompletionNote()).isNull();
+
+        // 5. Attachment & link endpoints reject nonexistent task IDs cleanly
+        mvc.perform(multipart("/tasks/99999999/attachments")
+                        .file(new MockMultipartFile("files", "ghost.txt", "text/plain", "x".getBytes())))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/tasks/99999999/links")
+                        .param("label", "Ghost")
+                        .param("url", "https://example.com"))
+                .andExpect(status().isNotFound());
+
+        // 6. Empty notes display "Add notes" inside .task-resource-group container with SVG icon and hidden empty body
+        Task blankNotesTask = createTask("Task without notes", TaskStatus.YET_TO_START);
+        blankNotesTask.setDescription(null);
+        blankNotesTask = tasks.save(blankNotesTask);
+        var blankNotesDoc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", blankNotesTask.getId())).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        var notesSection = blankNotesDoc.selectFirst("section[aria-labelledby=currentIterationNotesTitle] .task-resource-group");
+        assertThat(notesSection).isNotNull();
+        assertThat(notesSection.selectFirst(".task-resource-symbol svg")).isNotNull();
+        assertThat(notesSection.selectFirst("#taskNotesToggle").text()).isEqualTo("Add notes");
+        assertThat(notesSection.selectFirst("#taskNotesToggle svg use").attr("href")).endsWith("#plus");
+        assertThat(notesSection.selectFirst("#taskNotesBody").hasAttr("hidden")).isTrue();
+        assertThat(notesSection.selectFirst("#taskNotesView").text()).isEmpty();
     }
 
     private List<Long> searchTaskIds(String query) throws Exception {

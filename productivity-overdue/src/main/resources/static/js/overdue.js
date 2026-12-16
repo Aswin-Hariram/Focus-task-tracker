@@ -111,6 +111,8 @@
     const selectedCat = categorySelect ? categorySelect.value.trim().toLowerCase() : '';
     const selectedDelay = delaySelect ? parseInt(delaySelect.value, 10) : NaN;
     const selectedSort = sortSelect ? sortSelect.value : 'delay-desc';
+    const hasFilters = activePriority !== 'ALL' || Boolean(selectedCat) || !isNaN(selectedDelay);
+    resetFiltersBtn?.classList.toggle('d-none', !hasFilters);
 
     // 1. Filter rows
     filteredRows = allRows.filter((row) => {

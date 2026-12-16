@@ -2,18 +2,22 @@ package com.productivity.attachment.controller;
 
 import com.productivity.attachment.entity.Attachment;
 import com.productivity.attachment.service.AttachmentService;
+import com.productivity.core.exception.ResourceNotFoundException;
+import com.productivity.framework.port.TaskContextPort;
 import com.productivity.framework.security.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,9 +31,21 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/tasks")
 public class AttachmentController {
     private final AttachmentService attachments;
+    @Autowired(required = false)
+    private TaskContextPort taskContext;
+    @Autowired(required = false)
+    private TransactionTemplate transactionTemplate;
 
     public AttachmentController(AttachmentService attachments) {
         this.attachments = attachments;
+    }
+
+    private Integer resolveTaskIteration(Long taskId) {
+        if (taskContext == null) {
+            return null;
+        }
+        return taskContext.currentIteration(taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
     }
 
     @PostMapping("/{id}/attachments")
@@ -38,6 +54,7 @@ public class AttachmentController {
                          @RequestParam(required = false) List<MultipartFile> file,
                          HttpServletRequest request,
                          RedirectAttributes redirect) {
+        Integer currentIteration = resolveTaskIteration(id);
         List<MultipartFile> allFiles = new ArrayList<>();
         if (request instanceof MultipartHttpServletRequest multipartRequest) {
             multipartRequest.getMultiFileMap().values().forEach(allFiles::addAll);
@@ -49,15 +66,14 @@ public class AttachmentController {
         int count = 0;
         try {
             attachments.validateUploadSizes(allFiles);
-            for (MultipartFile f : allFiles) {
-                if (f != null && !f.isEmpty()) {
-                    attachments.store(id, f);
-                    count++;
-                }
-            }
+            count = storeAttachmentsAtomically(id, currentIteration, allFiles);
             if (ajax) {
                 if (count == 0) {
                     return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Choose a file to upload"));
+                }
+                String target = SecurityUtils.sanitizeTaskTimelineRedirect(request.getParameter("redirectUrl"), id, null);
+                if (target != null) {
+                    return ResponseEntity.ok(Map.of("success", true, "redirectUrl", target));
                 }
                 return ResponseEntity.ok(Map.of("success", true));
             }
@@ -67,14 +83,47 @@ public class AttachmentController {
         } catch (IOException | IllegalArgumentException ex) {
             String error = ex.getMessage() == null ? "Could not save the files." : ex.getMessage();
             if (ajax) {
-                if (count > 0) {
-                    error = count + " file(s) saved before the upload stopped. Check the task before retrying. " + error;
-                }
                 return ResponseEntity.badRequest().body(Map.of("success", false, "error", error));
             }
             redirect.addFlashAttribute("error", error);
         }
-        return "redirect:/tasks/" + id;
+        return timelineRedirect(request, id, "/tasks/" + id);
+    }
+
+    private int storeAttachmentsAtomically(Long taskId, Integer iterationNumber, List<MultipartFile> files) throws IOException {
+        if (transactionTemplate == null) {
+            int saved = 0;
+            for (MultipartFile f : files) {
+                if (f != null && !f.isEmpty()) {
+                    attachments.storeTaskAttachment(taskId, iterationNumber, f);
+                    saved++;
+                }
+            }
+            return saved;
+        }
+        try {
+            Integer result = transactionTemplate.execute(txStatus -> {
+                try {
+                    int saved = 0;
+                    for (MultipartFile f : files) {
+                        if (f != null && !f.isEmpty()) {
+                            attachments.storeTaskAttachment(taskId, iterationNumber, f);
+                            saved++;
+                        }
+                    }
+                    return saved;
+                } catch (IOException ex) {
+                    txStatus.setRollbackOnly();
+                    throw new java.io.UncheckedIOException(ex);
+                } catch (IllegalArgumentException ex) {
+                    txStatus.setRollbackOnly();
+                    throw ex;
+                }
+            });
+            return result != null ? result : 0;
+        } catch (java.io.UncheckedIOException ex) {
+            throw ex.getCause();
+        }
     }
 
     @GetMapping("/{taskId}/attachments/{attachmentId}")
@@ -110,7 +159,7 @@ public class AttachmentController {
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return timelineRedirect(request, "/tasks/" + taskId);
+        return timelineRedirect(request, taskId, "/tasks/" + taskId);
     }
 
     @PostMapping("/{taskId}/attachments/{attachmentId}/delete")
@@ -124,21 +173,23 @@ public class AttachmentController {
         } catch (IOException | IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return timelineRedirect(request, "/tasks/" + taskId);
+        return timelineRedirect(request, taskId, "/tasks/" + taskId);
     }
 
     @PostMapping("/{id}/links")
     public String addLink(@PathVariable Long id,
                           @RequestParam String label,
                           @RequestParam String url,
+                          HttpServletRequest request,
                           RedirectAttributes redirect) {
+        Integer currentIteration = resolveTaskIteration(id);
         try {
-            attachments.addLink(id, label, url);
+            attachments.addLink(id, currentIteration, label, url);
             redirect.addFlashAttribute("success", "Reference link added");
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return "redirect:/tasks/" + id + "#taskResourceLinksTitle";
+        return timelineRedirect(request, id, "/tasks/" + id + "#taskResourceLinksTitle");
     }
 
     @PostMapping("/{taskId}/links/{linkId}/edit")
@@ -154,7 +205,7 @@ public class AttachmentController {
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return timelineRedirect(request, "/tasks/" + taskId + "#taskResourceLinksTitle");
+        return timelineRedirect(request, taskId, "/tasks/" + taskId + "#taskResourceLinksTitle");
     }
 
     @PostMapping("/{taskId}/links/{linkId}/delete")
@@ -168,17 +219,10 @@ public class AttachmentController {
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return timelineRedirect(request, "/tasks/" + taskId + "#taskResourceLinksTitle");
+        return timelineRedirect(request, taskId, "/tasks/" + taskId + "#taskResourceLinksTitle");
     }
 
-    private static String timelineRedirect(HttpServletRequest request, String fallback) {
-        String target = request.getParameter("redirectUrl");
-        if (target != null) {
-            String safe = SecurityUtils.sanitizeRedirectUrl(target, null);
-            if ("/history".equals(safe) || (safe != null && safe.startsWith("/history#"))) {
-                return "redirect:" + safe;
-            }
-        }
-        return "redirect:" + fallback;
+    private static String timelineRedirect(HttpServletRequest request, Long taskId, String fallback) {
+        return "redirect:" + SecurityUtils.sanitizeTaskTimelineRedirect(request.getParameter("redirectUrl"), taskId, fallback);
     }
 }

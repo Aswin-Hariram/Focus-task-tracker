@@ -1,7 +1,9 @@
 package com.productivity.analytics.service;
 
 import com.productivity.task.entity.Task;
+import com.productivity.task.entity.TaskIteration;
 import com.productivity.task.enums.TaskStatus;
+import com.productivity.task.repository.TaskIterationRepository;
 import com.productivity.task.repository.TaskRepository;
 import com.productivity.task.service.TaskService;
 import java.time.LocalDate;
@@ -16,12 +18,24 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AnalyticsService {
     private final TaskRepository tasks;
-    public AnalyticsService(TaskRepository tasks) { this.tasks = tasks; }
+    private final TaskIterationRepository taskIterations;
+
+    public AnalyticsService(TaskRepository tasks) {
+        this(tasks, null);
+    }
+
+    @Autowired
+    public AnalyticsService(TaskRepository tasks,
+                            @Autowired(required = false) TaskIterationRepository taskIterations) {
+        this.tasks = tasks;
+        this.taskIterations = taskIterations;
+    }
 
     public Summary summary() {
         long total = tasks.countByArchivedFalse();
@@ -35,10 +49,14 @@ public class AnalyticsService {
     }
 
     public List<TrendPoint> completionTrend(int days) {
+        List<TaskIteration> pastCompleted = pastCompletedIterations();
         List<TrendPoint> points = new ArrayList<>();
         for (int offset = days - 1; offset >= 0; offset--) {
             LocalDate date = LocalDate.now().minusDays(offset);
-            long count = tasks.countByCompletedAtBetween(date.atStartOfDay(), date.plusDays(1).atStartOfDay());
+            LocalDateTime start = date.atStartOfDay();
+            LocalDateTime end = date.plusDays(1).atStartOfDay();
+            long count = tasks.countByCompletedAtBetween(start, end)
+                    + countIterationsCompletedBetween(pastCompleted, start, end);
             points.add(new TrendPoint(date, count));
         }
         return points;
@@ -75,11 +93,16 @@ public class AnalyticsService {
 
     public Report report(LocalDate from, LocalDate to, LocalDate previousFrom, LocalDate previousTo, LocalDate today) {
         List<Task> all = tasks.search(null, null, null, null);
-        var planned = new HashMap<LocalDate, List<Task>>();
+        List<IterationPoint> allPoints = new ArrayList<>(all.size());
+        var planned = new HashMap<LocalDate, List<IterationPoint>>();
         var completionDays = new HashMap<LocalDate, Long>();
         for (Task task : all) {
+            String categoryName = task.getCategory() == null ? "Uncategorized" : task.getCategory().getName();
+            IterationPoint current = new IterationPoint(task.getPlannedDate(),
+                    task.getStatus() == TaskStatus.COMPLETED, categoryName);
+            allPoints.add(current);
             if (task.getPlannedDate() != null) {
-                planned.computeIfAbsent(task.getPlannedDate(), date -> new ArrayList<>()).add(task);
+                planned.computeIfAbsent(task.getPlannedDate(), date -> new ArrayList<>()).add(current);
             }
             if (task.getStatus() == TaskStatus.COMPLETED && task.getCompletedAt() != null) {
                 LocalDate completedOn = task.getCompletedAt().toLocalDate();
@@ -88,15 +111,34 @@ public class AnalyticsService {
                 }
             }
         }
+        for (TaskIteration past : pastIterations()) {
+            Task parent = past.getTask();
+            String categoryName = parent.getCategory() == null ? "Uncategorized" : parent.getCategory().getName();
+            LocalDate plannedDate = past.getPlannedDate() != null
+                    ? past.getPlannedDate()
+                    : (past.getStartedAt() != null ? past.getStartedAt().toLocalDate() : null);
+            boolean done = past.getCompletedAt() != null;
+            IterationPoint point = new IterationPoint(plannedDate, done, categoryName);
+            allPoints.add(point);
+            if (plannedDate != null) {
+                planned.computeIfAbsent(plannedDate, date -> new ArrayList<>()).add(point);
+            }
+            if (done) {
+                LocalDate completedOn = past.getCompletedAt().toLocalDate();
+                if (!completedOn.isAfter(today)) {
+                    completionDays.merge(completedOn, 1L, Long::sum);
+                }
+            }
+        }
 
-        var selected = all.stream().filter(task -> inRange(task.getPlannedDate(), from, to)).toList();
-        var previous = all.stream().filter(task -> inRange(task.getPlannedDate(), previousFrom, previousTo)).toList();
-        long completed = completedCount(selected);
-        long previouslyCompleted = completedCount(previous);
+        var selected = allPoints.stream().filter(point -> inRange(point.plannedDate(), from, to)).toList();
+        var previous = allPoints.stream().filter(point -> inRange(point.plannedDate(), previousFrom, previousTo)).toList();
+        long completed = selected.stream().filter(IterationPoint::completed).count();
+        long previouslyCompleted = previous.stream().filter(IterationPoint::completed).count();
         int rate = percent(completed, selected.size());
 
         var categoryCounts = selected.stream().collect(Collectors.groupingBy(
-                task -> task.getCategory() == null ? "Uncategorized" : task.getCategory().getName(),
+                IterationPoint::categoryName,
                 Collectors.counting()));
         var categories = new ArrayList<CategorySlice>();
         var stops = new ArrayList<String>();
@@ -125,7 +167,7 @@ public class AnalyticsService {
             for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
                 var dayTasks = planned.getOrDefault(date, List.of());
                 total += dayTasks.size();
-                done += completedCount(dayTasks);
+                done += dayTasks.stream().filter(IterationPoint::completed).count();
             }
             runningTotal += total;
             runningCompleted += done;
@@ -190,9 +232,33 @@ public class AnalyticsService {
         LocalDateTime start = from.atStartOfDay();
         LocalDateTime before = to.plusDays(1).atStartOfDay();
         long created = tasks.countByCreatedAtBetweenAndArchivedFalse(start, before);
-        long completed = tasks.countByCompletedAtBetween(start, before);
+        long completed = tasks.countByCompletedAtBetween(start, before)
+                + countIterationsCompletedBetween(pastCompletedIterations(), start, before);
         return new PeriodSummary(label, created, completed);
     }
+
+    private List<TaskIteration> pastIterations() {
+        if (taskIterations == null) return List.of();
+        return taskIterations.findAll().stream()
+                .filter(item -> item.getTask() != null
+                        && !item.getTask().isArchived()
+                        && item.getIterationNumber() < item.getTask().getIteration())
+                .toList();
+    }
+
+    private List<TaskIteration> pastCompletedIterations() {
+        return pastIterations().stream()
+                .filter(item -> item.getCompletedAt() != null)
+                .toList();
+    }
+
+    private static long countIterationsCompletedBetween(List<TaskIteration> iterations, LocalDateTime start, LocalDateTime end) {
+        return iterations.stream()
+                .filter(item -> !item.getCompletedAt().isBefore(start) && item.getCompletedAt().isBefore(end))
+                .count();
+    }
+
+    private record IterationPoint(LocalDate plannedDate, boolean completed, String categoryName) {}
 
     public record Summary(long total, long completed, long inProgress, long pending, long overdue, int completionRate) {}
     public record TrendPoint(LocalDate date, long completed) {}

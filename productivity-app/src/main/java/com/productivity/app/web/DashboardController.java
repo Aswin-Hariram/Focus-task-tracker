@@ -202,10 +202,27 @@ public class DashboardController {
                 selectedDay.total() - selectedDay.completed() - active, Math.min(100 - selectedDay.rate(), percent(active, selectedDay.total())),
                 trend, average, change, delivered.isEmpty() ? null : percent(onTime, delivered.size()),
                 Task.formatCompactSeconds(focusSeconds)));
+        List<com.productivity.task.service.TaskTableRow> dashboardRows = tasks == null
+                ? List.of()
+                : tasks.tableRowsForDay(dateTasks, selectedDate);
+        Map<Long, String> rollbackStatusesByTask = new java.util.HashMap<>();
+        if (tasks != null) {
+            for (var row : dashboardRows) {
+                if (!row.historical() && row.status() == TaskStatus.COMPLETED) {
+                    rollbackStatusesByTask.put(row.task().getId(),
+                            tasks.rollbackTargets(row.task().getId()).stream()
+                                    .map(Enum::name)
+                                    .collect(Collectors.joining(",")));
+                }
+            }
+        }
         model.addAttribute("todayTasks", dateTasks);
-        model.addAttribute("dashboardTaskRows", tasks == null ? List.of() : tasks.tableRowsForDay(dateTasks, selectedDate));
-        model.addAttribute("todayCount", dateTasks.size());
-        model.addAttribute("todayCompletedCount", (int) selectedDay.completed());
+        model.addAttribute("dashboardTaskRows", dashboardRows);
+        model.addAttribute("rollbackStatusesByTask", rollbackStatusesByTask);
+        model.addAttribute("todayCount", dashboardRows.size());
+        model.addAttribute("todayCompletedCount", (int) dashboardRows.stream()
+                .filter(row -> row.status() == TaskStatus.COMPLETED)
+                .count());
         model.addAttribute("overduePreview", buildOverduePreview(overdueTasks, today));
         return "dashboard";
     }

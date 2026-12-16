@@ -11,6 +11,7 @@ import com.productivity.task.entity.TaskTimeLog;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskActivityRepository;
 import com.productivity.task.service.TaskService;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,7 +43,13 @@ public class TaskTimelineService {
                            Map<Long, List<ReferenceLink>> progressLinks, List<TaskTimeLog> timeLogs) {}
 
     public record PastIterationView(int iterationNumber, LocalDateTime completedAt, String completionNote, String taskNotes,
-                                    List<TimelineEntry> timeline, Map<Integer, TimelineWorkSessions> workSessions) {}
+                                    List<TimelineEntry> timeline, Map<Integer, TimelineWorkSessions> workSessions,
+                                    LocalDate plannedDate, LocalDate deadline) {
+        public PastIterationView(int iterationNumber, LocalDateTime completedAt, String completionNote, String taskNotes,
+                                 List<TimelineEntry> timeline, Map<Integer, TimelineWorkSessions> workSessions) {
+            this(iterationNumber, completedAt, completionNote, taskNotes, timeline, workSessions, null, null);
+        }
+    }
 
     public record TimelineEntry(LocalDateTime time, String title, String icon, String tone,
                                 String description, ProgressUpdate update, String editPath, TaskStatus status,
@@ -71,25 +78,35 @@ public class TaskTimelineService {
         }
 
         var storedIterations = tasks.iterationsForTask(id);
-        Map<Integer, LocalDateTime> iterationStarts = new LinkedHashMap<>();
+        Map<Integer, com.productivity.task.entity.TaskIteration> iterationsByNumber = new LinkedHashMap<>();
+        storedIterations.forEach(iteration -> iterationsByNumber.put(iteration.getIterationNumber(), iteration));
+
+        Map<Integer, LocalDateTime> storedIterationStarts = new LinkedHashMap<>();
         storedIterations.stream()
                 .filter(iteration -> iteration.getStartedAt() != null)
                 .sorted(Comparator.comparingInt(iteration -> -iteration.getIterationNumber()))
-                .forEach(iteration -> iterationStarts.put(iteration.getIterationNumber(), iteration.getStartedAt()));
+                .forEach(iteration -> storedIterationStarts.put(iteration.getIterationNumber(), iteration.getStartedAt()));
+
+        Map<Integer, LocalDateTime> iterationStarts = new LinkedHashMap<>(storedIterationStarts);
+        for (int iter = task.getIteration(); iter >= 2; iter--) {
+            if (!iterationStarts.containsKey(iter)) {
+                var prev = iterationsByNumber.get(iter - 1);
+                if (prev != null && prev.getCompletedAt() != null) {
+                    iterationStarts.put(iter, prev.getCompletedAt().plusNanos(1));
+                }
+            }
+        }
 
         var timeLogs = tasks.timeLogsForTask(id);
-        Map<Integer, List<TimelineEntry>> entriesByIteration = taskTimeline(task, allUpdates, taskEvents, iterationStarts).stream()
-                .collect(Collectors.groupingBy(entry -> "PROGRESS".equals(entry.tone())
-                        ? entry.update().getIteration()
-                        : timelineIteration(entry.time(), iterationStarts)));
+        Map<Integer, List<TimelineEntry>> entriesByIteration = taskTimeline(task, allUpdates, taskEvents,
+                iterationStarts, storedIterationStarts, iterationsByNumber).stream()
+                .collect(Collectors.groupingBy(entry -> resolveEntryIteration(entry, iterationStarts, iterationsByNumber)));
         Map<Integer, List<TaskTimeLog>> sessionsByIteration = timeLogs.stream()
                 .collect(Collectors.groupingBy(session -> timelineIteration(session.getStartedAt(), iterationStarts)));
 
         List<PastIterationView> pastHistory = new ArrayList<>();
         for (int i = 1; i < task.getIteration(); i++) {
-            final int iterationNumber = i;
-            var stored = storedIterations.stream()
-                    .filter(iteration -> iteration.getIterationNumber() == iterationNumber).findFirst().orElse(null);
+            var stored = iterationsByNumber.get(i);
             LocalDateTime completedAt = stored == null ? null : stored.getCompletedAt();
             String completionNote = stored == null ? null : stored.getCompletionNote();
             List<TimelineEntry> entries = new ArrayList<>(entriesByIteration.getOrDefault(i, List.of()));
@@ -100,13 +117,33 @@ public class TaskTimelineService {
                 entries.sort(Comparator.comparing(TimelineEntry::time).reversed());
             }
             pastHistory.add(new PastIterationView(i, completedAt, completionNote, stored == null ? null : stored.getTaskNotes(),
-                    entries, timelineWorkSessions(entries, sessionsByIteration.getOrDefault(i, List.of()))));
+                    entries, timelineWorkSessions(entries, sessionsByIteration.getOrDefault(i, List.of())),
+                    stored == null ? null : stored.getPlannedDate(),
+                    stored == null ? null : stored.getDeadline()));
         }
 
         var timeline = entriesByIteration.getOrDefault(task.getIteration(), List.of());
         return new Timeline(timeline,
                 timelineWorkSessions(timeline, sessionsByIteration.getOrDefault(task.getIteration(), List.of())),
                 pastHistory, progressFiles, progressLinks, timeLogs);
+    }
+
+    private int resolveEntryIteration(TimelineEntry entry, Map<Integer, LocalDateTime> iterationStarts,
+                                      Map<Integer, com.productivity.task.entity.TaskIteration> iterationsByNumber) {
+        if ("PROGRESS".equals(entry.tone())) {
+            return entry.update().getIteration();
+        }
+        int resolved = timelineIteration(entry.time(), iterationStarts);
+        if (resolved > 1 && Action.COMPLETED.name().equals(entry.tone())
+                && Objects.equals(entry.time(), iterationStarts.get(resolved))) {
+            var prev = iterationsByNumber.get(resolved - 1);
+            var curr = iterationsByNumber.get(resolved);
+            if (prev != null && Objects.equals(entry.time(), prev.getCompletedAt())
+                    && (curr == null || !Objects.equals(entry.time(), curr.getCompletedAt()))) {
+                return resolved - 1;
+            }
+        }
+        return resolved;
     }
 
     private int timelineIteration(LocalDateTime time, Map<Integer, LocalDateTime> iterationStarts) {
@@ -138,7 +175,9 @@ public class TaskTimelineService {
     }
 
     private List<TimelineEntry> taskTimeline(Task task, List<ProgressUpdate> updates, List<TaskActivity> events,
-                                             Map<Integer, LocalDateTime> iterationStarts) {
+                                             Map<Integer, LocalDateTime> iterationStarts,
+                                             Map<Integer, LocalDateTime> storedIterationStarts,
+                                             Map<Integer, com.productivity.task.entity.TaskIteration> iterationsByNumber) {
         List<TaskActivity> taskEvents = TaskActivity.deduplicate(events.stream()
                 .filter(event -> event.getAction() != Action.DELETED && event.getAction() != Action.UPDATED)
                 // Recovered starts have no previous status. Only recorded transitions start rework.
@@ -153,25 +192,42 @@ public class TaskTimelineService {
         String progressPath = "/tasks/" + task.getId() + "/progress/";
 
         for (TaskActivity event : taskEvents) {
+            int iteration = timelineIteration(event.getOccurredAt(), iterationStarts);
+            if (iteration > 1 && event.getAction() == Action.COMPLETED
+                    && Objects.equals(event.getOccurredAt(), iterationStarts.get(iteration))) {
+                var prev = iterationsByNumber.get(iteration - 1);
+                var curr = iterationsByNumber.get(iteration);
+                if (prev != null && Objects.equals(event.getOccurredAt(), prev.getCompletedAt())
+                        && (curr == null || !Objects.equals(event.getOccurredAt(), curr.getCompletedAt()))) {
+                    iteration = iteration - 1;
+                }
+            }
             String description = activityDescription(event);
-            if (event.getAction() == Action.COMPLETED && (description == null || description.isBlank())
-                    && Objects.equals(event.getOccurredAt(), task.getCompletedAt())) {
-                description = task.getCompletionNote();
+            if (event.getAction() == Action.COMPLETED && (description == null || description.isBlank())) {
+                if (Objects.equals(event.getOccurredAt(), task.getCompletedAt())) {
+                    description = task.getCompletionNote();
+                } else {
+                    var storedIter = iterationsByNumber.get(iteration);
+                    if (storedIter != null && storedIter.getCompletionNote() != null) {
+                        description = storedIter.getCompletionNote();
+                    }
+                }
             }
             ProgressUpdate update = standaloneUpdates.remove(event.getProgressUpdateId());
-            int iteration = timelineIteration(event.getOccurredAt(), iterationStarts);
             boolean iterationCreated = iteration > 1 && event.getAction() == Action.STATUS_CHANGED
                     && event.getStatus() == TaskStatus.YET_TO_START
-                    && event.getOccurredAt().equals(iterationStarts.get(iteration));
+                    && event.getOccurredAt().equals(storedIterationStarts.get(iteration));
             String title = iterationCreated ? "Iteration " + iteration + " created" : event.getSummary();
             Action tone = iterationCreated ? Action.CREATED : event.getAction();
             String content = update == null ? (iterationCreated ? null : description) : update.getDescription();
+            boolean currentIterationDeletable = iteration == task.getIteration()
+                    && !iterationCreated && event.isTimelineDeletable(task);
             timeline.add(new TimelineEntry(event.getOccurredAt(), title, tone.getIcon(),
                     tone.name(), title.equals(content) && iterationCreated ? null : content, update,
                     event.getAction() == Action.RESTORED ? null : progressPath + "activity/" + event.getId() + "/edit",
                     event.getAction() == Action.COMPLETED ? TaskStatus.COMPLETED
                             : event.getAction() == Action.STATUS_CHANGED ? event.getStatus() : null,
-                    !iterationCreated && event.isTimelineDeletable(task) ? event.getId() : null));
+                    currentIterationDeletable ? event.getId() : null));
         }
         if (task.getCreatedAt() != null
                 && taskEvents.stream().noneMatch(event -> event.getAction() == Action.CREATED)) {
@@ -189,7 +245,7 @@ public class TaskTimelineService {
             timeline.add(new TimelineEntry(update.getRecordedAt(), "Progress update",
                     "message-square", "PROGRESS", update.getDescription(), update, progressPath + update.getId() + "/edit", null, null));
         }
-        iterationStarts.forEach((iteration, startedAt) -> {
+        storedIterationStarts.forEach((iteration, startedAt) -> {
             if (iteration > 1 && timeline.stream().noneMatch(entry -> startedAt.equals(entry.time())
                     && entry.status() == TaskStatus.YET_TO_START && Action.CREATED.name().equals(entry.tone()))) {
                 timeline.add(new TimelineEntry(startedAt, "Iteration " + iteration + " created", Action.CREATED.getIcon(),

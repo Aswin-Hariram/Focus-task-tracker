@@ -62,7 +62,7 @@
         rel="stylesheet" th:href="@{/css/month-picker.css(v=2)}">
   <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.32')}">
   <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.22')}">
-  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.50')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.51')}">
 </head>
 <body>
 <button th:fragment="themeToggle" class="icon-button theme-toggle-btn" type="button" data-theme-toggle aria-label="Switch theme" title="Switch theme">
@@ -227,14 +227,14 @@
               <div class="d-flex align-items-center gap-1">
                 <form th:action="@{/tasks/{id}/timer/pause(id=${task.id})}" method="post" class="d-inline">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
-                  <button type="submit" class="icon-button topbar-timer-btn" title="Pause">
+                  <button type="submit" class="icon-button topbar-timer-btn" title="Pause" aria-label="Pause timer">
                     <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
                   </button>
                 </form>
                 <form th:action="@{/tasks/{id}/timer/stop(id=${task.id})}" method="post" class="d-inline"
                       th:data-session-note="${task.timerSessionNote}">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
-                  <button type="submit" class="icon-button topbar-timer-btn topbar-timer-btn-stop" title="Stop">
+                  <button type="submit" class="icon-button topbar-timer-btn topbar-timer-btn-stop" title="Stop" aria-label="Stop timer">
                     <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
                   </button>
                 </form>
@@ -518,9 +518,9 @@
       <h2 class="h5" id="timelineDeleteTitle">Delete update?</h2>
       <p>Choose what happens to its links and attachments.</p>
       <div class="d-grid gap-2">
-        <button class="btn btn-primary" value="MOVE" autofocus>Move to task resources</button>
-        <button class="btn btn-outline-danger" value="DELETE">Also delete links and attachments</button>
-        <button class="btn btn-outline-secondary" value="">Cancel</button>
+        <button type="submit" class="btn btn-primary" value="MOVE" autofocus>Move to task resources</button>
+        <button type="submit" class="btn btn-outline-danger" value="DELETE">Also delete links and attachments</button>
+        <button type="submit" class="btn btn-outline-secondary" value="">Cancel</button>
       </div>
     </form>
   </dialog>
@@ -695,13 +695,13 @@
 
           <!-- Error Alert (hidden by default) -->
           <div class="alert alert-danger py-2 mt-3 mb-0 small" id="fileUploadErrorAlert" style="display: none;" role="alert">
-            <svg class="btn-icon me-1"><use th:href="@{/images/icons.svg#alert-circle}"/></svg>
+            <svg class="btn-icon me-1" aria-hidden="true"><use th:href="@{/images/icons.svg#warning}"/></svg>
             <span id="fileUploadErrorMessage">Upload failed.</span>
           </div>
         </div>
         <div class="modal-footer border-top-0 pt-0">
           <button type="button" class="btn btn-outline-danger" id="fileUploadCancelBtn">
-            <svg class="btn-icon me-1" style="width: 0.9rem; height: 0.9rem;"><use th:href="@{/images/icons.svg#x}"/></svg>
+            <svg class="btn-icon me-1" style="width: 0.9rem; height: 0.9rem;" aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
             Cancel upload
           </button>
           <button type="button" class="btn btn-primary px-4" id="fileUploadSubmitBtn">

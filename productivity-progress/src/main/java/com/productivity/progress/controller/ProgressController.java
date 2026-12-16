@@ -242,7 +242,7 @@ public class ProgressController {
             if (u != null && !u.isBlank()) {
                 String lbl = (i < labels.size() && labels.get(i) != null && !labels.get(i).isBlank())
                         ? labels.get(i).trim()
-                        : u.trim();
+                        : null;
                 try {
                     attachments.addProgressLink(id, savedUpdate.getId(), lbl, u.trim());
                 } catch (IllegalArgumentException ex) {
@@ -279,7 +279,7 @@ public class ProgressController {
                 return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Task activity could not be found."));
             }
             redirect.addFlashAttribute("error", "Task activity could not be found.");
-            return timelineRedirect(request, "/tasks/" + taskId);
+            return timelineRedirect(request, taskId, "/tasks/" + taskId);
         }
         return saveProgressEdit(taskId, event.get().getProgressUpdateId(), event.get(), description, reminder, recordedAt, request, redirect);
     }
@@ -302,7 +302,7 @@ public class ProgressController {
                 return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Task activity could not be found."));
             }
             redirect.addFlashAttribute("error", "Task activity could not be found.");
-            return timelineRedirect(request, "/tasks/" + taskId);
+            return timelineRedirect(request, taskId, "/tasks/" + taskId);
         }
         TaskActivity event = activity.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
                 .filter(item -> item.getAction() == action && occurredAt.equals(item.getOccurredAt()))
@@ -329,9 +329,9 @@ public class ProgressController {
                                  @RequestParam(defaultValue = "DELETE") ResourceDisposition resourceDisposition,
                                  HttpServletRequest request, RedirectAttributes redirect) {
         boolean isAjax = isAjaxRequest(request);
-        progress.requireBelongsToTask(progressId, taskId);
+        ProgressUpdate existing = progress.requireBelongsToTask(progressId, taskId);
         if (resourceDisposition == ResourceDisposition.MOVE) {
-            attachments.moveProgressResourcesToTask(progressId);
+            attachments.moveProgressResourcesToTask(progressId, existing.getIteration());
         } else {
             attachments.deleteAllForProgress(progressId);
         }
@@ -340,7 +340,7 @@ public class ProgressController {
             return ResponseEntity.ok(Map.of("success", true, "message", "Progress update deleted", "progressId", progressId));
         }
         redirect.addFlashAttribute("success", "Progress update deleted");
-        return timelineRedirect(request, "/tasks/" + taskId);
+        return timelineRedirect(request, taskId, "/tasks/" + taskId);
     }
 
     @PostMapping("/{taskId}/progress/{progressId}/attachments")
@@ -442,6 +442,10 @@ public class ProgressController {
             boolean hasNewFiles = multipart != null && multipart.getFiles("files").stream().anyMatch(file -> !file.isEmpty());
             boolean dateOnly = event != null && progressId == null && description.isBlank()
                     && (reminder == null || reminder.isBlank()) && newLinks.isEmpty() && !hasNewFiles;
+            if (event != null && event.getAction() == Action.COMPLETED && reopening == null
+                    && description != null && description.strip().length() > 2000) {
+                throw new IllegalArgumentException("Completion note must be 2,000 characters or fewer.");
+            }
             if (reopening != null) {
                 event = reopenAt(reopening, recordedAt);
                 if (!description.isBlank()) tasks.updateDescription(taskId, description.strip());
@@ -449,12 +453,16 @@ public class ProgressController {
                 tasks.correctMilestoneDate(event, recordedAt);
                 activity.save(event);
             }
+            if (event != null && event.getAction() == Action.COMPLETED && reopening == null
+                    && (!dateOnly || !description.isBlank() || recordedAt == null)) {
+                tasks.syncCompletionNoteFromTimeline(taskId, event.getOccurredAt(), description);
+            }
             String successMessage = reopening == null ? "Progress update saved" : "Task reopened as iteration " + reopening.getIteration();
             if (dateOnly) {
                 String message = reopening == null ? "Timeline date saved" : successMessage;
                 if (isAjax) return ResponseEntity.ok(Map.of("success", true, "message", message));
                 redirect.addFlashAttribute("success", message);
-                return timelineRedirect(request, "/tasks/" + taskId);
+                return timelineRedirect(request, taskId, "/tasks/" + taskId);
             }
 
             if (progressId == null) {
@@ -508,7 +516,7 @@ public class ProgressController {
             }
             redirect.addFlashAttribute("error", ex.getMessage());
         }
-        return timelineRedirect(request, "/tasks/" + taskId);
+        return timelineRedirect(request, taskId, "/tasks/" + taskId);
     }
 
     private TaskActivity reopenAt(Task task, LocalDateTime startedAt) {
@@ -531,6 +539,7 @@ public class ProgressController {
         payload.put("status", currentTask.getStatus().name());
         payload.put("statusLabel", currentTask.getStatus().getLabel());
         payload.put("iteration", currentTask.getIteration());
+        payload.put("taskDescription", currentTask.getDescription());
         payload.put("timerStatus", currentTask.getTimerStatus().name());
         payload.put("timerStartedAtMillis", currentTask.getTimerStartedAtMillis());
         payload.put("timerAccumulatedSeconds", currentTask.getTimerAccumulatedSeconds());
@@ -550,7 +559,7 @@ public class ProgressController {
     private Object timelineEditConflict(String message, Long taskId, boolean isAjax, HttpServletRequest request, RedirectAttributes redirect) {
         if (isAjax) return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("success", false, "error", message));
         redirect.addFlashAttribute("error", message);
-        return timelineRedirect(request, "/tasks/" + taskId);
+        return timelineRedirect(request, taskId, "/tasks/" + taskId);
     }
 
     private Object mutationFailure(Long id, boolean ajax, RedirectAttributes redirect, String message) {
@@ -565,26 +574,13 @@ public class ProgressController {
                 || (request.getHeader("Accept") != null && request.getHeader("Accept").contains("application/json")));
     }
 
-    private String timelineRedirect(HttpServletRequest request, String fallback) {
-        String target = historyTimelineTarget(request.getParameter("redirectUrl"));
-        return "redirect:" + (target != null ? target : fallback);
+    private String timelineRedirect(HttpServletRequest request, Long taskId, String fallback) {
+        return "redirect:" + SecurityUtils.sanitizeTaskTimelineRedirect(request.getParameter("redirectUrl"), taskId, fallback);
     }
 
     private String progressReturnTarget(String redirectUrl, String fallback) {
-        String historyTarget = historyTimelineTarget(redirectUrl);
+        String historyTarget = SecurityUtils.sanitizeTaskTimelineRedirect(redirectUrl, null, null);
         return historyTarget != null ? historyTarget : SecurityUtils.sanitizeRedirectUrl(redirectUrl, fallback);
-    }
-
-    private String historyTimelineTarget(String target) {
-        if (target == null) return null;
-        try {
-            URI uri = URI.create(target);
-            if (!uri.isAbsolute() && uri.getRawAuthority() == null && "/history".equals(uri.getRawPath())
-                    && (uri.getRawFragment() == null || "history-task".equals(uri.getRawFragment()))) {
-                return uri.toASCIIString();
-            }
-        } catch (IllegalArgumentException ignored) {}
-        return null;
     }
 
     private record LinkInput(String url, String label) {}

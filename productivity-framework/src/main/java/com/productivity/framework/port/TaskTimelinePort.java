@@ -1,6 +1,7 @@
 package com.productivity.framework.port;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import org.springframework.ui.Model;
 
 /**
@@ -11,4 +12,6 @@ public interface TaskTimelinePort {
     void populateTaskDetailTimeline(Long taskId, Model model);
 
     void deleteIterationProgress(Long taskId, int deletedIteration) throws IOException;
+
+    default void syncIterationCompletionNote(Long taskId, int iterationNumber, LocalDateTime completedAt, String completionNote) {}
 }

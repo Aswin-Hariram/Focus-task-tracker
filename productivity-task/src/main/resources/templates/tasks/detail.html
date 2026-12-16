@@ -19,6 +19,17 @@
       <div th:replace="~{fragments/task-timeline :: progressActions('btn-primary task-detail-toolbar-add')}"></div>
     </div>
 
+    <div th:if="${task.archived}" class="alert alert-secondary d-flex align-items-center justify-content-between gap-3 mb-3" role="status">
+      <div>
+        <strong>Archived task</strong>
+        <span class="ms-1">This task is hidden from active views until restored.</span>
+      </div>
+      <form th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post" class="flex-shrink-0">
+        <input type="hidden" name="_csrf" th:value="${_csrf}">
+        <button class="btn btn-primary btn-sm" type="submit">Unarchive task</button>
+      </form>
+    </div>
+
     <div class="detail-grid">
       <header class="task-detail-hero">
         <div class="task-detail-hero-top">
@@ -35,6 +46,7 @@
               </span>
               <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span>
               <span class="task-detail-iteration" th:text="${'Iteration ' + task.iteration + (task.iteration > 1 ? ' (Rework)' : '')}">Iteration 1</span>
+              <span class="status-pill status-BLOCKED" th:if="${task.archived}">Archived</span>
             </div>
             <h1 th:text="${task.name}">Task</h1>
           </div>
@@ -62,6 +74,19 @@
                 <a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
                   <svg class="btn-icon"><use th:href="@{/images/icons.svg#edit}"/></svg>Edit
                 </a>
+                <form th:unless="${task.archived}" th:action="@{/tasks/{id}/archive(id=${task.id})}" method="post"
+                      data-confirm="Archive this task? It will be hidden from active views.">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <button class="dropdown-item" type="submit">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>Archive
+                  </button>
+                </form>
+                <form th:if="${task.archived}" th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <button class="dropdown-item" type="submit">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>Unarchive
+                  </button>
+                </form>
 
                 <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-trash-task data-confirm="Move this task to Trash? You can restore it from Trash.">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
@@ -126,7 +151,8 @@
             <span class="task-detail-icon" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#message-square}"/></svg></span>
             <div>
               <h2 class="section-heading">Progress timeline</h2>
-              <p class="section-caption">Task milestones and progress from the current iteration.</p>
+              <p class="section-caption"
+                 th:text="${selectedIteration != null and selectedIteration != task.iteration ? 'Viewing Iteration ' + selectedIteration + ' history alongside Iteration ' + task.iteration + '.' : 'Task milestones and progress from the current iteration.'}">Task milestones and progress from the current iteration.</p>
             </div>
             <span class="task-detail-iteration task-detail-timeline-iteration">Iteration [[${task.iteration}]]</span>
           </div>
@@ -243,10 +269,16 @@
             <h2 class="section-heading" id="taskNotesTitle">Iteration notes and resources</h2>
           </div>
           <div class="surface-body">
-            <details class="rounded border px-3 py-2 mb-2" name="task-iteration-details"
+            <div class="task-iteration-section-label" th:if="${!taskTimeline.pastIterations.isEmpty()}">Current iteration</div>
+            <details class="task-iteration-fold is-current mb-2" name="task-iteration-details"
+                     data-iteration-state="current"
                      th:data-iteration-details="${task.iteration}" th:open="${selectedIteration == task.iteration}">
-              <summary class="fw-semibold" th:text="|Iteration ${task.iteration}|">Iteration 1</summary>
-              <dl class="row g-2 small mt-2 mb-0" data-iteration-schedule>
+              <summary class="task-iteration-fold-summary" th:text="|Iteration ${task.iteration}|">Iteration 1</summary>
+              <div class="task-iteration-fold-body">
+                <div class="task-iteration-fold-delete" th:if="${task.iteration > 1}">
+                  <form th:replace="~{fragments/task-timeline :: iterationDeleteAction(${task.id}, ${task.iteration}, ${null})}"></form>
+                </div>
+                <dl class="row g-2 small mb-0" data-iteration-schedule>
                 <div class="col-6">
                   <dt class="task-detail-meta-label">Planned date</dt>
                   <dd class="task-detail-meta-value mb-0">
@@ -265,23 +297,36 @@
                   </dd>
                 </div>
               </dl>
-              <section class="pt-3" aria-labelledby="currentIterationNotesTitle">
-                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                  <h3 class="h6 mb-0" id="currentIterationNotesTitle">Notes</h3>
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="taskNotesToggle"
-                          aria-controls="taskNotesEditor" aria-expanded="false">Edit notes</button>
+              <section class="pt-3" aria-labelledby="currentIterationNotesTitle"
+                       th:with="hasCurrentNotes=${!#strings.isEmpty(#strings.trim(task.description))}">
+                <div class="task-resource-group">
+                  <div class="task-resource-heading">
+                    <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
+                    <div class="task-resource-heading-copy">
+                      <h3 id="currentIterationNotesTitle">Notes</h3>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="taskNotesToggle"
+                            aria-controls="taskNotesEditor" aria-expanded="false">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${hasCurrentNotes ? 'edit' : 'plus'}}"/></svg>
+                      <span data-notes-toggle-label th:text="${hasCurrentNotes ? 'Edit notes' : 'Add notes'}">Add notes</span>
+                    </button>
+                  </div>
+                  <div class="task-resource-items" id="taskNotesBody" th:hidden="${!hasCurrentNotes}">
+                    <div id="taskNotesView" class="timeline-note-box" data-note-text
+                         th:hidden="${!hasCurrentNotes}"
+                         th:text="${task.description}"></div>
+                    <div id="taskNotesEditor" hidden>
+                      <textarea class="form-control" data-markdown-editor id="taskNotes" rows="2" placeholder="Add notes"
+                                aria-labelledby="currentIterationNotesTitle" aria-describedby="taskNotesSaveStatus taskNotesCount"
+                                th:maxlength="${maxDescriptionLength}" th:data-save-url="@{/tasks/{id}/notes(id=${task.id})}"
+                                th:text="${task.description}"></textarea>
+                      <input type="hidden" id="taskNotesCsrf" th:value="${_csrf}">
+                      <div id="taskNotesCount" class="mt-1 section-caption text-end"></div>
+                    </div>
+                    <div class="section-caption" id="taskNotesSaveStatus" role="status"></div>
+                  </div>
                 </div>
-                <div id="taskNotesView" class="timeline-note-box" data-note-text th:text="${#strings.isEmpty(task.description) ? 'No notes yet.' : task.description}"></div>
-                <div id="taskNotesEditor" hidden>
-                  <textarea class="form-control" data-markdown-editor id="taskNotes" rows="2" placeholder="Add notes"
-                            aria-labelledby="currentIterationNotesTitle" aria-describedby="taskNotesSaveStatus taskNotesCount"
-                            th:maxlength="${maxDescriptionLength}" th:data-save-url="@{/tasks/{id}/notes(id=${task.id})}"
-                            th:text="${task.description}"></textarea>
-                  <input type="hidden" id="taskNotesCsrf" th:value="${_csrf}">
-                  <div id="taskNotesCount" class="mt-1 section-caption text-end"></div>
-                </div>
-                <div class="section-caption" id="taskNotesSaveStatus" role="status"></div>
-                <div class="mt-3 pt-2 border-top"
+                <div class="mt-3"
                      th:if="${task.status.name() == 'COMPLETED' or !#strings.isEmpty(task.completionNote)}">
                   <div th:replace="~{fragments/task-timeline :: iterationCompletionNote(${task.iteration}, ${task.completionNote})}"></div>
                 </div>
@@ -297,7 +342,9 @@
                         <p data-resource-empty th:hidden="${!files.isEmpty()}"
                            th:text="${task.iteration > 1 ? 'No files attached to this iteration yet.' : 'No files attached yet.'}">No files attached yet.</p>
                       </div>
-                      <form id="taskAttachmentUploadForm" method="post" enctype="multipart/form-data" data-task-upload-form th:action="@{/tasks/{id}/attachments(id=${task.id})}">
+                      <form id="taskAttachmentUploadForm" method="post" enctype="multipart/form-data" data-task-upload-form
+                            th:action="@{/tasks/{id}/attachments(id=${task.id})}"
+                            th:data-redirect-url="${task.iteration > 1} ? @{/tasks/{id}(id=${task.id},iteration=${task.iteration})} + '#taskNotesTitle' : null">
                         <input type="hidden" name="_csrf" th:value="${_csrf}">
                         <input type="file" id="taskAttachmentInput" name="files" multiple class="d-none" data-task-upload-input>
                         <button class="btn btn-outline-secondary btn-sm" type="button" id="taskAttachmentDropzone" data-task-upload-trigger data-file-drop="true">
@@ -334,28 +381,50 @@
                   </section>
                 </div>
               </section>
-              <div class="mt-3 pt-3 border-top d-flex justify-content-end" th:if="${task.iteration > 1}">
-                <form th:replace="~{fragments/task-timeline :: iterationDeleteAction(${task.id}, ${task.iteration}, ${null})}"></form>
               </div>
             </details>
-            <details class="rounded border px-3 py-2 mb-2" name="task-iteration-details"
+            <div class="task-iteration-section-label is-past mt-3 pt-3 border-top"
+                 th:if="${!taskTimeline.pastIterations.isEmpty()}">Previous iterations</div>
+            <details class="task-iteration-fold is-past mb-2" name="task-iteration-details"
                      th:each="past : ${taskTimeline.pastIterations}"
+                     th:classappend="${past.completedAt != null ? 'is-completed' : 'is-incomplete'}"
+                     th:data-iteration-state="${past.completedAt != null ? 'completed' : 'incomplete'}"
                      th:data-iteration-details="${past.iterationNumber}" th:open="${selectedIteration == past.iterationNumber}"
                      th:with="iterFiles=${previousIterationFiles[past.iterationNumber]},
                               iterLinks=${previousIterationLinks[past.iterationNumber]}">
-              <summary class="fw-semibold" th:text="|Iteration ${past.iterationNumber}|">Iteration 1</summary>
-              <div class="pt-3">
+              <summary class="task-iteration-fold-summary" th:text="|Iteration ${past.iterationNumber}|">Iteration 1</summary>
+              <div class="task-iteration-fold-body">
+                <div class="task-iteration-fold-delete" th:if="${task.iteration > 1}">
+                  <form th:replace="~{fragments/task-timeline :: iterationDeleteAction(${task.id}, ${past.iterationNumber}, ${null})}"></form>
+                </div>
+                <p class="task-iteration-closed-meta mb-2" th:if="${past.completedAt != null}">
+                  Completed <time th:datetime="${past.completedAt}" th:text="${#temporals.format(past.completedAt, 'd MMM yyyy, HH:mm')}"></time>
+                </p>
+                <p class="task-iteration-closed-meta mb-2" th:if="${past.completedAt == null}">
+                  <span class="status-pill status-BLOCKED">Closed without completion</span>
+                </p>
+                <dl class="row g-2 small mb-2" data-past-iteration-schedule th:if="${past.plannedDate != null or past.deadline != null}">
+                  <div class="col-6" th:if="${past.plannedDate != null}">
+                    <dt class="task-detail-meta-label">Planned date</dt>
+                    <dd class="task-detail-meta-value mb-0">
+                      <time th:datetime="${past.plannedDate}" th:text="${#temporals.format(past.plannedDate, 'd MMM yyyy')}"></time>
+                    </dd>
+                  </div>
+                  <div class="col-6" th:if="${past.deadline != null}">
+                    <dt class="task-detail-meta-label">Due date</dt>
+                    <dd class="task-detail-meta-value mb-0">
+                      <time th:datetime="${past.deadline}" th:text="${#temporals.format(past.deadline, 'd MMM yyyy')}"></time>
+                    </dd>
+                  </div>
+                </dl>
                 <div th:replace="~{fragments/task-timeline :: iterationTaskNotes(${past.iterationNumber}, ${past.taskNotes})}"></div>
                 <div class="mt-3 pt-2 border-top">
                   <div th:replace="~{fragments/task-timeline :: iterationCompletionNote(${past.iterationNumber}, ${past.completionNote})}"></div>
                 </div>
-              </div>
-              <section class="task-resources mt-3 pt-3 border-top" th:aria-label="|Iteration ${past.iterationNumber} resources|">
-                <h3 class="h6 mb-2">Resources</h3>
-                <div th:replace="~{fragments/task-timeline :: iterationResourcesGroups(${task.id}, ${past.iterationNumber}, ${iterFiles}, ${iterLinks}, 'rightIteration')}"></div>
-              </section>
-              <div class="mt-3 pt-3 border-top d-flex justify-content-end" th:if="${task.iteration > 1}">
-                <form th:replace="~{fragments/task-timeline :: iterationDeleteAction(${task.id}, ${past.iterationNumber}, ${null})}"></form>
+                <section class="task-resources mt-3 pt-3 border-top" th:aria-label="|Iteration ${past.iterationNumber} resources|">
+                  <h3 class="h6 mb-2">Resources</h3>
+                  <div th:replace="~{fragments/task-timeline :: iterationResourcesGroups(${task.id}, ${past.iterationNumber}, ${iterFiles}, ${iterLinks}, 'rightIteration')}"></div>
+                </section>
               </div>
             </details>
           </div>

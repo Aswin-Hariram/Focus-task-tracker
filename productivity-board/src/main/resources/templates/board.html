@@ -214,7 +214,7 @@
     </div>
 
     <!-- Kanban Columns Grid -->
-    <div class="kanban" aria-label="Task board" th:data-date="${selectedDate}">
+    <div class="kanban" aria-label="Task board" th:data-date="${selectedDate}" th:data-past-board="${selectedDate.isBefore(today)}">
       <section class="kanban-column"
                th:each="status : ${statuses}"
                th:classappend="${status.name() == 'YET_TO_START'} ? ' column-yet-to-start' : (${status.name() == 'IN_PROGRESS'} ? ' column-in-progress' : ' column-completed')"
@@ -240,7 +240,7 @@
 
         <div class="kanban-list" th:data-status="${status.name()}">
           <article class="task-card" th:each="task : ${board.get(status)}"
-                   draggable="true"
+                   th:draggable="${!selectedDate.isBefore(today)}"
                    th:data-task-id="${task.id}"
                    th:data-task-url="@{/tasks/{id}(id=${task.id})}"
                    th:data-task-status="${task.status.name()}"
@@ -363,6 +363,7 @@
               <div class="task-card-actions">
                 <!-- Card Quick Timer Actions -->
                 <div class="card-timer-btn-group"
+                     th:if="${!selectedDate.isBefore(today)}"
                      th:hidden="${task.status.name() != 'IN_PROGRESS'}">
                   <!-- Start / Resume Button -->
                   <form method="post" th:action="@{/tasks/{id}/timer/start(id=${task.id})}" class="card-timer-ajax-form card-timer-start-form"
@@ -427,7 +428,7 @@
           <div class="empty-column" th:if="${board.get(status).isEmpty()}">No tasks in this status.</div>
         </div>
         <a class="btn btn-outline-secondary btn-sm board-add-task"
-           th:href="@{/tasks/new(plannedDate=${selectedDate},category=${selectedCategory})}"
+           th:href="@{/tasks/new(plannedDate=${selectedDate},category=${selectedCategory},status=${status})}"
            th:aria-label="|Add task to ${status.label}|">
           <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Task
         </a>

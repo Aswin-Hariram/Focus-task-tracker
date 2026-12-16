@@ -11,6 +11,10 @@ import java.util.Map;
 public interface TaskProgressExportPort {
     Map<Long, List<ProgressItem>> progressByTaskIds(Collection<Long> taskIds);
 
+    default Map<Long, Integer> progressCountsByTaskIds(Collection<Long> taskIds) {
+        return Map.of();
+    }
+
     record ProgressItem(Long id, Long taskId, int iteration, LocalDateTime recordedAt, String description,
                         String reminder, LocalDateTime createdAt, LocalDateTime updatedAt) {}
 }

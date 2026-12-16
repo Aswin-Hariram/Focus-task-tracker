@@ -786,13 +786,44 @@
     if (reopenNotes && status && taskEditor.dataset.originalStatus === 'COMPLETED') {
       const currentNotes = taskEditor.querySelector('[data-existing-task-notes]');
       const newNotes = reopenNotes.querySelector('textarea');
+      const reopenCounter = reopenNotes.querySelector('#task-reopen-notes-count');
+      const transitionGroup = taskEditor.querySelector('[data-completion-transition-group]');
       const syncIterationNotes = () => {
-        const reopening = status.value !== 'COMPLETED';
-        currentNotes.hidden = description.disabled = reopening;
-        reopenNotes.hidden = newNotes.disabled = !reopening;
+        const selectedTransition = transitionGroup?.querySelector('input[name="completionTransition"]:checked')?.value || 'REOPEN';
+        const reopeningNewIter = status.value !== 'COMPLETED' && selectedTransition === 'REOPEN';
+        currentNotes.hidden = description.disabled = reopeningNewIter;
+        reopenNotes.hidden = newNotes.disabled = !reopeningNewIter;
+        if (reopenCounter && newNotes) {
+          reopenCounter.textContent = `${newNotes.value.length} / ${newNotes.maxLength}`;
+        }
       };
+      newNotes?.addEventListener('input', () => {
+        if (reopenCounter) reopenCounter.textContent = `${newNotes.value.length} / ${newNotes.maxLength}`;
+      });
+      transitionGroup?.querySelectorAll('input[name="completionTransition"]').forEach((input) => {
+        input.addEventListener('change', syncIterationNotes);
+      });
       status.addEventListener('change', syncIterationNotes);
       syncIterationNotes();
+    }
+    if (status) {
+      const completionNoteGroup = taskEditor.querySelector('[data-completion-note-group]');
+      const completionNoteInput = taskEditor.querySelector('#completionNote');
+      const transitionGroup = taskEditor.querySelector('[data-completion-transition-group]');
+      const transitionInputs = transitionGroup ? transitionGroup.querySelectorAll('input[name="completionTransition"]') : [];
+      const syncCompletionControls = () => {
+        const isCompleted = status.value === 'COMPLETED';
+        if (completionNoteGroup && completionNoteInput) {
+          completionNoteGroup.hidden = completionNoteInput.disabled = !isCompleted;
+        }
+        if (transitionGroup) {
+          const showTransition = taskEditor.dataset.originalStatus === 'COMPLETED' && !isCompleted;
+          transitionGroup.hidden = !showTransition;
+          transitionInputs.forEach((input) => { input.disabled = !showTransition; });
+        }
+      };
+      status.addEventListener('change', syncCompletionControls);
+      syncCompletionControls();
     }
     const plannedDate = taskEditor.querySelector('#plannedDate');
     const deadline = taskEditor.querySelector('#deadline');
@@ -1092,7 +1123,7 @@
       if (cancelBtn) {
         cancelBtn.disabled = false;
         cancelBtn.style.display = '';
-        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;"><use href="/images/icons.svg#x"/></svg> Cancel upload';
+        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;" aria-hidden="true"><use href="/images/icons.svg#close"/></svg> Cancel upload';
       }
     };
 
@@ -1153,7 +1184,7 @@
       if (progressSection) progressSection.style.display = '';
       if (statusTextEl) statusTextEl.textContent = 'Uploading files…';
       if (cancelBtn) {
-        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;"><use href="/images/icons.svg#x"/></svg> Cancel upload';
+        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;" aria-hidden="true"><use href="/images/icons.svg#close"/></svg> Cancel upload';
       }
 
       const formData = new FormData(activeForm);
@@ -2859,6 +2890,8 @@
     document.getElementById('progressModalOptionalDetails').hidden = descInput.required;
     document.getElementById('progressModalReminder').value = initialReminder || '';
 
+    const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const now = localNow();
     const recordedAtInput = document.getElementById('progressModalRecordedAt');
     const setNowBtn = document.getElementById('progressModalSetNowBtn');
     if (recordedAtInput) {
@@ -2866,8 +2899,6 @@
       document.getElementById('progressModalDateHelp').textContent = milestone
         ? 'Correct when this milestone happened.'
         : 'Use the date and time the work happened.';
-      const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-      const now = localNow();
       const defaultRecordedAt = boardDate && boardDate < now.slice(0, 10)
         ? boardDate + now.slice(10)
         : now;
@@ -3115,10 +3146,17 @@
           : `Unavailable: this task has no recorded history for ${boardLabels[status] || status}.`;
       }
     }
+    const refreshBoardDate = () => {
+      document.getElementById('boardStatusDate').textContent = recordedAtInput.value.replace('T', ' ') || 'Not set';
+    };
     const completionActionLabel = () => {
       if (options.hidden || !status) return;
       const selectedTransition = options.querySelector('input[name="completionTransition"]:checked')?.value;
       const reopening = selectedTransition === 'REOPEN';
+      if (reopening && boardDate && recordedAtInput && !initialRecordedAt && recordedAtInput.value.startsWith(boardDate)) {
+        recordedAtInput.value = localNow();
+        refreshBoardDate();
+      }
       const action = progressActions[status] || logAction;
       document.getElementById('progressModalDetailsLabel').textContent = reopening ? 'Notes for the new iteration' : action.details;
       descInput.placeholder = reopening ? 'What needs attention in this iteration?' : action.placeholder;
@@ -3134,9 +3172,6 @@
     options.querySelectorAll('input[name="completionTransition"]').forEach((input) => {
       input.addEventListener('change', completionActionLabel);
     });
-    const refreshBoardDate = () => {
-      document.getElementById('boardStatusDate').textContent = recordedAtInput.value.replace('T', ' ') || 'Not set';
-    };
     if (boardStatus) {
       const illustration = (status || 'progress').toLowerCase().replaceAll('_', '-');
       artwork.src = new URL(`board-status-${illustration}.svg`, artwork.src);
@@ -3392,7 +3427,7 @@
           taskId,
           taskName,
           boardStatus: previousStatus,
-          rollbackStatuses: [],
+          rollbackStatuses: row.dataset.rollbackStatuses || '',
           moveStatus: 'YET_TO_START',
           opener: btn,
           onComplete: async (formData) => {
@@ -3403,7 +3438,10 @@
                 throw new Error(data?.error || 'Could not reopen the task.');
               }
               await navigateCalendar(location.href, false);
-              window.showToast?.(`Task "${taskName}" reopened`, 'success');
+              const msg = formData.get('completionTransition') === 'REMOVE_COMPLETION'
+                ? `Task "${taskName}" completion removed`
+                : `Task "${taskName}" reopened`;
+              window.showToast?.(msg, 'success');
               return true;
             } catch (error) {
               window.showToast?.(error.message, 'error');
@@ -3460,13 +3498,19 @@
       async function saveStatus(status, formData = new FormData(), offerUndo = false) {
         btn.disabled = true;
         formData.set('status', status);
+        if (!formData.has('expectedStatus')) {
+          formData.set('expectedStatus', offerUndo ? previousStatus : 'COMPLETED');
+        }
         const token = getCsrfToken();
         if (token) formData.set('_csrf', token);
         try {
-          const response = await window.sendFocusUpload(`/tasks/${taskId}/status`, formData);
+          const response = await window.sendFocusUpload(`/tasks/${taskId}/progress`, formData);
           const data = await response.json().catch(() => null);
           if (!response.ok || (data && data.success === false)) {
             throw new Error(data?.error || 'Could not update task status');
+          }
+          if (typeof data?.rollbackStatuses === 'string') {
+            row.dataset.rollbackStatuses = data.rollbackStatuses;
           }
           updateRow(status);
           const message = status === 'COMPLETED' ? 'marked as completed' : 'updated';
@@ -3474,7 +3518,10 @@
             actionText: 'Undo',
             onAction: () => {
               if (!btn.disabled && row.dataset.status === status) {
-                return saveStatus(previousStatus);
+                const undoData = new FormData();
+                undoData.set('expectedStatus', 'COMPLETED');
+                undoData.set('completionTransition', 'REMOVE_COMPLETION');
+                return saveStatus(previousStatus, undoData, false);
               }
             }
           } : {});
@@ -3491,11 +3538,7 @@
         taskId,
         taskName,
         moveStatus: 'COMPLETED',
-        onComplete: (formData) => {
-          const description = formData.get('description');
-          if (description) formData.set('completionNote', description);
-          return saveStatus('COMPLETED', formData, true);
-        }
+        onComplete: (formData) => saveStatus('COMPLETED', formData, true)
       });
     });
   }

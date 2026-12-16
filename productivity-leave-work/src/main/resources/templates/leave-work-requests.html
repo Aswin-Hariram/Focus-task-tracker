@@ -27,7 +27,7 @@
         <input type="hidden" name="_csrf" th:value="${_csrf}">
         <input type="hidden" name="month" th:value="${month}">
         <th:block th:replace="~{leave-work :: rangeFields}"></th:block>
-        <button class="btn btn-outline-danger btn-sm" name="decision" value="REJECTED" data-reject-selection hidden>Reject selected</button>
+        <button type="submit" class="btn btn-outline-danger btn-sm" name="decision" value="REJECTED" data-reject-selection hidden>Reject selected</button>
       </form>
     </header>
     <div th:replace="~{:: requestTable(${pending}, true)}"></div>
@@ -128,7 +128,7 @@
       </fieldset>
       <footer class="lw-dialog-actions">
         <button type="button" class="btn btn-outline-secondary" data-dialog-close data-request-close>Cancel</button>
-        <button class="btn btn-primary" data-request-submit>Submit Request</button>
+        <button type="submit" class="btn btn-primary" data-request-submit>Submit Request</button>
       </footer>
     </form>
   </dialog>
@@ -217,13 +217,13 @@
       <input type="hidden" name="month" th:value="${month}">
       <th:block th:replace="~{leave-work :: rangeFields}"></th:block>
       <input type="hidden" name="id" th:value="${request.id}">
-      <button class="btn btn-sm" name="decision" value="LEAVE"
+      <button type="submit" class="btn btn-sm" name="decision" value="LEAVE"
               th:if="${kind == 'LEAVE' and (state == 'PENDING' or state == 'WFH')}">Approve as Leave</button>
-      <button class="btn btn-sm" name="decision" value="WFH"
+      <button type="submit" class="btn btn-sm" name="decision" value="WFH"
               th:if="${(kind == 'WFH' and isPending) or (kind == 'LEAVE' and workSettings.alternative and (isPending or state == 'LEAVE'))}">Approve as WFH</button>
-      <button class="btn btn-sm" name="decision" value="OTHER" th:if="${kind == 'OTHER' and isPending}">Approve</button>
-      <button class="btn btn-sm" name="decision" value="REJECTED" th:if="${isPending}">Reject</button>
-      <button class="btn btn-sm text-danger" name="decision" value="DELETE" data-confirm-delete>Delete</button>
+      <button type="submit" class="btn btn-sm" name="decision" value="OTHER" th:if="${kind == 'OTHER' and isPending}">Approve</button>
+      <button type="submit" class="btn btn-sm" name="decision" value="REJECTED" th:if="${isPending}">Reject</button>
+      <button type="submit" class="btn btn-sm text-danger" name="decision" value="DELETE" data-confirm-delete>Delete</button>
     </form>
   </div>
 </div>
