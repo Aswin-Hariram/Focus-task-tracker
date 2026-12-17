@@ -409,6 +409,7 @@
     </button>
     <form method="post" th:action="@{/tasks/{taskId}/links/{id}/delete(taskId=${taskId},id=${link.id})}" data-confirm="Permanently delete this reference link? This action cannot be undone.">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" name="redirectUrl" th:if="${detailIterationRedirectUrl != null}" th:value="${detailIterationRedirectUrl}">
       <button class="icon-button delete-action" type="submit" th:aria-label="|Delete reference link ${link.label}|">
         <svg aria-hidden="true"><use th:href="@{/images/icons.svg#trash}"/></svg>
       </button>

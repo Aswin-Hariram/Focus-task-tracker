@@ -108,8 +108,7 @@
         </div>
         <aside class="lw-request-aside">
           <th:block th:replace="~{leave-request-art :: leaveRequest}"></th:block>
-          <img class="leave-request-illustration leave-request-art-dark" th:src="@{/images/leave-request-dark.svg}"
-               width="360" height="200" alt="Leave request calendar and travel suitcase">
+          <th:block th:replace="~{leave-request-art :: leaveRequestDark}"></th:block>
           <div class="lw-panel">
             <h3 th:text="|Leave Balance · ${month.year}|">Leave Balance</h3>
             <div class="lw-request-balances">

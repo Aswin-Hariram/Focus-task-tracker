@@ -168,6 +168,12 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
     @Override
     public void populateTaskDetailModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts,
                                         Model model) {
+        populateTaskDetailModel(taskId, currentIteration, currentIteration, iterationStarts, model);
+    }
+
+    @Override
+    public void populateTaskDetailModel(Long taskId, int currentIteration, int selectedIteration,
+                                        Map<Integer, LocalDateTime> iterationStarts, Model model) {
         List<Attachment> currentFiles = new ArrayList<>();
         Map<Integer, List<Attachment>> previousFiles = new TreeMap<>();
         partitionByIteration(attachments.filesForTask(taskId), Attachment::getIterationNumber, Attachment::getCreatedAt,
@@ -178,10 +184,20 @@ public class TaskAttachmentAdapter implements TaskAttachmentPort, TaskAttachment
         partitionByIteration(attachments.linksForTask(taskId), ReferenceLink::getIterationNumber, ReferenceLink::getCreatedAt,
                 currentIteration, iterationStarts, currentLinks, previousLinks);
 
+        int resolvedSelected = Math.max(1, Math.min(selectedIteration, currentIteration));
+        List<Attachment> viewedFiles = resolvedSelected == currentIteration
+                ? currentFiles
+                : previousFiles.getOrDefault(resolvedSelected, List.of());
+        List<ReferenceLink> viewedLinks = resolvedSelected == currentIteration
+                ? currentLinks
+                : previousLinks.getOrDefault(resolvedSelected, List.of());
+
         model.addAttribute("files", currentFiles);
         model.addAttribute("previousIterationFiles", previousFiles);
         model.addAttribute("links", currentLinks);
         model.addAttribute("previousIterationLinks", previousLinks);
+        model.addAttribute("viewedFiles", viewedFiles);
+        model.addAttribute("viewedLinks", viewedLinks);
     }
 
     @Override

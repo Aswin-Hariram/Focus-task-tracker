@@ -59,6 +59,11 @@ public interface TaskAttachmentPort {
 
     void populateTaskDetailModel(Long taskId, int currentIteration, Map<Integer, LocalDateTime> iterationStarts, Model model);
 
+    default void populateTaskDetailModel(Long taskId, int currentIteration, int selectedIteration,
+                                         Map<Integer, LocalDateTime> iterationStarts, Model model) {
+        populateTaskDetailModel(taskId, currentIteration, iterationStarts, model);
+    }
+
     void deleteIterationResources(Long taskId, int deletedIteration, int currentIteration, Map<Integer, LocalDateTime> iterationStarts)
             throws IOException;
 

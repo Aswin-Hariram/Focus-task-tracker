@@ -50,10 +50,36 @@ public class TaskTimelineAdapter implements TaskTimelinePort, TaskProgressExport
     @Override
     public void populateTaskDetailTimeline(Long taskId, Model model) {
         Task task = tasks.get(taskId);
+        populateTaskDetailTimeline(task, task.getIteration(), model);
+    }
+
+    @Override
+    public void populateTaskDetailTimeline(Long taskId, int selectedIteration, Model model) {
+        populateTaskDetailTimeline(tasks.get(taskId), selectedIteration, model);
+    }
+
+    private void populateTaskDetailTimeline(Task task, int selectedIteration, Model model) {
         var timeline = taskTimelines.forTask(task);
         model.addAttribute("taskTimeline", timeline);
         model.addAttribute("progressForm", new ProgressUpdate());
         model.addAttribute("timeLogs", timeline.timeLogs());
+
+        List<TaskTimelineService.IterationDetailView> views = taskTimelines.iterationViews(task, timeline);
+        int resolvedSelected = Math.max(1, Math.min(selectedIteration, task.getIteration()));
+        TaskTimelineService.IterationDetailView viewed = views.stream()
+                .filter(view -> view.iterationNumber() == resolvedSelected)
+                .findFirst()
+                .orElseGet(() -> views.get(0));
+        List<TaskTimelineService.IterationDetailView> others = views.stream()
+                .filter(view -> view.iterationNumber() != resolvedSelected)
+                .toList();
+
+        model.addAttribute("viewedIteration", viewed);
+        model.addAttribute("otherIterations", others);
+        model.addAttribute("viewingCurrentIteration", viewed.current());
+        model.addAttribute("viewingPastIteration", !viewed.current());
+        model.addAttribute("viewedTimerLoggedSeconds", viewed.loggedSeconds());
+        model.addAttribute("viewedTimerSessionCount", viewed.sessionCount());
     }
 
     @Override

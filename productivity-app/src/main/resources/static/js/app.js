@@ -1123,7 +1123,7 @@
       if (cancelBtn) {
         cancelBtn.disabled = false;
         cancelBtn.style.display = '';
-        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;" aria-hidden="true"><use href="/images/icons.svg#close"/></svg> Cancel upload';
+        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;" aria-hidden="true" viewBox="0 0 24 24"><use href="/images/icons.svg?v=9#close"/></svg> Cancel upload';
       }
     };
 
@@ -1147,7 +1147,7 @@
         li.className = 'list-group-item d-flex justify-content-between align-items-center py-2 px-3 small';
         li.innerHTML = `
           <div class="d-flex align-items-center text-truncate me-2">
-            <svg class="btn-icon me-2 text-primary" style="width:1rem;height:1rem;flex-shrink:0;"><use href="/images/icons.svg#file-text"/></svg>
+            <svg class="btn-icon me-2 text-primary" style="width:1rem;height:1rem;flex-shrink:0;" viewBox="0 0 24 24"><use href="/images/icons.svg?v=9#file-text"/></svg>
             <span class="text-truncate fw-medium text-body"></span>
           </div>
           <span class="badge bg-light text-secondary border tabular-nums ms-auto" style="flex-shrink:0;">${formatFileSize(file.size)}</span>
@@ -1184,7 +1184,7 @@
       if (progressSection) progressSection.style.display = '';
       if (statusTextEl) statusTextEl.textContent = 'Uploading files…';
       if (cancelBtn) {
-        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;" aria-hidden="true"><use href="/images/icons.svg#close"/></svg> Cancel upload';
+        cancelBtn.innerHTML = '<svg class="btn-icon me-1" style="width:0.9rem;height:0.9rem;" aria-hidden="true" viewBox="0 0 24 24"><use href="/images/icons.svg?v=9#close"/></svg> Cancel upload';
       }
 
       const formData = new FormData(activeForm);
@@ -3175,6 +3175,7 @@
     if (boardStatus) {
       const illustration = (status || 'progress').toLowerCase().replaceAll('_', '-');
       artwork.src = new URL(`board-status-${illustration}.svg`, artwork.src);
+      artwork.decode?.().catch(() => {});
       intro.textContent = status === 'COMPLETED' ? 'Mark this task as completed and capture the final details.'
         : status ? 'Update the task status and capture any details about the change.'
         : 'Capture progress, next steps, and supporting materials.';

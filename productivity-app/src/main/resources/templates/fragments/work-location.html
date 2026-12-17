@@ -11,8 +11,7 @@
     <button class="btn-close work-reminder-close" type="button" data-location-close aria-label="Close"></button>
     <div class="work-reminder-heading">
       <th:block th:replace="~{fragments/work-location-art :: workLocation}"></th:block>
-      <img class="work-reminder-illustration work-location-art-dark" th:src="@{/images/work-location-dark.svg}"
-           width="480" height="210" alt="">
+      <th:block th:replace="~{fragments/work-location-art :: workLocationDark}"></th:block>
       <h2 id="workLocationTitle" class="h3">Where are you working today?</h2>
       <p id="workLocationHelp" class="text-body-secondary">Record your work location to keep your daily work history accurate.</p>
       <time class="badge work-location-date text-body border fs-6" th:datetime="${today}"
@@ -21,8 +20,13 @@
     <fieldset class="work-location-choices my-3">
       <legend class="visually-hidden">Work location</legend>
       <label th:each="choice : ${workLocationChoices}" class="work-location-option border rounded-3">
-        <span class="work-location-option-icon" th:classappend="|text-${choice.color}-emphasis bg-${choice.color}-subtle|">
-          <svg aria-hidden="true"><use th:href="@{/images/icons.svg} + '#' + ${choice.icon}"/></svg>
+        <span class="work-location-option-icon" th:classappend="|text-${choice.color}-emphasis bg-${choice.color}-subtle|"
+              th:switch="${choice.icon}">
+          <svg th:case="'work-office'" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 22h18M5 22V3h10v19m0-13h4v13M8 7h1m2 0h1M8 11h1m2 0h1M8 15h1m2 0h1M9 22v-4h2v4"/></svg>
+          <svg th:case="'work-home'" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 11 10-8 10 8M5 10v11h14V10m-10 11v-6h6v6"/></svg>
+          <svg th:case="'work-laptop'" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 17V5h14v12M5 17l-3 3h20l-3-3H5Z"/></svg>
+          <svg th:case="'work-pin'" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <svg th:case="*" aria-hidden="true" viewBox="0 0 24 24"><use th:href="@{/images/icons.svg(v='3')} + '#' + ${choice.icon}"/></svg>
         </span>
         <span><strong th:text="${choice.label}">Office</strong>
           <small class="d-block text-body-secondary" th:text="${choice.description}">Working from the office</small></span>

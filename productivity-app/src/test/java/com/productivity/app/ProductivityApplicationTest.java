@@ -2008,22 +2008,37 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(reworked.getDescription()).isEqualTo("Refine the layout for iteration two");
         assertThat(iterations.findByTaskIdAndIterationNumber(taskId, 1)).hasValueSatisfying(first ->
                 assertThat(first.getTaskNotes()).isEqualTo("Unified homepage with enterprise visual style."));
-        var reworkPage = mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk()).andReturn();
-        var document = org.jsoup.Jsoup.parse(reworkPage.getResponse().getContentAsString());
-        assertThat(document.selectFirst("#taskNotesView").text()).isEqualTo("Refine the layout for iteration two");
-        var schedule = document.selectFirst("details[data-iteration-details=2] [data-iteration-schedule]");
+        var iter2Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(iter2Doc.selectFirst("#taskNotesView").text()).isEqualTo("Refine the layout for iteration two");
+        var schedule = iter2Doc.selectFirst("section[data-iteration-details=2] [data-iteration-schedule]");
         assertThat(schedule.select("dt").eachText()).containsExactly("Planned date", "Due date");
         assertThat(schedule.select("time").eachAttr("datetime"))
                 .containsExactly(reworked.getPlannedDate().toString(), reworked.getDeadline().toString());
-        assertThat(document.select("details[data-iteration-details=1] [data-iteration-schedule]")).isEmpty();
-        assertThat(document.select("#pastIterationsAccordion .accordion-button").eachAttr("aria-expanded"))
-                .containsExactly("false");
-        assertThat(document.selectFirst("details[data-iteration-details=1] .timeline-note-box").text())
-                .isEqualTo("Unified homepage with enterprise visual style.");
-        assertThat(document.select("#task-progress-timeline").text())
+        assertThat(iter2Doc.select("#task-progress-timeline").text())
                 .doesNotContain("Unified homepage with enterprise visual style.", "Mockup sent for client approval");
-        assertThat(document.select("details[data-iteration-details=1] .js-edit-iteration-note").eachAttr("data-field"))
+        assertThat(iter2Doc.select("section[aria-labelledby=taskResourceFilesTitle] .task-resource-count").text()).isEqualTo("0");
+        assertThat(iter2Doc.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("1");
+        assertThat(iter2Doc.selectFirst("#otherIterationsSection [data-other-iteration=1] a.other-iteration-redirect").attr("href"))
+                .isEqualTo("/tasks/" + taskId + "?iteration=1");
+
+        var iter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(iter1Doc.selectFirst("#taskNotesView").text())
+                .isEqualTo("Unified homepage with enterprise visual style.");
+        assertThat(iter1Doc.select("section[data-iteration-details=1] .js-edit-iteration-note").eachAttr("data-field"))
                 .containsExactly("taskNotes", "completionNote");
+        assertThat(iter1Doc.select("section[aria-labelledby=taskResourceFilesTitle] .attachment-filename").eachText())
+                .containsExactly("design_spec.txt");
+        assertThat(iter1Doc.select("section[aria-labelledby=taskResourceLinksTitle] .attachment-filename").eachText())
+                .containsExactly("Figma Design");
+        assertThat(iter1Doc.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("2");
+        assertThat(iter1Doc.selectFirst("#otherIterationsSection [data-other-iteration=2] a.other-iteration-redirect").attr("href"))
+                .isEqualTo("/tasks/" + taskId + "?iteration=2");
         assertThat(attachments.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(taskId)).hasSize(1);
         assertThat(links.findByTaskIdOrderByCreatedAtDesc(taskId)).hasSize(1);
 
@@ -2045,31 +2060,23 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 1)).hasSize(1);
         assertThat(updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 2)).hasSize(1);
 
-        // 7. Render each iteration's timeline with its own milestones and updates.
-        String detail = mvc.perform(get("/tasks/{id}", taskId))
+        // 7. Render each iteration's task view with its own milestones, updates, notes, and resources.
+        String detailIter2 = mvc.perform(get("/tasks/{id}", taskId))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(detail).contains("Iteration 2 (Rework)", "Previous iterations history", "Iteration 1");
-
-        int historyStart = detail.indexOf("id=\"pastIterationsAccordion\"");
-        assertThat(historyStart).isPositive();
-        assertThat(detail.substring(0, historyStart))
+        assertThat(detailIter2).contains("Iteration 2 (Rework)", "Other iterations", "Iteration 1");
+        assertThat(org.jsoup.Jsoup.parse(detailIter2).selectFirst("#task-progress-timeline").text())
                 .contains("Refining layout based on client feedback")
-                .doesNotContain("Completed initial draft mockup", "data-timeline-status=\"COMPLETED\"");
-        assertThat(detail.substring(historyStart))
-                .contains("task-detail-timeline", "Completed initial draft mockup",
-                        "data-timeline-status=\"COMPLETED\"")
-                .doesNotContain("Refining layout based on client feedback");
+                .doesNotContain("Completed initial draft mockup");
 
-        assertThat(document.select("#taskResourceFilesTitle .task-resource-count").text()).isEqualTo("0");
-        assertThat(document.select("section[aria-labelledby=previousIterationFilesTitle]")).isEmpty();
-        assertThat(document.select("#pastIterationsAccordion [aria-labelledby^=iterationResourcesTitle-]")).isEmpty();
-        var initialIteration = document.selectFirst("details[data-iteration-details=1]");
-        assertThat(initialIteration.hasAttr("open")).isFalse();
-        assertThat(initialIteration.select("section[aria-labelledby=rightIterationFilesTitle-1] .attachment-filename").eachText())
-                .containsExactly("design_spec.txt");
-        assertThat(initialIteration.select("section[aria-labelledby=rightIterationLinksTitle-1] .attachment-filename").eachText())
-                .containsExactly("Figma Design");
+        String detailIter1 = mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(org.jsoup.Jsoup.parse(detailIter1).selectFirst("#task-progress-timeline").text())
+                .contains("Completed initial draft mockup")
+                .doesNotContain("Refining layout based on client feedback");
+        assertThat(org.jsoup.Jsoup.parse(detailIter1).select("#task-progress-timeline [data-timeline-status=COMPLETED]")).hasSize(1);
+
         mvc.perform(multipart("/tasks/{id}/attachments", taskId)
                         .file(new MockMultipartFile("files", "iteration-two.txt", "text/plain", "v2".getBytes())))
                 .andExpect(flash().attribute("success", "Attachment uploaded"));
@@ -2093,27 +2100,30 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(flash().attribute("success", "Reference link added"));
 
         var latest = mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk()).andReturn();
-        var notes = org.jsoup.Jsoup.parse(latest.getResponse().getContentAsString());
-        assertThat(notes.selectFirst("#taskNotesView").text()).isEqualTo("Follow-up review for iteration three");
-        assertThat(notes.selectFirst("details[data-iteration-details=3] [data-iteration-schedule]").text())
+        var iter3Doc = org.jsoup.Jsoup.parse(latest.getResponse().getContentAsString());
+        assertThat(iter3Doc.selectFirst("#taskNotesView").text()).isEqualTo("Follow-up review for iteration three");
+        assertThat(iter3Doc.selectFirst("section[data-iteration-details=3] [data-iteration-schedule]").text())
                 .contains("No due date");
-        var folds = notes.select("details[name=task-iteration-details]");
-        assertThat(folds.select("summary").eachText()).containsExactly("Iteration 3", "Iteration 1", "Iteration 2");
-        assertThat(notes.select("details[name=task-iteration-details][open]").eachAttr("data-iteration-details"))
-                .containsExactly("3");
-        assertThat(folds.get(1).text()).contains("Mockup sent for client approval");
-        assertThat(folds.get(1).select(".attachment-filename").eachText()).containsExactly("design_spec.txt", "Figma Design");
-        assertThat(folds.get(2).text()).contains("Refine the layout for iteration two");
-        assertThat(folds.get(2).select(".attachment-filename").eachText()).containsExactly("iteration-two.txt", "Iteration Two Spec");
-        assertThat(folds.get(0).select(".attachment-filename").eachText()).containsExactly("iteration-three.txt", "Iteration Three Spec");
-        assertThat(notes.select("#pastIterationsAccordion .accordion-collapse.show")).isEmpty();
-        assertThat(notes.select("#pastIterationsAccordion [aria-labelledby^=iterationResourcesTitle-]")).isEmpty();
+        assertThat(iter3Doc.select("section[data-iteration-details=3] .attachment-filename").eachText())
+                .containsExactly("iteration-three.txt", "Iteration Three Spec");
+        assertThat(iter3Doc.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("2", "1");
 
         var older = mvc.perform(get("/tasks/{id}", taskId).param("iteration", "2")).andExpect(status().isOk()).andReturn();
         var olderPage = org.jsoup.Jsoup.parse(older.getResponse().getContentAsString());
-        assertThat(olderPage.select("details[name=task-iteration-details][open]").eachAttr("data-iteration-details"))
-                .containsExactly("2");
-        String priorDownload = folds.get(1).selectFirst("a.download-action").attr("href");
+        assertThat(olderPage.selectFirst("#taskNotesView").text()).isEqualTo("Refine the layout for iteration two");
+        assertThat(olderPage.select("section[data-iteration-details=2] .attachment-filename").eachText())
+                .containsExactly("iteration-two.txt", "Iteration Two Spec");
+        assertThat(olderPage.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("3", "1");
+
+        var refreshedIter1 = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(refreshedIter1.text()).contains("Mockup sent for client approval");
+        assertThat(refreshedIter1.select("section[data-iteration-details=1] .attachment-filename").eachText())
+                .containsExactly("design_spec.txt", "Figma Design");
+        String priorDownload = refreshedIter1.selectFirst("section[data-iteration-details=1] a.download-action").attr("href");
         mvc.perform(get(priorDownload)).andExpect(status().isOk()).andExpect(content().string("Specification v1"));
     }
 
@@ -2161,8 +2171,14 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .containsExactly("v2-spec.txt");
         assertThat(updatedDoc.select("section[aria-labelledby=taskResourceLinksTitle] > .task-resource-items .attachment-filename").eachText())
                 .containsExactly("Rework Spec");
-        assertThat(updatedDoc.select("#pastIterationsAccordion [aria-labelledby^=iterationResourcesTitle-]")).isEmpty();
-        assertThat(updatedDoc.select("details[data-iteration-details=1] .attachment-filename").eachText())
+        assertThat(updatedDoc.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("1");
+        assertThat(updatedDoc.selectFirst("#otherIterationsSection [data-other-iteration=1] a.other-iteration-redirect").attr("href"))
+                .isEqualTo("/tasks/" + task.getId() + "?iteration=1");
+        var iter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", task.getId()).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(iter1Doc.select("section[data-iteration-details=1] .attachment-filename").eachText())
                 .containsExactly("v1-doc.txt");
     }
 
@@ -2177,13 +2193,13 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(redirectedUrl("/tasks/" + task.getId()));
 
         var initialDoc = org.jsoup.Jsoup.parse(
-                mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk())
+                mvc.perform(get("/tasks/{id}", task.getId()).param("iteration", "1")).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
-        var iter1Fold = initialDoc.selectFirst("details[data-iteration-details=1]");
-        assertThat(iter1Fold.select(".js-edit-iteration-note").eachAttr("data-field"))
+        var iter1Section = initialDoc.selectFirst("section[data-iteration-details=1]");
+        assertThat(iter1Section.select(".js-edit-iteration-note").eachAttr("data-field"))
                 .containsExactly("taskNotes", "completionNote");
-        assertThat(iter1Fold.selectFirst("[data-task-upload-form]")).isNotNull();
-        assertThat(iter1Fold.selectFirst("button[data-bs-target='#taskLinkModal'][data-action='/tasks/" + task.getId() + "/iterations/1/links']"))
+        assertThat(iter1Section.selectFirst("[data-task-upload-form]")).isNotNull();
+        assertThat(iter1Section.selectFirst("button[data-bs-target='#taskLinkModal'][data-action='/tasks/" + task.getId() + "/iterations/1/links']"))
                 .isNotNull();
 
         // Add task notes and completion note to old iteration 1
@@ -2242,19 +2258,21 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         var afterDoc = org.jsoup.Jsoup.parse(
                 mvc.perform(get("/tasks/{id}", task.getId()).param("iteration", "1")).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
-        assertThat(afterDoc.select("details[name=task-iteration-details][open]").eachAttr("data-iteration-details"))
-                .containsExactly("1");
-        var updatedIter1 = afterDoc.selectFirst("details[data-iteration-details=1]");
+        assertThat(afterDoc.selectFirst("section[data-iteration-details]").attr("data-iteration-details"))
+                .isEqualTo("1");
+        var updatedIter1 = afterDoc.selectFirst("section[data-iteration-details=1]");
         assertThat(updatedIter1.text())
                 .contains("Updated notes for iteration 1", "Retroactive completion note for iteration 1");
-        assertThat(updatedIter1.select("section[aria-labelledby=rightIterationFilesTitle-1] .attachment-filename").eachText())
+        assertThat(updatedIter1.select("section[aria-labelledby=taskResourceFilesTitle] .attachment-filename").eachText())
                 .containsExactlyInAnyOrder("old-iter-form.txt", "old-iter-ajax.txt");
-        assertThat(updatedIter1.select("section[aria-labelledby=rightIterationLinksTitle-1] .attachment-filename").eachText())
+        assertThat(updatedIter1.select("section[aria-labelledby=taskResourceLinksTitle] .attachment-filename").eachText())
                 .containsExactly("Iteration 1 Archive");
 
-        var iter2Fold = afterDoc.selectFirst("details[data-iteration-details=2]");
-        assertThat(iter2Fold.select(".attachment-filename")).isEmpty();
-        assertThat(afterDoc.selectFirst("#taskNotesView").text()).isEqualTo("Iteration 2 active notes");
+        var iter2View = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", task.getId()).param("iteration", "2")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(iter2View.select("section[data-iteration-details=2] .attachment-filename")).isEmpty();
+        assertThat(iter2View.selectFirst("#taskNotesView").text()).isEqualTo("Iteration 2 active notes");
     }
 
     @Test
@@ -2309,12 +2327,14 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         var detail = mvc.perform(get(taskPath).param("iteration", "2")).andExpect(status().isOk()).andReturn();
         var document = org.jsoup.Jsoup.parse(detail.getResponse().getContentAsString());
-        assertThat(document.select("#pastIterationsAccordion .accordion-collapse.show").eachAttr("id"))
-                .containsExactly("collapse-2");
-        assertThat(document.select("details[name=task-iteration-details][open] summary").eachText())
-                .containsExactly("Iteration 2");
-        assertThat(document.select("details[name=task-iteration-details]:not([open]) summary").eachText())
-                .containsExactly("Iteration 3", "Iteration 1");
+        assertThat(document.selectFirst("#task-progress-timeline .task-detail-timeline-iteration").text())
+                .isEqualTo("Iteration 2");
+        assertThat(document.selectFirst("section[data-iteration-details=2] .task-iteration-card-header .task-detail-iteration").text())
+                .isEqualTo("Iteration 2");
+        assertThat(document.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("3", "1");
+        assertThat(document.select("#otherIterationsSection a.other-iteration-redirect").eachAttr("href"))
+                .containsExactly(taskPath + "?iteration=3", taskPath + "?iteration=1");
     }
 
     @Test
@@ -2375,12 +2395,20 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         currentTask.setTotalTimeSpentSeconds(currentTask.getTotalTimeSpentSeconds() + 600L);
         tasks.save(currentTask);
 
-        // UI checks: detail page + /tasks dropdowns expose delete iteration actions
+        // UI checks: each iteration's view + /tasks dropdowns expose delete iteration actions
         var detailDoc = org.jsoup.Jsoup.parse(
                 mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
-        assertThat(detailDoc.select("details[data-iteration-details] .task-iteration-fold-delete form[data-delete-iteration-form]")).hasSize(3);
-        assertThat(detailDoc.select("#pastIterationsAccordion form[data-delete-iteration-form]")).hasSize(2);
+        assertThat(detailDoc.select("form[data-delete-iteration-form]")).hasSize(1);
+        assertThat(detailDoc.selectFirst("form[data-delete-iteration-form]").attr("action"))
+                .isEqualTo("/tasks/" + taskId + "/iterations/3/delete");
+        assertThat(detailDoc.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("2", "1");
+        var detailIter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(detailIter1Doc.selectFirst("form[data-delete-iteration-form]").attr("action"))
+                .isEqualTo("/tasks/" + taskId + "/iterations/1/delete");
 
         var listDoc = org.jsoup.Jsoup.parse(
                 mvc.perform(get("/tasks").param("query", "Task with deletable iterations")).andExpect(status().isOk())
@@ -2403,16 +2431,20 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(updates.findByTaskIdAndIterationOrderByRecordedAtDesc(taskId, 2))
                 .singleElement().satisfies(u -> assertThat(u.getDescription()).isEqualTo("Progress v3"));
 
-        var afterIter1Doc = org.jsoup.Jsoup.parse(
+        var afterIter2Doc = org.jsoup.Jsoup.parse(
                 mvc.perform(get("/tasks/{id}", taskId)).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
-        assertThat(afterIter1Doc.select("details[name=task-iteration-details] summary").eachText())
-                .containsExactly("Iteration 2", "Iteration 1");
-        assertThat(afterIter1Doc.select("details[data-iteration-details=1]").text())
+        assertThat(afterIter2Doc.select("#otherIterationsSection [data-other-iteration]").eachAttr("data-other-iteration"))
+                .containsExactly("1");
+        assertThat(afterIter2Doc.select("section[data-iteration-details=2]").text())
+                .contains("Notes v3", "iter3-file.txt");
+
+        var afterIter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(afterIter1Doc.select("section[data-iteration-details=1]").text())
                 .contains("Notes v2", "Done v2", "iter2-file.txt", "Iter 2 Link")
                 .doesNotContain("Notes v1", "Done v1", "iter1-file.txt", "Iter 1 Link");
-        assertThat(afterIter1Doc.select("details[data-iteration-details=2]").text())
-                .contains("Notes v3", "iter3-file.txt");
 
         // Delete current Iteration 2 (old 3) via /tasks table redirect -> reverts to Iteration 1 (COMPLETED)
         mvc.perform(post("/tasks/{id}/iterations/2/delete", taskId)
@@ -2928,8 +2960,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("First iteration delivered")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Iteration 2 created")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Iteration 2 created")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("First iteration delivered"))));
+        mvc.perform(get("/tasks/{id}", task.getId()).param("iteration", "1"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("First iteration delivered")));
 
         var board = mvc.perform(get("/board").param("date", task.getPlannedDate().toString()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -5082,24 +5117,28 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(iterations.findByTaskIdAndIterationNumber(taskId, 1).orElseThrow().getCompletionNote())
                 .isEqualTo("Timeline edited v1 completion");
 
-        // 3. View with ?iteration=1 renders polished fold UI and preserves ?iteration=1 on edits/deletes
+        // 3. View with ?iteration=1 renders Iteration 1 as its own standalone task view and shows Iteration 2 under Other iterations with redirect
         var viewIter1 = mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         var doc = org.jsoup.Jsoup.parse(viewIter1);
         assertThat(doc.selectFirst("#task-progress-timeline .section-caption").text())
-                .isEqualTo("Viewing Iteration 1 history alongside Iteration 2.");
-        assertThat(doc.selectFirst("details.task-timeline-current-fold")).isNotNull();
-        assertThat(doc.select("details[name=task-iteration-details].task-iteration-fold")).hasSize(2);
-        assertThat(doc.select("details[data-iteration-details=2].is-current[data-iteration-state=current]")).hasSize(1);
-        assertThat(doc.select("details[data-iteration-details=1].is-past.is-completed[data-iteration-state=completed]")).hasSize(1);
-        assertThat(doc.select(".task-iteration-section-label").eachText())
-                .containsExactly("Current iteration", "Previous iterations");
-        assertThat(doc.selectFirst("#pastIterationsAccordion [data-past-iteration-card=1]")).isNotNull();
+                .isEqualTo("Milestones, updates, and work sessions recorded for Iteration 1.");
+        assertThat(doc.selectFirst("#task-progress-timeline .task-detail-timeline-iteration").text())
+                .isEqualTo("Iteration 1");
+        assertThat(doc.selectFirst(".task-detail-hero .status-pill").text()).isEqualTo("Completed");
+        assertThat(doc.selectFirst("#goToCurrentIterationBtn").attr("href"))
+                .isEqualTo("/tasks/" + taskId + "?iteration=2");
+        assertThat(doc.select("[data-past-iteration-banner]")).isEmpty();
+        assertThat(doc.selectFirst("section[data-iteration-details=1]")).isNotNull();
+        assertThat(doc.selectFirst("#taskAttachmentUploadForm").attr("action"))
+                .isEqualTo("/tasks/" + taskId + "/iterations/1/attachments");
         assertThat(doc.selectFirst("#taskAttachmentUploadForm").attr("data-redirect-url"))
-                .isEqualTo("/tasks/" + taskId + "?iteration=2#taskNotesTitle");
-        assertThat(doc.selectFirst("details[data-iteration-details=1] .task-iteration-closed-meta").text())
-                .startsWith("Completed ");
+                .isEqualTo("/tasks/" + taskId + "?iteration=1#taskNotesTitle");
+        assertThat(doc.select("section[data-iteration-details=1] .task-iteration-closed-meta")).isEmpty();
+        assertThat(doc.selectFirst(".task-detail-hero .status-pill").text()).isEqualTo("Completed");
+        assertThat(doc.selectFirst("#otherIterationsSection [data-other-iteration=2] a.other-iteration-redirect").attr("href"))
+                .isEqualTo("/tasks/" + taskId + "?iteration=2");
 
         Long iter1FileId = attachments.findByTaskIdAndProgressUpdateIdIsNullOrderByCreatedAtDesc(taskId).get(0).getId();
         Long iter1LinkId = links.findByTaskIdOrderByCreatedAtDesc(taskId).get(0).getId();
@@ -5130,9 +5169,12 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         var movedDoc = org.jsoup.Jsoup.parse(
                 mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1")).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
-        assertThat(movedDoc.select("details[data-iteration-details=1] .attachment-filename").eachText())
+        assertThat(movedDoc.select("section[data-iteration-details=1] .attachment-filename").eachText())
                 .containsExactlyInAnyOrder("iter1-renamed.txt", "progress-v1.txt");
-        assertThat(movedDoc.select("details[data-iteration-details=2] .attachment-filename")).isEmpty();
+        var movedIter2Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId).param("iteration", "2")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(movedIter2Doc.select("section[data-iteration-details=2] .attachment-filename")).isEmpty();
 
         // 5. Backdated Iteration 2 start does not let deleteIteration(2) delete Iteration 1 files
         TaskIteration iter2 = iterations.findByTaskIdAndIterationNumber(taskId, 2).orElseThrow();
@@ -5154,10 +5196,17 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         var unfinishedDoc = org.jsoup.Jsoup.parse(
                 mvc.perform(get("/tasks/{id}", unfinished.getId())).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
-        assertThat(unfinishedDoc.select("#pastIterationsAccordion [data-timeline-status=COMPLETED]")).isEmpty();
-        assertThat(unfinishedDoc.selectFirst("#pastIterationsAccordion [data-past-iteration-card=1] .accordion-button").text())
+        assertThat(unfinishedDoc.selectFirst("#otherIterationsSection [data-other-iteration=1]").text())
                 .contains("Closed without completion");
-        assertThat(unfinishedDoc.select("details[data-iteration-details=1].is-past.is-incomplete[data-iteration-state=incomplete]")).hasSize(1);
+        assertThat(unfinishedDoc.selectFirst("#otherIterationsSection [data-other-iteration=1] a.other-iteration-redirect").attr("href"))
+                .isEqualTo("/tasks/" + unfinished.getId() + "?iteration=1");
+        var unfinishedIter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", unfinished.getId()).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(unfinishedIter1Doc.select("#task-progress-timeline [data-timeline-status=COMPLETED]")).isEmpty();
+        assertThat(unfinishedIter1Doc.selectFirst(".task-detail-hero .status-pill").text())
+                .isEqualTo("Closed without completion");
+        assertThat(unfinishedIter1Doc.select("section[data-iteration-details=1] .task-iteration-closed-meta")).isEmpty();
     }
 
     @Test
@@ -5188,8 +5237,14 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 mvc.perform(get("/tasks/{id}", unfinished.getId())).andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString());
         assertThat(archivedDetailDoc.text()).contains("Archived task", "Unarchive task");
-        assertThat(archivedDetailDoc.selectFirst("details[data-iteration-details=1]").text())
+        assertThat(archivedDetailDoc.selectFirst("#otherIterationsSection [data-other-iteration=1]").text())
                 .contains("Closed without completion");
+        var archivedIter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", unfinished.getId()).param("iteration", "1")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(archivedIter1Doc.selectFirst(".task-detail-hero .status-pill").text())
+                .isEqualTo("Closed without completion");
+        assertThat(archivedIter1Doc.select("section[data-iteration-details=1] .task-iteration-closed-meta")).isEmpty();
         mvc.perform(post("/tasks/{id}/unarchive", unfinished.getId())).andExpect(status().is3xxRedirection());
         assertThat(tasks.findById(unfinished.getId()).orElseThrow().isArchived()).isFalse();
 
@@ -5252,6 +5307,106 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(notesSection.selectFirst("#taskNotesToggle svg use").attr("href")).endsWith("#plus");
         assertThat(notesSection.selectFirst("#taskNotesBody").hasAttr("hidden")).isTrue();
         assertThat(notesSection.selectFirst("#taskNotesView").text()).isEmpty();
+    }
+
+    @Test
+    void eachIterationHasUniqueHeroTimerNotesResourcesTimelineAndOtherIterationRedirects() throws Exception {
+        Task task = createTask("Standalone Iteration Task", TaskStatus.IN_PROGRESS);
+        Long taskId = task.getId();
+        LocalDate iter1Planned = LocalDate.of(2026, 11, 1);
+        LocalDate iter1Deadline = LocalDate.of(2026, 11, 5);
+        LocalDateTime iter1Start = task.getCreatedAt();
+        task.setPlannedDate(iter1Planned);
+        task.setDeadline(iter1Deadline);
+        task.setDescription("Iteration one detailed notes");
+        task.setTotalTimeSpentSeconds(900L);
+        task = tasks.save(task);
+        timeLogs.save(new com.productivity.task.entity.TaskTimeLog(
+                task, iter1Start.minusMinutes(20), iter1Start.minusMinutes(5), 900L, "Iter 1 work block"));
+        mvc.perform(post("/tasks/{id}/progress", taskId)
+                        .param("description", "Iter 1 timeline milestone"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(multipart("/tasks/{id}/attachments", taskId)
+                        .file(new MockMultipartFile("files", "iter1-brief.txt", "text/plain", "b1".getBytes())))
+                .andExpect(flash().attribute("success", "Attachment uploaded"));
+        mvc.perform(post("/tasks/{id}/links", taskId)
+                        .param("label", "Iter 1 Spec")
+                        .param("url", "https://example.com/iter1"))
+                .andExpect(flash().attribute("success", "Reference link added"));
+        mvc.perform(post("/tasks/{id}/status", taskId)
+                        .param("status", "COMPLETED")
+                        .param("completionNote", "Iter 1 finished cleanly"))
+                .andExpect(status().is3xxRedirection());
+
+        LocalDate iter2Planned = LocalDate.of(2026, 11, 10);
+        LocalDate iter2Deadline = LocalDate.of(2026, 11, 14);
+        mvc.perform(multipart("/tasks/{id}/rework", taskId)
+                        .file(new MockMultipartFile("files", "iter2-brief.txt", "text/plain", "b2".getBytes()))
+                        .param("notes", "Iteration two detailed notes")
+                        .param("plannedDate", iter2Planned.toString())
+                        .param("deadline", iter2Deadline.toString())
+                        .param("linkUrls", "https://example.com/iter2")
+                        .param("linkLabels", "Iter 2 Spec"))
+                .andExpect(redirectedUrl("/tasks/" + taskId));
+        mvc.perform(post("/tasks/{id}/status", taskId)
+                        .param("status", "IN_PROGRESS"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/progress", taskId)
+                        .param("description", "Iter 2 active timeline update"))
+                .andExpect(status().is3xxRedirection());
+        Task iter2Task = tasks.findById(taskId).orElseThrow();
+        LocalDateTime iter2LogStart = LocalDateTime.now().plusMinutes(1);
+        timeLogs.save(new com.productivity.task.entity.TaskTimeLog(
+                iter2Task, iter2LogStart, iter2LogStart.plusMinutes(25), 1500L, "Iter 2 deep work"));
+        iter2Task.setTotalTimeSpentSeconds(iter2Task.getTotalTimeSpentSeconds() + 1500L);
+        tasks.save(iter2Task);
+
+        // Iteration 1 view acts like its own standalone task
+        var iter1Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get("/tasks/{id}", taskId).param("iteration", "1"))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(iter1Doc.selectFirst(".task-detail-hero .status-pill").text()).isEqualTo("Completed");
+        assertThat(iter1Doc.selectFirst(".task-detail-hero .task-detail-iteration").text()).isEqualTo("Iteration 1");
+        assertThat(iter1Doc.selectFirst("#task-progress-timeline .task-detail-timeline-iteration").text()).isEqualTo("Iteration 1");
+        assertThat(iter1Doc.selectFirst("#timerTotalValue").text()).isEqualTo("00:15:00");
+        assertThat(iter1Doc.selectFirst("#timerSessionsCount").text()).isEqualTo("1");
+        assertThat(iter1Doc.selectFirst("#formTimerStart")).isNull();
+        assertThat(iter1Doc.selectFirst("#taskNotesView").text()).isEqualTo("Iteration one detailed notes");
+        assertThat(iter1Doc.selectFirst("section[data-iteration-details=1]").text()).contains("Iter 1 finished cleanly");
+        assertThat(iter1Doc.select("section[data-iteration-details=1] .attachment-filename").eachText())
+                .containsExactly("iter1-brief.txt", "Iter 1 Spec");
+        assertThat(iter1Doc.selectFirst("#task-progress-timeline").text())
+                .contains("Iter 1 timeline milestone", "Iter 1 work block")
+                .doesNotContain("Iter 2 active timeline update", "Iter 2 deep work");
+        assertThat(iter1Doc.selectFirst("#taskShareUrl").attr("value"))
+                .isEqualTo("/tasks/" + taskId + "?iteration=1");
+        assertThat(iter1Doc.selectFirst("#otherIterationsSection [data-other-iteration=2]").text())
+                .contains("Iteration 2", "Current", "In progress", "1 session", "1 file", "1 link");
+        String redirectToIter2 = iter1Doc.selectFirst("#otherIterationsSection [data-other-iteration=2] a.other-iteration-redirect").attr("href");
+        assertThat(redirectToIter2).isEqualTo("/tasks/" + taskId + "?iteration=2");
+
+        // Follow redirect link to Iteration 2's task view
+        var iter2Doc = org.jsoup.Jsoup.parse(
+                mvc.perform(get(redirectToIter2))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        assertThat(iter2Doc.selectFirst(".task-detail-hero .status-pill").text()).isEqualTo("In progress");
+        assertThat(iter2Doc.selectFirst(".task-detail-hero .task-detail-iteration").text()).isEqualTo("Iteration 2 (Rework)");
+        assertThat(iter2Doc.selectFirst("#task-progress-timeline .task-detail-timeline-iteration").text()).isEqualTo("Iteration 2");
+        assertThat(iter2Doc.selectFirst("#timerTotalValue").text()).isEqualTo("00:25:00");
+        assertThat(iter2Doc.selectFirst("#timerSessionsCount").text()).isEqualTo("1");
+        assertThat(iter2Doc.selectFirst("#formTimerStart button").hasAttr("disabled")).isFalse();
+        assertThat(iter2Doc.selectFirst("#taskNotesView").text()).isEqualTo("Iteration two detailed notes");
+        assertThat(iter2Doc.select("section[data-iteration-details=2] .attachment-filename").eachText())
+                .containsExactly("iter2-brief.txt", "Iter 2 Spec");
+        assertThat(iter2Doc.selectFirst("#task-progress-timeline").text())
+                .contains("Iter 2 active timeline update", "Iter 2 deep work")
+                .doesNotContain("Iter 1 timeline milestone", "Iter 1 work block");
+        assertThat(iter2Doc.selectFirst("#otherIterationsSection [data-other-iteration=1]").text())
+                .contains("Iteration 1", "Completed", "1 session", "1 file", "1 link");
+        assertThat(iter2Doc.selectFirst("#otherIterationsSection [data-other-iteration=1] a.other-iteration-redirect").attr("href"))
+                .isEqualTo("/tasks/" + taskId + "?iteration=1");
     }
 
     private List<Long> searchTaskIds(String query) throws Exception {

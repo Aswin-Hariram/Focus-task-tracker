@@ -233,16 +233,22 @@ class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
                 .extracting(TaskActivity::getAction)
                 .containsExactly(Action.STATUS_CHANGED, Action.STATUS_CHANGED, Action.COMPLETED, Action.STATUS_CHANGED, Action.CREATED);
 
-        // 5. Verify detail page renders each transition once (no duplicate "Progress update" card)
-        String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
+        // 5. Verify each iteration renders its own transitions cleanly once (no duplicate "Progress update" card)
+        String iter2Html = mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy timeline-note-box\">Started implementation</div>")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy mb-0\">Finished implementation</div>")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Moved to In progress<")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, ">Iteration 2 created<")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(5);
-        assertThat(detailHtml).doesNotContain(">Progress update<");
+        assertThat(StringUtils.countOccurrencesOf(iter2Html, ">Iteration 2 created<")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(iter2Html, "data-timeline-card")).isEqualTo(2);
+        assertThat(iter2Html).doesNotContain(">Progress update<");
+
+        String iter1Html = mvc.perform(get("/tasks/{id}", task.getId()).param("iteration", "1"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(StringUtils.countOccurrencesOf(iter1Html, "<div data-note-text class=\"timeline-copy timeline-note-box\">Started implementation</div>")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(iter1Html, "<div data-note-text class=\"timeline-copy mb-0\">Finished implementation</div>")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(iter1Html, ">Moved to In progress<")).isEqualTo(1);
+        assertThat(StringUtils.countOccurrencesOf(iter1Html, "data-timeline-card")).isEqualTo(3);
+        assertThat(iter1Html).doesNotContain(">Progress update<");
 
         // 6. Verify history page shows exact non-duplicate total activity count (5: Created + In progress + Completed + Reopened + Blocked)
         mvc.perform(get("/history"))

@@ -6,7 +6,6 @@
   const counter = dialog.querySelector('[data-location-counter]');
   const error = dialog.querySelector('[data-location-error]');
   const preview = dialog.dataset.preview === 'true';
-  const header = document.querySelector('[data-location-edit]');
   const previewResult = document.getElementById('locationPreviewResult');
   const dateLabel = dialog.querySelector('time');
   const save = form.querySelector('[type=submit]');
@@ -136,17 +135,16 @@
         }
       }
       if (response.status !== 204) throw new Error('Could not save work location.');
+      if (checkIn) {
+        checkIn.dataset.day = data.get('day');
+        checkIn.dataset.location = data.get('location');
+        checkIn.dataset.note = note.value.trim();
+        checkIn.setAttribute('aria-label', `Work location: ${label}`);
+      }
       const checkInLabel = document.querySelector('[data-location-check-in] span');
       if (checkInLabel) checkInLabel.textContent = label;
-      if (header) {
-        header.textContent = label;
-        header.dataset.day = data.get('day');
-        header.dataset.location = data.get('location');
-        header.dataset.note = note.value.trim();
-        header.hidden = false;
-        const cell = document.querySelector(`.week-day-number[data-date="${data.get('day')}"]`);
-        if (cell?.closest('.week-day-col')) window.location.reload();
-      }
+      const cell = document.querySelector(`.week-day-number[data-date="${data.get('day')}"]`);
+      if (cell?.closest('.week-day-col')) window.location.reload();
       dialog.close();
       if (document.querySelector('.lw-overview')) window.location.reload();
     } catch {
@@ -174,7 +172,7 @@
       const data = await response.json();
       open(data.date, data.location || '', data.note || '');
     } catch {
-      open(dateLabel.dateTime, header?.dataset.location || '', header?.dataset.note || '');
+      open(dateLabel.dateTime, checkIn?.dataset.location || '', checkIn?.dataset.note || '');
       error.textContent = 'Could not load your saved location. You can still enter it below.';
       error.hidden = false;
     } finally {
@@ -182,7 +180,6 @@
     }
   }
   checkIn?.addEventListener('click', openCurrentLocation);
-  header?.addEventListener('click', openCurrentLocation);
 
   const navigationKey = `focus-work-write:${document.querySelector('meta[name=workspace]').content}`;
   function markNavigation(afterTaskUpdate = false) {

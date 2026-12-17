@@ -57,6 +57,90 @@ public class TaskTimelineService {
 
     public record TimelineWorkSessions(List<TaskTimeLog> sessions, String total) {}
 
+    public record IterationDetailView(
+            int iterationNumber,
+            boolean current,
+            TaskStatus status,
+            String statusLabel,
+            LocalDateTime completedAt,
+            LocalDate plannedDate,
+            LocalDate deadline,
+            boolean overdue,
+            String taskNotes,
+            String completionNote,
+            List<TimelineEntry> timeline,
+            Map<Integer, TimelineWorkSessions> workSessions,
+            long loggedSeconds,
+            int sessionCount) {}
+
+    @Transactional(readOnly = true)
+    public List<IterationDetailView> iterationViews(Task task, Timeline timeline) {
+        Map<Integer, PastIterationView> pastByNumber = new LinkedHashMap<>();
+        timeline.pastIterations().forEach(past -> pastByNumber.put(past.iterationNumber(), past));
+
+        List<IterationDetailView> views = new ArrayList<>();
+        for (int number = task.getIteration(); number >= 1; number--) {
+            if (number == task.getIteration()) {
+                long loggedFromLogs = sumSessionSeconds(timeline.workSessions());
+                long loggedSeconds = task.getIteration() == 1
+                        ? Math.max(task.getTotalTimeSpentSeconds(), loggedFromLogs)
+                        : loggedFromLogs;
+                views.add(new IterationDetailView(
+                        number,
+                        true,
+                        task.getStatus(),
+                        task.getStatus().getLabel(),
+                        task.getCompletedAt(),
+                        task.getPlannedDate(),
+                        task.getDeadline(),
+                        task.isOverdue(),
+                        task.getDescription(),
+                        task.getCompletionNote(),
+                        timeline.entries(),
+                        timeline.workSessions(),
+                        loggedSeconds,
+                        countSessions(timeline.workSessions())));
+            } else {
+                PastIterationView past = pastByNumber.get(number);
+                LocalDateTime completedAt = past != null ? past.completedAt() : null;
+                boolean completed = completedAt != null;
+                List<TimelineEntry> entries = past != null ? past.timeline() : List.of();
+                Map<Integer, TimelineWorkSessions> sessions = past != null ? past.workSessions() : Map.of();
+                views.add(new IterationDetailView(
+                        number,
+                        false,
+                        completed ? TaskStatus.COMPLETED : TaskStatus.BLOCKED,
+                        completed ? TaskStatus.COMPLETED.getLabel() : "Closed without completion",
+                        completedAt,
+                        past != null ? past.plannedDate() : null,
+                        past != null ? past.deadline() : null,
+                        false,
+                        past != null ? past.taskNotes() : null,
+                        past != null ? past.completionNote() : null,
+                        entries,
+                        sessions,
+                        sumSessionSeconds(sessions),
+                        countSessions(sessions)));
+            }
+        }
+        return List.copyOf(views);
+    }
+
+    private static long sumSessionSeconds(Map<Integer, TimelineWorkSessions> workSessions) {
+        if (workSessions == null || workSessions.isEmpty()) return 0L;
+        return workSessions.values().stream()
+                .flatMap(group -> group.sessions().stream())
+                .mapToLong(TaskTimeLog::getDurationSeconds)
+                .sum();
+    }
+
+    private static int countSessions(Map<Integer, TimelineWorkSessions> workSessions) {
+        if (workSessions == null || workSessions.isEmpty()) return 0;
+        return workSessions.values().stream()
+                .mapToInt(group -> group.sessions().size())
+                .sum();
+    }
+
     @Transactional(readOnly = true)
     public Timeline forTask(Task task) {
         Long id = task.getId();

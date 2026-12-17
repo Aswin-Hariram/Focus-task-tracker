@@ -414,13 +414,19 @@ public class TaskController {
                 : "");
         model.addAttribute("maxDescriptionLength", Task.MAX_DESCRIPTION_LENGTH);
 
-        taskTimelines.populateTaskDetailTimeline(id, model);
+        taskTimelines.populateTaskDetailTimeline(id, selectedIteration, model);
         Map<Integer, LocalDateTime> attachmentIterationStarts = tasks.attachmentIterationStartMap(id);
-        attachments.populateTaskDetailModel(id, task.getIteration(), attachmentIterationStarts, model);
+        attachments.populateTaskDetailModel(id, task.getIteration(), selectedIteration, attachmentIterationStarts, model);
         model.addAttribute("statuses", TaskStatus.values());
-        long currentSession = task.getActiveSessionSeconds(LocalDateTime.now());
+        boolean viewingCurrent = selectedIteration == task.getIteration();
+        long currentSession = viewingCurrent ? task.getActiveSessionSeconds(LocalDateTime.now()) : 0L;
+        long baseLogged = model.getAttribute("viewedTimerLoggedSeconds") instanceof Long secs
+                ? secs
+                : task.getTotalTimeSpentSeconds();
         model.addAttribute("timerCurrentDisplay", Task.formatTimerDigits(currentSession));
-        model.addAttribute("timerTotalDisplay", Task.formatTimerDigits(task.getTotalTimeSpentSeconds() + currentSession));
+        model.addAttribute("timerTotalDisplay", Task.formatTimerDigits(baseLogged + currentSession));
+        model.addAttribute("timerBaseSeconds", baseLogged);
+        model.addAttribute("timerPriorSeconds", viewingCurrent ? Math.max(0L, task.getTotalTimeSpentSeconds() - baseLogged) : 0L);
         return "tasks/detail";
     }
 

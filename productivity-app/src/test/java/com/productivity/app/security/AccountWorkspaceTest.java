@@ -417,6 +417,7 @@ class AccountWorkspaceTest {
         var dashboard = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(dashboard).contains("data-location=\"WFH_OFFERED\"", "Company arrangement", "WFH – Offered")
+                .doesNotContain("work-location-header")
                 .doesNotContain("work-calendar-marked")
                 .doesNotContain("work-calendar-day-label");
         mvc.perform(post("/settings/work-calendar/location").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
@@ -428,8 +429,10 @@ class AccountWorkspaceTest {
         assertThat(history).contains("value=\"WFH_TAKEN\" selected", "Updated");
         var preview = mvc.perform(get("/settings/work-calendar/location-preview").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(preview).contains("data-preview=\"true\"", "Where are you working today?", "work-illustration work-reminder-illustration work-location-art-light",
-                "/images/work-location-dark.svg");
+        assertThat(preview).contains("data-preview=\"true\"", "Where are you working today?",
+                "work-illustration work-reminder-illustration work-location-art-light",
+                "work-illustration work-reminder-illustration work-location-art-dark",
+                "<svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M3 22h18M5 22V3h10v19");
     }
 
     @Test
@@ -536,7 +539,7 @@ class AccountWorkspaceTest {
         var pending = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
                         .param("tab", "requests").param("month", month))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(pending).contains("Pending Requests (1)", "Family trip", "Leave request calendar and travel suitcase", "/images/leave-request-dark.svg");
+        assertThat(pending).contains("Pending Requests (1)", "Family trip", "Leave request calendar and travel suitcase", "leave-request-illustration leave-request-art-dark");
         var november = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
                         .param("tab", "requests").param("month", "2026-11"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

@@ -11,6 +11,10 @@ import org.springframework.ui.Model;
 public interface TaskTimelinePort {
     void populateTaskDetailTimeline(Long taskId, Model model);
 
+    default void populateTaskDetailTimeline(Long taskId, int selectedIteration, Model model) {
+        populateTaskDetailTimeline(taskId, model);
+    }
+
     void deleteIterationProgress(Long taskId, int deletedIteration) throws IOException;
 
     default void syncIterationCompletionNote(Long taskId, int iterationNumber, LocalDateTime completedAt, String completionNote) {}

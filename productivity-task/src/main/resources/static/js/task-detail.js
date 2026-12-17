@@ -11,7 +11,9 @@
       if (toggleLabel) toggleLabel.textContent = editing ? 'Done' : (hasNotes ? 'Edit notes' : 'Add notes');
       if (toggleIconUse) {
         const iconName = editing ? 'check' : (hasNotes ? 'edit' : 'plus');
-        const base = (toggleIconUse.getAttribute('href') || '/images/icons.svg').split('#')[0];
+        const originalHref = toggleIconUse.dataset.focusSpriteHref || toggleIconUse.getAttribute('href') || '/images/icons.svg';
+        const base = originalHref.split('#')[0] || '/images/icons.svg';
+        toggleIconUse.dataset.focusSpriteHref = `${base}#${iconName}`;
         toggleIconUse.setAttribute('href', `${base}#${iconName}`);
       }
     };
@@ -155,7 +157,11 @@
   });
 
   const iterationReturnUrl = (element) => {
-    const iter = element?.closest?.('[data-iteration-details]')?.dataset.iterationDetails;
+    const selectedIter = document.querySelector('[data-timeline-root]')?.dataset.selectedIteration;
+    if (element?.closest?.('#task-progress-timeline') && selectedIter) {
+      return `${window.location.pathname}?iteration=${encodeURIComponent(selectedIter)}#task-progress-timeline`;
+    }
+    const iter = element?.closest?.('[data-iteration-details]')?.dataset.iterationDetails || selectedIter;
     if (iter) {
       return `${window.location.pathname}?iteration=${encodeURIComponent(iter)}#taskNotesTitle`;
     }
@@ -292,6 +298,7 @@
     let timerStarted = timerSection.dataset.timerStarted ? Number(timerSection.dataset.timerStarted) : null;
     let timerAccumulated = parseInt(timerSection.dataset.timerAccumulated || '0', 10);
     let totalSeconds = parseInt(timerSection.dataset.totalSeconds || '0', 10);
+    const priorSeconds = parseInt(timerSection.dataset.priorSeconds || '0', 10);
 
     const clockDigits = document.getElementById('timerClockDigits');
     const totalValue = document.getElementById('timerTotalValue');
@@ -407,7 +414,7 @@
         if (starting) void window.notifyWorkSession?.(true, data);
         timerStarted = data.timerStartedAtMillis ?? Date.now();
         timerAccumulated = data.timerAccumulatedSeconds || 0;
-        totalSeconds = data.totalTimeSpentSeconds || 0;
+        totalSeconds = Math.max(0, (data.totalTimeSpentSeconds || 0) - priorSeconds);
         if (formStop) {
           formStop.dataset.sessionNote = data.timerSessionNote ?? (formStart.querySelector('input[name="note"]')?.value || '');
         }
@@ -448,7 +455,7 @@
         const data = await postTimerAction(formPause);
         timerStarted = null;
         timerAccumulated = data.timerAccumulatedSeconds || 0;
-        totalSeconds = data.totalTimeSpentSeconds || 0;
+        totalSeconds = Math.max(0, (data.totalTimeSpentSeconds || 0) - priorSeconds);
         updateUIState('PAUSED');
         if (window.showToast) window.showToast('Timer paused', 'success');
         if (window.syncGlobalTimer) window.syncGlobalTimer();

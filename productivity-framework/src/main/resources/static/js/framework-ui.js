@@ -131,12 +131,207 @@
     return cancel;
   }
 
+  const SPRITE_VERSIONS = Object.freeze({
+    'icons.svg': '9',
+    'category-icons.svg': '2'
+  });
+  const spritePromises = new Map();
+  const spriteSymbols = new Map();
+
+  function parseSpriteMatch(href) {
+    if (!href || typeof href !== 'string') return null;
+    const hashIdx = href.indexOf('#');
+    if (hashIdx === -1) return null;
+    const symbolId = href.slice(hashIdx + 1).trim();
+    if (!symbolId) return null;
+    const rawBase = href.slice(0, hashIdx);
+    for (const fileName of Object.keys(SPRITE_VERSIONS)) {
+      if (rawBase.endsWith('/' + fileName) || rawBase.includes('/' + fileName + '?') || rawBase === fileName) {
+        return { kind: fileName, basePath: rawBase.split('?')[0], symbolId };
+      }
+    }
+    return null;
+  }
+
+  function ensureInlineSpriteMount(kind) {
+    const mountId = `focus-inline-sprite-${kind.replace(/[^a-z0-9]/gi, '-')}`;
+    let mount = document.getElementById(mountId);
+    if (!mount && document.body) {
+      mount = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      mount.id = mountId;
+      mount.setAttribute('aria-hidden', 'true');
+      mount.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;');
+      document.body.prepend(mount);
+    }
+    return mount;
+  }
+
+  function loadSpriteSymbols(kind, basePath, forceReload = false) {
+    const key = forceReload ? `${kind}:reload` : kind;
+    if (spritePromises.has(key)) return spritePromises.get(key);
+
+    const version = SPRITE_VERSIONS[kind] || '1';
+    const resolvedBase = basePath || `/images/${kind}`;
+    const fetchUrl = `${resolvedBase}?v=${encodeURIComponent(version)}`;
+    const promise = fetch(fetchUrl, {
+      cache: forceReload ? 'reload' : 'force-cache',
+      credentials: 'same-origin'
+    })
+      .then(res => (res.ok ? res.text() : ''))
+      .then(svgText => {
+        if (!svgText) return new Map();
+        const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+        const mount = ensureInlineSpriteMount(kind);
+        let map = spriteSymbols.get(kind);
+        if (!map) {
+          map = new Map();
+          spriteSymbols.set(kind, map);
+        }
+        const safePrefix = `focus-sym-${kind.replace(/[^a-z0-9]/gi, '-')}-`;
+        doc.querySelectorAll('symbol[id]').forEach(sym => {
+          const origId = sym.getAttribute('id');
+          if (!origId) return;
+          const localId = `${safePrefix}${origId}`;
+          if (!map.has(origId)) {
+            const imported = document.importNode(sym, true);
+            imported.setAttribute('id', localId);
+            mount?.appendChild(imported);
+            map.set(origId, {
+              localId,
+              viewBox: sym.getAttribute('viewBox') || '0 0 24 24'
+            });
+          }
+        });
+        return map;
+      })
+      .catch(() => spriteSymbols.get(kind) || new Map());
+
+    spritePromises.set(key, promise);
+    return promise;
+  }
+
+  function applyLocalSymbol(useEl, entry, originalHref) {
+    const parentSvg = useEl.closest('svg');
+    if (parentSvg && entry.viewBox && !parentSvg.hasAttribute('viewBox')) {
+      parentSvg.setAttribute('viewBox', entry.viewBox);
+    }
+    if (originalHref) {
+      useEl.dataset.focusSpriteHref = originalHref;
+    }
+    if (useEl.getAttribute('href') !== `#${entry.localId}`) {
+      useEl.setAttribute('href', `#${entry.localId}`);
+    }
+    if (useEl.hasAttribute('xlink:href')) {
+      useEl.removeAttribute('xlink:href');
+    }
+  }
+
+  function hydrateSvgSprites(root = document) {
+    if (!root || !document.body) return;
+    const uses = root instanceof Element && root.tagName.toLowerCase() === 'use'
+      ? [root]
+      : Array.from((root.querySelectorAll ? root : document).querySelectorAll('use'));
+    const pendingReloads = new Set();
+
+    uses.forEach(useEl => {
+      const href = useEl.getAttribute('href') || useEl.getAttribute('xlink:href') || '';
+      if (!href) return;
+
+      // Normalize local short hash updates (e.g. from scripts rewriting "#icon-name")
+      if (href.startsWith('#') && !href.startsWith('#focus-sym-')) {
+        const iconName = href.slice(1);
+        const iconsMap = spriteSymbols.get('icons.svg');
+        const entry = iconsMap?.get(iconName);
+        if (entry) applyLocalSymbol(useEl, entry, `/images/icons.svg#${iconName}`);
+        return;
+      }
+
+      const match = parseSpriteMatch(href);
+      if (!match) return;
+      const map = spriteSymbols.get(match.kind);
+      const entry = map?.get(match.symbolId);
+      if (entry) {
+        applyLocalSymbol(useEl, entry, href);
+        return;
+      }
+      loadSpriteSymbols(match.kind, match.basePath, false).then(loaded => {
+        const resolved = loaded.get(match.symbolId);
+        if (resolved) {
+          applyLocalSymbol(useEl, resolved, href);
+        } else if (!pendingReloads.has(match.kind)) {
+          pendingReloads.add(match.kind);
+          loadSpriteSymbols(match.kind, match.basePath, true).then(reloaded => {
+            const retried = reloaded.get(match.symbolId);
+            if (retried) applyLocalSymbol(useEl, retried, href);
+          });
+        }
+      });
+    });
+
+    const scope = root.querySelectorAll ? root : document;
+    scope.querySelectorAll('dialog img[src$=".svg"], .modal img[src$=".svg"]').forEach(img => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {});
+      }
+    });
+  }
+
+  let hydrateObserverStarted = false;
+  function initSvgSpriteHydration() {
+    if (hydrateObserverStarted || typeof MutationObserver !== 'function') return;
+    hydrateObserverStarted = true;
+
+    const runInitial = () => {
+      hydrateSvgSprites(document);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', runInitial, { once: true });
+    } else {
+      runInitial();
+    }
+
+    document.addEventListener('show.bs.modal', event => hydrateSvgSprites(event.target));
+    document.addEventListener('shown.bs.modal', event => hydrateSvgSprites(event.target));
+
+    let scheduled = false;
+    const queue = new Set();
+    const flush = () => {
+      scheduled = false;
+      queue.forEach(node => hydrateSvgSprites(node));
+      queue.clear();
+    };
+    const observer = new MutationObserver(mutations => {
+      for (const m of mutations) {
+        if (m.type === 'attributes') {
+          if (m.target instanceof Element) queue.add(m.target);
+        } else if (m.type === 'childList') {
+          m.addedNodes.forEach(node => {
+            if (node instanceof Element) queue.add(node);
+          });
+        }
+      }
+      if (queue.size && !scheduled) {
+        scheduled = true;
+        queueMicrotask(flush);
+      }
+    });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open', 'href', 'xlink:href']
+    });
+  }
+
+  initSvgSpriteHydration();
+
   window.FocusFramework = Object.freeze({
     csrfToken,
     csrfHeader,
     fetchWithCsrf,
     formatBytes,
     bindFileDrop,
-    bindSortable
+    bindSortable,
+    hydrateSvgSprites
   });
 })();
