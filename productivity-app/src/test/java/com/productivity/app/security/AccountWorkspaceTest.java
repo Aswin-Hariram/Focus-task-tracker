@@ -513,6 +513,10 @@ class AccountWorkspaceTest {
         String dashboardDone = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(dashboardDone).doesNotContain("data-reminder-due=\"true\"");
+
+        String missingPage = mvc.perform(get("/missing-module-route").cookie(user.jwtCookie()))
+                .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        assertThat(missingPage).contains("Page or Record Not Found");
     }
 
     @Test

@@ -243,9 +243,9 @@
     <button th:replace="~{fragments/layout :: themeToggle}"></button>
     <button th:if="${workspaceId != null}" class="btn btn-outline-primary btn-sm text-nowrap topbar-checkin-btn"
             type="button" data-location-check-in aria-haspopup="dialog" aria-controls="workLocationDialog"
-            th:attr="data-day=${today},data-location=${todayCheckIn?.location?.name()},data-note=${todayCheckIn?.note},data-reminder-time=${checkInReminderTime},data-reminder-eligible=${checkInReminderEligible ? 'true' : null},data-reminder-due=${checkInReminderDue ? 'true' : null}"
-            th:title="${checkInReminderDue ? 'Work location check-in is due for today' : null}"
-            th:aria-label="${todayCheckIn != null ? 'Work location: ' + todayCheckIn.location.label : (checkInReminderDue ? 'Check in work location (due today)' : 'Check in work location')}">
+            th:attr="data-day=${today},data-location=${todayCheckIn?.location?.name()},data-note=${todayCheckIn?.note},data-reminder-time=${checkInReminderTime},data-reminder-eligible=${checkInReminderEligible == true ? 'true' : null},data-reminder-due=${checkInReminderDue == true ? 'true' : null}"
+            th:title="${checkInReminderDue == true ? 'Work location check-in is due for today' : null}"
+            th:aria-label="${todayCheckIn != null ? 'Work location: ' + todayCheckIn.location.label : (checkInReminderDue == true ? 'Check in work location (due today)' : 'Check in work location')}">
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#work-pin}"/></svg>
       <span class="topbar-checkin-label" th:text="${todayCheckIn != null ? todayCheckIn.location.label : 'Check in'}">Check in</span>
     </button>

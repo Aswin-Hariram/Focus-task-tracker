@@ -124,6 +124,15 @@ public class GlobalExceptionHandler {
         if (!model.containsAttribute("today")) {
             model.addAttribute("today", LocalDate.now());
         }
+        if (!model.containsAttribute("checkInReminderTime")) {
+            model.addAttribute("checkInReminderTime", "");
+        }
+        if (!model.containsAttribute("checkInReminderEligible")) {
+            model.addAttribute("checkInReminderEligible", false);
+        }
+        if (!model.containsAttribute("checkInReminderDue")) {
+            model.addAttribute("checkInReminderDue", false);
+        }
         if (applicationContext != null) {
             if (!model.containsAttribute("hasBoardModule")) model.addAttribute("hasBoardModule", applicationContext.containsBean("boardController"));
             if (!model.containsAttribute("hasStarredModule")) model.addAttribute("hasStarredModule", applicationContext.containsBean("starredController"));
