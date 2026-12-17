@@ -2,6 +2,7 @@ package com.productivity.task.service;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,6 +69,8 @@ public class WorkCalendar {
     }
 
     public record CheckIn(LocalDate date, Location location, String note) {}
+
+    public record CheckInReminder(String time, boolean eligible, boolean due) {}
 
     public record Day(LocalDate date, Reason reason, boolean confirmed) {}
 
@@ -212,14 +215,33 @@ public class WorkCalendar {
                 holidays.stream().map(day -> new Object[] {day}).toList());
     }
 
+    public CheckInReminder checkInReminder(LocalDate today, LocalTime now) {
+        String reminder = jdbc.queryForObject("select check_in_reminder from workspace_settings where id = 1", String.class);
+        if (reminder == null || reminder.isEmpty()) {
+            return new CheckInReminder("", false, false);
+        }
+        Preferences prefs = preferences();
+        boolean eligible = prefs.worksOn(today.getDayOfWeek()) && Boolean.TRUE.equals(jdbc.queryForObject("""
+                select not exists (select 1 from work_holidays where work_date = ?)
+                   and not exists (
+                       select 1 from daily_work_log
+                       where work_date = ?
+                         and (location is not null or reason is not null or leave_request_id is not null)
+                   )
+                """, Boolean.class, today, today));
+        boolean due = eligible && !now.isBefore(LocalTime.parse(reminder));
+        return new CheckInReminder(reminder, eligible, due);
+    }
+
     public boolean claimCheckIn(LocalDate today, boolean afterTaskUpdate) {
         return jdbc.update("""
                 update daily_work_log set prompted_revision = activity_revision
                 where work_date = ? and location is null and leave_request_id is null
                   and (reason is null or reason = 'WEEKEND')
+                  and not exists (select 1 from work_holidays where work_date = ?)
                   and (activity_revision > prompted_revision or (? and remind_on_task_update))
                   and (select work_check_in from workspace_settings where id = 1)
-                """, today, afterTaskUpdate) == 1;
+                """, today, today, afterTaskUpdate) == 1;
     }
 
     @Transactional
@@ -265,8 +287,9 @@ public class WorkCalendar {
                 update daily_work_log set location = ?, note = ?, reason = null, leave_category = null, half_day = false,
                                           remind_on_task_update = false
                 where work_date = ? and (reason is null or reason = 'WEEKEND') and leave_request_id is null
-                """, location.name(), note.strip(), day) == 0) {
-            throw new IllegalArgumentException("This day has a leave request or an absence classification. Review it in Leave and Work Management.");
+                  and not exists (select 1 from work_holidays where work_date = ?)
+                """, location.name(), note.strip(), day, day) == 0) {
+            throw new IllegalArgumentException("This day is a public holiday or has a leave request or absence classification. Review it in Leave and Work Management.");
         }
     }
 
@@ -274,13 +297,15 @@ public class WorkCalendar {
         LocalDate start = month.withDayOfMonth(1);
         LocalDate end = start.plusMonths(1).minusDays(1);
         Map<String, Long> counts = new LinkedHashMap<>();
-        var locations = locations(start, end).values();
+        var located = locations(start, end);
         for (Location choice : Location.values()) {
-            counts.put(choice.getLabel(), locations.stream().filter(day -> day.location() == choice).count());
+            counts.put(choice.getLabel(), located.values().stream().filter(day -> day.location() == choice).count());
         }
         var days = calendar(start, end).values();
         counts.put("Leave", days.stream().filter(day -> day.reason() == Reason.LEAVE).count());
-        counts.put("Holidays", days.stream().filter(day -> day.reason() == Reason.PUBLIC_HOLIDAY).count());
+        counts.put("Holidays", days.stream()
+                .filter(day -> day.reason() == Reason.PUBLIC_HOLIDAY && !located.containsKey(day.date()))
+                .count());
         return counts;
     }
 

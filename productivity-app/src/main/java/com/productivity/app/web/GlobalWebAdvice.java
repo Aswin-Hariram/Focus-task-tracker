@@ -10,6 +10,7 @@ import com.productivity.task.service.TaskService;
 import com.productivity.task.service.WorkCalendar;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -41,6 +42,9 @@ public class GlobalWebAdvice {
         model.addAttribute("currentPath", request.getRequestURI());
         model.addAttribute("today", today);
         model.addAttribute("todayCheckIn", null);
+        model.addAttribute("checkInReminderTime", "");
+        model.addAttribute("checkInReminderEligible", false);
+        model.addAttribute("checkInReminderDue", false);
         model.addAttribute("workLocationChoices", WorkCalendar.Location.values());
         if (applicationContext != null) {
             model.addAttribute("hasBoardModule", applicationContext.containsBean("boardController"));
@@ -56,6 +60,12 @@ public class GlobalWebAdvice {
             }
             model.addAttribute("workLocationChoices", workCalendar.locationChoices());
             model.addAttribute("todayCheckIn", workCalendar.locations(today, today).get(today));
+            var reminder = workCalendar.checkInReminder(today, LocalTime.now());
+            if (reminder != null) {
+                model.addAttribute("checkInReminderTime", reminder.time());
+                model.addAttribute("checkInReminderEligible", reminder.eligible());
+                model.addAttribute("checkInReminderDue", reminder.due());
+            }
             if (taskRepository != null) {
                 List<Task> activeRunningTasks = taskRepository.findByTimerStatusAndArchivedFalse(TaskTimerStatus.RUNNING);
                 model.addAttribute("activeRunningTasks", activeRunningTasks);

@@ -63,8 +63,19 @@
   const workPath = value => {
     const url = new URL(value, window.location.href);
     const context = new URL(dialog.dataset.claim, window.location.href).pathname.replace(/\/work-log\/check-in\/claim$/, '');
-    return url.origin === window.location.origin && url.pathname.startsWith(context) &&
-      /^\/(?:tasks(?:\/|$)|board\/tasks\/)/.test(url.pathname.slice(context.length));
+    if (url.origin !== window.location.origin || !url.pathname.startsWith(context)) return false;
+    const path = url.pathname.slice(context.length);
+    return /^\/(?:tasks(?:\/|$)|board\/tasks\/)/.test(path) &&
+      !/^\/tasks\/[^/]+\/(?:star|archive|unarchive|delete|undo-delete)(?:\/|$)/.test(path) &&
+      !/^\/tasks\/[^/]+\/timeline\/[^/]+\/delete(?:\/|$)/.test(path);
+  };
+
+  const localIsoToday = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   };
 
   function schedule(afterTaskUpdate = false) {
@@ -139,14 +150,18 @@
         checkIn.dataset.day = data.get('day');
         checkIn.dataset.location = data.get('location');
         checkIn.dataset.note = note.value.trim();
+        delete checkIn.dataset.reminderDue;
+        delete checkIn.dataset.reminderEligible;
+        checkIn.removeAttribute('title');
         checkIn.setAttribute('aria-label', `Work location: ${label}`);
       }
       const checkInLabel = document.querySelector('[data-location-check-in] span');
       if (checkInLabel) checkInLabel.textContent = label;
       const cell = document.querySelector(`.week-day-number[data-date="${data.get('day')}"]`);
-      if (cell?.closest('.week-day-col')) window.location.reload();
       dialog.close();
-      if (document.querySelector('.lw-overview')) window.location.reload();
+      if (cell?.closest('.week-day-col') || document.querySelector('.lw-overview, .work-calendar-settings')) {
+        window.location.reload();
+      }
     } catch {
       error.textContent = 'Could not save your location. Try again or choose Remind me later.';
       error.hidden = false;
@@ -163,6 +178,69 @@
   }
 
   const checkIn = document.querySelector('[data-location-check-in]');
+  const labelForLocation = value => {
+    const radio = value ? form.querySelector(`[name=location][value="${CSS.escape(value)}"]`) : null;
+    return radio?.closest('label')?.querySelector('strong')?.textContent || 'Check in';
+  };
+
+  function syncReminderDue() {
+    if (!checkIn || checkIn.dataset.location || checkIn.dataset.reminderEligible !== 'true') return;
+    const reminderTime = checkIn.dataset.reminderTime;
+    if (!reminderTime) return;
+    const now = new Date();
+    const currentHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (currentHm >= reminderTime) {
+      checkIn.dataset.reminderDue = 'true';
+      checkIn.title = 'Work location check-in is due for today';
+      checkIn.setAttribute('aria-label', 'Check in work location (due today)');
+    }
+  }
+
+  let reminderTimer;
+  function scheduleReminderTimer() {
+    clearTimeout(reminderTimer);
+    if (!checkIn || checkIn.dataset.location || checkIn.dataset.reminderEligible !== 'true') return;
+    const reminderTime = checkIn.dataset.reminderTime;
+    if (!reminderTime || !/^\d{2}:\d{2}$/.test(reminderTime)) return;
+    const [hours, minutes] = reminderTime.split(':').map(Number);
+    const now = new Date();
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0, 0);
+    const delay = target.getTime() - now.getTime();
+    if (delay <= 0) {
+      syncReminderDue();
+    } else if (delay <= 86400000) {
+      reminderTimer = setTimeout(syncReminderDue, delay + 250);
+    }
+  }
+
+  let syncingRollover = false;
+  async function syncRollover() {
+    if (!checkIn || syncingRollover || !checkIn.dataset.day || checkIn.dataset.day === localIsoToday()) return;
+    syncingRollover = true;
+    try {
+      const response = await fetch(form.action, { cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await response.json();
+      checkIn.dataset.day = data.date;
+      checkIn.dataset.location = data.location || '';
+      checkIn.dataset.note = data.note || '';
+      delete checkIn.dataset.reminderDue;
+      delete checkIn.dataset.reminderEligible;
+      checkIn.removeAttribute('title');
+      const label = data.location ? labelForLocation(data.location) : 'Check in';
+      const checkInLabel = checkIn.querySelector('span');
+      if (checkInLabel) checkInLabel.textContent = label;
+      checkIn.setAttribute('aria-label', data.location ? `Work location: ${label}` : 'Check in work location');
+    } catch {
+      // Retry on the next interaction or visibility change.
+    } finally {
+      syncingRollover = false;
+    }
+  }
+
+  syncReminderDue();
+  scheduleReminderTimer();
+
   async function openCurrentLocation() {
     if (dialog.open || document.querySelector('dialog[open], .modal.show')) return;
     checkIn.disabled = true;
@@ -172,7 +250,9 @@
       const data = await response.json();
       open(data.date, data.location || '', data.note || '');
     } catch {
-      open(dateLabel.dateTime, checkIn?.dataset.location || '', checkIn?.dataset.note || '');
+      const today = localIsoToday();
+      const sameDay = checkIn?.dataset.day === today;
+      open(today, sameDay ? (checkIn?.dataset.location || '') : '', sameDay ? (checkIn?.dataset.note || '') : '');
       error.textContent = 'Could not load your saved location. You can still enter it below.';
       error.hidden = false;
     } finally {
@@ -218,7 +298,15 @@
   }
   checkAfterNavigation();
   window.addEventListener('pageshow', checkAfterNavigation);
-  document.addEventListener('visibilitychange', claim);
+  document.addEventListener('visibilitychange', () => {
+    syncRollover();
+    syncReminderDue();
+    claim();
+  });
+  window.addEventListener('focus', () => {
+    syncRollover();
+    syncReminderDue();
+  });
   document.addEventListener('hidden.bs.modal', claim);
   document.addEventListener('close', event => {
     if (event.target !== dialog) claim();

@@ -106,7 +106,7 @@ class LeaveWorkController {
                                     (value == Classification.NON_WORKING && day.classification() == Classification.HOLIDAY))
                             .mapToDouble(day -> day.halfDay() ? 0.5 : 1).sum()));
             populateWorkLog(model, workLog);
-            model.addAttribute("checkInReminder", settings.checkIn() && !settings.reminderTime().isEmpty() &&
+            model.addAttribute("checkInReminder", !settings.reminderTime().isEmpty() &&
                     !LocalTime.now().isBefore(LocalTime.parse(settings.reminderTime())) &&
                     (workLogDate.equals(today) ? workLog : leave.days(today, today).get(0)).classification() == null);
             model.addAttribute("days", days);

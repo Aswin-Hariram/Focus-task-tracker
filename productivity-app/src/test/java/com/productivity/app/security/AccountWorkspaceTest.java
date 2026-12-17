@@ -436,6 +436,86 @@ class AccountWorkspaceTest {
     }
 
     @Test
+    void publicHolidaySkipsCheckInClaimAndRejectsSave() throws Exception {
+        var user = submit("/register", "holiday-check-in@example.org");
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getRequest();
+        var session = (MockHttpSession) page.getSession();
+        String csrf = (String) page.getAttribute("_csrf");
+        LocalDate today = LocalDate.now();
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("insert into work_holidays (work_date) values (?)", today);
+            jdbc.update("insert into daily_work_log (work_date, active, activity_revision) values (?, true, 1)", today);
+        } finally {
+            Workspace.leave();
+        }
+
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("public holiday")));
+
+        var settingsPage = mvc.perform(get("/settings/work-calendar").cookie(user.jwtCookie())
+                        .param("month", java.time.YearMonth.from(today).toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var counts = org.jsoup.Jsoup.parse(settingsPage).select("#work-location-counts div");
+        assertThat(counts.stream().map(el -> el.select("dt").text() + "=" + el.select("dd").text()))
+                .contains("Office=0", "Holidays=1");
+    }
+
+    @Test
+    void dailyCheckInReminderShowsGloballyEvenWhenPopupIsDisabled() throws Exception {
+        var user = submit("/register", "reminder-check-in@example.org");
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getRequest();
+        var session = (MockHttpSession) page.getSession();
+        String csrf = (String) page.getAttribute("_csrf");
+        LocalDate today = LocalDate.now();
+        String month = java.time.YearMonth.from(today).toString();
+
+        mvc.perform(post("/leave-work-management/settings").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("month", month)
+                        .param("checkIn", "false")
+                        .param("minimumDays", "1")
+                        .param("weekdays", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+                        .param("locations", "OFFICE")
+                        .param("reasons", "WEEKEND")
+                        .param("reminderTime", "00:00")
+                        .param("annual", "24").param("sick", "10").param("casual", "6"))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Settings saved."));
+
+        String dashboardDue = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(dashboardDue).contains("data-reminder-time=\"00:00\"", "data-reminder-due=\"true\"");
+
+        String overviewDue = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(overviewDue).contains("Your work location is due for today.");
+
+        mvc.perform(post("/work-log/check-in/defer").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/leave-work-management/day").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("month", month).param("day", today.toString())
+                        .param("classification", "OFFICE"))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Work log updated."));
+
+        Workspace.enter(user.accountId());
+        try {
+            assertThat(jdbc.queryForObject("select remind_on_task_update from daily_work_log where work_date = ?",
+                    Boolean.class, today)).isFalse();
+        } finally {
+            Workspace.leave();
+        }
+
+        String dashboardDone = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(dashboardDone).doesNotContain("data-reminder-due=\"true\"");
+    }
+
+    @Test
     void recentWorkLogListsTheSameUpdatesItCounts() throws Exception {
         var user = submit("/register", "daily-task-updates@example.org");
         LocalDate date = LocalDate.of(2026, 9, 23);

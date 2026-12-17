@@ -41,7 +41,7 @@
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
   <link rel="stylesheet" th:href="@{/css/tokens.css(v='1.0.0')}">
   <link rel="stylesheet" th:href="@{/css/components.css(v='1.0.2')}">
-  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.80')}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.81')}">
   <link rel="stylesheet" th:href="@{/css/notes-markdown.css(v='2')}">
   <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
   <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.11')}">
@@ -241,10 +241,11 @@
       </div>
     </div>
     <button th:replace="~{fragments/layout :: themeToggle}"></button>
-    <button th:if="${workspaceId != null}" class="btn btn-outline-primary btn-sm text-nowrap d-inline-flex align-items-center gap-1 topbar-checkin-btn"
+    <button th:if="${workspaceId != null}" class="btn btn-outline-primary btn-sm text-nowrap topbar-checkin-btn"
             type="button" data-location-check-in aria-haspopup="dialog" aria-controls="workLocationDialog"
-            th:attr="data-day=${today},data-location=${todayCheckIn?.location?.name()},data-note=${todayCheckIn?.note}"
-            th:aria-label="${todayCheckIn != null ? 'Work location: ' + todayCheckIn.location.label : 'Check in work location'}">
+            th:attr="data-day=${today},data-location=${todayCheckIn?.location?.name()},data-note=${todayCheckIn?.note},data-reminder-time=${checkInReminderTime},data-reminder-eligible=${checkInReminderEligible ? 'true' : null},data-reminder-due=${checkInReminderDue ? 'true' : null}"
+            th:title="${checkInReminderDue ? 'Work location check-in is due for today' : null}"
+            th:aria-label="${todayCheckIn != null ? 'Work location: ' + todayCheckIn.location.label : (checkInReminderDue ? 'Check in work location (due today)' : 'Check in work location')}">
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#work-pin}"/></svg>
       <span class="topbar-checkin-label" th:text="${todayCheckIn != null ? todayCheckIn.location.label : 'Check in'}">Check in</span>
     </button>
@@ -274,7 +275,7 @@
 <img th:fragment="heroIllustration" class="hero-banner-illustration" th:src="@{/images/good_morning_card.svg}" alt="">
 <th:block th:fragment="scripts">
   <th:block th:replace="~{fragments/work-location :: checkIn}"></th:block>
-  <script defer th:src="@{/js/work-location.js(v=5)}"></script>
+  <script defer th:src="@{/js/work-location.js(v=6)}"></script>
   <div class="sidebar-backdrop" data-sidebar-close aria-hidden="true"></div>
 
   <nav class="mobile-tab-bar" aria-label="Mobile quick navigation">

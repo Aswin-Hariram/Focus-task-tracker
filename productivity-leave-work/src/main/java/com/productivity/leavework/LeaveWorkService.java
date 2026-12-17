@@ -473,7 +473,7 @@ public class LeaveWorkService {
                           String note, Long requestId) {
         jdbc.update("""
                 update daily_work_log set location = ?, reason = ?, leave_category = ?, half_day = ?,
-                note = ?, leave_request_id = ? where work_date = ?
+                note = ?, leave_request_id = ?, remind_on_task_update = false where work_date = ?
                 """, location, reason == null ? null : reason.name(), category == null ? null : category.name(),
                 halfDay, note, requestId, date);
     }
