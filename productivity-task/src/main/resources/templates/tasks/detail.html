@@ -438,8 +438,7 @@
                     <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#file-text}"/></svg></span>
                     <div class="task-resource-heading-copy">
                       <h3 id="taskResourceFilesTitle">Files <span class="task-resource-count" th:text="${viewedFiles.size()}">0</span></h3>
-                      <p data-resource-empty th:hidden="${!viewedFiles.isEmpty()}"
-                         th:text="${task.iteration > 1 ? 'No files attached to this iteration yet.' : 'No files attached yet.'}">No files attached yet.</p>
+                      <p data-resource-empty th:hidden="${!viewedFiles.isEmpty()}">No files attached yet.</p>
                     </div>
                     <form id="taskAttachmentUploadForm" method="post" enctype="multipart/form-data" data-task-upload-form
                           th:action="${viewingCurrentIteration} ? @{/tasks/{id}/attachments(id=${task.id})} : @{/tasks/{id}/iterations/{num}/attachments(id=${task.id},num=${viewedIteration.iterationNumber})}"
@@ -462,8 +461,7 @@
                     <span class="task-resource-symbol" aria-hidden="true"><svg><use th:href="@{/images/icons.svg#link}"/></svg></span>
                     <div class="task-resource-heading-copy">
                       <h3 id="taskResourceLinksTitle">Links <span class="task-resource-count" th:text="${viewedLinks.size()}">0</span></h3>
-                      <p data-resource-empty th:hidden="${!viewedLinks.isEmpty()}"
-                         th:text="${task.iteration > 1 ? 'No links added to this iteration yet.' : 'No links added yet.'}">No links added yet.</p>
+                      <p data-resource-empty th:hidden="${!viewedLinks.isEmpty()}">No links added yet.</p>
                     </div>
                     <button class="btn btn-outline-secondary btn-sm" type="button" id="taskResourceAddLink"
                             data-bs-toggle="modal" data-bs-target="#taskLinkModal"

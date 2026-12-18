@@ -427,7 +427,7 @@
         <h4 th:id="|${idPrefix}FilesTitle-${iterNumber}|">
           Files <span class="task-resource-count" th:text="${fileCount}">0</span>
         </h4>
-        <p data-resource-empty th:hidden="${fileCount > 0}">No files attached to this iteration yet.</p>
+        <p data-resource-empty th:hidden="${fileCount > 0}">No files attached yet.</p>
       </div>
       <form method="post" enctype="multipart/form-data" data-task-upload-form
             th:action="@{/tasks/{id}/iterations/{num}/attachments(id=${taskId},num=${iterNumber})}"
@@ -453,7 +453,7 @@
         <h4 th:id="|${idPrefix}LinksTitle-${iterNumber}|">
           Links <span class="task-resource-count" th:text="${linkCount}">0</span>
         </h4>
-        <p data-resource-empty th:hidden="${linkCount > 0}">No links added to this iteration yet.</p>
+        <p data-resource-empty th:hidden="${linkCount > 0}">No links added yet.</p>
       </div>
       <button class="btn btn-outline-secondary btn-sm" type="button"
               data-bs-toggle="modal" data-bs-target="#taskLinkModal"
