@@ -563,9 +563,27 @@
 @media (max-width: 800px) {
     .lw-settings { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 680px) {
+@media (max-width: 991.98px) {
+    .page-shell.lw-shell {
+        padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    }
+}
+@media (max-width: 767.98px) {
     .page-shell.lw-shell {
         padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    }
+}
+@media (max-width: 680px) {
+    .lw-calendar .lw-controls {
+        flex-shrink: 1;
+        min-inline-size: 0;
+        gap: .35rem;
+    }
+    .lw-calendar-month { min-inline-size: 0; }
+    .lw-calendar-month .week-month-label {
+        max-inline-size: 100%;
+        white-space: normal;
+        padding-inline: .4rem;
     }
     .lw-overview-metrics .lw-metric { min-height: 0; }
     .lw-metrics > .lw-metric:last-child:nth-child(odd) {

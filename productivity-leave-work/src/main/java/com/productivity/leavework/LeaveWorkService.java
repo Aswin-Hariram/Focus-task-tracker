@@ -89,6 +89,8 @@ public class LeaveWorkService {
                           Set<Location> locations, Set<Reason> reasons) {
         validate(locations != null && !locations.isEmpty(), "Enable at least one work location.");
         validate(reasons != null && !reasons.isEmpty(), "Enable at least one inactivity reason.");
+        validate(!reasons.contains(Reason.WORK) && !reasons.contains(Reason.OFFICE),
+                "Choose only inactivity reasons for this setting.");
         validate(settings.minimumDays() >= 1 && settings.minimumDays() <= 365, "Enter 1 to 365 inactive days.");
         for (int entitlement : List.of(settings.annual(), settings.sick(), settings.casual())) {
             validate(entitlement >= 0 && entitlement <= 366, "Enter an entitlement between 0 and 366 days.");

@@ -3,6 +3,7 @@
 .board-container {
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
   --board-panel: var(--color-surface);
   --board-card: var(--color-surface);
   --board-border: var(--color-border);
@@ -244,6 +245,10 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   gap: clamp(.85rem, 1.5vw, 1.25rem);
   padding-bottom: 0.75rem;
+}
+
+@container (min-width: 60rem) and (max-width: 72rem) {
+  .kanban { grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr)); }
 }
 
 .kanban-column {
@@ -1431,7 +1436,30 @@
 .board-status-option small { display: block; color: var(--color-muted); }
 .board-status-remove-icon { color: var(--bs-danger-text-emphasis); }
 
+.board-status-jumps { display: none; }
+
 @media (max-width: 767.98px) {
+  .board-status-jumps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    margin-block-end: 1rem;
+  }
+  .board-status-jumps a {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    min-block-size: 2.5rem;
+  }
+  .board-status-jumps [data-board-jump-count] {
+    padding-inline: .4em;
+    border-radius: 1rem;
+    background: var(--color-canvas);
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .kanban-heading h2 { scroll-margin-top: 7rem; }
+
   .board-controls-toolbar {
     flex-direction: column;
     align-items: stretch;

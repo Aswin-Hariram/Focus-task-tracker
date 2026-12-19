@@ -723,8 +723,11 @@
     width: 100%;
   }
   .settings-theme .btn {
-    flex: 1;
-    min-height: 2.65rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding-inline: .45rem;
+    white-space: normal;
   }
   .settings-inline .settings-actions {
     width: 100%;

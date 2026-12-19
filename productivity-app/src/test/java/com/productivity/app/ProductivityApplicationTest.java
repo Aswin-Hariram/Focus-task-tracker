@@ -287,6 +287,10 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         Task completedTask = createTask("Finished task", TaskStatus.COMPLETED);
         completedTask.setCompletedAt(today.atStartOfDay());
         tasks.save(completedTask);
+        Task earlierCompletion = createTask("Finished on a different day", TaskStatus.COMPLETED);
+        earlierCompletion.setPlannedDate(today);
+        earlierCompletion.setCompletedAt(today.minusDays(1).atStartOfDay());
+        tasks.save(earlierCompletion);
 
         Task customDateTask = new Task();
         customDateTask.setName("Custom date planned task");
@@ -302,7 +306,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"#dashboard-work-heading\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?status=IN_PROGRESS\"")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/tasks?status=COMPLETED\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/dashboard?date=" + today + "&amp;completedOnly=true#dashboard-work-heading\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("href=\"/overdue\"")));
 
         // 2. Verify selecting custom date updates "Tasks for <date>" card link to that date
@@ -321,10 +325,15 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Active in-progress task")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Finished task"))));
 
-        mvc.perform(get("/tasks").param("status", "COMPLETED"))
+        var completedView = org.jsoup.Jsoup.parse(mvc.perform(get("/dashboard")
+                        .param("date", today.toString()).param("completedOnly", "true"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Finished task")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Active in-progress task"))));
+                .andReturn().getResponse().getContentAsString());
+        assertThat(completedView.select(".metric-card-green .metric-card-value").text()).isEqualTo("1");
+        assertThat(completedView.select("#dashboardTaskList tbody tr")).hasSize(1);
+        assertThat(completedView.select("#dashboardTaskList tbody").text()).contains("Finished task");
+        assertThat(completedView.select(".todays-work-header a").attr("href"))
+                .isEqualTo("/dashboard?date=" + today + "#dashboard-work-heading");
     }
 
     @Test
@@ -599,6 +608,26 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                         .param("from", today.toString()).param("to", today.minusDays(1).toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Choose a start and end date in order")));
+    }
+
+    @Test
+    void analyticsTasksIncludesPastIterations() throws Exception {
+        LocalDate today = LocalDate.now();
+        Task task = createTask("Recurring report", TaskStatus.YET_TO_START);
+        task.setIteration(2);
+        tasks.save(task);
+
+        TaskIteration past = new TaskIteration();
+        past.setTask(task);
+        past.setStartedAt(today.atStartOfDay());
+        past.setPlannedDate(today);
+        past.setCompletedAt(today.atStartOfDay().plusHours(1));
+        iterations.save(past);
+
+        mvc.perform(get("/analytics").param("period", "custom").param("view", "Tasks")
+                        .param("from", today.toString()).param("to", today.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("1 of 2 planned tasks are complete (50%).")));
     }
 
     @Test
@@ -2612,6 +2641,66 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
+    void pastBoardLinksToItsIterationAndShowsOnlyWorkRecordedByThatDay() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate yesterday = LocalDate.now().minusDays(1);
+        Task task = createTask("Historical card snapshot", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(yesterday);
+        tasks.save(task);
+        Long id = task.getId();
+        timeLogs.save(new TaskTimeLog(task, yesterday.atTime(10, 0), yesterday.atTime(10, 15), 900, "First work"));
+        mvc.perform(post("/tasks/{id}/progress", id).param("status", "COMPLETED")
+                        .param("recordedAt", yesterday.atTime(11, 0).toString()).accept("application/json"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/tasks/{id}/rework", id).param("plannedDate", LocalDate.now().toString()))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/status", id).param("status", "IN_PROGRESS"))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/timer/start", id).accept("application/json"))
+                .andExpect(status().isOk());
+
+        var page = org.jsoup.Jsoup.parse(mvc.perform(get("/board").param("date", yesterday.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var card = page.selectFirst(".task-card[data-task-id='" + id + "']");
+        assertThat(card).isNotNull();
+        assertThat(card.selectFirst(".task-card-title a").attr("href")).isEqualTo("/tasks/" + id + "?iteration=1");
+        assertThat(card.selectFirst("a.dropdown-item[href*='?iteration=1']")).isNotNull();
+        assertThat(card.attr("data-timer-status")).isEqualTo("STOPPED");
+        assertThat(card.attr("data-total-seconds")).isEqualTo("900");
+        assertThat(card.select(".drag-handle, [data-board-reorder]")).isEmpty();
+
+        mvc.perform(post("/board/tasks/{id}/move", id).param("date", yesterday.toString())
+                        .param("status", "IN_PROGRESS").param("before", "1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Cards cannot be reordered on a past board."));
+    }
+
+    @Test
+    void historySessionStatusStaysInProgressAfterCompletion() throws Exception {
+        if (!applicationContext.containsBean("historyController")) return;
+        Task task = createTask("Session status history", TaskStatus.YET_TO_START);
+        Long id = task.getId();
+        LocalDateTime started = LocalDate.now().minusDays(1).atTime(10, 0);
+        mvc.perform(post("/tasks/{id}/progress", id).param("status", "IN_PROGRESS")
+                        .param("recordedAt", started.toString()).accept("application/json"))
+                .andExpect(status().isOk());
+        timeLogs.save(new TaskTimeLog(task, started.plusMinutes(5), started.plusMinutes(15), 600, "Earlier work"));
+        mvc.perform(post("/tasks/{id}/progress", id).param("status", "COMPLETED")
+                        .param("recordedAt", started.plusHours(1).toString()).accept("application/json"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/history").param("query", task.getName()).param("action", "SESSION")
+                        .param("status", "IN_PROGRESS").param("tab", "details"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Earlier work")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("<dt>Status at the time</dt><dd>In progress</dd>")));
+        mvc.perform(get("/history").param("query", task.getName()).param("action", "SESSION")
+                        .param("status", "COMPLETED"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Earlier work"))));
+    }
+
+    @Test
     void boardCarriesOverIncompleteTasksFromPastDatesToToday() throws Exception {
         if (!hasBoard()) return;
         LocalDate yesterday = LocalDate.now().minusDays(1);
@@ -3590,7 +3679,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     @Test
     void correctingIterationCreationMovesOnlyTheCurrentPlanAndHonorsTheDueDate() throws Exception {
         Task task = createTask("Reschedule iteration", TaskStatus.YET_TO_START);
-        LocalDate planned = LocalDate.of(2026, 9, 23);
+        LocalDate planned = LocalDate.now().plusDays(2);
         LocalDate due = planned.plusDays(3);
         mvc.perform(post("/tasks/{id}/rework", task.getId())
                         .param("plannedDate", planned.toString()).param("deadline", due.toString()))
@@ -3622,6 +3711,51 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                         .param("description", "").param("recordedAt", planned.minusDays(5).atStartOfDay().toString()))
                 .andExpect(redirectedUrl("/tasks/" + task.getId()));
         assertThat(tasks.findById(task.getId()).orElseThrow().getPlannedDate()).isEqualTo(corrected.toLocalDate());
+    }
+
+    @Test
+    void historyOpensTheCompletedIterationAndBlocksAReworkDateCrossingItsCompletion() throws Exception {
+        if (!applicationContext.containsBean("historyController")) return;
+        Task task = createTask("History iteration selection", TaskStatus.IN_PROGRESS);
+        Long id = task.getId();
+        mvc.perform(post("/tasks/{id}/status", id).param("status", "COMPLETED"))
+                .andExpect(status().is3xxRedirection());
+        TaskActivity completion = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id).get(0);
+        mvc.perform(post("/tasks/{id}/rework", id)).andExpect(status().is3xxRedirection());
+        TaskActivity rework = activity.findByTaskIdOrderByOccurredAtDescIdDesc(id).get(0);
+
+        var history = org.jsoup.Jsoup.parse(mvc.perform(get("/history").param("event", completion.getId().toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(history.selectFirst(".history-panel-goto").attr("href")).isEqualTo("/tasks/" + id + "?iteration=1");
+        assertThat(history.select("#history-task #collapse-1.show")).hasSize(1);
+
+        mvc.perform(post("/tasks/{id}/progress/activity/{eventId}/edit", id, rework.getId())
+                        .param("description", "").param("recordedAt", completion.getOccurredAt().minusSeconds(1).toString())
+                        .accept("application/json"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/tasks/{id}/iterations/2/delete", id)).andExpect(status().is3xxRedirection());
+        assertThat(activity.findById(completion.getId())).isPresent();
+    }
+
+    @Test
+    void historyKeepsArchivedSessionsAndCountsTheMinimumSessionDuration() throws Exception {
+        if (!applicationContext.containsBean("historyController")) return;
+        Task task = createTask("Archived session accounting", TaskStatus.IN_PROGRESS);
+        Long id = task.getId();
+        LocalDateTime start = LocalDate.now().atTime(12, 0);
+        TaskTimeLog session = timeLogs.save(new TaskTimeLog(task, start, start.plusMinutes(1), 60, "Archived session note"));
+        mvc.perform(post("/tasks/{id}/timer/sessions/{sessionId}/edit", id, session.getId())
+                        .param("startedAt", start.toString()).param("endedAt", start.toString())
+                        .param("note", "Archived session note"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(timeLogs.findById(session.getId()).orElseThrow().getDurationSeconds()).isEqualTo(1);
+        mvc.perform(post("/tasks/{id}/archive", id)).andExpect(status().is3xxRedirection());
+
+        mvc.perform(get("/history/work-summary").param("query", task.getName()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.seconds").value(1));
+        mvc.perform(get("/history").param("query", task.getName()).param("action", "SESSION"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Archived session note")));
     }
 
     @Test

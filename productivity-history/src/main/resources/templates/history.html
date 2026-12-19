@@ -164,11 +164,11 @@
         <header>
           <th:block th:replace="~{fragments/task-panel :: heading('history-task-name', ${selected.taskName}, ${selected.action}, ${selected.action.icon}, ${selected.categoryName}, ${selected.categoryColor}, false)}"></th:block>
           <div th:unless="${deleted}" class="history-panel-actions">
-            <a class="btn btn-outline-secondary btn-sm" th:href="@{/tasks/{id}/edit(id=${selected.taskId})}">
+            <a class="btn btn-outline-secondary btn-sm" th:unless="${viewingPastIteration}" th:href="@{/tasks/{id}/edit(id=${selected.taskId})}">
               <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit
             </a>
             <a class="btn btn-outline-secondary btn-sm history-panel-goto"
-               th:href="@{/tasks/{id}(id=${selected.taskId})}"
+               th:href="@{/tasks/{id}(id=${selected.taskId},iteration=${selectedIteration})}"
                aria-label="Go to task"
                title="Go to task">
               <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>

@@ -239,11 +239,7 @@ public class AnalyticsService {
 
     private List<TaskIteration> pastIterations() {
         if (taskIterations == null) return List.of();
-        return taskIterations.findAll().stream()
-                .filter(item -> item.getTask() != null
-                        && !item.getTask().isArchived()
-                        && item.getIterationNumber() < item.getTask().getIteration())
-                .toList();
+        return taskIterations.findPastIterationsForActiveTasks();
     }
 
     private List<TaskIteration> pastCompletedIterations() {

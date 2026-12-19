@@ -218,13 +218,13 @@ public class TaskTimelineService {
             return entry.update().getIteration();
         }
         int resolved = timelineIteration(entry.time(), iterationStarts);
-        if (resolved > 1 && Action.COMPLETED.name().equals(entry.tone())
-                && Objects.equals(entry.time(), iterationStarts.get(resolved))) {
-            var prev = iterationsByNumber.get(resolved - 1);
-            var curr = iterationsByNumber.get(resolved);
-            if (prev != null && Objects.equals(entry.time(), prev.getCompletedAt())
-                    && (curr == null || !Objects.equals(entry.time(), curr.getCompletedAt()))) {
-                return resolved - 1;
+        if (Action.COMPLETED.name().equals(entry.tone())) {
+            var resolvedIteration = iterationsByNumber.get(resolved);
+            if (resolvedIteration == null || !entry.time().equals(resolvedIteration.getCompletedAt())) {
+                return iterationsByNumber.values().stream()
+                        .filter(iteration -> entry.time().equals(iteration.getCompletedAt()))
+                        .mapToInt(com.productivity.task.entity.TaskIteration::getIterationNumber)
+                        .findFirst().orElse(resolved);
             }
         }
         return resolved;

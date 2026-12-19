@@ -7,10 +7,12 @@
           th:attr="data-preview=${workReminderPreview == true}">
     <form id="workReminderSnooze" method="post" th:action="@{/dashboard/work-calendar/snooze}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" name="dashboardDate" th:if="${selectedDate != null}" th:value="${selectedDate}">
       <button type="submit" class="btn-close work-reminder-close" aria-label="Remind me later"></button>
     </form>
     <form id="workReminderSave" method="post" th:action="@{/dashboard/work-calendar}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" name="dashboardDate" th:if="${selectedDate != null}" th:value="${selectedDate}">
       <div class="work-reminder-heading">
         <th:block th:replace="~{fragments/work-calendar-break-art :: workBreak}"></th:block>
         <h2 id="workReminderTitle" class="h3">Welcome back!</h2>

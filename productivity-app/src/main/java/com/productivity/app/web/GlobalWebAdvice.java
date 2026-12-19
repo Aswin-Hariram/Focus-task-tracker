@@ -10,7 +10,6 @@ import com.productivity.task.service.TaskService;
 import com.productivity.task.service.WorkCalendar;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -38,7 +37,9 @@ public class GlobalWebAdvice {
 
     @ModelAttribute
     public void common(Model model, HttpServletRequest request) {
-        LocalDate today = LocalDate.now();
+        var now = java.time.ZonedDateTime.now();
+        LocalDate today = now.toLocalDate();
+        model.addAttribute("checkInNextDay", today.plusDays(1).atStartOfDay(now.getZone()).toInstant().toEpochMilli());
         model.addAttribute("currentPath", request.getRequestURI());
         model.addAttribute("today", today);
         model.addAttribute("todayCheckIn", null);
@@ -60,7 +61,7 @@ public class GlobalWebAdvice {
             }
             model.addAttribute("workLocationChoices", workCalendar.locationChoices());
             model.addAttribute("todayCheckIn", workCalendar.locations(today, today).get(today));
-            var reminder = workCalendar.checkInReminder(today, LocalTime.now());
+            var reminder = workCalendar.checkInReminder(today, now.toLocalTime());
             if (reminder != null) {
                 model.addAttribute("checkInReminderTime", reminder.time());
                 model.addAttribute("checkInReminderEligible", reminder.eligible());

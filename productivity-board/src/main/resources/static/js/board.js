@@ -96,6 +96,8 @@
   const dateNav = document.querySelector('.date-strip-nav');
   const dateForm = document.querySelector('.date-strip-picker');
   const categoryForm = document.querySelector('.category-filter-form');
+  const jumpCounts = new Map([...document.querySelectorAll('[data-board-jump-count]')]
+    .map(count => [count.dataset.boardJumpCount, count]));
   let boardNavController = null;
 
   const navigateBoard = async (targetUrl, push = true) => {
@@ -138,6 +140,7 @@
 
       if (page.title) document.title = page.title;
       board.dataset.date = nextKanban.dataset.date || '';
+      board.dataset.pastBoard = nextKanban.dataset.pastBoard || 'false';
 
       columns.forEach((col) => {
         const status = col.dataset.status;
@@ -145,7 +148,11 @@
         if (!nextCol) return;
         const badge = col.querySelector('.col-count-badge, .count-badge');
         const nextBadge = nextCol.querySelector('.col-count-badge, .count-badge');
-        if (badge && nextBadge) badge.textContent = nextBadge.textContent;
+        if (badge && nextBadge) {
+          badge.textContent = nextBadge.textContent;
+          const jumpCount = jumpCounts.get(status);
+          if (jumpCount) jumpCount.textContent = nextBadge.textContent;
+        }
 
         const list = col.querySelector('.kanban-list');
         const nextList = nextCol.querySelector('.kanban-list');
@@ -244,6 +251,17 @@
     }
   };
 
+  document.querySelector('.board-status-jumps')?.addEventListener('click', (event) => {
+    const link = event.target.closest('a');
+    if (!link || event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const heading = document.getElementById(link.hash.slice(1));
+    if (!heading) return;
+    event.preventDefault();
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  });
+
   dateNav?.addEventListener('click', (event) => {
     const link = event.target.closest('a.date-strip-btn, a.date-strip-today');
     if (!link || event.defaultPrevented || event.button !== 0
@@ -319,7 +337,7 @@
   };
 
   const syncCardTimerState = (card, data) => {
-    if (!card || !data) return;
+    if (!card || !data || board.dataset.pastBoard === 'true') return;
     const timerStatus = data.timerStatus || 'STOPPED';
     const accumulated = Number(data.timerAccumulatedSeconds || 0);
     const totalSeconds = Number(data.totalTimeSpentSeconds ?? card.dataset.totalSeconds ?? 0);
@@ -402,7 +420,7 @@
     if (!dropdown || !menu) return;
 
     const csrf = document.querySelector('meta[name="_csrf"]')?.content || '';
-    const candidates = Array.from(board.querySelectorAll('.task-card[data-task-status="IN_PROGRESS"]'))
+    const candidates = board.dataset.pastBoard === 'true' ? [] : Array.from(board.querySelectorAll('.task-card[data-task-status="IN_PROGRESS"]'))
       .filter(card => card.dataset.timerStatus !== 'RUNNING' && card.dataset.timerStatus !== 'PAUSED');
 
     menu.replaceChildren();
@@ -613,6 +631,8 @@
       const badge = col.querySelector('.col-count-badge, .count-badge');
       const cards = list ? list.querySelectorAll('.task-card') : [];
       if (badge) badge.textContent = String(cards.length);
+      const jumpCount = jumpCounts.get(col.dataset.status);
+      if (jumpCount) jumpCount.textContent = String(cards.length);
 
       let emptyEl = list ? list.querySelector('.empty-column') : null;
       if (cards.length === 0) {
@@ -666,7 +686,6 @@
     const canLogProgress = newStatus === 'IN_PROGRESS';
     const actionToggle = card.querySelector('[data-board-action-toggle]');
     if (actionToggle) {
-      actionToggle.textContent = canLogProgress ? 'Progress' : 'Status';
       actionToggle.classList.toggle('btn-action-progress', canLogProgress);
     }
     card.querySelectorAll('[data-board-progress-trigger]').forEach((trigger) => {
@@ -766,7 +785,7 @@
   };
 
   const reorderCard = async (card, beforeId, afterId) => {
-    if (boardUpdatePending) return;
+    if (boardUpdatePending || board.dataset.pastBoard === 'true') return;
     const status = card.dataset.taskStatus;
     const body = new URLSearchParams({ status, expectedStatus: status });
     addBoardPosition(body, beforeId, afterId);
@@ -818,7 +837,8 @@
             showToast(data?.error || 'Could not save the task update. Please try again.', 'error');
             return;
           }
-          if (targetStatus) {
+          const pastBoard = board.dataset.pastBoard === 'true';
+          if (targetStatus && !pastBoard) {
             const sameColumn = boardColumn(targetStatus) === boardColumn(data.status);
             placeCard(card, data.status, sameColumn ? before : null, sameColumn ? after : null, data);
           }
@@ -826,7 +846,10 @@
           const message = transition === 'REOPEN' ? 'Task reopened'
             : transition === 'REMOVE_COMPLETION' ? 'Task state restored'
             : targetStatus ? `Task moved to ${data.statusLabel}` : 'Progress update saved';
-          if (targetStatus && !transition) {
+          if (pastBoard) {
+            await navigateBoard(window.location.href, false);
+            showToast(message);
+          } else if (targetStatus && !transition) {
             showToast(message, 'success', {
               actionText: 'Move back',
               onAction: () => {

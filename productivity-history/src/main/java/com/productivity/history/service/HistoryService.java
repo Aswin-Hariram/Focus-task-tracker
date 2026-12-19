@@ -95,14 +95,18 @@ public class HistoryService {
         String normalizedSearch = search == null ? "" : search.strip();
         List<TaskActivity> matching = new ArrayList<>(activity != null ? activity.search(normalizedSearch, category, start, end) : List.of());
         if (timeLogs != null) {
-            for (TaskTimeLog log : timeLogs.findForWorkSummary(normalizedSearch, category)) {
-                LocalDateTime endedAt = log.getEndedAt();
-                if (endedAt != null && !endedAt.isBefore(start) && endedAt.isBefore(end)) {
-                    Task t = log.getTask();
-                    if (t != null) {
-                        matching.add(buildSessionActivity(log, t, t.getId(), t.getName(), 0L, "General", "#64748b", endedAt));
-                    }
-                }
+            List<TaskTimeLog> logs = timeLogs.findForWorkSummary(normalizedSearch, category).stream()
+                    .filter(log -> log.getTask() != null && log.getEndedAt() != null
+                            && !log.getEndedAt().isBefore(start) && log.getEndedAt().isBefore(end))
+                    .toList();
+            var taskIds = logs.stream().map(log -> log.getTask().getId()).distinct().toList();
+            Map<Long, List<TaskActivity>> statusHistory = activity == null || taskIds.isEmpty() ? Map.of()
+                    : activity.findByTaskIdInOrderByOccurredAtDescIdDesc(taskIds).stream()
+                            .collect(java.util.stream.Collectors.groupingBy(TaskActivity::getTaskId));
+            for (TaskTimeLog log : logs) {
+                Task task = log.getTask();
+                matching.add(buildSessionActivity(log, task, task.getId(), task.getName(), 0L, "General", "#64748b",
+                        log.getEndedAt(), sessionStatus(log, statusHistory.getOrDefault(task.getId(), List.of()))));
             }
         }
         if (tasks != null) {
@@ -138,7 +142,8 @@ public class HistoryService {
                         selected.getCategoryId(),
                         selected.getCategoryName(),
                         selected.getCategoryColor(),
-                        endedAt != null ? endedAt : log.getStartedAt()));
+                        endedAt != null ? endedAt : log.getStartedAt(),
+                        sessionStatus(log, events)));
             }
         }
         LocalDateTime statusTime = inferredStatusTime(selectedTask, events);
@@ -166,7 +171,12 @@ public class HistoryService {
                 Map<LocalDate, Long> recordedDays = log.getDailySeconds();
                 LocalDateTime end = log.getEndedAt();
                 List<TimerInterval> recordedIntervals = log.getTimerIntervals();
-                if (recordedIntervals != null) {
+                if (log.getDurationSeconds() == 1 && recordedIntervals != null
+                        && recordedIntervals.stream().map(interval -> Duration.between(interval.start(), interval.end()))
+                                .reduce(Duration.ZERO, Duration::plus).compareTo(Duration.ofSeconds(1)) < 0) {
+                    LocalDateTime creditedStart = log.getStartedAt().withNano(0);
+                    intervals.add(new TimerInterval(creditedStart, creditedStart.plusSeconds(1)));
+                } else if (recordedIntervals != null) {
                     intervals.addAll(recordedIntervals);
                 } else if (recordedDays != null) {
                     TimerInterval.addLegacyIntervals(intervals, recordedDays, end);
@@ -218,6 +228,7 @@ public class HistoryService {
                 int j = i + 1;
                 while (j < items.size() &&
                         items.get(j).getAction() == Action.SESSION &&
+                        items.get(j).getStatus() == current.getStatus() &&
                         Objects.equals(items.get(j).getTaskId(), current.getTaskId()) &&
                         items.get(j).getOccurredAt() != null && current.getOccurredAt() != null &&
                         items.get(j).getOccurredAt().toLocalDate().equals(current.getOccurredAt().toLocalDate())) {
@@ -277,7 +288,7 @@ public class HistoryService {
 
     private TaskActivity buildSessionActivity(TaskTimeLog log, Task task, Long fallbackTaskId, String fallbackName,
                                               Long fallbackCatId, String fallbackCatName, String fallbackCatColor,
-                                              LocalDateTime occurredAt) {
+                                              LocalDateTime occurredAt, TaskStatus status) {
         Long taskId = task != null && task.getId() != null ? task.getId() : fallbackTaskId;
         String name = task != null ? task.getName() : fallbackName;
         Long catId = task != null && task.getCategory() != null && task.getCategory().getId() != null
@@ -288,12 +299,26 @@ public class HistoryService {
                 ? task.getCategory().getColor() : fallbackCatColor;
         TaskActivity sessionAct = new TaskActivity(
                 taskId, name, catId, catName, catColor, Action.SESSION,
-                task != null ? task.getStatus() : null, null, occurredAt, log.getNote());
+                status, null, occurredAt, log.getNote());
         sessionAct.setId(SYNTHETIC_SESSION_ID_BASE - (log.getId() != null ? log.getId() : 0L));
         sessionAct.setSessionDuration(log.getFormattedDuration());
         sessionAct.setSessionStartedAt(log.getStartedAt());
         sessionAct.setSessions(List.of(log));
         return sessionAct;
+    }
+
+    private TaskStatus sessionStatus(TaskTimeLog log, List<TaskActivity> events) {
+        TaskStatus statusBeforeNextChange = null;
+        for (TaskActivity event : events) {
+            if (event.getAction() != Action.CREATED && event.getAction() != Action.STATUS_CHANGED
+                    && event.getAction() != Action.COMPLETED) continue;
+            if (event.getOccurredAt().isAfter(log.getStartedAt())) {
+                statusBeforeNextChange = event.getPreviousStatus();
+            } else if (event.getStatus() != null) {
+                return event.getStatus();
+            }
+        }
+        return statusBeforeNextChange;
     }
 
     private LocalDateTime inferredStatusTime(Task task, List<TaskActivity> existing) {

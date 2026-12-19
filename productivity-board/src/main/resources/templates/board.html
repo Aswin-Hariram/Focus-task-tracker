@@ -213,6 +213,14 @@
       </div>
     </div>
 
+    <nav class="board-status-jumps" aria-label="Jump to a board column">
+      <a class="btn btn-outline-secondary btn-sm" th:each="status : ${statuses}"
+         th:href="|#board-column-${status.name()}|">
+        <span th:text="${status.label}">Status</span>
+        <span th:data-board-jump-count="${status.name()}" th:text="${board.get(status).size()}">0</span>
+      </a>
+    </nav>
+
     <!-- Kanban Columns Grid -->
     <div class="kanban" aria-label="Task board" th:data-date="${selectedDate}" th:data-past-board="${selectedDate.isBefore(today)}">
       <section class="kanban-column"
@@ -231,7 +239,7 @@
             <svg th:if="${status.name() == 'COMPLETED'}" class="col-status-icon icon-completed">
               <use th:href="@{/images/icons.svg#check-circle}"/>
             </svg>
-            <h2 th:text="${status.label}">Status</h2>
+            <h2 th:id="|board-column-${status.name()}|" tabindex="-1" th:text="${status.label}">Status</h2>
           </div>
           <span class="col-count-badge"
                 th:classappend="${status.name() == 'YET_TO_START'} ? ' badge-blue' : (${status.name() == 'IN_PROGRESS'} ? ' badge-amber' : ' badge-green')"
@@ -242,7 +250,7 @@
           <article class="task-card" th:each="task : ${board.get(status)}"
                    th:draggable="${!selectedDate.isBefore(today)}"
                    th:data-task-id="${task.id}"
-                   th:data-task-url="@{/tasks/{id}(id=${task.id})}"
+                   th:data-task-url="@{/tasks/{id}(id=${task.id},iteration=${selectedDate.isBefore(today) ? task.iteration : null})}"
                    th:data-task-status="${task.status.name()}"
                    th:data-rollback-statuses="${rollbackStatusesByTask != null ? rollbackStatusesByTask.get(task.id) : ''}"
                    th:data-timer-status="${task.timerStatus.name()}"
@@ -275,7 +283,7 @@
                       th:style="${task.timerStatus.name() == 'PAUSED' ? '' : 'display:none;'}">
                   Paused
                 </span>
-                <span class="drag-handle" tabindex="0" role="button" title="Drag to move or use Up/Down arrow keys to reorder" aria-label="Reorder card with Up and Down arrow keys">
+                <span th:unless="${selectedDate.isBefore(today)}" class="drag-handle" tabindex="0" role="button" title="Drag to move or use Up/Down arrow keys to reorder" aria-label="Reorder card with Up and Down arrow keys">
                   <svg style="width:.85rem;height:.85rem;" aria-hidden="true"><use th:href="@{/images/icons.svg#grip}"/></svg>
                 </span>
                 <div class="dropdown">
@@ -288,14 +296,14 @@
                     </svg>
                   </button>
                   <ul class="dropdown-menu dropdown-menu-end">
-                    <li><a class="dropdown-item" th:href="@{/tasks/{id}(id=${task.id})}">
+                    <li><a class="dropdown-item" th:href="@{/tasks/{id}(id=${task.id},iteration=${selectedDate.isBefore(today) ? task.iteration : null})}">
                       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg> View task
                     </a></li>
                     <li><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
                       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit task
                     </a></li>
-                    <li><button type="button" class="dropdown-item" data-board-reorder="up">Move up in column</button></li>
-                    <li><button type="button" class="dropdown-item" data-board-reorder="down">Move down in column</button></li>
+                    <li th:unless="${selectedDate.isBefore(today)}"><button type="button" class="dropdown-item" data-board-reorder="up">Move up in column</button></li>
+                    <li th:unless="${selectedDate.isBefore(today)}"><button type="button" class="dropdown-item" data-board-reorder="down">Move down in column</button></li>
                     <li><hr class="dropdown-divider"></li>
                     <li>
                       <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-trash-task data-confirm="Move this task to Trash? You can restore it from Trash.">
@@ -313,7 +321,7 @@
 
             <!-- Task Title -->
             <h3 class="task-card-title mb-1">
-              <a th:href="@{/tasks/{id}(id=${task.id})}" draggable="false" class="text-decoration-none" th:text="${task.name}">Task</a>
+              <a th:href="@{/tasks/{id}(id=${task.id},iteration=${selectedDate.isBefore(today) ? task.iteration : null})}" draggable="false" class="text-decoration-none" th:text="${task.name}">Task</a>
               <span class="task-card-iteration" data-board-iteration th:text="|Iteration ${task.iteration}|">Iteration 1</span>
             </h3>
 
@@ -393,15 +401,16 @@
                 <div class="dropdown status-actions">
                   <button type="button" class="btn btn-action dropdown-toggle" data-board-action-toggle
                           th:classappend="${task.status.name() == 'IN_PROGRESS'} ? 'btn-action-progress' : ''"
-                          th:text="${task.status.name() == 'IN_PROGRESS'} ? 'Progress' : 'Status'"
-                          data-bs-toggle="dropdown" aria-expanded="false">Status</button>
+                          data-bs-toggle="dropdown" aria-expanded="false">Update task</button>
                   <ul class="dropdown-menu dropdown-menu-end">
+                    <li><h3 class="dropdown-header">Change status</h3></li>
                     <li th:each="choice : ${ { {'YET_TO_START', 'Yet to start', 'clock', 'primary'},
                                                 {'IN_PROGRESS', 'In progress', 'hourglass', 'warning'},
                                                 {'COMPLETED', 'Complete', 'check', 'success'},
                                                 {'BLOCKED', 'Blocked/Closed', 'slash', 'danger'},
-                                                {'', 'Progress update only', 'message-square', 'info'} } }"
+                                                {'', 'Add progress update', 'message-square', 'info'} } }"
                         th:data-board-status-option="${choice[0]}">
+                      <hr th:if="${choice[0].isEmpty()}" class="dropdown-divider">
                       <button th:if="${choice[0].isEmpty()}" type="button" class="dropdown-item board-progress-action open-progress-modal-btn"
                               th:data-progress-status="${choice[0]}">
                         <span class="d-flex align-items-center gap-2">
@@ -439,6 +448,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.38')}"></script>
+<script th:src="@{/js/board.js(v='1.0.39')}"></script>
 </body>
 </html>

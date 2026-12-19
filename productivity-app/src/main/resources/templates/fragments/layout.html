@@ -41,26 +41,26 @@
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
   <link rel="stylesheet" th:href="@{/css/tokens.css(v='1.0.0')}">
   <link rel="stylesheet" th:href="@{/css/components.css(v='1.0.2')}">
-  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.81')}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.85')}">
   <link rel="stylesheet" th:href="@{/css/notes-markdown.css(v='2')}">
   <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
   <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.11')}">
-  <link th:if="${(currentPath != null and #strings.startsWith(currentPath, '/board')) or rollbackStatuses != null}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.36')}">
+  <link th:if="${(currentPath != null and #strings.startsWith(currentPath, '/board')) or rollbackStatuses != null}" rel="stylesheet" th:href="@{/css/board.css(v='1.0.38')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.13')}">
-  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.9')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.10')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.44')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/starred')}" rel="stylesheet" th:href="@{/css/starred.css(v='1.0.8')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.8')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.15')}">
   <link th:if="${currentPath == '/instructions'}" rel="stylesheet" th:href="@{/css/instructions.css(v='1.0.1')}">
-  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.11')}">
+  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.12')}">
   <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/backup-progress.css(v='1.0.0')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='16')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='2')}">
   <link rel="stylesheet" th:href="@{/css/work-calendar.css(v=6)}">
   <link th:if="${currentPath == '/' or currentPath == '/dashboard' or currentPath == '/leave-work-management'}"
         rel="stylesheet" th:href="@{/css/month-picker.css(v=2)}">
-  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.32')}">
+  <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.36')}">
   <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.22')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.53')}">
 </head>
@@ -243,11 +243,12 @@
     <button th:replace="~{fragments/layout :: themeToggle}"></button>
     <button th:if="${workspaceId != null}" class="btn btn-outline-primary btn-sm text-nowrap topbar-checkin-btn"
             type="button" data-location-check-in aria-haspopup="dialog" aria-controls="workLocationDialog"
-            th:attr="data-day=${today},data-location=${todayCheckIn?.location?.name()},data-note=${todayCheckIn?.note},data-reminder-time=${checkInReminderTime},data-reminder-eligible=${checkInReminderEligible == true ? 'true' : null},data-reminder-due=${checkInReminderDue == true ? 'true' : null}"
-            th:title="${checkInReminderDue == true ? 'Work location check-in is due for today' : null}"
+            th:attr="data-day=${today},data-next-day=${checkInNextDay},data-location=${todayCheckIn?.location?.name()},data-note=${todayCheckIn?.note},data-reminder-time=${checkInReminderTime},data-reminder-eligible=${checkInReminderEligible == true ? 'true' : null},data-reminder-due=${checkInReminderDue == true ? 'true' : null}"
+            th:title="${todayCheckIn != null ? 'Edit work location' : (checkInReminderDue == true ? 'Work location check-in is due for today' : null)}"
             th:aria-label="${todayCheckIn != null ? 'Work location: ' + todayCheckIn.location.label : (checkInReminderDue == true ? 'Check in work location (due today)' : 'Check in work location')}">
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#work-pin}"/></svg>
       <span class="topbar-checkin-label" th:text="${todayCheckIn != null ? todayCheckIn.location.label : 'Check in'}">Check in</span>
+      <svg class="btn-icon topbar-checkin-edit" aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
     </button>
     <a class="btn btn-primary btn-sm topbar-create-task" th:href="@{/tasks/new}" aria-label="New task"><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg><span>New task</span></a>
   </div>
@@ -275,7 +276,7 @@
 <img th:fragment="heroIllustration" class="hero-banner-illustration" th:src="@{/images/good_morning_card.svg}" alt="">
 <th:block th:fragment="scripts">
   <th:block th:replace="~{fragments/work-location :: checkIn}"></th:block>
-  <script defer th:src="@{/js/work-location.js(v=6)}"></script>
+  <script defer th:src="@{/js/work-location.js(v=9)}"></script>
   <div class="sidebar-backdrop" data-sidebar-close aria-hidden="true"></div>
 
   <nav class="mobile-tab-bar" aria-label="Mobile quick navigation">
@@ -717,7 +718,7 @@
   <script th:src="@{/js/framework-ui.js(v='1.0.2')}"></script>
   <script th:src="@{/js/selection-flow.js(v=3)}"></script>
   <script th:if="${currentPath == '/analytics' or currentPath == '/history'}" th:src="@{/js/worked-duration.js(v=3)}"></script>
-  <script th:src="@{/js/app.js(v='1.0.108')}"></script>
+  <script th:src="@{/js/app.js(v='1.0.110')}"></script>
   <script th:src="@{/js/task-sync.js(v=1)}"></script>
   <script th:src="@{/js/category-search.js(v='2')}"></script>
   <script th:src="@{/js/datepicker.js(v='1.0.12')}"></script>

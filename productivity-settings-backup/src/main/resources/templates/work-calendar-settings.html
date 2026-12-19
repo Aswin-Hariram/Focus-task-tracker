@@ -38,8 +38,8 @@
     </form>
     <section id="work-location-counts" class="surface rounded-3 p-4 mb-4">
       <h2 class="h5">Monthly work locations and absences</h2>
-      <form class="d-flex align-items-end gap-2 mb-3" method="get" th:action="@{/settings/work-calendar}">
-        <label>Month
+      <form class="d-flex flex-wrap align-items-end gap-2 mb-3" method="get" th:action="@{/settings/work-calendar}">
+        <label class="mw-100">Month
           <input type="month" class="form-control" name="month" required th:value="${workLogMonth}">
         </label>
         <button type="submit" class="btn btn-outline-secondary">View month</button>

@@ -82,7 +82,8 @@ public class WorkCalendarController {
     }
 
     @PostMapping("/dashboard/work-calendar")
-    public String save(@RequestParam List<String> day, @RequestParam List<Reason> reason) {
+    public String save(@RequestParam List<String> day, @RequestParam List<Reason> reason,
+                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dashboardDate) {
         if (day.size() != reason.size() || reason.contains(null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a reason for every day.");
         }
@@ -99,13 +100,18 @@ public class WorkCalendarController {
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         }
-        return "redirect:/dashboard";
+        return dashboardRedirect(dashboardDate);
     }
 
     @PostMapping("/dashboard/work-calendar/snooze")
-    public String snooze() {
+    public String snooze(@RequestParam(required = false)
+                         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dashboardDate) {
         calendar.snooze(LocalDate.now());
-        return "redirect:/dashboard";
+        return dashboardRedirect(dashboardDate);
+    }
+
+    private String dashboardRedirect(LocalDate date) {
+        return date == null ? "redirect:/dashboard" : "redirect:/dashboard?date=" + date;
     }
 
     @PostMapping("/work-log/check-in/claim")
@@ -125,10 +131,17 @@ public class WorkCalendarController {
 
     @GetMapping("/work-log/check-in")
     @ResponseBody
-    public WorkCalendar.CheckIn currentCheckIn() {
-        LocalDate today = LocalDate.now();
-        return calendar.locations(today, today).getOrDefault(today, new WorkCalendar.CheckIn(today, null, ""));
+    public CurrentCheckIn currentCheckIn() {
+        var now = java.time.ZonedDateTime.now();
+        LocalDate today = now.toLocalDate();
+        var saved = calendar.locations(today, today).getOrDefault(today, new WorkCalendar.CheckIn(today, null, ""));
+        var reminder = calendar.checkInReminder(today, now.toLocalTime());
+        return new CurrentCheckIn(today, saved.location(), saved.note(), reminder,
+                today.plusDays(1).atStartOfDay(now.getZone()).toInstant().toEpochMilli());
     }
+
+    public record CurrentCheckIn(LocalDate date, Location location, String note,
+                                 WorkCalendar.CheckInReminder reminder, long nextDay) {}
 
     @PostMapping("/work-log/check-in")
     @ResponseBody
@@ -174,7 +187,7 @@ public class WorkCalendarController {
     public String preview(Model model) {
         model.addAttribute("pageTitle", "Inactivity reminder preview");
         model.addAttribute("workReminderPreview", true);
-        model.addAttribute("workReasons", Reason.values());
+        model.addAttribute("workReasons", calendar.reminderChoices());
         model.addAttribute("missedWorkDays", List.of(
                 new Day(LocalDate.of(2026, 12, 9), Reason.LEAVE, false),
                 new Day(LocalDate.of(2026, 12, 10), Reason.LEAVE, false),

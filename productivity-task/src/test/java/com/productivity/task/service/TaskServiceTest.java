@@ -182,6 +182,21 @@ class TaskServiceTest {
     }
 
     @Test
+    void cannotStartTimerOnArchivedInProgressTask() {
+        Task task = new Task();
+        task.setId(10L);
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        task.setArchived(true);
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(task));
+
+        assertThatThrownBy(() -> service.startTimer(10L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unarchive");
+        assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.STOPPED);
+        verify(repository, never()).save(any(Task.class));
+    }
+
+    @Test
     void testMultipleTasksCanRunSimultaneously() {
         Task task1 = new Task();
         task1.setId(1L);
@@ -340,7 +355,7 @@ class TaskServiceTest {
                 .containsExactly(TaskStatus.YET_TO_START, TaskStatus.YET_TO_START);
         assertThat(boards.get(day.plusDays(1))).extracting(Task::getStatus)
                 .containsExactly(TaskStatus.YET_TO_START, TaskStatus.COMPLETED);
-        assertThat(boards.get(day.plusDays(2))).containsExactly(pending);
+        assertThat(boards.get(day.plusDays(2))).extracting(Task::getId).containsExactly(pending.getId());
         assertThat(finishedLater.getStatus()).isEqualTo(TaskStatus.COMPLETED);
     }
 

@@ -1,5 +1,5 @@
 * { box-sizing: border-box }
-body { margin: 0; display: grid; grid-template-columns: 28.65% 1fr; min-height: 100svh; font: 1rem/1.45 Inter,system-ui,sans-serif; color: #14264a; background: #eff5fc }
+body { margin: 0; display: grid; grid-template-columns: minmax(15rem, min(28.65%, 39rem)) minmax(0, 1fr); min-height: 100svh; font: 1rem/1.45 Inter,system-ui,sans-serif; color: #14264a; background: #eff5fc }
 aside { padding: 6.8vh 18.5%; color: white; background: url(../images/auth/side-banner.svg) bottom center/100% auto no-repeat, #14264a }
 .brand { display: flex; align-items: center; gap: .85rem; font-size: 1.5rem; font-weight: 720; letter-spacing: -.045em }
 .brand img { width: 1.5em }

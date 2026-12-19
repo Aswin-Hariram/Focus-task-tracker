@@ -47,10 +47,10 @@
                th:with="dayLabel=${day.checkIn != null ? day.checkIn.location.label : (day.workDay != null ? day.workDay.reason.label : '')}">
             <a th:if="${day.date.month == selectedDate.month}" th:href="@{/dashboard(date=${day.date})}"
                class="week-day-number"
-               th:attr="aria-label=${#temporals.format(day.date, 'EEEE, d MMMM yyyy') + (dayLabel.isEmpty() ? '' : ' · ' + dayLabel)},aria-current=${day.isSelected ? 'date' : (day.isToday ? 'date' : null)},data-date=${day.date},title=${dayLabel + (day.checkIn != null and day.workDay != null ? ' · ' + day.workDay.reason.label : '')}"
+               th:attr="aria-label=${#temporals.format(day.date, 'EEEE, d MMMM yyyy') + (day.isToday ? ' · Today' : '') + (day.hasTasks ? ' · Has planned tasks' : '') + (dayLabel.isEmpty() ? '' : ' · ' + dayLabel)},aria-current=${day.isSelected ? 'date' : null},data-date=${day.date},title=${dayLabel + (day.checkIn != null and day.workDay != null ? ' · ' + day.workDay.reason.label : '')}"
                th:classappend="${(day.isToday ? ' is-today' : '') + (day.isSelected ? ' is-selected' : '')}"
                th:text="${day.dayNumber}">16</a>
-            <span th:if="${day.date.month == selectedDate.month}" class="week-day-dot" th:classappend="${day.hasTasks or day.isToday} ? ' has-tasks' : ''"></span>
+            <span th:if="${day.date.month == selectedDate.month and day.hasTasks}" class="week-day-dot has-tasks" aria-hidden="true"></span>
           </div>
         </div>
       </div>
@@ -61,6 +61,7 @@
   <section class="dashboard-metrics-grid summary-metrics" aria-label="Task summary">
     <!-- Tasks today -->
     <a class="metric-card metric-card-blue surface dashboard-card-link" href="#dashboard-work-heading"
+       th:href="${completedOnly} ? @{/dashboard(date=${selectedDate})} + '#dashboard-work-heading' : '#dashboard-work-heading'"
        th:attr="aria-label=${isToday ? 'View tasks today in task list' : 'View tasks for ' + #temporals.format(selectedDate, 'd MMM') + ' in task list'}">
       <div class="metric-card-top">
         <div class="metric-icon-box icon-box-blue">
@@ -90,8 +91,8 @@
     </a>
 
     <!-- Completed -->
-    <a class="metric-card metric-card-green surface dashboard-card-link" th:href="@{/tasks(status='COMPLETED')}"
-       aria-label="View completed tasks in task list">
+    <a class="metric-card metric-card-green surface dashboard-card-link" th:href="@{/dashboard(date=${selectedDate},completedOnly=true)} + '#dashboard-work-heading'"
+       aria-label="View tasks completed on the selected date">
       <div class="metric-card-top">
         <div class="metric-icon-box icon-box-green">
           <svg><use th:href="@{/images/icons.svg#check-circle}"/></svg>
@@ -128,11 +129,14 @@
             <svg><use th:href="@{/images/icons.svg#clipboard}"/></svg>
           </div>
           <div>
-            <h2 id="dashboard-work-heading" class="card-heading" th:text="${isToday ? 'Today’s work' : 'Work for ' + #temporals.format(selectedDate, 'd MMM yyyy')}">Today’s work</h2>
-            <p class="card-subheading" th:text="${isToday ? 'Open tasks through today and tasks completed today.' : 'Tasks planned for or completed on ' + #temporals.format(selectedDate, 'EEEE, d MMMM yyyy') + '.'}">Open tasks through today and tasks completed today.</p>
+            <h2 id="dashboard-work-heading" class="card-heading" tabindex="-1"
+                th:text="${completedOnly ? (isToday ? 'Completed today' : 'Completed on ' + #temporals.format(selectedDate, 'd MMM yyyy')) : (isToday ? 'Today’s work' : 'Work for ' + #temporals.format(selectedDate, 'd MMM yyyy'))}">Today’s work</h2>
+            <p class="card-subheading" th:unless="${completedOnly}" th:text="${isToday ? 'Open tasks through today and tasks completed today.' : 'Tasks planned for or completed on ' + #temporals.format(selectedDate, 'EEEE, d MMMM yyyy') + '.'}">Open tasks through today and tasks completed today.</p>
           </div>
         </div>
-        <a th:href="${hasBoardModule == null or hasBoardModule} ? @{/board(date=${selectedDate},category='')} : @{/tasks(from=${selectedDate},to=${selectedDate})}" class="btn btn-outline-secondary btn-sm">
+        <a th:if="${completedOnly}" th:href="@{/dashboard(date=${selectedDate})} + '#dashboard-work-heading'"
+           class="btn btn-outline-secondary btn-sm">Show all work for this day</a>
+        <a th:unless="${completedOnly}" th:href="${hasBoardModule == null or hasBoardModule} ? @{/board(date=${selectedDate},category='')} : @{/tasks(from=${selectedDate},to=${selectedDate})}" class="btn btn-outline-secondary btn-sm">
           <span>View board</span>
           <svg class="btn-icon"><use th:href="@{/images/icons.svg#arrow}"/></svg>
         </a>
@@ -140,7 +144,7 @@
 
       <div id="dashboardTaskList" th:attr="data-is-today=${isToday}">
         <th:block th:if="${!dashboardTaskRows.isEmpty()}">
-          <div th:replace="~{fragments/task-table :: taskTable(${dashboardTaskRows}, @{/dashboard(date=${selectedDate})}, ${selectedDate}, 'dashboard-tasks')}"></div>
+          <div th:replace="~{fragments/task-table :: taskTable(${dashboardTaskRows}, @{/dashboard(date=${selectedDate},completedOnly=${completedOnly ? true : null})}, ${selectedDate}, 'dashboard-tasks')}"></div>
           <footer class="tasks-pagination">
             <span id="dashboardTaskRange" aria-live="polite" th:text="|Showing 1–${dashboardTaskRows.size()} of ${dashboardTaskRows.size()} tasks|">Showing tasks</span>
             <div class="align-items-center gap-2 ms-auto" id="dashboardPaginationControls" hidden>
@@ -164,8 +168,7 @@
                height="180"
                viewBox="0 0 360 180"
                fill="none"
-               role="img"
-               aria-label="No tasks planned">
+               aria-hidden="true">
 
             <defs>
               <linearGradient id="dashboardEmptyClipboard" x1="0" y1="0" x2="1" y2="1">
@@ -327,12 +330,12 @@
             </g>
 
           </svg>
-          <h3>No tasks in this view</h3>
-          <p>
+          <h3 th:text="${completedOnly ? 'No tasks were completed on this day' : 'No tasks in this view'}">No tasks in this view</h3>
+          <p th:unless="${completedOnly}">
             <span th:text="|You don't have any tasks planned for ${isToday ? 'today' : #temporals.format(selectedDate, 'EEEE, d MMMM')}.|">You don't have any tasks planned for today.</span><br>
             Create a task to get started and keep your work on track.
           </p>
-          <a class="btn btn-primary" th:href="@{/tasks/new}">
+          <a th:unless="${completedOnly}" class="btn btn-primary" th:href="@{/tasks/new}">
             <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>
             <span>Create task</span>
           </a>
@@ -467,7 +470,7 @@
   </div>
 </div>
 <th:block th:replace="~{fragments/work-calendar :: reminder}"></th:block>
-<script defer th:src="@{/js/work-calendar.js}"></script>
+<script defer th:src="@{/js/work-calendar.js(v=2)}"></script>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 </body>
 </html>

@@ -188,6 +188,12 @@ public class HistoryController {
         Task selectedTask = tasks == null ? null : tasks.findById(selected.getTaskId()).orElse(null);
         List<TaskActivity> events = historyService.loadTaskPanelEvents(selected, selectedTask);
 
+        if (selectedTask != null) {
+            int selectedIteration = tasks.activityIteration(selectedTask, selected);
+            model.addAttribute("selectedIteration", selectedIteration);
+            model.addAttribute("viewingPastIteration", selectedIteration != selectedTask.getIteration());
+        }
+
         boolean deleted = selectedTask == null && events.stream()
                 .filter(item -> item.getAction() == Action.DELETED || item.getAction() == Action.RESTORED)
                 .findFirst()

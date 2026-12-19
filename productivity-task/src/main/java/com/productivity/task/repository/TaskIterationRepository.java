@@ -15,6 +15,13 @@ public interface TaskIterationRepository extends JpaRepository<TaskIteration, Lo
     List<TaskIteration> findByTaskIdOrderByIterationNumberAsc(Long taskId);
     List<TaskIteration> findByTaskIdInOrderByIterationNumberAsc(Collection<Long> taskIds);
     Optional<TaskIteration> findByTaskIdAndIterationNumber(Long taskId, int iterationNumber);
+
+    @Query("""
+            select i from TaskIteration i join fetch i.task t left join fetch t.category
+            where t.archived = false and i.iterationNumber < t.iteration
+            """)
+    List<TaskIteration> findPastIterationsForActiveTasks();
+
     @Query("""
             select i from TaskIteration i join fetch i.task t join fetch t.category
             where t.archived = false and t.iteration > 1 and i.iterationNumber <= t.iteration

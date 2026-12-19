@@ -1292,6 +1292,7 @@
 
   // Global Toast & Undo Notification System
   let activeUndoHandler = null;
+  const taskUndoToasts = new Map();
 
   window.showToast = function(message, type = 'success', options = {}) {
     if (type === 'danger' || type === 'warning') type = 'error';
@@ -1307,7 +1308,8 @@
       actionText = null,
       onAction = null,
       duration = actionText ? 6000 : 3500,
-      dismissible = true
+      dismissible = true,
+      taskId = null
     } = options;
 
     const toast = document.createElement('div');
@@ -1322,8 +1324,10 @@
       iconSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
     }
 
+    const hasAction = actionText && typeof onAction === 'function';
+    const taskUndoKey = hasAction && taskId != null ? String(taskId) : null;
     let actionButtonHtml = '';
-    if (actionText && typeof onAction === 'function') {
+    if (hasAction) {
       actionButtonHtml = `
         <button type="button" class="btn-undo-action" >
           <svg class="undo-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1369,6 +1373,7 @@
       action.querySelector('span').textContent = actionText;
       action.setAttribute('aria-label', actionText + ' action');
     }
+    taskUndoToasts.get(taskUndoKey)?.(true);
     stack.appendChild(toast);
 
     let dismissTimer = null;
@@ -1397,12 +1402,20 @@
       }
     };
 
-    const dismiss = () => {
+    const dismiss = (immediate = false) => {
+      pauseTimer();
+      if (taskUndoToasts.get(taskUndoKey) === dismiss) {
+        taskUndoToasts.delete(taskUndoKey);
+      }
       if (activeUndoHandler === executeAction) {
         activeUndoHandler = null;
       }
-      if (toast.classList.contains('is-leaving')) return;
+      if (toast.inert) return;
       toast.inert = true;
+      if (immediate) {
+        toast.remove();
+        return;
+      }
       toast.classList.add('is-leaving');
       const transitions = toast.getAnimations?.() ?? [];
       if (transitions.length) {
@@ -1413,6 +1426,7 @@
     };
 
     const executeAction = async () => {
+      if (toast.inert) return;
       const btn = toast.querySelector('.btn-undo-action');
       if (btn) {
         btn.disabled = true;
@@ -1428,7 +1442,8 @@
       }
     };
 
-    if (actionText && typeof onAction === 'function') {
+    if (hasAction) {
+      if (taskUndoKey !== null) taskUndoToasts.set(taskUndoKey, dismiss);
       activeUndoHandler = executeAction;
       const undoBtn = toast.querySelector('.btn-undo-action');
       undoBtn?.addEventListener('click', (e) => {
@@ -1488,6 +1503,7 @@
         const taskLabel = deletedTaskName ? `Task "${deletedTaskName}"` : 'Task';
         window.showToast(`${taskLabel} moved to Trash`, 'success', {
           actionText: 'Undo',
+          taskId: deletedTaskId,
           duration: 7000,
           onAction: async () => {
             try {
@@ -1933,6 +1949,7 @@
 
           window.showToast(`Task "${taskName}" moved to Trash`, 'success', {
             actionText: 'Undo',
+            taskId,
             duration: 7000,
             onAction: async () => {
               try {
@@ -3408,8 +3425,11 @@
         if (!response.ok || controller.signal.aborted) return;
         const html = await response.text();
         if (controller.signal.aborted) return;
-        const updated = new DOMParser().parseFromString(html, 'text/html').querySelector('.completion-card');
-        if (updated) document.querySelector('.completion-card')?.replaceWith(updated);
+        const page = new DOMParser().parseFromString(html, 'text/html');
+        for (const selector of ['.completion-card', '.metric-card-green .metric-card-value']) {
+          const updated = page.querySelector(selector);
+          if (updated) document.querySelector(selector)?.replaceWith(updated);
+        }
       } catch {
         // The row and the completion totals have already been updated locally.
       }
@@ -3479,8 +3499,6 @@
         const rows = dashboardVisibleRows().filter((taskRow) => !taskRow.hasAttribute('data-past-iteration'));
         const completedCount = rows.filter((taskRow) => taskRow.dataset.status === 'COMPLETED').length;
         const activeCount = rows.filter((taskRow) => taskRow.dataset.status === 'IN_PROGRESS').length;
-        const completedMetric = document.querySelector('.metric-card-green .metric-card-value');
-        if (completedMetric) completedMetric.textContent = completedCount;
 
         const card = document.querySelector('.completion-card');
         if (!card) return;
@@ -3517,6 +3535,7 @@
           const message = status === 'COMPLETED' ? 'marked as completed' : 'updated';
           window.showToast?.(`Task "${taskName}" ${message}`, 'success', offerUndo ? {
             actionText: 'Undo',
+            taskId,
             onAction: () => {
               if (!btn.disabled && row.dataset.status === status) {
                 const undoData = new FormData();
@@ -3566,6 +3585,43 @@
     let timerStarted = topbarTimer.dataset.timerStarted ? Number(topbarTimer.dataset.timerStarted) : null;
     let timerAccumulated = parseInt(topbarTimer.dataset.timerAccumulated || '0', 10);
 
+    const secondsPerHour = 3600;
+    let reminderTimers = hasActive && activeCount === 1 ? [{
+      taskId,
+      taskName: taskLink?.textContent,
+      timerStartedAtMillis: timerStarted,
+      timerAccumulatedSeconds: timerAccumulated
+    }] : [];
+    const deliveredReminders = new Map();
+
+    const remindToRest = () => {
+      for (const timer of reminderTimers) {
+        if (!timer.timerStartedAtMillis) continue;
+        const accumulated = timer.timerAccumulatedSeconds || 0;
+        const elapsed = accumulated + Math.max(0, Date.now() - timer.timerStartedAtMillis) / 1000;
+        const hour = Math.floor(elapsed / secondsPerHour);
+        if (hour <= Math.floor(accumulated / secondsPerHour)) continue;
+
+        const key = `focus.restReminder.${timer.taskId}`;
+        const reminder = `${timer.timerStartedAtMillis}:${hour}`;
+        if (deliveredReminders.get(key) === reminder) continue;
+        deliveredReminders.set(key, reminder);
+        try {
+          if (localStorage.getItem(key) === reminder) continue;
+          localStorage.setItem(key, reminder);
+        } catch {
+          // Keep reminders working when browser storage is unavailable.
+        }
+
+        const title = 'Time to take a break';
+        const body = `You’ve worked for ${hour} ${hour === 1 ? 'hour' : 'hours'}${timer.taskName ? ` on “${timer.taskName}”` : ''}. Take a short break.`;
+        window.showToast(body, 'success', { duration: 10000 });
+        if (document.hidden && window.Notification?.permission === 'granted') {
+          showSessionNotification({ title, body });
+        }
+      }
+    };
+
     const pad = (n) => String(n).padStart(2, '0');
     const formatClock = (secs) => {
       const s = Math.max(0, Math.floor(secs));
@@ -3581,8 +3637,12 @@
       if (clockEl) clockEl.textContent = formatClock(elapsed);
     };
 
-    setInterval(updateTopbarClock, 1000);
+    setInterval(() => {
+      updateTopbarClock();
+      remindToRest();
+    }, 1000);
     updateTopbarClock();
+    remindToRest();
 
     window.syncGlobalTimer = async () => {
       try {
@@ -3592,6 +3652,8 @@
         });
         if (!res.ok || res.redirected) return false;
         const data = await res.json();
+        reminderTimers = data.hasActive ? (data.activeTasks || [data]) : [];
+        topbarTimer.dataset.hasActive = String(Boolean(data.hasActive));
         if (data.hasActive) {
           if (!hasActive) topbarTimer.classList.add('timer-just-started');
           hasActive = true;
@@ -3703,6 +3765,11 @@
         return false;
       }
     };
+
+    if (activeCount > 1) window.syncGlobalTimer();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) window.syncGlobalTimer();
+    });
 
     const handleTopbarAction = async (form, actionLabel) => {
       const formData = new FormData(form);

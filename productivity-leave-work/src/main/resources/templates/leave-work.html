@@ -7,7 +7,7 @@
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
   <link rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.53')}">
-  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=20)}">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=21)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
       <div class="lw-title">
@@ -91,7 +91,7 @@
                      aria-label=${#temporals.format(day.date, 'd MMMM yyyy') + ' · ' + (day.classification?.label ?: 'Unclassified')}">
                 <strong th:text="${day.date.dayOfMonth}"></strong>
                 <small th:if="${day.classification != null}"
-                       th:text="${(day.classification.name() == 'NON_WORKING' and (day.reason == null or day.reason.name() == 'WEEKEND') ? 'Weekend' : day.classification.label) + (day.halfDay ? ' · ½' : '')}"></small>
+                       th:text="${(day.reason?.name() == 'WORK' ? day.reason.label : (day.classification.name() == 'NON_WORKING' and (day.reason == null or day.reason.name() == 'WEEKEND') ? 'Weekend' : day.classification.label)) + (day.halfDay ? ' · ½' : '')}"></small>
               </a>
             </th:block>
             <th:block th:with="trailing=${(7 - (leading + days.size()) % 7) % 7}">

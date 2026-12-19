@@ -38,7 +38,18 @@
 .category-list .data-table tbody tr:has(input:checked) > * { background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface)); }
 .category-list .data-table :is(th, td):last-child { min-width: 4.5rem; }
 .category-selection { width: 3.25rem; text-align: center; }
-.category-selection .form-check-input { margin: 0; float: none; vertical-align: middle; }
+.category-selection .form-check-input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  float: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.category-selection .form-check-input:not(:checked):not(:indeterminate) {
+  border: 2px solid var(--color-muted);
+  background-color: var(--color-surface);
+}
 .category-sort { display: inline-flex; align-items: center; gap: .35rem; color: inherit; text-decoration: none; }
 .category-sort:hover { color: var(--color-primary); }
 .category-identity { display: flex; align-items: center; gap: 1.15rem; }

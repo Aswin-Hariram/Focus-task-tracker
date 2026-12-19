@@ -3,7 +3,7 @@
   const table = document.getElementById('overdueTasksTable');
 
   const tbody = document.getElementById('overdueTableBody');
-  const allRows = Array.from(tbody?.querySelectorAll('.overdue-task-row') ?? []);
+  let allRows = Array.from(tbody?.querySelectorAll('.overdue-task-row') ?? []);
   const pillTabs = document.querySelectorAll('.overdue-pill-tab');
   const categorySelect = document.getElementById('filterCategory');
   const prioritySelect = document.getElementById('filterPrioritySelect');
@@ -35,7 +35,7 @@
   };
 
   const visibleCheckboxes = () => rowCheckboxes.filter((checkbox) =>
-    !checkbox.disabled && !checkbox.closest('tr').hidden && checkbox.closest('tr').style.display !== 'none');
+    checkbox.isConnected && !checkbox.disabled && !checkbox.closest('tr').hidden && checkbox.closest('tr').style.display !== 'none');
 
   const updateSelection = () => {
     const checkboxes = visibleCheckboxes();
@@ -59,7 +59,8 @@
     });
 
     const hasResults = pageRows.length > 0;
-    noFilterResultsNotice?.classList.toggle('d-none', hasResults);
+    noFilterResultsNotice?.classList.toggle('d-none', hasResults || allRows.length === 0);
+    document.getElementById('emptyOverdueNotice')?.classList.toggle('d-none', allRows.length > 0);
     table.style.display = hasResults ? '' : 'none';
     if (paginationInfo) {
       paginationInfo.textContent = hasResults
@@ -131,7 +132,7 @@
       }
 
       // Delay filter
-      if (!isNaN(selectedDelay) && rowDays < selectedDelay) {
+      if (!isNaN(selectedDelay) && rowDays <= selectedDelay) {
         return false;
       }
 
@@ -256,20 +257,34 @@
       throw new Error('Status update failed');
     }
 
-    rows.forEach((row, index) => {
-      row.classList.add('is-completed');
-      row.dataset.completed = 'true';
-      const progressFill = row.querySelector('.table-progress-fill');
-      const progressPct = row.querySelector('.table-progress-pct');
-      if (progressFill) progressFill.style.width = '100%';
-      if (progressPct) progressPct.textContent = '100%';
-      const checkbox = row.querySelector('.task-row-checkbox');
-      checkbox.checked = false;
-      checkbox.disabled = true;
-      forms[index].querySelector('button[type="submit"]').disabled = true;
+    const completed = new Set(rows);
+    rows.forEach((row) => row.remove());
+    allRows = allRows.filter((row) => !completed.has(row));
+    filteredRows = filteredRows.filter((row) => !completed.has(row));
+
+    const counts = { ALL: allRows.length, HIGH: 0, MEDIUM: 0, LOW: 0 };
+    let totalDelay = 0;
+    let oldestDelay = 0;
+    let oldestDate = '';
+    allRows.forEach((row) => {
+      counts[row.dataset.priority]++;
+      const days = Number(row.dataset.daysOverdue);
+      totalDelay += days;
+      if (days > oldestDelay) {
+        oldestDelay = days;
+        oldestDate = row.querySelector('.date-cell-inline span').textContent.trim();
+      }
     });
+    pillTabs.forEach((tab) => {
+      tab.querySelector('.pill-badge').textContent = `(${counts[tab.dataset.priorityFilter]})`;
+    });
+    document.getElementById('overdueTotal').textContent = counts.ALL;
+    document.getElementById('overdueHigh').textContent = counts.HIGH;
+    document.getElementById('overdueOldest').textContent = `${oldestDelay} ${oldestDelay === 1 ? 'day' : 'days'}`;
+    document.getElementById('overdueOldestSince').textContent = oldestDate ? `Since ${oldestDate}` : 'No overdue tasks';
+    document.getElementById('overdueAverage').textContent = `${(counts.ALL ? totalDelay / counts.ALL : 0).toFixed(1)} days`;
     window.syncGlobalTimer?.();
-    updateSelection();
+    renderPage();
   };
 
   let confirmationOpen = false;

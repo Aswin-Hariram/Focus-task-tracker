@@ -81,7 +81,8 @@
     // Keep it visible through the brief gap between the two listeners.
     async function checkReady() {
       try {
-        const response = await fetch("/login", { method: "HEAD", cache: "no-store", credentials: "omit" });
+        // The login route's security policy allows GET.
+        const response = await fetch("/login", { cache: "no-store", credentials: "omit" });
         if (response.ok && !response.headers.has("X-Focus-Maintenance")) {
           let previous;
           try {

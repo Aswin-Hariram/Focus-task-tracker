@@ -192,7 +192,7 @@
         <section class="surface task-detail-timer-card" aria-labelledby="taskTimerTitle"
                  id="taskDetailTimerSection"
                  th:data-task-id="${task.id}"
-                 th:data-timer-can-start="${viewingCurrentIteration and task.status.name() == 'IN_PROGRESS'}"
+                 th:data-timer-can-start="${viewingCurrentIteration and !task.archived and task.status.name() == 'IN_PROGRESS'}"
                  th:data-timer-status="${viewingCurrentIteration ? task.timerStatus.name() : 'STOPPED'}"
                  th:data-timer-started="${viewingCurrentIteration ? task.timerStartedAtMillis : null}"
                  th:data-timer-accumulated="${viewingCurrentIteration ? task.timerAccumulatedSeconds : 0}"
@@ -246,8 +246,8 @@
                 <form class="timer-action-form d-inline-block" th:action="@{/tasks/{id}/timer/start(id=${task.id})}" method="post" id="formTimerStart">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
                   <button type="submit" class="btn btn-timer btn-timer-start" id="btnTimerStart"
-                          th:disabled="${task.status.name() != 'IN_PROGRESS' or task.timerStatus.name() == 'RUNNING'}"
-                          th:title="${task.status.name() != 'IN_PROGRESS' ? 'Move the task to In progress to start the timer' : (task.timerStatus.name() == 'PAUSED' ? 'Resume timer' : 'Start timer')}">
+                          th:disabled="${task.archived or task.status.name() != 'IN_PROGRESS' or task.timerStatus.name() == 'RUNNING'}"
+                          th:title="${task.archived ? 'Unarchive this task before starting its timer' : (task.status.name() != 'IN_PROGRESS' ? 'Move the task to In progress to start the timer' : (task.timerStatus.name() == 'PAUSED' ? 'Resume timer' : 'Start timer'))}">
                     <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
                       <polygon points="6 3 20 12 6 21 6 3"/>
                     </svg>

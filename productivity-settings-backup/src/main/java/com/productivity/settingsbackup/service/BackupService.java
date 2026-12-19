@@ -40,13 +40,16 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -445,10 +448,12 @@ public class BackupService {
             oldFiles.addAll(recycledAttachmentPaths());
         }
         List<Path> createdFiles = new ArrayList<>();
+        Deque<RestoredExport> restoredExports = new ArrayDeque<>();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-                List<Path> obsolete = status == STATUS_COMMITTED ? oldFiles : createdFiles;
+                boolean committed = status == STATUS_COMMITTED;
+                List<Path> obsolete = committed ? oldFiles : createdFiles;
                 for (Path file : obsolete) {
                     try {
                         Files.deleteIfExists(file);
@@ -456,6 +461,20 @@ public class BackupService {
                         LOG.warn("Could not remove obsolete attachment after backup restore", ex);
                     }
                 }
+                restoredExports.forEach(export -> {
+                    try {
+                        if (committed) {
+                            if (export.original() != null) Files.deleteIfExists(export.original());
+                        } else if (export.original() == null) {
+                            Files.deleteIfExists(export.target());
+                        } else {
+                            Files.move(export.original(), export.target(), StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    } catch (IOException ex) {
+                        LOG.warn("Could not finalize restored export at {} (saved original: {})",
+                                export.target(), export.original(), ex);
+                    }
+                });
             }
         });
         try {
@@ -498,7 +517,7 @@ public class BackupService {
             if (jdbc != null) {
                 restoreTrashAndSettings(data, zip, entries, createdFiles);
             }
-            restoreExports(data.exports(), zip, entries, destination, createdFiles);
+            restoreExports(data.exports(), zip, entries, destination, restoredExports);
         } catch (Exception ex) {
             if (ex instanceof IOException io) throw io;
             if (ex instanceof IllegalArgumentException illegal) throw illegal;
@@ -1437,7 +1456,7 @@ public class BackupService {
     }
 
     private void restoreExports(List<ExportFileData> exports, ZipFile zip, Map<String, ZipEntry> entries,
-                                Path destination, List<Path> createdFiles) throws IOException {
+                                Path destination, Deque<RestoredExport> restoredExports) throws IOException {
         if (exports == null || exports.isEmpty() || focusStorage == null) return;
         Path location = destination != null ? destination : focusStorage.location();
         if (location == null) return;
@@ -1448,12 +1467,27 @@ public class BackupService {
             String rel = windowsHost ? AccountArchive.sanitizeRelativePathForWindows(exp.relativePath()) : exp.relativePath();
             Path target = SecurityUtils.validatePathWithinRoot(exportsRoot.resolve(rel), exportsRoot);
             Files.createDirectories(target.getParent());
-            Files.deleteIfExists(target);
-            createdFiles.add(target);
-            copyAttachment(zip, entries.get(exp.entryName()), target);
+            Path staged = target.resolveSibling(".focus-restore-" + UUID.randomUUID());
+            try {
+                copyAttachment(zip, entries.get(exp.entryName()), staged);
+                Path original = null;
+                if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                    if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                        throw new IOException("The export destination is not a regular file.");
+                    }
+                    original = target.resolveSibling(".focus-restore-" + UUID.randomUUID());
+                    Files.move(target, original);
+                    restoredExports.addFirst(new RestoredExport(target, original));
+                }
+                Files.move(staged, target);
+                if (original == null) restoredExports.addFirst(new RestoredExport(target, null));
+            } finally {
+                Files.deleteIfExists(staged);
+            }
         }
     }
 
+    private record RestoredExport(Path target, Path original) {}
     private record StagedFileEntry(String entryName, Path path) {}
     private record DeletedTaskRow(Long taskId, String taskName, LocalDateTime deletedAt, String snapshot) {}
     public record DeletedAttachmentFile(String storedName, boolean progressFile, String entryName, long sizeBytes) {}

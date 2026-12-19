@@ -69,6 +69,7 @@ public class DashboardController {
     public String dashboard(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                             @RequestParam(required = false) Integer month,
                             @RequestParam(required = false) Integer year,
+                            @RequestParam(defaultValue = "false") boolean completedOnly,
                             Model model) {
         if (date == null && month != null && year != null && month >= 1 && month <= 12 && year >= 1 && year <= 9999) {
             return "redirect:/dashboard?date=" + LocalDate.of(year, month, 1);
@@ -100,8 +101,6 @@ public class DashboardController {
         LocalDate start = monthStart.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate end = monthEnd.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
         if (openingWeek.isBefore(start)) openingWeek = start;
-        LocalDate openingEnd = openingWeek.plusDays(13);
-        if (openingEnd.isAfter(end)) end = openingEnd;
         Set<LocalDate> scheduledDates = taskRepository == null ? Set.of()
                 : Set.copyOf(taskRepository.findActivePlannedDates(start, end));
 
@@ -116,7 +115,7 @@ public class DashboardController {
                 }
             }
             model.addAttribute("missedWorkDays", workCalendar.pending(today));
-            model.addAttribute("workReasons", workCalendar.inactivityChoices());
+            model.addAttribute("workReasons", workCalendar.reminderChoices());
         }
 
         List<List<DayView>> calendarWeeks = new ArrayList<>();
@@ -205,9 +204,14 @@ public class DashboardController {
         List<com.productivity.task.service.TaskTableRow> dashboardRows = tasks == null
                 ? List.of()
                 : tasks.tableRowsForDay(dateTasks, selectedDate);
+        var completedRows = dashboardRows.stream()
+                .filter(row -> row.status() == TaskStatus.COMPLETED && row.completedAt() != null
+                        && row.completedAt().toLocalDate().equals(selectedDate))
+                .toList();
+        var visibleRows = completedOnly ? completedRows : dashboardRows;
         Map<Long, String> rollbackStatusesByTask = new java.util.HashMap<>();
         if (tasks != null) {
-            for (var row : dashboardRows) {
+            for (var row : visibleRows) {
                 if (!row.historical() && row.status() == TaskStatus.COMPLETED) {
                     rollbackStatusesByTask.put(row.task().getId(),
                             tasks.rollbackTargets(row.task().getId()).stream()
@@ -217,12 +221,11 @@ public class DashboardController {
             }
         }
         model.addAttribute("todayTasks", dateTasks);
-        model.addAttribute("dashboardTaskRows", dashboardRows);
+        model.addAttribute("dashboardTaskRows", visibleRows);
+        model.addAttribute("completedOnly", completedOnly);
         model.addAttribute("rollbackStatusesByTask", rollbackStatusesByTask);
         model.addAttribute("todayCount", dashboardRows.size());
-        model.addAttribute("todayCompletedCount", (int) dashboardRows.stream()
-                .filter(row -> row.status() == TaskStatus.COMPLETED)
-                .count());
+        model.addAttribute("todayCompletedCount", completedRows.size());
         model.addAttribute("overduePreview", buildOverduePreview(overdueTasks, today));
         return "dashboard";
     }

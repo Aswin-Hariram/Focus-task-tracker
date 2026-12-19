@@ -15,9 +15,11 @@
   let queued = false;
   let queuedFromUpdate = false;
   let deferring = false;
+  let pendingDay = null;
+  const modalOpen = () => Boolean(document.querySelector('dialog[open], .modal.show, .modal[aria-modal=true]'));
 
   function open(day, location = '', text = '') {
-    if (dialog.open) return;
+    if (dialog.open || modalOpen()) return false;
     form.elements.day.value = day;
     dateLabel.dateTime = day;
     dateLabel.textContent = new Intl.DateTimeFormat('en-GB', {
@@ -31,11 +33,16 @@
     updateCounter();
     updateSaveState();
     dialog.showModal();
+    return true;
   }
 
   async function claim() {
-    if (!queued || checking || document.hidden || dialog.open ||
-        document.querySelector('dialog[open], .modal.show, .modal[aria-modal=true]')) return;
+    if (checking || document.hidden || dialog.open || modalOpen()) return;
+    if (pendingDay) {
+      if (open(pendingDay)) pendingDay = null;
+      return;
+    }
+    if (!queued) return;
     queued = false;
     const afterTaskUpdate = queuedFromUpdate;
     queuedFromUpdate = false;
@@ -49,7 +56,7 @@
       });
       if (response.ok && response.status !== 204) {
         const data = await response.json();
-        open(data.date);
+        if (document.hidden || !open(data.date)) pendingDay = data.date;
       }
       if (response.ok && !queued) clearNavigation();
     } catch {
@@ -102,6 +109,7 @@
       if (response.status !== 204) throw new Error('Could not set the work location reminder.');
       queued = false;
       queuedFromUpdate = false;
+      pendingDay = null;
       clearNavigation();
       dialog.close();
     } catch {
@@ -146,16 +154,17 @@
         }
       }
       if (response.status !== 204) throw new Error('Could not save work location.');
+      pendingDay = null;
       if (checkIn) {
         checkIn.dataset.day = data.get('day');
         checkIn.dataset.location = data.get('location');
         checkIn.dataset.note = note.value.trim();
         delete checkIn.dataset.reminderDue;
         delete checkIn.dataset.reminderEligible;
-        checkIn.removeAttribute('title');
+        checkIn.title = 'Edit work location';
         checkIn.setAttribute('aria-label', `Work location: ${label}`);
       }
-      const checkInLabel = document.querySelector('[data-location-check-in] span');
+      const checkInLabel = document.querySelector('[data-location-check-in] .topbar-checkin-label');
       if (checkInLabel) checkInLabel.textContent = label;
       const cell = document.querySelector(`.week-day-number[data-date="${data.get('day')}"]`);
       dialog.close();
@@ -183,6 +192,12 @@
     return radio?.closest('label')?.querySelector('strong')?.textContent || 'Check in';
   };
 
+  function markReminderDue() {
+    checkIn.dataset.reminderDue = 'true';
+    checkIn.title = 'Work location check-in is due for today';
+    checkIn.setAttribute('aria-label', 'Check in work location (due today)');
+  }
+
   function syncReminderDue() {
     if (!checkIn || checkIn.dataset.location || checkIn.dataset.reminderEligible !== 'true') return;
     const reminderTime = checkIn.dataset.reminderTime;
@@ -190,9 +205,7 @@
     const now = new Date();
     const currentHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     if (currentHm >= reminderTime) {
-      checkIn.dataset.reminderDue = 'true';
-      checkIn.title = 'Work location check-in is due for today';
-      checkIn.setAttribute('aria-label', 'Check in work location (due today)');
+      markReminderDue();
     }
   }
 
@@ -214,45 +227,68 @@
   }
 
   let syncingRollover = false;
+  let rolloverTimer;
+
+  function scheduleRollover() {
+    clearTimeout(rolloverTimer);
+    const nextDay = Number(checkIn?.dataset.nextDay);
+    if (nextDay) rolloverTimer = setTimeout(syncRollover, Math.max(nextDay - Date.now(), 0) + 250);
+  }
+
+  function updateCurrentCheckIn(data) {
+    checkIn.dataset.day = data.date;
+    checkIn.dataset.nextDay = data.nextDay;
+    checkIn.dataset.location = data.location || '';
+    checkIn.dataset.note = data.note || '';
+    checkIn.dataset.reminderTime = data.reminder.time || '';
+    checkIn.dataset.reminderEligible = String(data.reminder.eligible);
+    delete checkIn.dataset.reminderDue;
+    if (data.location) checkIn.title = 'Edit work location';
+    else checkIn.removeAttribute('title');
+    const label = labelForLocation(data.location);
+    checkIn.querySelector('.topbar-checkin-label').textContent = label;
+    checkIn.setAttribute('aria-label', data.location ? `Work location: ${label}` : 'Check in work location');
+    if (data.reminder.due) markReminderDue();
+    scheduleReminderTimer();
+    scheduleRollover();
+  }
+
+  async function fetchCurrentCheckIn() {
+    const response = await fetch(form.action, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not load work location.');
+    return response.json();
+  }
+
   async function syncRollover() {
-    if (!checkIn || syncingRollover || !checkIn.dataset.day || checkIn.dataset.day === localIsoToday()) return;
+    if (!checkIn || syncingRollover || Date.now() < Number(checkIn.dataset.nextDay)) return;
     syncingRollover = true;
     try {
-      const response = await fetch(form.action, { cache: 'no-store' });
-      if (!response.ok) return;
-      const data = await response.json();
-      checkIn.dataset.day = data.date;
-      checkIn.dataset.location = data.location || '';
-      checkIn.dataset.note = data.note || '';
-      delete checkIn.dataset.reminderDue;
-      delete checkIn.dataset.reminderEligible;
-      checkIn.removeAttribute('title');
-      const label = data.location ? labelForLocation(data.location) : 'Check in';
-      const checkInLabel = checkIn.querySelector('span');
-      if (checkInLabel) checkInLabel.textContent = label;
-      checkIn.setAttribute('aria-label', data.location ? `Work location: ${label}` : 'Check in work location');
+      const data = await fetchCurrentCheckIn();
+      if (pendingDay && pendingDay !== data.date) pendingDay = null;
+      updateCurrentCheckIn(data);
     } catch {
-      // Retry on the next interaction or visibility change.
+      rolloverTimer = setTimeout(syncRollover, 60000);
     } finally {
       syncingRollover = false;
     }
   }
 
-  syncReminderDue();
   scheduleReminderTimer();
+  scheduleRollover();
 
   async function openCurrentLocation() {
-    if (dialog.open || document.querySelector('dialog[open], .modal.show')) return;
+    if (dialog.open || modalOpen()) return;
     checkIn.disabled = true;
     try {
-      const response = await fetch(form.action, { cache: 'no-store' });
-      if (!response.ok) throw new Error('Could not load work location.');
-      const data = await response.json();
-      open(data.date, data.location || '', data.note || '');
+      const data = await fetchCurrentCheckIn();
+      updateCurrentCheckIn(data);
+      if (!document.hidden && open(data.date, data.location || '', data.note || '')) pendingDay = null;
     } catch {
       const today = localIsoToday();
-      const sameDay = checkIn?.dataset.day === today;
-      open(today, sameDay ? (checkIn?.dataset.location || '') : '', sameDay ? (checkIn?.dataset.note || '') : '');
+      const sameDay = checkIn.dataset.day === today;
+      if (document.hidden || !open(today, sameDay ? checkIn.dataset.location || '' : '',
+          sameDay ? checkIn.dataset.note || '' : '')) return;
+      pendingDay = null;
       error.textContent = 'Could not load your saved location. You can still enter it below.';
       error.hidden = false;
     } finally {

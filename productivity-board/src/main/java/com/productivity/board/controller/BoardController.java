@@ -69,7 +69,7 @@ public class BoardController {
         model.addAttribute("timerNextDayStart", today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
 
         java.util.Set<Long> runningIds = activeTimers.stream().map(Task::getId).collect(java.util.stream.Collectors.toSet());
-        model.addAttribute("boardTimerCandidates", dayBoard.entrySet().stream()
+        model.addAttribute("boardTimerCandidates", selected.isBefore(today) ? List.of() : dayBoard.entrySet().stream()
                 .filter(entry -> entry.getKey() == TaskStatus.IN_PROGRESS)
                 .flatMap(entry -> entry.getValue().stream())
                 .filter(task -> !runningIds.contains(task.getId()))

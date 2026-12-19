@@ -92,7 +92,8 @@ class LeaveWorkController {
 
         if (view.equals("settings")) {
             model.addAttribute("availableLocations", Location.values());
-            model.addAttribute("availableReasons", Reason.values());
+            model.addAttribute("availableReasons", java.util.Arrays.stream(Reason.values())
+                    .filter(reason -> reason != Reason.WORK && reason != Reason.OFFICE).toList());
             model.addAttribute("enabledLocations", calendar.locationChoices());
             model.addAttribute("enabledReasons", calendar.inactivityChoices());
         }

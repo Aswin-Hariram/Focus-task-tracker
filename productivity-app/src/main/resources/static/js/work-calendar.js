@@ -50,5 +50,16 @@
     document.getElementById('workPreviewOpen').addEventListener('click', () => dialog.showModal());
   }
 
-  dialog.showModal();
+  let waitingToOpen = true;
+  function showReminder() {
+    if (!waitingToOpen || document.hidden ||
+        document.querySelector('dialog[open], .modal.show, .modal[aria-modal=true]')) return;
+    waitingToOpen = false;
+    dialog.showModal();
+  }
+
+  document.addEventListener('close', showReminder, true);
+  document.addEventListener('hidden.bs.modal', showReminder);
+  document.addEventListener('visibilitychange', showReminder);
+  showReminder();
 })();

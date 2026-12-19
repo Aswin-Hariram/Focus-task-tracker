@@ -253,9 +253,12 @@ class AccountWorkspaceTest {
                 .andExpect(status().isOk()).andReturn();
         assertThat(page.getResponse().getContentAsString()).contains(
                 "id=\"workReminder\"", "No work activity was recorded for 2 days.",
-                "value=\"WEEKEND\" selected", "value=\"PUBLIC_HOLIDAY\" selected");
-        mvc.perform(post("/dashboard/work-calendar/snooze").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
-                .andExpect(redirectedUrl("/dashboard"));
+                "value=\"WEEKEND\" selected", "value=\"PUBLIC_HOLIDAY\" selected", "value=\"OFFICE\"");
+        assertThat(org.jsoup.Jsoup.parse(page.getResponse().getContentAsString()).select("#workReminder option[value=WORK]"))
+                .isEmpty();
+        mvc.perform(post("/dashboard/work-calendar/snooze").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
+                        .param("dashboardDate", firstMissed.toString()))
+                .andExpect(redirectedUrl("/dashboard?date=" + firstMissed));
         mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(
                         org.hamcrest.Matchers.containsString("id=\"workReminder\""))));
@@ -269,11 +272,21 @@ class AccountWorkspaceTest {
 
         mvc.perform(post("/dashboard/work-calendar").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
                         .param("day", firstMissed.toString(), yesterday.toString())
-                        .param("reason", "WEEKEND", "PUBLIC_HOLIDAY"))
-                .andExpect(redirectedUrl("/dashboard"));
+                        .param("reason", "WEEKEND", "OFFICE")
+                        .param("dashboardDate", yesterday.toString()))
+                .andExpect(redirectedUrl("/dashboard?date=" + yesterday));
         var saved = mvc.perform(get("/dashboard").cookie(user.jwtCookie()).param("date", yesterday.toString()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(saved).doesNotContain("id=\"workReminder\"", "work-calendar-marked").contains("Public holiday");
+        assertThat(saved).doesNotContain("id=\"workReminder\"").contains("Office");
+        Workspace.enter(user.accountId());
+        try {
+            assertThat(jdbc.queryForObject("select location from daily_work_log where work_date = ?", String.class, yesterday))
+                    .isEqualTo("OFFICE");
+            assertThat(jdbc.queryForObject("select count(*) from work_activity_dates where work_date = ?", Integer.class, yesterday))
+                    .isPositive();
+        } finally {
+            Workspace.leave();
+        }
 
         mvc.perform(post("/settings/work-calendar/reason").cookie(user.jwtCookie()).session(session).param("_csrf", csrf)
                         .param("day", yesterday.toString()).param("reason", "OFFLINE"))
@@ -285,6 +298,28 @@ class AccountWorkspaceTest {
         var preview = mvc.perform(get("/settings/work-calendar/preview").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(preview).contains("data-preview=\"true\"", "2026-12-09", "Apply first to all");
+    }
+
+    @Test
+    void locationOnlyCheckInStartsTheGapCalendar() throws Exception {
+        var user = submit("/register", "location-only-gap@example.org");
+        LocalDate twoDaysAgo = LocalDate.now().minusDays(2);
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("update workspace_settings set inactivity_reminders = true, minimum_inactive_days = 1 where id = 1");
+            jdbc.update("insert into daily_work_log (work_date, location) values (?, 'OFFICE')", twoDaysAgo);
+        } finally {
+            Workspace.leave();
+        }
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var dialog = org.jsoup.Jsoup.parse(page).selectFirst("#workReminder");
+        assertThat(dialog).isNotNull();
+        assertThat(dialog.select("input[name=day]").eachAttr("value")).containsExactly(twoDaysAgo.plusDays(1).toString());
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reminder.eligible").isBoolean())
+                .andExpect(jsonPath("$.nextDay").isNumber());
     }
 
     @Test

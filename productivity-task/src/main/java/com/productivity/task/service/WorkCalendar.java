@@ -29,7 +29,9 @@ public class WorkCalendar {
         TRAVEL("Travel", false),
         BREAK("No work / break", true),
         OFFLINE("Working offline", false),
-        OTHER("Other", false);
+        OTHER("Other", false),
+        WORK("Work", false),
+        OFFICE("Office", false);
 
         private final String label;
         private final boolean nonWorking;
@@ -95,6 +97,13 @@ public class WorkCalendar {
     public List<Reason> inactivityChoices() {
         int mask = jdbc.queryForObject("select inactivity_reason_choices from workspace_settings where id = 1", Integer.class);
         return choices(Reason.values(), mask);
+    }
+
+    public List<Reason> reminderChoices() {
+        var reasons = new java.util.ArrayList<Reason>();
+        reasons.add(Reason.OFFICE);
+        reasons.addAll(inactivityChoices());
+        return List.copyOf(reasons);
     }
 
     private static <E extends Enum<E>> List<E> choices(E[] values, int mask) {
@@ -171,7 +180,7 @@ public class WorkCalendar {
     public void savePending(Map<LocalDate, Reason> reasons, LocalDate today) {
         lockPreferences();
         Set<LocalDate> pendingDates = pending(today).stream().map(Day::date).collect(Collectors.toSet());
-        List<Reason> available = inactivityChoices();
+        List<Reason> available = reminderChoices();
         if (!available.containsAll(reasons.values())) {
             throw new IllegalArgumentException("Choose a configured inactivity reason for each date.");
         }
@@ -194,9 +203,11 @@ public class WorkCalendar {
     private void writeReason(LocalDate day, Reason reason) {
         jdbc.update("insert into daily_work_log (work_date) values (?) on conflict do nothing", day);
         if (jdbc.update("""
-                update daily_work_log set reason = ?, location = null, leave_category = null, half_day = false
+                update daily_work_log set reason = ?, location = ?, leave_category = null, half_day = false,
+                                          remind_on_task_update = false
                 where work_date = ? and leave_request_id is null
-                """, reason.name(), day) == 0) {
+                """, reason == Reason.OFFICE ? null : reason.name(),
+                reason == Reason.OFFICE ? Location.OFFICE.name() : null, day) == 0) {
             throw new IllegalArgumentException("Edit this day through its approved request.");
         }
     }
