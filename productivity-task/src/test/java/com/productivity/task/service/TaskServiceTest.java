@@ -3,6 +3,8 @@ package com.productivity.task.service;
 import com.productivity.category.entity.Category;
 import com.productivity.core.exception.ResourceNotFoundException;
 import com.productivity.task.entity.Task;
+import com.productivity.task.entity.TaskActivity;
+import com.productivity.task.entity.TaskIteration;
 import com.productivity.task.entity.TaskTimeLog;
 import com.productivity.task.enums.Priority;
 import com.productivity.task.enums.TaskStatus;
@@ -136,6 +138,37 @@ class TaskServiceTest {
         assertThat(reworked.getPlannedDate()).isEqualTo(newPlanned);
         assertThat(reworked.getDeadline()).isEqualTo(newDeadline);
         verify(taskIterations, atLeastOnce()).save(any());
+    }
+
+    @Test
+    void populatesReopenedIterationLabelsOnHistoryActivities() {
+        LocalDateTime createdAt = LocalDateTime.of(2026, 12, 1, 9, 0);
+        LocalDateTime iterationOneCompletedAt = LocalDateTime.of(2026, 12, 2, 10, 0);
+        LocalDateTime iterationTwoStartedAt = LocalDateTime.of(2026, 12, 2, 10, 1);
+        Task task = new Task();
+        task.setId(12L);
+        task.setIteration(2);
+        task.setStatus(TaskStatus.IN_PROGRESS);
+        task.restoreAuditTimestamps(createdAt, iterationTwoStartedAt);
+
+        TaskIteration first = new TaskIteration();
+        first.setIterationNumber(1);
+        first.setStartedAt(createdAt);
+        first.setCompletedAt(iterationOneCompletedAt);
+        TaskIteration second = new TaskIteration();
+        second.setIterationNumber(2);
+        second.setStartedAt(iterationTwoStartedAt);
+
+        TaskActivity activity = new TaskActivity(12L, "Rework task", 1L, "Work", "#2563EB",
+                TaskActivity.Action.STATUS_CHANGED, TaskStatus.IN_PROGRESS, TaskStatus.YET_TO_START,
+                iterationTwoStartedAt.plusMinutes(5), null);
+        when(repository.findAllById(List.of(12L))).thenReturn(List.of(task));
+        when(taskIterations.findByTaskIdOrderByIterationNumberAsc(12L)).thenReturn(List.of(first, second));
+
+        service.populateActivityIterations(List.of(activity));
+
+        assertThat(activity.getIterationNumber()).isEqualTo(2);
+        assertThat(activity.isReopenedIteration()).isTrue();
     }
 
     @Test

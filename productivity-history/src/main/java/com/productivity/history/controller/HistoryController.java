@@ -120,6 +120,9 @@ public class HistoryController {
         List<TaskActivity> paged = visible.size() > effectiveLimit
                 ? visible.subList(0, effectiveLimit)
                 : visible;
+        if (tasks != null) {
+            tasks.populateActivityIterations(paged);
+        }
         var groups = paged.stream().collect(Collectors.groupingBy(item -> item.getOccurredAt().toLocalDate(),
                 LinkedHashMap::new, Collectors.toList()));
 

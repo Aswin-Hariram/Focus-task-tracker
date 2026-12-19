@@ -813,6 +813,30 @@ public class TaskService implements TaskContextPort {
         return taskIterations != null ? taskIterations.findByTaskIdOrderByIterationNumberAsc(taskId) : List.of();
     }
 
+    public void populateActivityIterations(List<TaskActivity> activities) {
+        if (activities == null || activities.isEmpty()) return;
+        List<Long> taskIds = activities.stream().map(TaskActivity::getTaskId).filter(Objects::nonNull).distinct().toList();
+        if (taskIds.isEmpty()) return;
+        Map<Long, Task> tasksById = findByIds(taskIds).stream()
+                .collect(Collectors.toMap(Task::getId, task -> task));
+        Map<Long, List<TaskActivity>> activitiesByTask = activities.stream()
+                .filter(item -> item.getTaskId() != null)
+                .collect(Collectors.groupingBy(TaskActivity::getTaskId));
+
+        for (Map.Entry<Long, List<TaskActivity>> entry : activitiesByTask.entrySet()) {
+            Task task = tasksById.get(entry.getKey());
+            if (task == null || task.getIteration() <= 1) continue;
+            List<TaskIteration> iterations = iterationsForTask(task.getId());
+            Map<Integer, LocalDateTime> starts = buildIterationStartMap(task, iterations);
+            for (TaskActivity activity : entry.getValue()) {
+                int iteration = resolveActivityIteration(activity, starts, iterations);
+                activity.setIterationNumber(iteration);
+                activity.setReopenedIteration(task.getStatus() != TaskStatus.COMPLETED
+                        && iteration == task.getIteration());
+            }
+        }
+    }
+
     public List<TaskTableRow> tableRowsForDay(List<Task> currentTasks, LocalDate day) {
         List<TaskTableRow> rawRows = new ArrayList<>(currentTasks.stream().map(TaskTableRow::current).toList());
         if (taskIterations != null) {
@@ -1611,18 +1635,22 @@ public class TaskService implements TaskContextPort {
     }
 
     private Map<Integer, LocalDateTime> buildIterationStartMap(Task task) {
+        return buildIterationStartMap(task, iterationsForTask(task.getId()));
+    }
+
+    private Map<Integer, LocalDateTime> buildIterationStartMap(Task task, List<TaskIteration> iterations) {
         Map<Integer, LocalDateTime> starts = new java.util.LinkedHashMap<>();
-        if (taskIterations != null) {
-            taskIterations.findByTaskIdOrderByIterationNumberAsc(task.getId()).stream()
-                    .filter(item -> item.getStartedAt() != null)
-                    .forEach(item -> starts.put(item.getIterationNumber(), item.getStartedAt()));
-        }
+        iterations.stream().filter(item -> item.getStartedAt() != null)
+                .forEach(item -> starts.put(item.getIterationNumber(), item.getStartedAt()));
         if (!starts.containsKey(1) && task.getCreatedAt() != null) {
             starts.put(1, task.getCreatedAt());
         }
         for (int iter = 2; iter <= task.getIteration(); iter++) {
-            if (!starts.containsKey(iter) && taskIterations != null) {
-                var prev = taskIterations.findByTaskIdAndIterationNumber(task.getId(), iter - 1).orElse(null);
+            if (!starts.containsKey(iter)) {
+                int previousIteration = iter - 1;
+                TaskIteration prev = iterations.stream()
+                        .filter(item -> item.getIterationNumber() == previousIteration)
+                        .findFirst().orElse(null);
                 if (prev != null && prev.getCompletedAt() != null) {
                     starts.put(iter, prev.getCompletedAt().plusNanos(1));
                 }

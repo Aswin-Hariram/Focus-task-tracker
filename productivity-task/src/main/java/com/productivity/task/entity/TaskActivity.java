@@ -53,6 +53,8 @@ public class TaskActivity {
     @Transient private String sessionDuration;
     @Transient private LocalDateTime sessionStartedAt;
     @Transient private List<TaskTimeLog> sessions;
+    @Transient private int iterationNumber = 1;
+    @Transient private boolean reopenedIteration;
 
     protected TaskActivity() {}
 
@@ -93,6 +95,10 @@ public class TaskActivity {
     public void setSessionStartedAt(LocalDateTime sessionStartedAt) { this.sessionStartedAt = sessionStartedAt; }
     public List<TaskTimeLog> getSessions() { return sessions != null ? sessions : List.of(); }
     public void setSessions(List<TaskTimeLog> sessions) { this.sessions = sessions; }
+    public int getIterationNumber() { return iterationNumber; }
+    public void setIterationNumber(int iterationNumber) { this.iterationNumber = Math.max(1, iterationNumber); }
+    public boolean isReopenedIteration() { return reopenedIteration; }
+    public void setReopenedIteration(boolean reopenedIteration) { this.reopenedIteration = reopenedIteration; }
 
     public boolean isTimelineDeletable(Task task) {
         return action == Action.UPDATED || action == Action.SESSION

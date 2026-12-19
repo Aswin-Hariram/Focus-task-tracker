@@ -28,6 +28,8 @@
               <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>
               <strong th:text="${item.sessions.size() > 1 ? 'Work sessions (' + item.sessions.size() + ')' : 'Work session'}">Work sessions</strong>
               <strong class="history-timeline-task" th:text="${'· ' + item.taskName}">· Task name</strong>
+              <span class="history-iteration-badge" th:if="${item.iterationNumber > 1}"
+                    th:text="${(item.reopenedIteration ? 'Reopened · ' : '') + 'Iteration ' + item.iterationNumber}">Reopened · Iteration 2</span>
               <span class="history-category"><i th:style="'--category-color:' + ${item.categoryColor}"></i><span th:text="${item.categoryName}">Daily Tasks</span></span>
             </span>
             <span class="timeline-work-duration-total" th:text="|Total: ${item.sessionDuration != null ? item.sessionDuration : item.label}|">Total: 0s</span>
@@ -102,6 +104,8 @@
           <div class="history-timeline-card-header">
             <div class="history-timeline-entry">
               <strong class="history-timeline-task" th:text="${item.taskName}">Task name</strong>
+              <span class="history-iteration-badge" th:if="${item.iterationNumber > 1}"
+                    th:text="${(item.reopenedIteration ? 'Reopened · ' : '') + 'Iteration ' + item.iterationNumber}">Reopened · Iteration 2</span>
               <div class="history-timeline-summary">
                 <span th:text="${item.summary}">Task created</span>
                 <span class="history-timeline-transition" th:if="${item.previousStatus != null}" th:text="${'(From ' + item.previousStatus.label + ')'}">(From Yet to start)</span>
@@ -141,7 +145,12 @@
            th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action=${action},status=${selectedStatus},event=${item.id},view=${view})}"
            th:aria-current="${item.id == selected?.id ? 'true' : null}">
           <span class="history-icon" aria-hidden="true"><svg><use th:href="@{'/images/icons.svg#' + ${item.action.icon}}"/></svg></span>
-          <span class="history-row-title"><strong th:text="${item.taskName}">Task</strong><small th:text="${item.summary}">Task created</small></span>
+          <span class="history-row-title">
+            <strong th:text="${item.taskName}">Task</strong>
+            <span class="history-iteration-badge" th:if="${item.iterationNumber > 1}"
+                  th:text="${(item.reopenedIteration ? 'Reopened · ' : '') + 'Iteration ' + item.iterationNumber}">Reopened · Iteration 2</span>
+            <small th:text="${item.summary}">Task created</small>
+          </span>
           <span class="history-badge" th:text="${item.label}">Created</span>
           <span class="history-category"><i th:style="'--category-color:' + ${item.categoryColor}"></i><span th:text="${item.categoryName}">Work</span></span>
           <time th:datetime="${item.occurredAt}" th:text="${#temporals.format(item.occurredAt, 'hh:mm a')}">10:24 AM</time>
