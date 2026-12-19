@@ -195,6 +195,25 @@ public class BackupService {
         }
     }
 
+    private static Path validateRestoreFolder(Path destination) throws IOException {
+        if (!destination.isAbsolute() || !Files.isDirectory(destination)) {
+            throw new IllegalArgumentException("Enter the full path to an existing folder that Focus can access.");
+        }
+        Path base = destination.toRealPath();
+        Path focus = base.resolve("focus");
+        boolean existingFocus = !Files.notExists(focus, LinkOption.NOFOLLOW_LINKS);
+        if (existingFocus && !Files.isDirectory(focus, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("The focus subfolder must be a directory without symbolic links.");
+        }
+        Path writableFolder = existingFocus ? focus : base;
+        try {
+            Files.delete(Files.createTempFile(writableFolder, ".focus-restore-check-", ".tmp"));
+        } catch (java.nio.file.AccessDeniedException ex) {
+            throw new IOException("Focus cannot write to " + writableFolder + ". Check the workspace folder permissions.", ex);
+        }
+        return base;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public RestoreResult restore(MultipartFile backup) throws IOException {
         return restore(backup, null);
@@ -202,11 +221,7 @@ public class BackupService {
 
     @Transactional(rollbackFor = Exception.class)
     public RestoreResult restore(MultipartFile backup, Path destination) throws IOException {
-        if (destination != null) {
-            if (!destination.isAbsolute() || !Files.isDirectory(destination) || !Files.isWritable(destination))
-                throw new IllegalArgumentException("Choose an existing writable folder using its full path.");
-            destination = destination.toRealPath();
-        }
+        if (destination != null) destination = validateRestoreFolder(destination);
         if (backup == null || backup.isEmpty()) throw new IllegalArgumentException("Choose a Focus backup archive");
         Path archive = Files.createTempFile("focus-restore-", ".zip");
         try {
@@ -281,12 +296,7 @@ public class BackupService {
         if (accounts == null) {
             throw new IllegalStateException("Account management is unavailable.");
         }
-        if (destination != null) {
-            if (!destination.isAbsolute() || !Files.isDirectory(destination) || !Files.isWritable(destination)) {
-                throw new IllegalArgumentException("Choose an existing writable folder using its full path.");
-            }
-            destination.toRealPath();
-        }
+        if (destination != null) destination = validateRestoreFolder(destination);
         if (backup == null || backup.isEmpty()) {
             throw new IllegalArgumentException("Choose a Focus backup archive.");
         }

@@ -1,10 +1,23 @@
 (() => {
+  const setNoteExpanded = (button, expanded) => {
+    const action = expanded ? 'Hide' : 'Show';
+    button.textContent = action;
+    button.setAttribute('aria-label', `${action} ${button.dataset.noteFold}`);
+    button.setAttribute('aria-expanded', String(expanded));
+    document.getElementById(button.getAttribute('aria-controls')).hidden = !expanded;
+  };
+
+  document.querySelectorAll('[data-note-fold]').forEach((button) => {
+    button.addEventListener('click', () => setNoteExpanded(button, button.getAttribute('aria-expanded') !== 'true'));
+  });
+
   const notes = document.getElementById('taskNotes');
   if (notes) {
     const view = document.getElementById('taskNotesView');
     const editor = document.getElementById('taskNotesEditor');
     const notesBody = document.getElementById('taskNotesBody');
     const toggle = document.getElementById('taskNotesToggle');
+    const fold = document.querySelector('[data-note-fold][aria-controls="taskNotesBody"]');
     const toggleLabel = toggle?.querySelector('[data-notes-toggle-label]') || toggle;
     const toggleIconUse = toggle?.querySelector('use');
     const setToggleAppearance = (editing, hasNotes) => {
@@ -88,7 +101,8 @@
         const hasNotes = Boolean(description.trim());
         view.textContent = hasNotes ? description : '';
         view.hidden = !editor.hidden || !hasNotes;
-        if (notesBody) notesBody.hidden = editor.hidden && !hasNotes;
+        notesBody.hidden = editor.hidden && (!hasNotes || fold.getAttribute('aria-expanded') === 'false');
+        fold.hidden = !hasNotes;
         if (editor.hidden) setToggleAppearance(false, hasNotes);
         view.dispatchEvent(new Event('notes:saved'));
         showSaveStatus('Saved');
@@ -112,7 +126,9 @@
       const hasNotes = Boolean(notes.value.trim());
       editor.hidden = !editing;
       view.hidden = editing || !hasNotes;
-      if (notesBody) notesBody.hidden = !editing && !hasNotes;
+      if (editing) setNoteExpanded(fold, true);
+      fold.disabled = editing;
+      notesBody.hidden = !editing && !hasNotes;
       toggle.setAttribute('aria-expanded', String(editing));
       setToggleAppearance(editing, hasNotes);
       if (editing) {

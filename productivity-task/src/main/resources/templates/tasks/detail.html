@@ -383,11 +383,16 @@
                   <div class="task-resource-heading-copy">
                     <h3 id="currentIterationNotesTitle">Notes</h3>
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="taskNotesToggle"
-                          aria-controls="taskNotesEditor" aria-expanded="false">
-                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${hasCurrentNotes ? 'edit' : 'plus'}}"/></svg>
-                    <span data-notes-toggle-label th:text="${hasCurrentNotes ? 'Edit notes' : 'Add notes'}">Add notes</span>
-                  </button>
+                  <div class="task-note-actions">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-note-fold="notes"
+                            aria-controls="taskNotesBody" aria-expanded="true" aria-label="Hide notes"
+                            th:hidden="${!hasCurrentNotes}">Hide</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="taskNotesToggle"
+                            aria-controls="taskNotesEditor" aria-expanded="false">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${hasCurrentNotes ? 'edit' : 'plus'}}"/></svg>
+                      <span data-notes-toggle-label th:text="${hasCurrentNotes ? 'Edit notes' : 'Add notes'}">Add notes</span>
+                    </button>
+                  </div>
                 </div>
                 <div class="task-resource-items" id="taskNotesBody" th:hidden="${!hasCurrentNotes}">
                   <div id="taskNotesView" class="timeline-note-box" data-note-text
@@ -411,17 +416,22 @@
                   <div class="task-resource-heading-copy">
                     <h3 id="currentIterationNotesTitle">Notes</h3>
                   </div>
-                  <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
-                          data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
-                          th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${viewedIteration.iterationNumber})}"
-                          th:data-iteration="${viewedIteration.iterationNumber}" data-field="taskNotes"
-                          th:data-note="${viewedIteration.taskNotes}"
-                          th:aria-label="|${emptyNote ? 'Add' : 'Edit'} notes for Iteration ${viewedIteration.iterationNumber}|">
-                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${emptyNote ? 'plus' : 'edit'}}"/></svg>
-                    <span th:text="${emptyNote ? 'Add notes' : 'Edit'}">Add notes</span>
-                  </button>
+                  <div class="task-note-actions">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-note-fold="notes"
+                            aria-controls="taskNotesBody" aria-expanded="true" aria-label="Hide notes"
+                            th:unless="${emptyNote}">Hide</button>
+                    <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
+                            data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
+                            th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${viewedIteration.iterationNumber})}"
+                            th:data-iteration="${viewedIteration.iterationNumber}" data-field="taskNotes"
+                            th:data-note="${viewedIteration.taskNotes}"
+                            th:aria-label="|${emptyNote ? 'Add' : 'Edit'} notes for Iteration ${viewedIteration.iterationNumber}|">
+                      <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${emptyNote ? 'plus' : 'edit'}}"/></svg>
+                      <span th:text="${emptyNote ? 'Add notes' : 'Edit'}">Add notes</span>
+                    </button>
+                  </div>
                 </div>
-                <div class="task-resource-items" th:unless="${emptyNote}">
+                <div class="task-resource-items" id="taskNotesBody" th:unless="${emptyNote}">
                   <div id="taskNotesView" class="timeline-note-box" data-note-text th:text="${viewedIteration.taskNotes}"></div>
                 </div>
               </div>
@@ -632,7 +642,7 @@
   </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.33')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.34')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 </body>
 </html>

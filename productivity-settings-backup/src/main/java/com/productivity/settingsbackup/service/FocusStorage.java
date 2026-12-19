@@ -82,7 +82,13 @@ public class FocusStorage implements ExportArchivePort {
     }
 
     public synchronized void select(Path directory) throws IOException {
-        if (!directory.isAbsolute() || !Files.isDirectory(directory)) {
+        if (!directory.isAbsolute()) {
+            throw new IllegalArgumentException("Select an existing folder using its full path.");
+        }
+        if (!Files.isDirectory(directory)) {
+            if (isWindowsService()) {
+                throw new IOException("The Windows service cannot access this folder. Check that it exists, then configure it with focus.bat install -WorkspaceDocuments.");
+            }
             throw new IllegalArgumentException("Select an existing folder using its full path.");
         }
 
@@ -140,22 +146,22 @@ public class FocusStorage implements ExportArchivePort {
         return location();
     }
 
-    public Path resolveBaseLocation(Path input) throws IOException {
-        Path normalized = input.toAbsolutePath().normalize();
-        if (Workspace.current() != null) {
-            Path suffix = Path.of(workspaceFolderSuffix());
-            if (normalized.getNameCount() > suffix.getNameCount() && normalized.endsWith(suffix)) {
-                Path candidate = normalized;
-                for (int i = 0; i < suffix.getNameCount(); i++) {
-                    candidate = candidate.getParent();
-                }
-                return candidate;
+    public Path resolveBaseLocation(Path input) {
+        if (!input.isAbsolute()) {
+            throw new IllegalArgumentException("Enter a full folder path, including the drive letter on Windows.");
+        }
+        Path normalized = input.normalize();
+        Path suffix = Path.of(workspaceFolderSuffix());
+        if (normalized.getNameCount() > suffix.getNameCount() && normalized.endsWith(suffix)) {
+            Path base = normalized;
+            for (int i = 0; i < suffix.getNameCount(); i++) {
+                base = base.getParent();
             }
-        } else {
-            Path current = location();
-            if (current != null && normalized.equals(workspaceFolder(current).normalize())) {
-                return current;
-            }
+            return base;
+        }
+        Path parent = normalized.getParent();
+        if (parent != null && normalized.equals(parent.resolve("focus"))) {
+            return parent;
         }
         return normalized;
     }

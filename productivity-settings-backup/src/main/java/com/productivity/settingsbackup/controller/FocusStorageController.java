@@ -11,6 +11,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -117,12 +118,20 @@ public class FocusStorageController {
         try {
             Path previous = storage.location();
             Path base = storage.resolveBaseLocation(Path.of(folder.strip()));
+            if (isWindows() && FocusStorage.isWindowsService() && !Files.isDirectory(base) && !Files.notExists(base)) {
+                throw new AccessDeniedException(base.toString());
+            }
             storage.select(base);
             boolean moved = previous != null && previous.isAbsolute() && Files.isDirectory(previous)
                     && !base.toRealPath().equals(previous.toRealPath());
             redirect.addFlashAttribute("success", moved
                     ? "Workspace files moved to the new location."
                     : "Focus storage folder saved.");
+        } catch (AccessDeniedException ex) {
+            String message = isWindows() && FocusStorage.isWindowsService()
+                    ? "The Windows Focus service (LocalService) needs permission to read and write this folder."
+                    : "Focus does not have permission to access this folder.";
+            redirect.addFlashAttribute("error", message);
         } catch (IOException | IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", "Could not save Focus storage. " + ex.getMessage());
         }

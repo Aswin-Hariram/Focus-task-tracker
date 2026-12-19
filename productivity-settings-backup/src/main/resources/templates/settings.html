@@ -72,7 +72,6 @@
                          class="form-control form-control-sm workspace-input"
                          th:value="${focusWorkspaceFolder}"
                          th:data-saved-value="${focusWorkspaceFolder}"
-                         th:data-workspace-suffix="${focusWorkspaceSuffix}"
                          th:placeholder="${#strings.isEmpty(focusWorkspaceFolder) ? 'Default application storage' : folderPathExample}"
                          readonly
                          required>
@@ -390,7 +389,7 @@
     if (chooseWorkspaceBtn) chooseWorkspaceBtn.hidden = !editing;
     if (workspaceHint) {
       workspaceHint.textContent = editing
-        ? 'Enter or choose a folder on this device. Changing the location moves your workspace files there.'
+        ? 'Enter or choose the parent folder, such as Documents. Focus moves your workspace into its focus folder there.'
         : defaultWorkspaceHint;
     }
     if (editing) {
@@ -428,13 +427,7 @@
       }});
       if (!response.ok) throw new Error();
       const {folder} = await response.json();
-      if (folder && workspaceInput) {
-        const suffix = workspaceInput.dataset.workspaceSuffix || '';
-        const sep = folder.includes('\\') && !folder.includes('/') ? '\\' : '/';
-        const cleanBase = folder.replace(/[\\/]+$/, '');
-        const cleanSuffix = suffix ? suffix.replace(/\//g, sep) : '';
-        workspaceInput.value = cleanSuffix ? `${cleanBase}${sep}${cleanSuffix}` : cleanBase;
-      }
+      if (folder && workspaceInput) workspaceInput.value = folder;
     } catch {
       if (workspaceHint) workspaceHint.textContent = 'Enter the full folder path to continue.';
     } finally { button.disabled = false; }

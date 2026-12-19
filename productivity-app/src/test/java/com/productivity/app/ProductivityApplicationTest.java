@@ -5070,7 +5070,11 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andReturn().getResponse().getContentAsString();
 
         var detail = org.jsoup.Jsoup.parse(detailHtml);
-        assertThat(detail.select("section[aria-labelledby=taskNotesTitle]").text()).contains("Updated completion summary");
+        var notes = detail.selectFirst("section[aria-labelledby=taskNotesTitle]");
+        assertThat(notes.select("#taskNotesBody .timeline-note-box").text()).isEqualTo("Test task");
+        assertThat(notes.select("#completionNoteBody-1 .timeline-note-box").text()).isEqualTo("Updated completion summary");
+        assertThat(notes.select("[data-note-fold][aria-expanded=true]").eachAttr("aria-controls"))
+                .containsExactly("taskNotesBody", "completionNoteBody-1");
         assertThat(detail.select("#task-progress-timeline").text()).doesNotContain("Updated completion summary");
         assertThat(detail.select("#task-progress-timeline [data-timeline-status=COMPLETED]")).isNotEmpty();
 

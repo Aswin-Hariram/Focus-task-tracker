@@ -113,18 +113,23 @@
       <div class="task-resource-heading-copy">
         <h4>Completion note</h4>
       </div>
-      <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
-              th:if="${retainedTimeline != true and (number != task.iteration or task.status.name() == 'COMPLETED')}"
-              data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
-              th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${number})}"
-              th:data-iteration="${number}" data-field="completionNote" th:data-note="${note}"
-              th:aria-label="|${emptyNote ? 'Add' : 'Edit'} completion note for Iteration ${number}|">
-        <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${emptyNote ? 'plus' : 'edit'}}"/></svg>
-        <span th:text="${emptyNote ? 'Add notes' : 'Edit'}">Add notes</span>
-      </button>
+      <div class="task-note-actions">
+        <button th:unless="${emptyNote}" type="button" class="btn btn-sm btn-outline-secondary" data-note-fold="completion note"
+                th:aria-controls="|completionNoteBody-${number}|" aria-expanded="true"
+                aria-label="Hide completion note">Hide</button>
+        <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
+                th:if="${retainedTimeline != true and (number != task.iteration or task.status.name() == 'COMPLETED')}"
+                data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
+                th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${number})}"
+                th:data-iteration="${number}" data-field="completionNote" th:data-note="${note}"
+                th:aria-label="|${emptyNote ? 'Add' : 'Edit'} completion note for Iteration ${number}|">
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${emptyNote ? 'plus' : 'edit'}}"/></svg>
+          <span th:text="${emptyNote ? 'Add note' : 'Edit'}">Add note</span>
+        </button>
+      </div>
     </div>
-    <div class="task-resource-items" th:unless="${emptyNote}">
-      <div data-note-text class="timeline-copy mb-0" th:text="${note}"></div>
+    <div class="task-resource-items" th:unless="${emptyNote}" th:id="|completionNoteBody-${number}|">
+      <div data-note-text class="timeline-note-box" th:text="${note}"></div>
     </div>
   </section>
 </div>

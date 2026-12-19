@@ -643,7 +643,7 @@ Start-Process -FilePath $explorer -ArgumentList ('"{0}"' -f $folder)
     [void]$scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-OpenWorkspace', $task, 6, $UserSid, $null, 3, $permissions)
 }
 
-function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration) {
+function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration, [string]$WorkspaceDocuments) {
     $desktop = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($DesktopConfiguration)) | ConvertFrom-Json
     $location = $Config.SelectSingleNode('/service/env[@name="APP_STORAGE_DEFAULT_LOCATION"]')
     if (-not $location) {
@@ -651,6 +651,9 @@ function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration)
         $location.SetAttribute('name', 'APP_STORAGE_DEFAULT_LOCATION')
         $location.SetAttribute('value', $desktop.Documents)
         [void]$Config.DocumentElement.AppendChild($location)
+    }
+    if ($WorkspaceDocuments) {
+        $location.SetAttribute('value', [IO.Path]::GetFullPath($WorkspaceDocuments))
     }
     $owner = $Config.SelectSingleNode('/service/env[@name="FOCUS_DESKTOP_SID"]')
     if (-not $owner) {
@@ -678,7 +681,7 @@ function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration)
     Register-FocusWorkspaceOpener $userSid
 }
 
-function Install-FocusService([string]$DesktopConfiguration = (Get-FocusDesktopConfiguration)) {
+function Install-FocusService([string]$DesktopConfiguration = (Get-FocusDesktopConfiguration), [string]$WorkspaceDocuments) {
     if (-not (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf)) {
         throw "Missing service configuration: $($script:ConfigPath)"
     }
@@ -698,7 +701,7 @@ function Install-FocusService([string]$DesktopConfiguration = (Get-FocusDesktopC
         $resolvedJava
     }
     $config.service.executable = $targetExecutable
-    Set-FocusWorkspaceDefaults $config $DesktopConfiguration
+    Set-FocusWorkspaceDefaults $config $DesktopConfiguration $WorkspaceDocuments
     $config.Save($script:ConfigPath)
 
     foreach ($relativePath in 'logs', '..\..\productivity-app\storage', '..\..\productivity-app\postgres-data') {

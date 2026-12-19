@@ -1,7 +1,8 @@
 param(
     [string]$Action = 'start',
     [switch]$All,
-    [string]$DesktopConfiguration
+    [string]$DesktopConfiguration,
+    [string]$WorkspaceDocuments
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,9 +12,13 @@ try {
     if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'backup', 'unregister', 'uninstall', 'help') {
         throw "Unknown action '$Action'. Run focus.bat help for usage."
     }
+    if ($WorkspaceDocuments -and $Action -notin 'install', 'start') {
+        throw 'Use -WorkspaceDocuments with focus.bat install or start.'
+    }
     if ($All -and $Action -ne 'uninstall') { throw 'Use -all only with focus.bat uninstall.' }
     if ($Action -eq 'help') {
         Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|backup|unregister|help]'
+        Write-Output '       focus.bat install -WorkspaceDocuments <folder>'
         Write-Output '       focus.bat uninstall [-all]'
         Write-Output '       focus.bat update [--branch <branch>] [--repo <url>] [--no-restart]'
         Write-Output '       focus.bat update [status|rollback|help]'
@@ -36,11 +41,17 @@ try {
     if ($Action -in 'install', 'start', 'backup' -and -not $DesktopConfiguration) {
         $DesktopConfiguration = Get-FocusDesktopConfiguration
     }
+    if ($WorkspaceDocuments -and ($WorkspaceDocuments -notmatch '^[A-Za-z]:\\' -or $WorkspaceDocuments -match '["\r\n]')) {
+        throw 'Enter a full local Windows path for -WorkspaceDocuments.'
+    }
     if (-not (Test-IsAdministrator)) {
         $powerShell = Join-Path $PSHOME 'powershell.exe'
         $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Action {1}' -f $PSCommandPath, $Action
         if ($All) { $arguments += ' -All' }
         if ($DesktopConfiguration) { $arguments += ' -DesktopConfiguration ' + $DesktopConfiguration }
+        if ($WorkspaceDocuments) {
+            $arguments += ' -WorkspaceDocuments "{0}"' -f ($WorkspaceDocuments -replace '(\\+)$', '$1$1')
+        }
         $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
         exit $process.ExitCode
     }
@@ -99,7 +110,7 @@ try {
             }
         }
         if ($publishJar) { Publish-FocusJar -SourcePath $script:ArtifactPath }
-        Install-FocusService $DesktopConfiguration
+        Install-FocusService $DesktopConfiguration $WorkspaceDocuments
         $service = Get-FocusService
     }
     if (-not $service) {

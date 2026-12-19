@@ -697,6 +697,15 @@
   font-size: var(--text-caption);
 }
 .task-resource-heading .btn { white-space: nowrap; }
+.task-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.task-resource-items[hidden],
+.task-note-actions [hidden] {
+  display: none;
+}
 .task-resource-items {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1597,7 +1606,7 @@ a.timeline-material-chip:hover { text-decoration: underline; }
   .task-detail .task-resource-heading {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .task-detail .task-resource-heading > :is(form, button) {
+  .task-detail .task-resource-heading > :is(form, button, .task-note-actions) {
     grid-column: 2 / -1;
     justify-self: start;
   }
