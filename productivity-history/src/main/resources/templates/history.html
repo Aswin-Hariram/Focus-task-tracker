@@ -185,6 +185,8 @@
              th:attr="data-storage-materials=@{/tasks/{id}/storage-materials(id=${task.id})},data-task-id=${task.id},data-task-name=${task.name},data-task-status=${task.status.name()},data-rollback-statuses=${rollbackStatuses},data-completed-at=${task.completedAt?.toString()},data-iteration=${task.iteration}">
           <div class="history-shared-timeline-heading">
             <h3>Progress timeline</h3>
+            <span class="history-iteration-badge" th:if="${selectedIteration > 1}"
+                  th:text="${(selected.reopenedIteration ? 'Reopened · ' : '') + 'Iteration ' + selectedIteration}">Reopened · Iteration 2</span>
             <div th:replace="~{fragments/task-timeline :: progressActions('btn-outline-secondary')}"></div>
           </div>
           <div th:replace="~{fragments/task-timeline :: timelineContent}"></div>
