@@ -167,6 +167,9 @@ case "${SOURCE_MODE}" in
         ;;
     source|auto)
         if [[ -f "${PROJECT_DIR}/pom.xml" ]]; then
+            if [[ -d "${PROJECT_DIR}/.git" ]] && command -v git >/dev/null 2>&1; then
+                git -C "${PROJECT_DIR}" pull --ff-only
+            fi
             echo "Compiling and packaging updated JAR from project source..."
             if ! command -v mvn >/dev/null 2>&1; then
                 echo "Error: Maven (mvn) is required to build from source." >&2

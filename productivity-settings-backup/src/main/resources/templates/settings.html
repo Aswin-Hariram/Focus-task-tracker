@@ -235,6 +235,18 @@
             <div><h3 id="settingsApplication">Application configuration</h3><p>Color theme, runtime environment, upload limits, and storage paths.</p></div>
           </header>
           <div class="settings-panel-body">
+            <div th:if="${localStorageAccess}" class="settings-tile settings-inline mb-3" aria-labelledby="settingsUpdate">
+              <div class="settings-heading">
+                <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+                <div><h4 id="settingsUpdate">Update Focus</h4><p>Download the latest source changes, rebuild, and restart Focus.</p></div>
+              </div>
+              <form method="post" th:action="@{/settings/update}" data-confirm="Update Focus now? The application will restart when the update completes.">
+                <input type="hidden" name="_csrf" th:value="${_csrf}">
+                <button type="submit" class="btn btn-outline-primary btn-sm">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>Update Focus
+                </button>
+              </form>
+            </div>
             <div id="appearance" class="settings-tile settings-inline mb-3" aria-labelledby="settingsAppearance">
               <div class="settings-heading">
                 <svg aria-hidden="true"><use th:href="@{/images/icons.svg#sun}"/></svg>
