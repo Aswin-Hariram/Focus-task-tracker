@@ -3,6 +3,7 @@ target/
 .m2repo/
 .DS_Store
 .env
+/storage/
 storage/productivity.mv.db
 storage/productivity.trace.db
 storage/postgres-data/
