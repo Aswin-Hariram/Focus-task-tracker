@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -22,6 +23,7 @@ public class SettingsController {
         model.addAttribute("pageTitle", "Settings");
         model.addAttribute("supportsFolderPicker", FocusStorageController.supportsFolderPicker());
         model.addAttribute("focusUpdateSupported", updateCommand() != null);
+        model.addAttribute("focusUpdateAvailable", focusUpdateAvailable());
         return "settings";
     }
 
@@ -71,5 +73,38 @@ public class SettingsController {
             }
         }
         return null;
+    }
+
+    private static boolean focusUpdateAvailable() {
+        Path project = findProjectRoot();
+        if (project == null || !Files.isDirectory(project.resolve(".git"))) return false;
+        try {
+            Process fetch = new ProcessBuilder("git", "-C", project.toString(), "fetch", "--quiet", "--prune", "origin")
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            if (!fetch.waitFor(20, TimeUnit.SECONDS)) {
+                fetch.destroy();
+                return false;
+            }
+            if (fetch.exitValue() != 0) return false;
+
+            Process compare = new ProcessBuilder(
+                    "git", "-C", project.toString(), "rev-list", "--count", "HEAD..@{upstream}")
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            try (var output = compare.getInputStream()) {
+                if (!compare.waitFor(10, TimeUnit.SECONDS)) {
+                    compare.destroy();
+                    return false;
+                }
+                if (compare.exitValue() != 0) return false;
+                String count = new String(output.readAllBytes()).trim();
+                return count.matches("\\d+") && Integer.parseInt(count) > 0;
+            }
+        } catch (IOException | InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 }

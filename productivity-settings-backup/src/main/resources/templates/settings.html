@@ -28,7 +28,7 @@
         </a>
         <a href="#application">
           <svg aria-hidden="true"><use th:href="@{/images/icons.svg#cpu}"/></svg>
-          <span><strong>Application</strong><small>Theme, runtime, and uploads</small></span>
+          <span><strong>Application <span th:if="${focusUpdateAvailable}" class="settings-update-bubble" aria-label="Update available">New update</span></strong><small>Theme, runtime, and uploads</small></span>
         </a>
         <a th:href="@{/leave-work-management(tab='settings')}">
           <svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg>
@@ -235,10 +235,14 @@
             <div><h3 id="settingsApplication">Application configuration</h3><p>Color theme, runtime environment, upload limits, and storage paths.</p></div>
           </header>
           <div class="settings-panel-body">
-            <div th:if="${localStorageAccess}" class="settings-tile settings-inline mb-3" aria-labelledby="settingsUpdate">
+            <div class="settings-tile settings-inline mb-3" aria-labelledby="settingsUpdate">
               <div class="settings-heading">
                 <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
-                <div><h4 id="settingsUpdate">Update Focus</h4><p>Download the latest source changes, rebuild, and restart Focus.</p></div>
+                <div>
+                  <h4 id="settingsUpdate">Update Focus <span th:if="${focusUpdateAvailable}" class="settings-update-bubble" aria-label="Update available">New update</span></h4>
+                  <p th:if="${focusUpdateAvailable}">A newer version is available. Install it below and Focus will restart.</p>
+                  <p th:unless="${focusUpdateAvailable}">Download the latest source changes, rebuild, and restart Focus.</p>
+                </div>
               </div>
               <form method="post" th:action="@{/settings/update}" data-confirm="Update Focus now? The application will restart when the update completes.">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">

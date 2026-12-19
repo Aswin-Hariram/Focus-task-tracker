@@ -161,6 +161,21 @@
   border-radius: .6rem;
 }
 
+.settings-update-bubble {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: .35rem;
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 700;
+  line-height: 1.2;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
 .settings-inline {
   display: flex;
   align-items: center;
