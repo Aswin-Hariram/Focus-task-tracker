@@ -575,6 +575,8 @@ function Remove-FocusInstallation([switch]$All) {
     foreach ($directory in $directories) {
         if ([IO.Directory]::Exists($directory)) { [IO.Directory]::Delete($directory, $true) }
     }
+    Unregister-ScheduledTask -TaskName 'FocusTracker-OpenWorkspace' -Confirm:$false -ErrorAction SilentlyContinue
+    [IO.File]::Delete((Join-Path $script:WindowsDir 'focus-open-workspace.generated.ps1'))
     $modules = Join-Path $script:WindowsDir 'focus-modules.properties'
     foreach ($file in @($script:JarPath, $script:BackupJarPath, $script:WrapperPath, $modules)) {
         [IO.File]::Delete($file)
@@ -587,7 +589,96 @@ function Grant-FocusServiceReadAccess([string]$Path, [switch]$DirectoryTree) {
     & icacls.exe $Path /grant $rule /Q | Out-Null
 }
 
-function Install-FocusService {
+function Get-FocusDesktopConfiguration {
+    $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $documents = [Environment]::GetFolderPath([Environment+SpecialFolder]::MyDocuments, [Environment+SpecialFolderOption]::DoNotVerify)
+    if (-not $documents) { throw 'Windows could not locate your Documents folder.' }
+    $desktop = @{ Sid = $userSid; Documents = $documents } | ConvertTo-Json -Compress
+    return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($desktop))
+}
+
+function Get-FocusServiceBackupDirectory([string]$DesktopConfiguration) {
+    $documents = ''
+    if (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf) {
+        [xml]$config = Get-Content -LiteralPath $script:ConfigPath -Raw
+        $location = $config.SelectSingleNode('/service/env[@name="APP_STORAGE_DEFAULT_LOCATION"]')
+        if ($location) { $documents = $location.GetAttribute('value') }
+    }
+    if (-not $documents) {
+        $desktop = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($DesktopConfiguration)) | ConvertFrom-Json
+        $documents = $desktop.Documents
+    }
+    return (Join-Path $documents 'focus\Backups\Windows Service')
+}
+
+function Register-FocusWorkspaceOpener([string]$UserSid) {
+    $scheduler = New-Object -ComObject 'Schedule.Service'
+    $scheduler.Connect()
+    $task = $scheduler.NewTask(0)
+    $task.RegistrationInfo.Description = 'Open a Focus workspace folder in File Explorer.'
+    $task.Principal.UserId = $UserSid
+    $task.Principal.LogonType = 3 # Existing interactive session
+    $task.Principal.RunLevel = 0
+    $task.Settings.DisallowStartIfOnBatteries = $false
+    $task.Settings.StopIfGoingOnBatteries = $false
+    $task.Settings.ExecutionTimeLimit = 'PT1M'
+    $action = $task.Actions.Create(0)
+    $action.Path = Join-Path $PSHOME 'powershell.exe'
+    $scriptPath = Join-Path $script:WindowsDir 'focus-open-workspace.generated.ps1'
+    $opener = @'
+param([Parameter(Mandatory = $true)][string]$EncodedFolder)
+
+$ErrorActionPreference = 'Stop'
+$folder = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($EncodedFolder))
+if ($folder -notmatch '^[A-Za-z]:\\' -or $folder.Contains('"') -or -not [IO.Directory]::Exists($folder)) {
+    throw 'The workspace folder is unavailable in this Windows session.'
+}
+$explorer = Join-Path $env:SystemRoot 'explorer.exe'
+Start-Process -FilePath $explorer -ArgumentList ('"{0}"' -f $folder)
+'@
+    [IO.File]::WriteAllText($scriptPath, $opener)
+    $action.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" "$(Arg0)"' -f $scriptPath
+    # LocalService may run this task but cannot change its action or principal.
+    $permissions = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;LS)(A;;GRGX;;;${UserSid})"
+    [void]$scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-OpenWorkspace', $task, 6, $UserSid, $null, 3, $permissions)
+}
+
+function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration) {
+    $desktop = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($DesktopConfiguration)) | ConvertFrom-Json
+    $location = $Config.SelectSingleNode('/service/env[@name="APP_STORAGE_DEFAULT_LOCATION"]')
+    if (-not $location) {
+        $location = $Config.CreateElement('env')
+        $location.SetAttribute('name', 'APP_STORAGE_DEFAULT_LOCATION')
+        $location.SetAttribute('value', $desktop.Documents)
+        [void]$Config.DocumentElement.AppendChild($location)
+    }
+    $owner = $Config.SelectSingleNode('/service/env[@name="FOCUS_DESKTOP_SID"]')
+    if (-not $owner) {
+        $owner = $Config.CreateElement('env')
+        $owner.SetAttribute('name', 'FOCUS_DESKTOP_SID')
+        $owner.SetAttribute('value', $desktop.Sid)
+        [void]$Config.DocumentElement.AppendChild($owner)
+    }
+    $userSid = [Security.Principal.SecurityIdentifier]::new($owner.GetAttribute('value')).Value
+    $documents = $location.GetAttribute('value')
+    if ($documents -notmatch '^[A-Za-z]:\\') {
+        throw 'The Windows service requires a local folder for the default Focus workspace.'
+    }
+    $focusDirectory = Join-Path $documents 'focus'
+    [IO.Directory]::CreateDirectory($focusDirectory) | Out-Null
+    if ((Get-Item -LiteralPath $focusDirectory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "The default Focus folder cannot be a link: $focusDirectory"
+    }
+    # Java checks the base directory before it writes under focus. Do not grant access to other Documents files.
+    & icacls.exe $documents /grant '*S-1-5-19:(RA,X)' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not grant Focus permission to reach $focusDirectory." }
+    & icacls.exe $focusDirectory /grant '*S-1-5-19:(OI)(CI)M' "*${userSid}:(OI)(CI)M" /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not grant Focus access to $focusDirectory." }
+
+    Register-FocusWorkspaceOpener $userSid
+}
+
+function Install-FocusService([string]$DesktopConfiguration = (Get-FocusDesktopConfiguration)) {
     if (-not (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf)) {
         throw "Missing service configuration: $($script:ConfigPath)"
     }
@@ -606,10 +697,9 @@ function Install-FocusService {
     } else {
         $resolvedJava
     }
-    if ($config.service.executable -ne $targetExecutable) {
-        $config.service.executable = $targetExecutable
-        $config.Save($script:ConfigPath)
-    }
+    $config.service.executable = $targetExecutable
+    Set-FocusWorkspaceDefaults $config $DesktopConfiguration
+    $config.Save($script:ConfigPath)
 
     foreach ($relativePath in 'logs', '..\..\productivity-app\storage', '..\..\productivity-app\postgres-data') {
         $directory = Join-Path $script:WindowsDir $relativePath

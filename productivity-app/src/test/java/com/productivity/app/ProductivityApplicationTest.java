@@ -3170,6 +3170,110 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
     }
 
+    @Test
+    void taskNotesAndResourcesHandleRemindersForTheSelectedIteration() throws Exception {
+        Task task = createTask("Task with reminders", TaskStatus.IN_PROGRESS);
+        long id = task.getId();
+        String firstIteration = "/tasks/" + id + "?iteration=1#taskNotesTitle";
+        String secondIteration = "/tasks/" + id + "?iteration=2#taskNotesTitle";
+
+        mvc.perform(multipart("/tasks/{id}/progress", id)
+                        .param("status", "COMPLETED").param("description", "Delivered the first draft")
+                        .param("reminder", "Review the first draft"))
+                .andExpect(status().is3xxRedirection());
+        var firstUpdate = updates.findByTaskIdOrderByRecordedAtDesc(id).get(0);
+        taskService.updateStatus(id, TaskStatus.YET_TO_START, null);
+
+        mvc.perform(post("/tasks/{id}/progress/reminder", id)
+                        .param("reminder", "Send the revised draft").param("iteration", "2").param("redirectUrl", secondIteration))
+                .andExpect(redirectedUrl(secondIteration));
+        mvc.perform(post("/tasks/{id}/progress/reminder", id)
+                        .param("reminder", "  ").param("iteration", "2").param("redirectUrl", secondIteration))
+                .andExpect(flash().attribute("error", "Enter something to remember."));
+        mvc.perform(post("/tasks/{id}/progress/reminder", id)
+                        .param("reminder", "Reminder from an old tab").param("iteration", "1"))
+                .andExpect(flash().attribute("error", "The current iteration changed. Open it before adding a reminder."));
+        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(id)).hasSize(2);
+
+        mvc.perform(post("/tasks/{id}/progress/reminder", id).param("progressId", firstUpdate.getId().toString())
+                        .param("reminder", "x".repeat(1501)).param("iteration", "1").param("redirectUrl", firstIteration))
+                .andExpect(flash().attribute("error", "Things to remember must be 1,500 characters or fewer."));
+        mvc.perform(post("/tasks/{id}/progress/reminder", id).param("progressId", firstUpdate.getId().toString())
+                        .param("reminder", "  Review the signed draft  ").param("iteration", "1").param("redirectUrl", firstIteration))
+                .andExpect(redirectedUrl(firstIteration));
+
+        for (int iteration : List.of(1, 2)) {
+            String html = mvc.perform(get("/tasks/{id}", id).param("iteration", Integer.toString(iteration)))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var page = org.jsoup.Jsoup.parse(html);
+            var reminders = page.selectFirst("section[aria-labelledby=taskNotesTitle] section[aria-labelledby=taskRemindersTitle]");
+            assertThat(reminders.select("[data-note-text]").eachText())
+                    .containsExactly(iteration == 1 ? "Review the signed draft" : "Send the revised draft");
+            assertThat(reminders.select("button:not([data-reminder-progress-id])")).hasSize(iteration == 1 ? 0 : 1);
+        }
+
+        mvc.perform(post("/tasks/{id}/progress/reminder", id).param("progressId", firstUpdate.getId().toString())
+                        .param("reminder", "").param("iteration", "1").param("redirectUrl", firstIteration))
+                .andExpect(redirectedUrl(firstIteration));
+        assertThat(updates.findById(firstUpdate.getId())).hasValueSatisfying(saved -> {
+            assertThat(saved.getReminder()).isNull();
+            assertThat(saved.getDescription()).isEqualTo("Delivered the first draft");
+            assertThat(saved.getRecordedAt()).isEqualTo(firstUpdate.getRecordedAt());
+            assertThat(saved.getIteration()).isEqualTo(1);
+        });
+        assertThat(iterations.findByTaskIdAndIterationNumber(id, 1)).hasValueSatisfying(iteration ->
+                assertThat(iteration.getCompletionNote()).isEqualTo("Delivered the first draft"));
+    }
+
+    @Test
+    void editingReminderFromTimelineKeepsBlankCompletionNote() throws Exception {
+        Task task = createTask("Completion with only a reminder", TaskStatus.IN_PROGRESS);
+        long id = task.getId();
+        mvc.perform(multipart("/tasks/{id}/progress", id)
+                        .param("status", "COMPLETED").param("reminder", "Follow up"))
+                .andExpect(status().is3xxRedirection());
+        var update = updates.findByTaskIdOrderByRecordedAtDesc(id).get(0);
+        String edit = "/tasks/{id}/progress/{progressId}/edit";
+
+        mvc.perform(post(edit, id, update.getId())
+                        .param("description", update.getDescription()).param("reminder", "Follow up tomorrow"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(tasks.findById(id)).hasValueSatisfying(saved -> assertThat(saved.getCompletionNote()).isNullOrEmpty());
+
+        mvc.perform(post(edit, id, update.getId()).param("description", "Finished processing the report"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(updates.findById(update.getId())).hasValueSatisfying(saved ->
+                assertThat(saved.getReminder()).isEqualTo("Follow up tomorrow"));
+        assertThat(tasks.findById(id)).hasValueSatisfying(saved ->
+                assertThat(saved.getCompletionNote()).isEqualTo("Finished processing the report"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"IN_PROGRESS, YET_TO_START", "BLOCKED, YET_TO_START", "BLOCKED, IN_PROGRESS"})
+    void boardCanRemoveLaterStatusChangesForAnUnfinishedTask(TaskStatus source, TaskStatus target) throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Restore an earlier board status", target);
+        String date = task.getPlannedDate().toString();
+        taskService.updateStatus(task.getId(), source, null);
+        var boardHtml = mvc.perform(get("/board").param("date", date))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(org.jsoup.Jsoup.parse(boardHtml).selectFirst("[data-task-id='" + task.getId() + "'][data-rollback-statuses]")
+                .attr("data-rollback-statuses").split(",")).contains(target.name());
+
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .param("status", target.name())
+                        .param("expectedStatus", source.name())
+                        .param("date", date)
+                        .param("completionTransition", "REMOVE_COMPLETION")
+                        .header("Accept", "application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(target.name()))
+                .andExpect(jsonPath("$.iteration").value(1));
+
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .extracting(TaskActivity::getStatus).doesNotContain(source);
+    }
+
     @ParameterizedTest
     @CsvSource({"IN_PROGRESS, false", "IN_PROGRESS, true", "YET_TO_START, false", "YET_TO_START, true"})
     void boardCanConfirmBackwardMoveFromBlockedColumn(TaskStatus target, boolean useDropAnchor) throws Exception {

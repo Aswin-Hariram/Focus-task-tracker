@@ -53,7 +53,7 @@
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.8')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.15')}">
   <link th:if="${currentPath == '/instructions'}" rel="stylesheet" th:href="@{/css/instructions.css(v='1.0.1')}">
-  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.12')}">
+  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.13')}">
   <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/backup-progress.css(v='1.0.0')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='16')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='2')}">
@@ -276,7 +276,7 @@
 <img th:fragment="heroIllustration" class="hero-banner-illustration" th:src="@{/images/good_morning_card.svg}" alt="">
 <th:block th:fragment="scripts">
   <th:block th:replace="~{fragments/work-location :: checkIn}"></th:block>
-  <script defer th:src="@{/js/work-location.js(v=9)}"></script>
+  <script defer th:src="@{/js/work-location.js(v=10)}"></script>
   <div class="sidebar-backdrop" data-sidebar-close aria-hidden="true"></div>
 
   <nav class="mobile-tab-bar" aria-label="Mobile quick navigation">
@@ -424,7 +424,7 @@
                 </svg>
               </span>
               <div class="progress-dialog-field-content">
-                <label for="progressModalReminder" class="form-label fw-semibold small">Things to remember / next steps <span class="text-muted fw-normal">(optional)</span></label>
+                <label for="progressModalReminder" class="form-label fw-semibold small">Things to remember <span class="text-muted fw-normal">(optional)</span></label>
                 <textarea class="form-control" data-markdown-editor id="progressModalReminder" name="reminder" rows="3" maxlength="1500" placeholder="Add notes, next steps or key points…"></textarea>
                 <div class="progress-dialog-count" data-count-for="progressModalReminder">0 / 1500</div>
               </div>
@@ -718,7 +718,7 @@
   <script th:src="@{/js/framework-ui.js(v='1.0.2')}"></script>
   <script th:src="@{/js/selection-flow.js(v=3)}"></script>
   <script th:if="${currentPath == '/analytics' or currentPath == '/history'}" th:src="@{/js/worked-duration.js(v=3)}"></script>
-  <script th:src="@{/js/app.js(v='1.0.110')}"></script>
+  <script th:src="@{/js/app.js(v='1.0.115')}"></script>
   <script th:src="@{/js/task-sync.js(v=1)}"></script>
   <script th:src="@{/js/category-search.js(v='2')}"></script>
   <script th:src="@{/js/datepicker.js(v='1.0.12')}"></script>

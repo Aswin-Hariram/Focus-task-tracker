@@ -193,7 +193,11 @@ $migration = Join-Path $migrations 'V999900__windows_ci_update.sql'
 Set-Content -LiteralPath $migration -Value 'CREATE TABLE focus_ci_windows_update (id integer PRIMARY KEY);' -Encoding Ascii
 $maintenanceHtml = Join-Path $sourceRepo 'productivity-app\src\main\resources\static\maintenance.html'
 Add-Content -LiteralPath $maintenanceHtml -Value '<!-- WINDOWS_CI_FETCHED_PAGE -->' -Encoding Ascii
-Save-FixtureCommit 'Add a PostgreSQL migration and maintenance page marker'
+$releaseServiceSetup = Join-Path $sourceRepo 'bin\windows\service-common.ps1'
+$releaseSetupText = [IO.File]::ReadAllText($releaseServiceSetup).Replace(
+  'Open a Focus workspace folder in File Explorer.', 'WINDOWS_CI_FETCHED_SERVICE_SETUP')
+[IO.File]::WriteAllText($releaseServiceSetup, $releaseSetupText)
+Save-FixtureCommit 'Add a PostgreSQL migration and release setup markers'
 
 Invoke-FixtureGit @('-C', $sourceRepo, 'switch', '-c', 'focus-ci-migration-failure')
 Set-Content -LiteralPath (Join-Path $migrations 'V999901__windows_ci_migration_failure.sql') -Value 'SELECT 1 / 0;' -Encoding Ascii
@@ -214,7 +218,12 @@ Write-Host 'Testing standalone backup and service restart'
 Invoke-FocusCommand @('backup')
 Wait-ForDashboard $session
 Assert-TaskAvailable
-$backup = Get-ChildItem -LiteralPath '.\bin\windows\backups' -Directory | Select-Object -First 1
+[xml]$serviceConfig = Get-Content -LiteralPath '.\bin\windows\FocusService.xml' -Raw
+$documents = [Environment]::GetFolderPath([Environment+SpecialFolder]::MyDocuments)
+$defaultStorage = $serviceConfig.SelectSingleNode('/service/env[@name="APP_STORAGE_DEFAULT_LOCATION"]').GetAttribute('value')
+if ($defaultStorage -ne $documents) { throw 'Focus did not use the Documents folder for the Windows account.' }
+$backupRoot = Join-Path $documents 'focus\Backups\Windows Service'
+$backup = Get-ChildItem -LiteralPath $backupRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1
 if (-not $backup -or $backup.Name -like '*.partial' -or
     -not (Test-Path -LiteralPath (Join-Path $backup.FullName 'postgres-data\PG_VERSION')) -or
     (Get-FileHash -LiteralPath (Join-Path $backup.FullName 'focus.jar')).Hash -ne $previousHash) {
@@ -223,6 +232,14 @@ if (-not $backup -or $backup.Name -like '*.partial' -or
 $backupAttachment = Get-ChildItem -LiteralPath (Join-Path $backup.FullName 'storage') -Recurse -File -Filter $storedAttachment.Name |
   Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -eq $attachmentHash }
 if (-not $backupAttachment) { throw 'The standalone backup is missing the uploaded attachment.' }
+
+Write-Host 'Testing the saved account backup and browser download'
+$downloadedBackup = Join-Path $env:RUNNER_TEMP 'focus-ci-account-backup.zip'
+Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8484/settings/data/backup' -WebSession $session -OutFile $downloadedBackup -TimeoutSec 60
+$downloadHash = (Get-FileHash -LiteralPath $downloadedBackup).Hash
+$accountBackup = Get-ChildItem -LiteralPath (Join-Path $documents 'focus\Backups') -Recurse -File -Filter 'focus-backup-*.zip' |
+  Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -eq $downloadHash } | Select-Object -First 1
+if (-not $accountBackup) { throw 'The downloaded account ZIP was not saved under Documents.' }
 
 Write-Host 'Testing failed Maven builds and database migration recovery'
 $jdbcDriver = Join-Path $env:RUNNER_TEMP 'focus-ci-postgresql.jar'
@@ -241,6 +258,7 @@ if (-not (Select-String -LiteralPath '.\bin\windows\logs\focus.log' -Pattern 'di
 }
 $serviceProcessBefore = (Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId
 
+Remove-Item -LiteralPath '.\bin\windows\focus-open-workspace.generated.ps1'
 Write-Host 'Testing source update, maintenance response, and schema migration'
 $maintenanceProbe = Start-Job -ScriptBlock {
   for ($i = 0; $i -lt 90; $i++) {
@@ -289,6 +307,11 @@ if ((Get-FileHash -LiteralPath '.\bin\focus.jar.bak').Hash -ne $previousHash) {
 }
 if ((Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId -eq $serviceProcessBefore) {
   throw 'FocusTracker did not restart after the Git source update.'
+}
+$openerTask = Get-ScheduledTask -TaskName 'FocusTracker-OpenWorkspace' -ErrorAction SilentlyContinue
+if (-not (Test-Path -LiteralPath '.\bin\windows\focus-open-workspace.generated.ps1' -PathType Leaf) -or
+    -not $openerTask -or $openerTask.Description -ne 'WINDOWS_CI_FETCHED_SERVICE_SETUP') {
+  throw 'The source update did not provision the Windows Explorer launcher using the fetched service setup.'
 }
 $updatedPostgres = Get-Content -LiteralPath $pidFile
 if ($updatedPostgres[1] -ne $dataDirectoryBefore -or $updatedPostgres[3] -ne '5436') {

@@ -255,6 +255,10 @@ public class WorkCalendar {
                 """, today, today, afterTaskUpdate) == 1;
     }
 
+    public void disableLocationCheckInPrompts() {
+        jdbc.update("update workspace_settings set work_check_in = false where id = 1");
+    }
+
     @Transactional
     public void deferLocationCheckIn(LocalDate today) {
         jdbc.update("insert into daily_work_log (work_date) values (?) on conflict do nothing", today);

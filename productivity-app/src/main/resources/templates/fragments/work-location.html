@@ -4,7 +4,7 @@
 <dialog th:fragment="checkIn" th:if="${workspaceId != null and workLocationChoices != null}"
         id="workLocationDialog" class="work-reminder work-location-dialog text-body border rounded-4 shadow-lg"
         aria-labelledby="workLocationTitle" aria-describedby="workLocationHelp"
-        th:attr="data-claim=@{/work-log/check-in/claim},data-defer=@{/work-log/check-in/defer},data-preview=${workLocationPreview == true}">
+        th:attr="data-claim=@{/work-log/check-in/claim},data-defer=@{/work-log/check-in/defer},data-disable=@{/work-log/check-in/disable},data-preview=${workLocationPreview == true}">
   <form th:action="@{/work-log/check-in}" method="post">
     <input type="hidden" name="_csrf" th:value="${_csrf}">
     <input type="hidden" name="day" th:value="${today}">
@@ -38,7 +38,8 @@
     <div class="text-end small text-body-secondary" data-location-counter>0 / 200</div>
     <p data-location-error class="text-danger mb-0" role="alert" hidden></p>
     <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
-      <button class="btn btn-outline-secondary" type="button" data-location-close>Remind me later</button>
+      <button class="btn btn-outline-secondary" type="button" data-location-disable>Don’t ask me again</button>
+      <button class="btn btn-outline-secondary" type="button" data-location-close data-location-dismiss-label>Remind me later</button>
       <button class="btn btn-primary" type="submit">Save &amp; continue</button>
     </div>
   </form>

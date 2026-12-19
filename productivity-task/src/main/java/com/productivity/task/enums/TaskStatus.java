@@ -9,5 +9,9 @@ public enum TaskStatus {
     private final String label;
     TaskStatus(String label) { this.label = label; }
     public String getLabel() { return label; }
+    public boolean isBackwardBoardMoveTo(TaskStatus target) {
+        return getBoardColumn().ordinal() > target.getBoardColumn().ordinal();
+    }
+
     public TaskStatus getBoardColumn() { return this == BLOCKED ? COMPLETED : this; }
 }

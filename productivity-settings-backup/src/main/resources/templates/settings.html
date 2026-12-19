@@ -145,6 +145,8 @@
                       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>Download full backup
                     </a>
                   </div>
+                  <p class="settings-note" th:unless="${#strings.isEmpty(focusWindowsBackupFolder)}"
+                     th:text="|A copy is also saved to ${focusWindowsBackupFolder}.|"></p>
                 </div>
                 <div class="backup-illustration-wrap" aria-hidden="true">
                   <img class="backup-illustration backup-illustration-light" th:src="@{/images/download-backup-illustration.svg}" width="480" height="210" alt="">
@@ -459,7 +461,7 @@
       }});
       if (!response.ok) throw new Error();
     } catch {
-      window.showToast?.('Could not open workspace folder', 'error');
+      window.showToast?.('Could not open the workspace folder. Use Copy path and paste it into your file manager.', 'error');
     } finally { button.disabled = false; }
   });
   const backupFileInput = document.getElementById('backupFile');

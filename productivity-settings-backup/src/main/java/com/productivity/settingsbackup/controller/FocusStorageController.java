@@ -13,6 +13,7 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,6 +35,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 @ControllerAdvice(assignableTypes = SettingsController.class)
 public class FocusStorageController {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(FocusStorageController.class);
     private final FocusStorage storage;
 
     private final AttachmentService attachments;
@@ -58,15 +60,39 @@ public class FocusStorageController {
     public String focusLocation(HttpServletRequest request) throws IOException {
         if (!request.getRequestURI().equals(request.getContextPath() + "/settings")) return "";
         if (!isLocal(request)) return "";
-        Path location = storage.location();
+        Path location = settingsLocation(request);
         return location == null ? "" : location.toString();
     }
 
     @ModelAttribute("focusWorkspaceFolder")
     public String workspaceFolder(HttpServletRequest request) throws IOException {
         if (!request.getRequestURI().equals(request.getContextPath() + "/settings")) return "";
-        Path location = storage.location();
+        Path location = settingsLocation(request);
         return location == null ? "" : storage.workspaceFolder(location).toString();
+    }
+
+    private Path settingsLocation(HttpServletRequest request) throws IOException {
+        if (isLocal(request) && request.getAttribute("focusStorageDefaultChecked") == null) {
+            request.setAttribute("focusStorageDefaultChecked", true);
+            try {
+                storage.moveLegacyDefault();
+            } catch (IOException ex) {
+                LOG.warn("Could not move the legacy Focus workspace: {}", ex.getMessage());
+            }
+        }
+        return storage.location();
+    }
+
+    @ModelAttribute("focusWindowsBackupFolder")
+    public String windowsBackupFolder(HttpServletRequest request) {
+        if (!request.getRequestURI().equals(request.getContextPath() + "/settings") || !isLocal(request)) return "";
+        try {
+            Path folder = storage.windowsBackupFolder();
+            return folder == null ? "" : folder.toString();
+        } catch (IOException ex) {
+            LOG.warn("Could not resolve the Windows backup folder: {}", ex.getMessage());
+            return "";
+        }
     }
 
     @ModelAttribute("focusWorkspaceSuffix")
@@ -125,6 +151,10 @@ public class FocusStorageController {
             return ResponseEntity.notFound().build();
         }
         Path folder = storage.workspaceFolder(location);
+        if (isWindows() && FocusStorage.isWindowsService()) {
+            openInWindowsSession(folder);
+            return ResponseEntity.noContent().build();
+        }
         List<String> command;
         if (isMac()) {
             command = List.of("/usr/bin/open", folder.toString());
@@ -139,6 +169,31 @@ public class FocusStorageController {
         }
         new ProcessBuilder(command).start();
         return ResponseEntity.noContent().build();
+    }
+
+    private static void openInWindowsSession(Path folder) throws IOException {
+        String argument = Base64.getEncoder().encodeToString(folder.toString().getBytes(StandardCharsets.UTF_8));
+        String script = """
+                $ErrorActionPreference = 'Stop'
+                $scheduler = New-Object -ComObject 'Schedule.Service'
+                $scheduler.Connect()
+                $task = $scheduler.GetFolder('\\').GetTask('FocusTracker-OpenWorkspace')
+                if (-not $task.Run('%s')) { exit 1 }
+                """.formatted(argument);
+        String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+        Path powershell = Path.of(System.getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        Process process = new ProcessBuilder(powershell.toString(), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        try {
+            if (process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0) return;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "File Explorer could not start in the signed-in Windows session.");
     }
 
     @PostMapping("/settings/storage/browse")
@@ -156,7 +211,7 @@ public class FocusStorageController {
 
     public static boolean supportsFolderPicker() {
         if (isMac()) return Files.isExecutable(Path.of("/usr/bin/osascript"));
-        if (isWindows()) return !GraphicsEnvironment.isHeadless();
+        if (isWindows()) return !FocusStorage.isWindowsService() && !GraphicsEnvironment.isHeadless();
         return findLinuxPickerCommand() != null;
     }
 

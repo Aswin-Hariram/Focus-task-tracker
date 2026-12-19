@@ -19,6 +19,13 @@ java -version
 mvn -version
 ```
 
+Focus uses the installing Windows user's Documents folder for its default workspace.
+If you upgrade from a release whose updater predates Documents support, run
+`focus.bat install` and then `focus.bat refresh` once from your normal Windows
+session to configure Documents access and the File Explorer launcher. Focus moves workspaces from
+the old LocalService default when they are next accessed and keeps explicitly selected
+workspace folders. **Open in Explorer** requires that Windows user to be signed in.
+
 ## 2. Clone the repository
 
 Choose a local folder that the LocalService account can read. From that folder, run:

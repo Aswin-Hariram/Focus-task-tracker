@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.productivity.attachment.entity.Attachment;
 import com.productivity.attachment.repository.AttachmentRepository;
 import com.productivity.attachment.repository.ReferenceLinkRepository;
+import com.productivity.attachment.service.AttachmentService;
+import com.productivity.core.security.Workspace;
 import com.productivity.category.repository.CategoryRepository;
 import com.productivity.progress.repository.ProgressUpdateRepository;
 import com.productivity.settingsbackup.controller.DataManagementController;
@@ -23,6 +25,7 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -32,8 +35,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class BackupServiceTest {
@@ -63,6 +68,52 @@ class BackupServiceTest {
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentType()).startsWith("text/plain");
         assertThat(response.getContentAsString()).contains("9999 attachments");
+    }
+
+    @Test
+    void keepsTheLocalWindowsZipOutsideTheArchivedWorkspaceAndStreamsTheSameBytes() throws Exception {
+        var documents = directory.resolve("Documents");
+        var storage = spy(new FocusStorage(directory.toString(), documents.toString(), mock(TaskRepository.class),
+                mock(ProgressUpdateRepository.class), mock(TaskActivityRepository.class),
+                mock(AttachmentService.class), mock(ReferenceLinkRepository.class)));
+        var controller = new DataManagementController(service(mock(AttachmentRepository.class)), null, null, storage);
+
+        Workspace.enter(java.util.UUID.randomUUID());
+        try {
+            Path backupFolder = storage.backupFolder();
+            assertThat(backupFolder.startsWith(documents.resolve("focus/Backups"))).isTrue();
+            assertThat(backupFolder.startsWith(storage.workspaceFolder(documents))).isFalse();
+            doReturn(backupFolder).when(storage).windowsBackupFolder();
+
+            var local = new MockHttpServletRequest("GET", "/settings/data/backup");
+            var localResponse = new MockHttpServletResponse();
+            controller.backup(local, localResponse);
+            assertThat(localResponse.getStatus()).isEqualTo(200);
+            try (var files = Files.list(backupFolder)) {
+                Path saved = files.findFirst().orElseThrow();
+                assertThat(saved.getFileName().toString()).endsWith(".zip");
+                assertThat(Files.readAllBytes(saved)).isEqualTo(localResponse.getContentAsByteArray());
+                try (var archive = new ZipFile(saved.toFile())) {
+                    assertThat(archive.size()).isPositive();
+                }
+            }
+
+            var remote = new MockHttpServletRequest("GET", "/settings/data/backup");
+            remote.setRemoteAddr("192.0.2.1");
+            var remoteResponse = new MockHttpServletResponse();
+            controller.backup(remote, remoteResponse);
+            assertThat(remoteResponse.getStatus()).isEqualTo(200);
+
+            assertThatThrownBy(() -> storage.saveBackup(output -> {
+                output.write(1);
+                throw new IOException("Interrupted write");
+            })).isInstanceOf(IOException.class);
+            try (var files = Files.list(backupFolder)) {
+                assertThat(files.count()).isEqualTo(1);
+            }
+        } finally {
+            Workspace.leave();
+        }
     }
 
     @Test

@@ -15,6 +15,9 @@
         <endpoint id="progress-add" path="/tasks/{id}/progress" methods="POST" description="Add progress update with optional attachments and links">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
+        <endpoint id="progress-reminder" path="/tasks/{taskId}/progress/reminder" methods="POST" description="Save a task reminder">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+        </endpoint>
         <endpoint id="progress-activity-edit" path="/tasks/{taskId}/progress/activity/{activityId}/edit" methods="POST" description="Edit task activity and its supporting materials">
             <path-var name="taskId" regex-ref="common:positive-id"/>
             <path-var name="activityId" regex-ref="common:positive-id"/>

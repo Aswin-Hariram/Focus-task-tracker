@@ -157,6 +157,42 @@ class FocusStorageTest {
     }
 
     @Test
+    void migratesOnlyTheLegacyServiceDefaultAndPreservesConflictingFiles(@TempDir Path directory) throws Exception {
+        Path legacy = Files.createDirectories(directory.resolve("LocalService/Documents"));
+        Path documents = Files.createDirectory(directory.resolve("Documents"));
+        Path custom = Files.createDirectory(directory.resolve("Custom"));
+        String state = directory.resolve("storage").toString();
+        var tasks = mock(TaskRepository.class);
+        var progress = mock(ProgressUpdateRepository.class);
+        var activity = mock(TaskActivityRepository.class);
+        var attachments = mock(AttachmentService.class);
+        var links = mock(ReferenceLinkRepository.class);
+        var previous = new FocusStorage(state, legacy.toString(), tasks, progress, activity, attachments, links);
+        previous.syncAll();
+        Path source = previous.workspaceFolder(legacy).resolve("report.csv");
+        Files.writeString(source, "older export");
+        Path destination = Files.createDirectories(documents.resolve("focus")).resolve(source.getFileName());
+        Files.writeString(destination, "different export");
+
+        var current = new FocusStorage(state, documents.toString(), tasks, progress, activity, attachments, links, legacy.toRealPath());
+        assertThatThrownBy(current::moveLegacyDefault).isInstanceOf(java.io.IOException.class)
+                .hasMessageContaining("A different file already exists");
+        assertThat(current.location()).isEqualTo(legacy.toRealPath());
+        assertThat(Files.readString(source)).isEqualTo("older export");
+        assertThat(Files.readString(destination)).isEqualTo("different export");
+
+        Files.delete(destination);
+        current.syncAll();
+        assertThat(current.location()).isEqualTo(documents.toRealPath());
+        assertThat(Files.readString(destination)).isEqualTo("older export");
+        assertThat(source).doesNotExist();
+
+        current.select(custom);
+        assertThat(current.moveLegacyDefault()).isFalse();
+        assertThat(current.location()).isEqualTo(custom.toRealPath());
+    }
+
+    @Test
     void changingLocationMovesExistingFilesAndResetToDefaultRestoresOriginal(@TempDir Path directory) throws Exception {
         var account = java.util.UUID.randomUUID();
         Path defaultDocs = Files.createDirectory(directory.resolve("Documents"));

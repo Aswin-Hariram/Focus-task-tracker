@@ -5,13 +5,6 @@
      preserveAspectRatio="xMaxYMid slice">
 
   <defs>
-    <!-- Background -->
-    <linearGradient id="background" x1="0%" y1="0%"
-                    x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F8FAFF"/>
-      <stop offset="100%" stop-color="#E6EEFC"/>
-    </linearGradient>
-
     <!-- Blue illustration gradient -->
     <linearGradient id="blue" x1="0%" y1="0%"
                     x2="40%" y2="100%">
@@ -78,10 +71,6 @@
   </defs>
 
   <g clip-path="url(#bannerClip)">
-
-    <!-- Main background -->
-    <rect width="900" height="120"
-          fill="url(#background)"/>
 
     <!-- Soft background waves -->
     <path d="M410 120

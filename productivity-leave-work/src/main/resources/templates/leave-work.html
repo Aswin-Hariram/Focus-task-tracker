@@ -114,7 +114,7 @@
             </header>
             <dl class="lw-today">
               <div><span th:replace="~{:: panelIcon(${workLog.classification?.icon ?: 'work-pin'}, ${workLog.classification ?: 'OFFICE'})}"></span>
-                <div><dt>Work Location</dt><dd th:text="${workLog.classification?.label ?: 'Unclassified'}"></dd></div></div>
+                <div><dt>Work Location</dt><dd th:text="${workLog.workLogLocationLabel()}"></dd></div></div>
               <div><span th:replace="~{:: panelIcon('calendar', 'OFFICE')}"></span>
                 <div><dt>Day Type</dt><dd th:text="${workLogDayType}"></dd></div></div>
               <div><span th:replace="~{:: panelIcon('check-square', 'OFFICE')}"></span>
@@ -143,8 +143,8 @@
                   <tr th:each="day, row : ${logs}" th:attr="hidden=${row.index >= 5 ? 'hidden' : null},data-extra-log=${row.index >= 5 ? 'true' : null}">
                     <td><button th:replace="~{:: dayButton(${day}, 'date')}"></button></td>
                     <td><span class="lw-log-classification" th:classappend="${day.classification ?: ''}">
-                      <svg th:if="${day.classification != null}" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${day.classification.icon}"/></svg>
-                      <span th:text="${day.classification?.label ?: 'Unclassified'}"></span></span>
+                      <svg th:if="${day.classification != null and !day.isWeekend()}" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${day.classification.icon}"/></svg>
+                      <span th:text="${day.workLogLocationLabel()}"></span></span>
                         <small th:if="${day.halfDay}">½ day</small></td>
                     <td th:text="${!day.note.isEmpty() ? day.note : (day.reason?.label ?: '—')}"></td>
                     <td>

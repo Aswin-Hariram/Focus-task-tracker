@@ -34,6 +34,7 @@ class AccountWorkspaceTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwtService;
     @Autowired BackupService backups;
+    @Autowired com.productivity.task.service.WorkCalendar workCalendar;
     @Autowired ObjectMapper json;
 
     private record AuthenticatedClient(MockHttpSession session, Cookie jwtCookie, UUID accountId) {}
@@ -389,6 +390,44 @@ class AccountWorkspaceTest {
     }
 
     @Test
+    void disablingWorkLocationPromptsLeavesCalendarIntactAcrossDays() throws Exception {
+        var user = submit("/register", "disable-location-check-in@example.org");
+        var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie())).andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) page.getRequest().getSession();
+        String csrf = (String) page.getRequest().getAttribute("_csrf");
+        LocalDate today = LocalDate.now();
+        LocalDate tomorrow = today.plusDays(1);
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("""
+                    insert into daily_work_log (work_date, active, reason, activity_revision, remind_on_task_update)
+                    values (?, true, 'WEEKEND', 1, true), (?, true, null, 1, false)
+                    """, today, tomorrow);
+        } finally {
+            Workspace.leave();
+        }
+
+        mvc.perform(post("/work-log/check-in/disable").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/work-log/check-in/claim").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("afterTaskUpdate", "true"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.location").doesNotExist());
+
+        Workspace.enter(user.accountId());
+        try {
+            assertThat(jdbc.queryForObject("select work_check_in from workspace_settings where id = 1", Boolean.class)).isFalse();
+            assertThat(jdbc.queryForMap("select * from daily_work_log where work_date = ?", today))
+                    .containsEntry("reason", "WEEKEND").containsEntry("location", null)
+                    .containsEntry("remind_on_task_update", true);
+            assertThat(workCalendar.claimCheckIn(tomorrow, true)).isFalse();
+        } finally {
+            Workspace.leave();
+        }
+    }
+
+    @Test
     void dailyWorkLocationClaimsOncePerActivityAndCanBeEdited() throws Exception {
         var user = submit("/register", "location-check-in@example.org");
         var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie()))
@@ -617,6 +656,32 @@ class AccountWorkspaceTest {
                 .andExpect(jsonPath("$.matches.length()").value(1))
                 .andExpect(jsonPath("$.matches[0].name").value("Paginated handoff 0"))
                 .andExpect(jsonPath("$.hasMore").value(false));
+    }
+
+    @Test
+    void workLogShowsDashForWeekendLocationsOnly() throws Exception {
+        var user = submit("/register", "weekend-work-log@example.org");
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("insert into daily_work_log (work_date, reason) values (?, 'WEEKEND'), (?, 'BREAK')",
+                    LocalDate.of(2026, 12, 12), LocalDate.of(2026, 12, 14));
+        } finally {
+            Workspace.leave();
+        }
+
+        var overview = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                        .param("month", "2026-12").param("date", "2026-12-12"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var page = org.jsoup.Jsoup.parse(overview);
+        assertThat(page.select(".lw-today-panel dd").eachText()).startsWith("-", "Weekend");
+        assertThat(page.select("#lw-recent-entries .lw-log-classification").eachText())
+                .containsExactly("Non-working", "-");
+
+        var fragment = mvc.perform(get("/leave-work-management/work-log-panel").cookie(user.jwtCookie())
+                        .param("date", "2026-12-13"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(org.jsoup.Jsoup.parseBodyFragment(fragment).select(".lw-today-panel dd").eachText())
+                .startsWith("-", "Weekend");
     }
 
     @Test

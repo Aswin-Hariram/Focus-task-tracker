@@ -33,6 +33,7 @@ storage/exports/*
 /bin/windows/service-management.log
 /bin/windows/backups/
 /bin/windows/focus-modules.properties
+/bin/windows/focus-open-workspace.generated.ps1
 /bin/windows/focus-modules.properties.*
 /bin/windows/FocusService.exe.bootstrap.lock
 /bin/windows/FocusService.exe.*.tmp

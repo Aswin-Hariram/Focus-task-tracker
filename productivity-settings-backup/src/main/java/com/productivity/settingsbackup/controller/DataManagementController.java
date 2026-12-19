@@ -3,11 +3,14 @@ package com.productivity.settingsbackup.controller;
 import com.productivity.core.port.ExportArchivePort;
 import com.productivity.framework.port.TaskSpreadsheetPort;
 import com.productivity.settingsbackup.service.BackupService;
+import com.productivity.settingsbackup.service.FocusStorage;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,36 +37,66 @@ public class DataManagementController {
     private final BackupService backups;
     private final TaskSpreadsheetPort spreadsheets;
     private final ExportArchivePort exportArchive;
+    private final FocusStorage storage;
 
     public DataManagementController(BackupService backups) {
-        this(backups, null, null);
+        this(backups, null, null, null);
     }
 
     @Autowired
     public DataManagementController(
             BackupService backups,
             @Autowired(required = false) TaskSpreadsheetPort spreadsheets,
-            @Autowired(required = false) ExportArchivePort exportArchive) {
+            @Autowired(required = false) ExportArchivePort exportArchive,
+            FocusStorage storage) {
         this.backups = backups;
         this.spreadsheets = spreadsheets;
         this.exportArchive = exportArchive;
+        this.storage = storage;
     }
 
     @GetMapping("/backup")
+    public void backup(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        downloadBackup(response, FocusStorageController.isLocal(request));
+    }
+
     public void backup(HttpServletResponse response) throws IOException {
+        downloadBackup(response, false);
+    }
+
+    private void downloadBackup(HttpServletResponse response, boolean local) throws IOException {
         String filename = "focus-backup-" + LocalDate.now() + ".zip";
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString());
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate");
         try {
-            backups.createBackup(response.getOutputStream());
+            Path saved;
+            try {
+                saved = local && storage != null && storage.windowsBackupFolder() != null
+                        ? storage.saveBackup(backups::createBackup) : null;
+            } catch (IOException ex) {
+                LOG.warn("Could not save the Windows backup copy", ex);
+                backupError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Could not save the backup to the Windows backup folder.");
+                return;
+            }
+            if (saved == null) {
+                backups.createBackup(response.getOutputStream());
+            } else {
+                response.setContentLengthLong(Files.size(saved));
+                Files.copy(saved, response.getOutputStream());
+            }
         } catch (BackupService.BackupEntryLimitException ex) {
-            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, null);
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            response.setContentType("text/plain;charset=UTF-8");
-            response.getOutputStream().write(ex.getMessage().getBytes(StandardCharsets.UTF_8));
+            backupError(response, HttpServletResponse.SC_CONFLICT, ex.getMessage());
         }
+    }
+
+    private static void backupError(HttpServletResponse response, int status, String message) throws IOException {
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, null);
+        response.setStatus(status);
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getOutputStream().write(message.getBytes(StandardCharsets.UTF_8));
     }
 
     @GetMapping(value = "/tasks.csv", produces = "text/csv")

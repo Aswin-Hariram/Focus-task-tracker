@@ -32,7 +32,9 @@ checkout stay in their folders.
 ## focus.bat backup
 
 The command briefly stops Focus and its bundled PostgreSQL database. It saves
-a dated copy under `bin\windows\backups` and restarts Focus if it was running.
+a dated copy under `Documents\focus\Backups\Windows Service` and restarts Focus if it was running.
+Existing snapshots under `bin\windows\backups` stay there. Browser downloads from the Focus
+Settings page also keep an account ZIP under `Documents\focus\Backups` when made locally.
 The backup contains the checkout's local attachments and exports. External
 databases and workspace copies outside the checkout are outside its scope.
 Standalone backups survive `focus.bat uninstall -all`.

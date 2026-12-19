@@ -1,6 +1,7 @@
 param(
     [string]$Action = 'start',
-    [switch]$All
+    [switch]$All,
+    [string]$DesktopConfiguration
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,10 +33,14 @@ try {
         [void](Get-FocusJava '' -RequireJdk)
     }
 
+    if ($Action -in 'install', 'start', 'backup' -and -not $DesktopConfiguration) {
+        $DesktopConfiguration = Get-FocusDesktopConfiguration
+    }
     if (-not (Test-IsAdministrator)) {
         $powerShell = Join-Path $PSHOME 'powershell.exe'
         $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Action {1}' -f $PSCommandPath, $Action
         if ($All) { $arguments += ' -All' }
+        if ($DesktopConfiguration) { $arguments += ' -DesktopConfiguration ' + $DesktopConfiguration }
         $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
         exit $process.ExitCode
     }
@@ -45,12 +50,14 @@ try {
     $service = Get-FocusService
     if ($Action -eq 'backup') {
         if ($service) { Assert-FocusServiceCheckout }
+        $destination = Get-FocusServiceBackupDirectory $DesktopConfiguration
+        [IO.Directory]::CreateDirectory($destination) | Out-Null
         $restart = $service -and $service.Status -ne 'Stopped'
         $snapshot = $null
         try {
             if ($restart) { Set-FocusServiceState $service $false }
             Stop-FocusPostgres
-            $snapshot = Save-FocusSnapshot (Join-Path $PSScriptRoot 'backups') -IncludeStorage
+            $snapshot = Save-FocusSnapshot $destination -IncludeStorage
             Write-Output "Backup saved to $snapshot"
         } finally {
             if ($restart) {
@@ -92,7 +99,7 @@ try {
             }
         }
         if ($publishJar) { Publish-FocusJar -SourcePath $script:ArtifactPath }
-        Install-FocusService
+        Install-FocusService $DesktopConfiguration
         $service = Get-FocusService
     }
     if (-not $service) {

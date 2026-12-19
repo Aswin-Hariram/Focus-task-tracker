@@ -20,6 +20,7 @@ $Action = 'update'
 $RepoUrl = $defaultRepoUrl
 $Branch = $defaultBranch
 $NoRestart = $false
+$DesktopConfiguration = ''
 
 for ($i = 0; $i -lt $CliArgs.Count; $i++) {
     $arg = $CliArgs[$i]
@@ -50,6 +51,11 @@ for ($i = 0; $i -lt $CliArgs.Count; $i++) {
         }
         '^(--no-restart|-NoRestart)$' {
             $NoRestart = $true
+        }
+        '^-DesktopConfiguration$' {
+            if ($i + 1 -ge $CliArgs.Count) { throw "Missing value for $arg." }
+            $i++
+            $DesktopConfiguration = $CliArgs[$i]
         }
         '^--build-from-source$' {
             # Retained for callers of the previous updater. Updates always build source.
@@ -215,6 +221,7 @@ function Invoke-ElevatedUpdate {
         $arguments += ' -{0} "{1}"' -f $option.Name, $quotedValue
     }
     if ($NoRestart) { $arguments += ' -NoRestart' }
+    $arguments += ' -DesktopConfiguration ' + (Get-FocusDesktopConfiguration)
     $process = Start-Process -FilePath $powerShell -ArgumentList $arguments -Verb RunAs -Wait -PassThru
     exit $process.ExitCode
 }
@@ -354,7 +361,18 @@ try {
     }
     $published = $true
 
-    Install-FocusService
+    if (-not $DesktopConfiguration) { $DesktopConfiguration = Get-FocusDesktopConfiguration }
+    if ($Action -eq 'update') {
+        # Configure the service with the release being installed, even before its scripts are published.
+        & {
+            param([string]$ReleaseRoot, [string]$InstalledWindowsDir, [string]$Desktop)
+            . (Join-Path $ReleaseRoot 'bin\windows\service-common.ps1')
+            Set-FocusInstallationPaths $InstalledWindowsDir
+            Install-FocusService $Desktop
+        } $cloneDir $script:WindowsDir $DesktopConfiguration
+    } else {
+        Install-FocusService $DesktopConfiguration
+    }
     $service = Get-FocusService
     if (-not $service) { throw 'FocusTracker service installation failed.' }
 

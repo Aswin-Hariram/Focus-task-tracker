@@ -58,7 +58,16 @@ public class LeaveWorkService {
     }
 
     public record Day(LocalDate date, Classification classification, Reason reason, Category category, String note,
-               boolean halfDay, Long requestId, long activity, long visibleUpdates, long seconds, boolean logged) {}
+               boolean halfDay, Long requestId, long activity, long visibleUpdates, long seconds, boolean logged) {
+        public boolean isWeekend() {
+            return classification == Classification.NON_WORKING && (reason == null || reason == Reason.WEEKEND);
+        }
+
+        public String workLogLocationLabel() {
+            if (isWeekend()) return "-";
+            return classification == null ? "Unclassified" : classification.getLabel();
+        }
+    }
     public record Draft(Kind kind, Category category, LocalDate start, LocalDate end, boolean halfDay, String note) {}
     public record Request(long id, LocalDate created, Draft draft, Status status, double days) {}
     public record Balance(Category category, int entitlement, double remaining) {}

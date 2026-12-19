@@ -90,9 +90,9 @@ public class BoardController {
         model.addAttribute("categories", categories.findActive());
         model.addAttribute("board", dayBoard);
         Map<Long, String> rollbackStatusesByTask = new java.util.HashMap<>();
-        for (Task task : dayBoard.getOrDefault(TaskStatus.COMPLETED, List.of())) {
-            if (task.getId() != null && task.getStatus() == TaskStatus.COMPLETED) {
-                rollbackStatusesByTask.put(task.getId(), tasks.rollbackTargets(task.getId()).stream()
+        for (Task task : dayBoard.values().stream().flatMap(List::stream).toList()) {
+            if (task.getId() != null && task.getStatus() != TaskStatus.YET_TO_START) {
+                rollbackStatusesByTask.put(task.getId(), tasks.boardRollbackTargets(task).stream()
                         .map(TaskStatus::name)
                         .collect(java.util.stream.Collectors.joining(",")));
             }

@@ -271,8 +271,7 @@ public class TaskService implements TaskContextPort {
         if (completionTransition != null) {
             boolean eligible = completionTransition == CompletionTransition.REOPEN
                     ? moved.getStatus() == TaskStatus.COMPLETED && status != TaskStatus.COMPLETED
-                    : moved.getStatus().getBoardColumn() == TaskStatus.COMPLETED
-                            && status.getBoardColumn() != TaskStatus.COMPLETED;
+                    : moved.getStatus().isBackwardBoardMoveTo(status);
             if (!eligible) {
                 throw new BoardMoveRejectedException("This task is no longer eligible for that completion change. Refresh the board and try again.");
             }
@@ -317,12 +316,21 @@ public class TaskService implements TaskContextPort {
     }
 
     public Set<TaskStatus> rollbackTargets(Long taskId) {
+        return rollbackTargets(taskId, false);
+    }
+
+    public Set<TaskStatus> boardRollbackTargets(Task task) {
+        return rollbackTargets(task.getId(), task.getStatus() != TaskStatus.COMPLETED);
+    }
+
+    private Set<TaskStatus> rollbackTargets(Long taskId, boolean currentIterationOnly) {
         if (activityRepository == null || taskId == null) {
             return EnumSet.noneOf(TaskStatus.class);
         }
         EnumSet<TaskStatus> targets = EnumSet.noneOf(TaskStatus.class);
         for (TaskActivity event : activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(taskId)) {
             var action = event.getAction();
+            if (currentIterationOnly && action == TaskActivity.Action.COMPLETED) break;
             if ((action == TaskActivity.Action.CREATED || action == TaskActivity.Action.STATUS_CHANGED)
                     && event.getStatus() != null && event.getStatus() != TaskStatus.COMPLETED) {
                 targets.add(event.getStatus());
@@ -903,6 +911,7 @@ public class TaskService implements TaskContextPort {
         LocalDateTime cutoff = null;
         for (TaskActivity event : activityRepository.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId())) {
             var action = event.getAction();
+            if (task.getStatus() != TaskStatus.COMPLETED && action == TaskActivity.Action.COMPLETED) break;
             if ((action == TaskActivity.Action.CREATED || action == TaskActivity.Action.STATUS_CHANGED)
                     && event.getStatus() == status) {
                 cutoff = event.getOccurredAt();

@@ -47,19 +47,28 @@ public class FocusStorage implements ExportArchivePort {
 
     private final Path state;
     private final Path defaultLocation;
+    private final Path legacyDefault;
     private final TaskRepository tasks;
     private final ProgressUpdateRepository progress;
     private final TaskActivityRepository activity;
     private final AttachmentService attachments;
     private final ReferenceLinkRepository links;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public FocusStorage(@Value("${app.storage.root:./storage}") String storageRoot,
                         @Value("${app.storage.default-location:${user.home}/Documents}") String defaultLocation,
                         TaskRepository tasks,
                         ProgressUpdateRepository progress, TaskActivityRepository activity,
                         AttachmentService attachments, ReferenceLinkRepository links) {
+        this(storageRoot, defaultLocation, tasks, progress, activity, attachments, links, legacyWindowsDefault());
+    }
+
+    FocusStorage(String storageRoot, String defaultLocation, TaskRepository tasks,
+                 ProgressUpdateRepository progress, TaskActivityRepository activity,
+                 AttachmentService attachments, ReferenceLinkRepository links, Path legacyDefault) {
         this.state = Path.of(storageRoot).toAbsolutePath().normalize().resolve("focus-location");
         this.defaultLocation = defaultLocation.isBlank() ? null : Path.of(defaultLocation).toAbsolutePath().normalize();
+        this.legacyDefault = legacyDefault;
         this.tasks = tasks;
         this.progress = progress;
         this.activity = activity;
@@ -79,7 +88,11 @@ public class FocusStorage implements ExportArchivePort {
 
         Path selected = directory.toRealPath();
         Path root = workspaceFolder(selected);
-        Path previous = Files.exists(locationFile()) ? location() : null;
+        Path previous = Files.exists(locationFile()) ? location() : legacyDefault;
+        if (previous != null && !Files.isDirectory(workspaceFolder(previous), LinkOption.NOFOLLOW_LINKS)
+                && Files.notExists(locationFile())) {
+            previous = null;
+        }
         if (previous != null && Files.exists(previous)) {
             previous = previous.toRealPath();
         }
@@ -156,6 +169,7 @@ public class FocusStorage implements ExportArchivePort {
     private void moveWorkspaceContents(Path oldLocation, Path newLocation, Path newRoot) throws IOException {
         Path oldRoot = workspaceFolder(oldLocation);
         if (Files.isDirectory(oldRoot, LinkOption.NOFOLLOW_LINKS) && !Files.isSameFile(oldRoot, newRoot)) {
+            boolean inheritDestinationPermissions = oldLocation.equals(legacyDefault);
             try (var walk = Files.walk(oldRoot)) {
                 for (Path src : walk.toList()) {
                     if (Files.isSymbolicLink(src) || src.equals(oldRoot)) continue;
@@ -166,7 +180,11 @@ public class FocusStorage implements ExportArchivePort {
                         ensureDirectory(target);
                     } else if (Files.isRegularFile(src, LinkOption.NOFOLLOW_LINKS)) {
                         ensureDirectory(target.getParent());
-                        Files.move(src, target, StandardCopyOption.REPLACE_EXISTING);
+                        if (inheritDestinationPermissions) {
+                            moveServiceProfileFile(src, target);
+                        } else {
+                            Files.move(src, target, StandardCopyOption.REPLACE_EXISTING);
+                        }
                     }
                 }
             }
@@ -195,6 +213,47 @@ public class FocusStorage implements ExportArchivePort {
             }
             try { Files.deleteIfExists(oldIndex); } catch (java.nio.file.DirectoryNotEmptyException ignored) {}
         }
+    }
+
+    private static void moveServiceProfileFile(Path source, Path target) throws IOException {
+        // A file created in Documents inherits its ACL. A same-volume move can retain the service profile ACL.
+        if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) {
+            Path copy = Files.createTempFile(target.getParent(), ".focus-move-", ".tmp");
+            try {
+                try (OutputStream output = Files.newOutputStream(copy)) {
+                    Files.copy(source, output);
+                }
+                Files.move(copy, target);
+            } finally {
+                Files.deleteIfExists(copy);
+            }
+        } else if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || Files.mismatch(source, target) != -1) {
+            throw new IOException("A different file already exists in the new workspace: " + target);
+        }
+        Files.delete(source);
+    }
+
+    private static Path legacyWindowsDefault() {
+        Path home = Path.of(System.getProperty("user.home", ".")).toAbsolutePath().normalize();
+        Path parent = home.getParent();
+        if (System.getProperty("os.name", "").startsWith("Windows") && parent != null
+                && parent.endsWith("ServiceProfiles") && home.endsWith("LocalService")) {
+            return home.resolve("Documents");
+        }
+        return null;
+    }
+
+    public static boolean isWindowsService() {
+        return System.getenv("FOCUS_DESKTOP_SID") != null || legacyWindowsDefault() != null;
+    }
+
+    public synchronized boolean moveLegacyDefault() throws IOException {
+        if (legacyDefault == null || defaultLocation() == null || defaultLocation().equals(legacyDefault)
+                || Files.notExists(locationFile()) || !legacyDefault.equals(location())) {
+            return false;
+        }
+        resetToDefault();
+        return true;
     }
 
     synchronized void rememberRestoreFolder(Path destination, boolean rebuild) throws IOException {
@@ -283,6 +342,7 @@ public class FocusStorage implements ExportArchivePort {
 
     private boolean initializeDefault() throws IOException {
         if (defaultLocation() == null) return false;
+        if (moveLegacyDefault()) return true;
         if (Files.exists(locationFile())) {
             Path legacy = state().resolve("files");
             Path selected = location();
@@ -535,6 +595,37 @@ public class FocusStorage implements ExportArchivePort {
             String content = references.stream().map(link -> link.getLabel() + "\n" + link.getUrl())
                     .collect(Collectors.joining("\n\n"));
             writeText(root, current, key, group.getKey() + "links.txt", content);
+        }
+    }
+
+    public Path windowsBackupFolder() throws IOException {
+        if (!System.getProperty("os.name", "").startsWith("Windows") || defaultLocation == null
+                || defaultLocation.equals(legacyDefault) || Workspace.current() == null) return null;
+        return backupFolder();
+    }
+
+    Path backupFolder() throws IOException {
+        Path workspace = workspaceFolder(defaultLocation);
+        return managedPath(defaultLocation.resolve("focus"), "Backups/" + workspace.getFileName());
+    }
+
+    @FunctionalInterface
+    public interface BackupWriter {
+        void write(OutputStream output) throws IOException;
+    }
+
+    public Path saveBackup(BackupWriter writer) throws IOException {
+        Path folder = backupFolder();
+        ensureDirectory(folder);
+        Path temp = Files.createTempFile(folder, ".focus-backup-", ".tmp");
+        try {
+            try (OutputStream out = Files.newOutputStream(temp)) {
+                writer.write(out);
+            }
+            String name = "focus-backup-" + LocalDateTime.now().format(STAMP) + "-" + UUID.randomUUID() + ".zip";
+            return Files.move(temp, folder.resolve(name));
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 

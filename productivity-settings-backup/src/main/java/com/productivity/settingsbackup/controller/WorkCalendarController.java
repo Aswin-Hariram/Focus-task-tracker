@@ -129,6 +129,13 @@ public class WorkCalendarController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/work-log/check-in/disable")
+    @ResponseBody
+    public ResponseEntity<Void> disableCheckInPrompts() {
+        calendar.disableLocationCheckInPrompts();
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/work-log/check-in")
     @ResponseBody
     public CurrentCheckIn currentCheckIn() {

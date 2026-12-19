@@ -195,7 +195,8 @@
     modal.show();
   });
 
-  document.querySelectorAll('table[data-resizable-columns]').forEach((table) => {
+  function initResizableTable(table) {
+    const storageKey = 'focus.tableColumnWidths.' + table.dataset.resizableColumns;
     const headers = Array.from(table.tHead.rows[0].cells);
     const group = document.createElement('colgroup');
     const columns = headers.map(() => group.appendChild(document.createElement('col')));
@@ -218,7 +219,21 @@
       applyWidths();
     };
 
+    const saveWidths = () => {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(widths));
+      } catch {}
+    };
+
     table.prepend(group);
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (Array.isArray(saved) && saved.length === columns.length
+          && saved.every(width => Number.isSafeInteger(width) && width > 0)) {
+        widths = saved;
+        applyWidths();
+      }
+    } catch {}
 
     headers.forEach((header, index) => {
       if (header.hasAttribute('data-fixed-column')) return;
@@ -240,10 +255,12 @@
       handle.addEventListener('pointermove', (event) => {
         if (drag?.id !== event.pointerId) return;
         const offset = event.clientX - drag.x;
-        if (!offset && !widths) return;
+        if (!offset && !drag.changed) return;
         setWidth(index, drag.width + offset);
+        drag.changed = true;
       });
       handle.addEventListener('lostpointercapture', () => {
+        if (drag?.changed) saveWidths();
         drag = undefined;
       });
       handle.addEventListener('keydown', (event) => {
@@ -252,9 +269,11 @@
         const step = event.shiftKey ? 32 : 8;
         const width = widths?.[index] ?? header.getBoundingClientRect().width;
         setWidth(index, width + (event.key === 'ArrowLeft' ? -step : step));
+        saveWidths();
       });
     });
-  });
+  }
+  document.querySelectorAll('table[data-resizable-columns]').forEach(initResizableTable);
 
   const sidebar = document.querySelector('#appSidebar');
   if (window.bootstrap?.Dropdown) {
@@ -754,6 +773,7 @@
       const calendar = regions[0][1];
       window.FocusDatePicker?.init(calendar);
       initDashboardTasks();
+      document.querySelectorAll('.todays-work-card table[data-resizable-columns]').forEach(initResizableTable);
       const next = calendar.querySelector('.week-day-number.is-selected');
       const grid = calendar.querySelector('#dashboardCalendarWeeks');
       if (selected?.dataset.date.slice(0, 7) === next?.dataset.date.slice(0, 7)) grid.scrollTop = scrollTop;
@@ -2886,7 +2906,7 @@
     if (choice) submitTimelineDeletion(form, choice);
   });
 
-  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, boardStatus, rollbackStatuses, opener, onComplete, onCancel }) {
+  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, boardStatus, backwardBoardMove, rollbackStatuses, opener, onComplete, onCancel }) {
     const modalEl = document.getElementById('progressUpdateModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       if (onComplete) onComplete(new FormData());
@@ -3140,7 +3160,10 @@
     const options = document.getElementById('boardStatusOptions');
     [artwork, intro, summary, document.getElementById('boardStatusWave'), document.getElementById('boardStatusClose')]
       .forEach(element => { element.hidden = !boardStatus; });
-    options.hidden = options.disabled = !(boardStatus === 'COMPLETED' && status && status !== boardStatus);
+    const completedMove = boardStatus === 'COMPLETED' && status && status !== boardStatus;
+    options.hidden = options.disabled = !(completedMove || backwardBoardMove);
+    options.querySelector('legend').textContent = completedMove
+      ? 'Choose how to move this completed task' : 'Choose how to move this task back';
     const removeCompletionRadio = options.querySelector('input[value="REMOVE_COMPLETION"]');
     const reopenCompletionRadio = options.querySelector('input[value="REOPEN"]');
     if (removeCompletionRadio) {
@@ -3156,11 +3179,18 @@
       removeCompletionRadio.closest('.board-status-option')?.classList.toggle('opacity-50', !canRemoveCompletion);
       if (reopenCompletionRadio) {
         reopenCompletionRadio.checked = !options.hidden;
+        const reopenOption = reopenCompletionRadio.closest('.board-status-option');
+        reopenOption.querySelector('strong').textContent = completedMove ? 'Start a new iteration' : 'Reopen';
+        reopenOption.querySelector('small').textContent = completedMove
+          ? 'Keep the previous completion and history, and continue the task as a new iteration.'
+          : 'Keep the status history and record the move in the current iteration.';
+        removeCompletionRadio.closest('.board-status-option').querySelector('strong').textContent =
+          completedMove ? 'Move back' : 'Undo status changes';
       }
       if (removeHint) {
         removeHint.textContent = canRemoveCompletion || options.hidden
-          ? (removeHint.dataset.defaultText || removeHint.textContent)
-          : `Unavailable: this task has no recorded history for ${boardLabels[status] || status}.`;
+          ? (completedMove ? removeHint.dataset.defaultText : 'Go back to the last time this task was in this status. Your notes and attachments stay.')
+          : `This task hasn’t been in ${boardLabels[status] || status} before.`;
       }
     }
     const refreshBoardDate = () => {
@@ -3169,7 +3199,7 @@
     const completionActionLabel = () => {
       if (options.hidden || !status) return;
       const selectedTransition = options.querySelector('input[name="completionTransition"]:checked')?.value;
-      const reopening = selectedTransition === 'REOPEN';
+      const reopening = completedMove && selectedTransition === 'REOPEN';
       if (reopening && boardDate && recordedAtInput && !initialRecordedAt && recordedAtInput.value.startsWith(boardDate)) {
         recordedAtInput.value = localNow();
         refreshBoardDate();
@@ -3184,7 +3214,7 @@
       const statusLabel = boardLabels[status] || status;
       document.getElementById('progressModalSubmitLabel').textContent = selectedTransition === 'REMOVE_COMPLETION'
         ? `Move back to ${statusLabel}`
-        : selectedTransition === 'REOPEN' ? `Start new iteration in ${boardLabels.YET_TO_START}` : `Choose how to move to ${statusLabel}`;
+        : reopening ? `Start new iteration in ${boardLabels.YET_TO_START}` : `Reopen in ${statusLabel}`;
     };
     options.querySelectorAll('input[name="completionTransition"]').forEach((input) => {
       input.addEventListener('change', completionActionLabel);

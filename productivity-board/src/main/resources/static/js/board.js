@@ -559,6 +559,7 @@
   });
 
   const columns = board.querySelectorAll('.kanban-column');
+  const boardColumnOrder = ['YET_TO_START', 'IN_PROGRESS', 'COMPLETED'];
   const boardColumn = (status) => status === 'BLOCKED' ? 'COMPLETED' : status;
   const csrfToken = document.querySelector('meta[name="_csrf"]')?.content;
 
@@ -820,6 +821,8 @@
       taskName: card.querySelector('.task-card-title a')?.textContent.trim(),
       boardDate: board.dataset.date,
       boardStatus: previousStatus,
+      backwardBoardMove: Boolean(targetStatus) && boardColumnOrder.indexOf(boardColumn(previousStatus))
+        > boardColumnOrder.indexOf(boardColumn(targetStatus)),
       rollbackStatuses: card.dataset.rollbackStatuses || '',
       moveStatus: targetStatus,
       opener,
@@ -828,6 +831,10 @@
         if (targetStatus) {
           body.set('expectedStatus', previousStatus);
           addBoardPosition(body, before, after);
+        }
+        const transition = body.get('completionTransition');
+        if (transition === 'REOPEN' && previousStatus !== 'COMPLETED') {
+          body.delete('completionTransition');
         }
         if (csrfToken && !body.get('_csrf')) body.set('_csrf', csrfToken);
         try {
@@ -842,14 +849,13 @@
             const sameColumn = boardColumn(targetStatus) === boardColumn(data.status);
             placeCard(card, data.status, sameColumn ? before : null, sameColumn ? after : null, data);
           }
-          const transition = body.get('completionTransition');
           const message = transition === 'REOPEN' ? 'Task reopened'
             : transition === 'REMOVE_COMPLETION' ? 'Task state restored'
             : targetStatus ? `Task moved to ${data.statusLabel}` : 'Progress update saved';
           if (pastBoard) {
             await navigateBoard(window.location.href, false);
             showToast(message);
-          } else if (targetStatus && !transition) {
+          } else if (targetStatus && !body.has('completionTransition')) {
             showToast(message, 'success', {
               actionText: 'Move back',
               onAction: () => {

@@ -208,15 +208,20 @@
 [data-theme="dark"] .workspace-banner {
   background: url('../images/workspace-banner-dark.svg') right center / cover no-repeat #111c33;
 }
-.data-backup-banner {
-  min-height: 112px;
-  padding: 1.15rem 1.25rem;
-  padding-inline-end: clamp(1.25rem, 22vw, 17rem);
-  background: linear-gradient(var(--settings-banner-overlay), var(--settings-banner-overlay)),
-    url('../images/data-backup-banner.svg') right center / cover no-repeat #f4f8ff;
+.settings-panel > .data-backup-banner {
+  --backup-banner-art: url('../images/data-backup-banner.svg');
+  --backup-banner-start: #f8faff;
+  --backup-banner-end: #e6eefc;
+  min-height: 7rem;
+  padding: .75rem 1rem;
+  padding-inline-end: 14.5rem;
+  background: var(--backup-banner-art) right center / auto min(100%, 7rem) no-repeat,
+    linear-gradient(105deg, var(--backup-banner-start), var(--backup-banner-end));
 }
-[data-theme="dark"] .data-backup-banner {
-  background: url('../images/data-backup-banner-dark.svg') right center / cover no-repeat #111c33;
+[data-theme="dark"] .settings-panel > .data-backup-banner {
+  --backup-banner-art: url('../images/data-backup-banner-dark.svg');
+  --backup-banner-start: #111c33;
+  --backup-banner-end: #18294a;
 }
 .data-backup-banner-copy {
   padding-inline-start: .95rem;
@@ -584,7 +589,11 @@
   .settings-nav small { display: none; }
   .settings-banner { padding: 1rem; background-position: center, right -7rem bottom; }
   .settings-banner > div { max-width: 78%; }
-  .data-backup-banner { min-height: 96px; padding: 1rem; padding-inline-end: 1rem; background-position: center, right -5.5rem center; }
+  .settings-panel > .data-backup-banner {
+    min-height: 6rem;
+    padding: 1rem;
+    background-position: right -5.5rem center, center;
+  }
   .data-backup-banner-copy { max-width: 72%; }
   .settings-config > div { display: grid; gap: .15rem; }
   .settings-config dd { text-align: start; }

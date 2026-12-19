@@ -108,8 +108,8 @@ public class ProgressController {
         if (completionTransition != null && (expectedStatus == null || status == null
                 || (completionTransition == TaskService.CompletionTransition.REOPEN
                     ? expectedStatus != TaskStatus.COMPLETED || status == TaskStatus.COMPLETED
-                    : expectedStatus.getBoardColumn() != TaskStatus.COMPLETED
-                            || status.getBoardColumn() == TaskStatus.COMPLETED))) {
+                    : !expectedStatus.isBackwardBoardMoveTo(status)
+                            || (date == null && expectedStatus.getBoardColumn() != TaskStatus.COMPLETED)))) {
             throw new TaskService.BoardMoveRejectedException("Choose a destination and a completion action.");
         }
         if (expectedStatus == TaskStatus.COMPLETED && status != expectedStatus && completionTransition == null) {
@@ -264,6 +264,19 @@ public class ProgressController {
         return "redirect:/tasks/" + id;
     }
 
+    @PostMapping("/{taskId}/progress/reminder")
+    public String saveReminder(@PathVariable Long taskId, @RequestParam(required = false) Long progressId,
+                               @RequestParam int iteration, @RequestParam String reminder,
+                               HttpServletRequest request, RedirectAttributes redirect) {
+        try {
+            progress.saveReminder(taskId, progressId, iteration, reminder);
+            redirect.addFlashAttribute("success", "Things to remember saved.");
+        } catch (IllegalArgumentException ex) {
+            redirect.addFlashAttribute("error", ex.getMessage());
+        }
+        return timelineRedirect(request, taskId, "/tasks/" + taskId + "#taskNotesTitle");
+    }
+
     @Transactional
     @PostMapping("/{taskId}/progress/activity/{activityId}/edit")
     public Object editActivityProgress(@PathVariable Long taskId, @PathVariable Long activityId,
@@ -379,8 +392,8 @@ public class ProgressController {
                                     String reminder, LocalDateTime recordedAt, HttpServletRequest request, RedirectAttributes redirect) {
         boolean isAjax = isAjaxRequest(request);
         try {
-            if (progressId != null) {
-                progress.requireBelongsToTask(progressId, taskId);
+            ProgressUpdate existing = progressId == null ? null : progress.requireBelongsToTask(progressId, taskId);
+            if (existing != null) {
                 if (event == null) {
                     Long updateId = progressId;
                     event = activity.findByTaskIdOrderByOccurredAtDescIdDesc(taskId).stream()
@@ -453,7 +466,8 @@ public class ProgressController {
                 tasks.correctMilestoneDate(event, recordedAt);
                 activity.save(event);
             }
-            if (event != null && event.getAction() == Action.COMPLETED && reopening == null
+            boolean completionNoteChanged = existing == null || !description.strip().equals(existing.getDescription());
+            if (event != null && event.getAction() == Action.COMPLETED && reopening == null && completionNoteChanged
                     && (!dateOnly || !description.isBlank() || recordedAt == null)) {
                 tasks.syncCompletionNoteFromTimeline(taskId, event.getOccurredAt(), description);
             }
@@ -472,7 +486,8 @@ public class ProgressController {
                     activity.save(event);
                 }
             } else {
-                progress.edit(taskId, progressId, description, reminder, progressTime, event != null);
+                String updatedReminder = reminder != null ? reminder : existing.getReminder();
+                progress.edit(taskId, progressId, description, updatedReminder, recordedAt, event != null);
             }
             List<Attachment> savedFiles = attachments.filesForProgress(progressId);
             if (multipart != null) {
@@ -545,7 +560,7 @@ public class ProgressController {
         payload.put("timerAccumulatedSeconds", currentTask.getTimerAccumulatedSeconds());
         payload.put("totalTimeSpentSeconds", currentTask.getTotalTimeSpentSeconds());
         payload.put("formattedCompactTime", currentTask.getFormattedCompactTime());
-        payload.put("rollbackStatuses", tasks.rollbackTargets(id).stream()
+        payload.put("rollbackStatuses", tasks.boardRollbackTargets(currentTask).stream()
                 .map(TaskStatus::name)
                 .collect(java.util.stream.Collectors.joining(",")));
         if (savedUpdate != null) {
