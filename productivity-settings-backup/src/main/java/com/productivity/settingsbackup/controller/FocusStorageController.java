@@ -107,6 +107,11 @@ public class FocusStorageController {
         return isLocal(request);
     }
 
+    @ModelAttribute("windowsServiceStorage")
+    public boolean windowsServiceStorage() {
+        return isWindows() && FocusStorage.isWindowsService();
+    }
+
     @ModelAttribute("folderPathExample")
     public String folderPathExample() {
         return isWindows() ? "Full path (e.g. C:\\Users\\name\\Documents)" : "Full path to an existing folder";
@@ -115,9 +120,10 @@ public class FocusStorageController {
     @PostMapping("/settings/storage")
     public String select(@RequestParam String folder, HttpServletRequest request, RedirectAttributes redirect) {
         requireLocal(request);
+        Path base = null;
         try {
             Path previous = storage.location();
-            Path base = storage.resolveBaseLocation(Path.of(folder.strip()));
+            base = storage.resolveBaseLocation(Path.of(folder.strip()));
             if (isWindows() && FocusStorage.isWindowsService() && !Files.isDirectory(base) && !Files.notExists(base)) {
                 throw new AccessDeniedException(base.toString());
             }
@@ -128,9 +134,14 @@ public class FocusStorageController {
                     ? "Workspace files moved to the new location."
                     : "Focus storage folder saved.");
         } catch (AccessDeniedException ex) {
-            String message = isWindows() && FocusStorage.isWindowsService()
-                    ? "The Windows Focus service (LocalService) needs permission to read and write this folder."
-                    : "Focus does not have permission to access this folder.";
+            String message = "Focus does not have permission to access this folder.";
+            if (isWindows() && FocusStorage.isWindowsService()) {
+                String path = base == null ? "<folder>" : base.toString();
+                String replaceNote = base == null ? " (replace <folder> with the local path)" : "";
+                message = "Focus runs as a Windows service and cannot request folder permissions in a pop-up. "
+                        + "Run focus.bat install -WorkspaceDocuments \"" + path + "\" as administrator"
+                        + replaceNote + ", then run focus.bat refresh and save this folder again.";
+            }
             redirect.addFlashAttribute("error", message);
         } catch (IOException | IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", "Could not save Focus storage. " + ex.getMessage());

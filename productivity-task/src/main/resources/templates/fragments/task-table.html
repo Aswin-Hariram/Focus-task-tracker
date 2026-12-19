@@ -4,7 +4,17 @@
 <div class="table-responsive" th:fragment="taskTable(rows, redirectUrl, selectedDate, tableKey)">
   <table class="table data-table align-middle mb-0" role="table" th:attr="data-resizable-columns=${tableKey}">
     <thead role="rowgroup">
-    <tr role="row">
+    <tr role="row" th:if="${tableKey == 'tasks'}">
+      <th th:replace="~{:: sortableHeading('Task', 'name')}"></th>
+      <th th:replace="~{:: sortableHeading('Category', 'category')}"></th>
+      <th th:replace="~{:: sortableHeading('Status', 'status')}"></th>
+      <th th:replace="~{:: sortableHeading('Priority', 'priority')}"></th>
+      <th th:replace="~{:: sortableHeading('Time spent', 'time')}"></th>
+      <th th:replace="~{:: sortableHeading('Planned date', 'planned')}"></th>
+      <th th:replace="~{:: sortableHeading('Completed date', 'completed')}"></th>
+      <th scope="col" role="columnheader"><span class="visually-hidden">Actions</span></th>
+    </tr>
+    <tr role="row" th:unless="${tableKey == 'tasks'}">
       <th scope="col" role="columnheader"><span class="tasks-name-heading">Task</span></th>
       <th scope="col" role="columnheader">Category</th>
       <th scope="col" role="columnheader">Status</th>
@@ -153,5 +163,17 @@
     </tbody>
   </table>
 </div>
+<th:block th:remove="all">
+  <th th:fragment="sortableHeading(label, column)" scope="col" role="columnheader"
+      th:with="asc=${sort == column + '-asc'}, desc=${sort == column + '-desc'}, nextSort=${column + (asc ? '-desc' : '-asc')}"
+      th:attr="aria-sort=${asc ? 'ascending' : (desc ? 'descending' : null)}">
+    <a class="task-sort-link"
+       th:href="@{/tasks(query=${query},field=${searchField},category=${selectedCategory},status=${selectedStatus},priority=${selectedPriority},from=${from},to=${to},sort=${nextSort},archived=${archived ? 'true' : null},size=${pageSize})}"
+       th:aria-label="|${label}, sort ${asc ? 'descending' : 'ascending'}|">
+      <span th:text="${label}"></span>
+      <span aria-hidden="true" th:text="${asc ? '↑' : (desc ? '↓' : '↕')}"></span>
+    </a>
+  </th>
+</th:block>
 </body>
 </html>

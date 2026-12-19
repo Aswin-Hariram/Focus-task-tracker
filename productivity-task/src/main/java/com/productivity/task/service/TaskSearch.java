@@ -171,7 +171,21 @@ public class TaskSearch {
             rows += " and 1 = 0";
         }
 
-        String order = switch (sort) {
+        String columnOrder = switch (sort.replaceFirst("-(asc|desc)$", "")) {
+            case "name" -> "lower(t.name)";
+            case "category" -> "lower(t.category.name)";
+            case "status" -> """
+                    case when r.pastId is not null then case when i.completedAt is null then 3 else 2 end
+                        when t.status = YET_TO_START then 0 when t.status = IN_PROGRESS then 1
+                        when t.status = COMPLETED then 2 else 3 end
+                    """;
+            case "priority" -> "case when t.priority = LOW then 0 when t.priority = MEDIUM then 1 else 2 end";
+            case "planned" -> "case when r.pastId is null then t.plannedDate else coalesce(i.plannedDate, cast(i.startedAt as LocalDate)) end";
+            case "completed" -> "case when r.pastId is null then t.completedAt else i.completedAt end";
+            default -> null;
+        };
+        String order = columnOrder != null ? columnOrder + (sort.endsWith("-desc") ? " desc" : " asc")
+                + " nulls last, " : switch (sort) {
             case "activity" -> "r.lastActivity desc, ";
             case "due" -> "r.dueDate asc nulls last, ";
             case "due-desc" -> "r.dueDate desc nulls last, ";

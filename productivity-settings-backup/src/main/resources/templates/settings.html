@@ -98,6 +98,9 @@
               <small id="workspaceFolderHint" class="workspace-hint" th:if="${localStorageAccess}">
                 Select Edit to change where Focus stores your workspace files.
               </small>
+              <small class="workspace-hint" th:if="${localStorageAccess and windowsServiceStorage}">
+                Focus runs as a Windows service and cannot show a permission prompt. If saving a folder fails, use the administrator command in the error message to grant access.
+              </small>
               <small class="workspace-hint" th:if="${!localStorageAccess}">
                 Workspace folder changes can only be made directly on the host device.
               </small>

@@ -1201,7 +1201,32 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         String completedPage = mvc.perform(get("/tasks").param("status", "COMPLETED"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(completedPage).contains(">Completed date</th>", "datetime=\"2026-12-04\">4 Dec 2026</time>");
+        assertThat(completedPage).contains(">Completed date</span>", "datetime=\"2026-12-04\">4 Dec 2026</time>");
+    }
+
+    @Test
+    void taskColumnArrowsToggleOrderAndKeepFilters() throws Exception {
+        createTask("Arrow fixture Beta", TaskStatus.IN_PROGRESS);
+        createTask("Arrow fixture Alpha", TaskStatus.IN_PROGRESS);
+        for (String column : List.of("name", "category", "status", "priority", "time", "planned", "completed")) {
+            for (String direction : List.of("asc", "desc")) {
+                var response = mvc.perform(get("/tasks").param("query", "Arrow fixture")
+                                .param("sort", column + "-" + direction))
+                        .andExpect(status().isOk()).andReturn().getResponse();
+                var page = org.jsoup.Jsoup.parse(response.getContentAsString());
+                var heading = page.selectFirst("th[aria-sort]");
+                assertThat(heading.attr("aria-sort")).isEqualTo(direction.equals("asc") ? "ascending" : "descending");
+                assertThat(heading.selectFirst("a").attr("href"))
+                        .contains("query=Arrow", "sort=" + column + (direction.equals("asc") ? "-desc" : "-asc"));
+                assertThat(heading.select("a span").last().text())
+                        .isEqualTo(direction.equals("asc") ? "↑" : "↓");
+                if (column.equals("name")) {
+                    assertThat(page.select("tbody .tasks-title").eachText()).containsExactly(
+                            direction.equals("asc") ? "Arrow fixture Alpha" : "Arrow fixture Beta",
+                            direction.equals("asc") ? "Arrow fixture Beta" : "Arrow fixture Alpha");
+                }
+            }
+        }
     }
 
     @Test

@@ -26,6 +26,17 @@ session to configure Documents access and the File Explorer launcher. Focus move
 the old LocalService default when they are next accessed and keeps explicitly selected
 workspace folders. **Open in Explorer** requires that Windows user to be signed in.
 
+The service cannot display a Windows permission prompt when you change the workspace
+folder in Settings. To use a different local folder, run this from an elevated
+Command Prompt in the Focus checkout, then retry saving the folder in Settings:
+
+```cmd
+bin\windows\focus.bat install -WorkspaceDocuments "C:\Users\your-name\Documents"
+bin\windows\focus.bat refresh
+```
+
+The installer provisions the access that LocalService needs for the selected folder.
+
 ## 2. Clone the repository
 
 Choose a local folder that the LocalService account can read. From that folder, run:

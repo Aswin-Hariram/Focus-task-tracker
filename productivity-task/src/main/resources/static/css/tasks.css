@@ -282,3 +282,15 @@
   .tasks-results .tasks-title { white-space: normal; overflow-wrap: break-word; }
   .tasks-results .tasks-date { white-space: normal; }
 }
+
+.task-sort-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  color: inherit;
+  text-decoration: none;
+}
+.task-sort-link:hover,
+.task-sort-link:focus-visible { text-decoration: underline; }
+.task-sort-link [aria-hidden] { color: var(--color-muted); }
+th[aria-sort] .task-sort-link [aria-hidden] { color: var(--color-primary); }

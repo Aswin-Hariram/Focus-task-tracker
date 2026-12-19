@@ -124,10 +124,17 @@ public class TaskController {
         int currentPage = Math.max(1, Math.min(page, pageCount));
         int start = (currentPage - 1) * pageSize;
         int end = Math.min(start + pageSize, filteredSize);
+        boolean sortTime = "time-asc".equals(sort) || "time-desc".equals(sort);
         List<TaskTableRow> pageRows = invalidRange || filteredSize == 0
                 ? List.of()
                 : tasks.withIterationLoggedSeconds(taskSearch.findTablePage(
-                        query, field, category, status, priority, from, to, sort, showArchived, start, pageSize));
+                        query, field, category, status, priority, from, to, sort, showArchived, sortTime ? 0 : start, sortTime ? filteredSize : pageSize));
+        if (sortTime) {
+            var byTime = java.util.Comparator.comparingLong((TaskTableRow row) ->
+                    row.loggedSeconds() == null ? row.task().getTotalTimeSpentSeconds() : row.loggedSeconds());
+            pageRows = pageRows.stream().sorted("time-desc".equals(sort) ? byTime.reversed() : byTime)
+                    .skip(start).limit(pageSize).toList();
+        }
 
         model.addAttribute("pageTitle", showArchived ? "Archived tasks" : "Tasks");
         model.addAttribute("archived", showArchived);
