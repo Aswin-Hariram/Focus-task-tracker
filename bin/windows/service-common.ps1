@@ -683,6 +683,12 @@ function Register-FocusTray([string]$UserSid, [string]$JavaPath) {
     $action.Path = Join-Path (Split-Path -Parent $JavaPath) 'javaw.exe'
     $action.WorkingDirectory = $script:RepoRoot
     $source = Join-Path $script:RepoRoot 'bin\desktop\FocusTray.java'
+    # The update can run this installer from the fetched checkout before it syncs local scripts.
+    $releaseSource = Join-Path $PSScriptRoot '..\desktop\FocusTray.java'
+    if (-not [IO.File]::Exists($source) -and [IO.File]::Exists($releaseSource)) {
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $source))
+        [IO.File]::Copy($releaseSource, $source, $false)
+    }
     $controller = Join-Path $script:WindowsDir 'focus.ps1'
     $powerShell = Join-Path $PSHOME 'powershell.exe'
     $action.Arguments = '"{0}" http://localhost:{1} "{2}" -NoProfile -ExecutionPolicy Bypass -File "{3}"' -f
@@ -690,7 +696,7 @@ function Register-FocusTray([string]$UserSid, [string]$JavaPath) {
     $registration = $scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-Tray', $task, 6, $UserSid, $null, 3, $null)
     if ([IO.File]::Exists($source)) {
         try { [void]$registration.Run($null) }
-        catch { Write-Verbose 'The Focus tray will open at the next Windows sign-in.' }
+        catch { Write-Warning "Could not start the Focus tray in this session: $($_.Exception.Message)" }
     }
 }
 

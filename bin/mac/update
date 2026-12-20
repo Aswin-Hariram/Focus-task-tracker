@@ -255,6 +255,15 @@ else
     echo "Focus is ready. Run '${SCRIPT_DIR}/focus start' or '${SCRIPT_DIR}/focus run' to launch."
 fi
 
+tray_java=$(command -v java || true)
+tray_source="${BIN_DIR}/desktop/FocusTray.java"
+if [[ -n "$tray_java" && -f "$tray_source" ]]; then
+    if ! /bin/bash "${SCRIPT_DIR}/install-tray.sh" "$tray_java" "$tray_source" \
+            "${SCRIPT_DIR}/tray-service.sh" "$SERVER_PORT"; then
+        echo "Warning: Focus updated, but its menu bar item could not start." >&2
+    fi
+fi
+
 echo "========================================================"
 echo "   Update completed successfully!"
 echo "========================================================"
