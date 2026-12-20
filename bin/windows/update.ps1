@@ -190,8 +190,20 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
             [IO.File]::Copy($srcFile, $entry.Dst, $true)
         }
     }
-    Stop-ScheduledTask -TaskName 'FocusTracker-Tray' -ErrorAction SilentlyContinue
-    Start-ScheduledTask -TaskName 'FocusTracker-Tray' -ErrorAction SilentlyContinue
+    $trayTaskName = 'FocusTracker-Tray'
+    if (Get-ScheduledTask -TaskName $trayTaskName -ErrorAction SilentlyContinue) {
+        try {
+            Stop-ScheduledTask -TaskName $trayTaskName -ErrorAction SilentlyContinue
+            $deadline = [DateTime]::UtcNow.AddSeconds(5)
+            while ((Get-ScheduledTask -TaskName $trayTaskName).State -eq 'Running') {
+                if ([DateTime]::UtcNow -ge $deadline) { throw 'The old tray process is still running.' }
+                Start-Sleep -Milliseconds 200
+            }
+            Start-ScheduledTask -TaskName $trayTaskName -ErrorAction Stop
+        } catch {
+            Write-Warning "The Focus tray could not restart: $($_.Exception.Message)"
+        }
+    }
 }
 
 function Complete-FocusUpdate {

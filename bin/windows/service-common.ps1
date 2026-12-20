@@ -695,7 +695,11 @@ function Register-FocusTray([string]$UserSid, [string]$JavaPath) {
     $action.Arguments = '"-Dfocus.tray.icon={4}" "{0}" http://localhost:{1} "{2}" -NoProfile -ExecutionPolicy Bypass -File "{3}"' -f
         $source, (Get-FocusPort), $powerShell, $controller, $logo
     $registration = $scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-Tray', $task, 6, $UserSid, $null, 3, $null)
-    if ([IO.File]::Exists($source)) {
+    # A fetched release registers the task before the updater publishes its desktop files.
+    # Sync-FocusCheckoutScripts starts it after the new Java source is in place.
+    $installedScripts = [IO.Path]::GetFullPath($script:WindowsDir)
+    $runningScripts = [IO.Path]::GetFullPath($PSScriptRoot)
+    if ($runningScripts -ieq $installedScripts -and [IO.File]::Exists($source)) {
         try {
             if ($registration.State -eq 4) { $registration.Stop(0) }
             [void]$registration.Run($null)
