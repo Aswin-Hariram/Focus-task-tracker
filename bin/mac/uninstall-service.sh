@@ -4,6 +4,9 @@ set -euo pipefail
 
 TARGET_PLIST="${HOME}/Library/LaunchAgents/com.productivity.focus.plist"
 
+/bin/launchctl bootout "gui/$(id -u)/com.productivity.focus.tray" 2>/dev/null || true
+rm -f "$HOME/Library/LaunchAgents/com.productivity.focus.tray.plist"
+
 echo "=== Uninstalling Focus macOS LaunchAgent ==="
 
 if launchctl list 2>/dev/null | grep -q "com.productivity.focus"; then

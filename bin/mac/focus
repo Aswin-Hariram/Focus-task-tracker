@@ -174,7 +174,7 @@ do_logs() {
 
 usage() {
     echo "Focus Personal Productivity Tracker (macOS)"
-    echo "Usage: $0 {run|start|stop|restart|status|logs|update|uninstall}"
+    echo "Usage: $0 {run|start|stop|restart|status|logs|tray|update|uninstall}"
     echo ""
     echo "Commands:"
     echo "  run        Run in foreground (console mode)"
@@ -183,6 +183,7 @@ usage() {
     echo "  restart    Restart the daemon"
     echo "  status     Show service health and PID"
     echo "  logs       Tail application logs"
+    echo "  tray       Show Focus in the macOS menu bar"
     echo "  update     Update Focus to latest version or from source/file"
     echo "  uninstall  Uninstall Focus services and application"
     exit 1
@@ -195,6 +196,19 @@ case "${1:-}" in
     restart)   do_restart ;;
     status)    do_status ;;
     logs)      do_logs ;;
+    tray)
+        ensure_java
+        plist="$HOME/Library/LaunchAgents/com.productivity.focus.plist"
+        if [[ -f "$plist" ]]; then
+            arguments=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "$plist")
+            configured_port=$(sed -n 's/^[[:space:]]*-Dserver\.port=\([0-9][0-9]*\)$/\1/p' <<< "$arguments")
+            SERVER_PORT="${configured_port:-$SERVER_PORT}"
+        fi
+        mkdir -p "$LOG_DIR"
+        nohup java -Dapple.awt.UIElement=true "$BIN_DIR/desktop/FocusTray.java" \
+            "http://localhost:$SERVER_PORT" /bin/bash "$SCRIPT_DIR/tray-service.sh" \
+            </dev/null >>"$LOG_DIR/focus-tray.log" 2>&1 &
+        ;;
     update)    shift; exec "${SCRIPT_DIR}/update" "$@" ;;
     uninstall) shift; exec "${SCRIPT_DIR}/uninstall" "$@" ;;
     *)         usage ;;

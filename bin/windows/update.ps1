@@ -173,6 +173,7 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
     if (-not $SourceRepo -or -not [IO.Directory]::Exists($SourceRepo)) { return }
     $mappings = @(
         @{ Src = 'focus.bat'; Dst = (Join-Path $script:RepoRoot 'focus.bat') },
+        @{ Src = 'bin\desktop\FocusTray.java'; Dst = (Join-Path $script:RepoRoot 'bin\desktop\FocusTray.java') },
         @{ Src = 'bin\windows\focus.bat'; Dst = (Join-Path $script:WindowsDir 'focus.bat') },
         @{ Src = 'bin\windows\focus.ps1'; Dst = (Join-Path $script:WindowsDir 'focus.ps1') },
         @{ Src = 'bin\windows\update.ps1'; Dst = (Join-Path $script:WindowsDir 'update.ps1') },
@@ -185,9 +186,11 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
     foreach ($entry in $mappings) {
         $srcFile = Join-Path $SourceRepo $entry.Src
         if ([IO.File]::Exists($srcFile)) {
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $entry.Dst))
             [IO.File]::Copy($srcFile, $entry.Dst, $true)
         }
     }
+    Start-ScheduledTask -TaskName 'FocusTracker-Tray' -ErrorAction SilentlyContinue
 }
 
 function Complete-FocusUpdate {

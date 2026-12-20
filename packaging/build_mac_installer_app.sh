@@ -156,6 +156,12 @@ if ! free_focus_port 8484; then
     exit 1
 fi
 launchctl load -w "${PLIST_FILE}"
+tray_assets="${TARGET_APP}/Contents/app"
+tray_java="${TARGET_APP}/Contents/runtime/Contents/Home/bin/java"
+if [[ -x "${tray_java}" && -f "${tray_assets}/focus-tray.jar" ]]; then
+    /bin/bash "${tray_assets}/install-tray.sh" "${tray_java}" "${tray_assets}/focus-tray.jar" \
+        "${tray_assets}/tray-service.sh" 8484 || true
+fi
 
 # 4. Open default web browser to the dashboard
 sleep 1.5

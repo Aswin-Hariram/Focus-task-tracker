@@ -577,6 +577,8 @@ function Remove-FocusInstallation([switch]$All) {
     }
     Unregister-ScheduledTask -TaskName 'FocusTracker-OpenWorkspace' -Confirm:$false -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName 'FocusTracker-Update' -Confirm:$false -ErrorAction SilentlyContinue
+    Stop-ScheduledTask -TaskName 'FocusTracker-Tray' -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName 'FocusTracker-Tray' -Confirm:$false -ErrorAction SilentlyContinue
     [IO.File]::Delete((Join-Path $script:WindowsDir 'focus-open-workspace.generated.ps1'))
     $modules = Join-Path $script:WindowsDir 'focus-modules.properties'
     foreach ($file in @($script:JarPath, $script:BackupJarPath, $script:WrapperPath, $modules)) {
@@ -664,6 +666,34 @@ function Register-FocusDesktopUpdater([string]$UserSid) {
     [void]$scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-Update', $task, 6, $UserSid, $null, 3, $permissions)
 }
 
+function Register-FocusTray([string]$UserSid, [string]$JavaPath) {
+    $scheduler = New-Object -ComObject 'Schedule.Service'
+    $scheduler.Connect()
+    $task = $scheduler.NewTask(0)
+    $task.RegistrationInfo.Description = 'Show the Focus tray menu when the workspace owner signs in.'
+    $task.Principal.UserId = $UserSid
+    $task.Principal.LogonType = 3
+    $task.Principal.RunLevel = 0
+    $task.Settings.DisallowStartIfOnBatteries = $false
+    $task.Settings.StopIfGoingOnBatteries = $false
+    $task.Settings.ExecutionTimeLimit = 'PT0S'
+    $trigger = $task.Triggers.Create(9) # Logon
+    $trigger.UserId = $UserSid
+    $action = $task.Actions.Create(0)
+    $action.Path = Join-Path (Split-Path -Parent $JavaPath) 'javaw.exe'
+    $action.WorkingDirectory = $script:RepoRoot
+    $source = Join-Path $script:RepoRoot 'bin\desktop\FocusTray.java'
+    $controller = Join-Path $script:WindowsDir 'focus.ps1'
+    $powerShell = Join-Path $PSHOME 'powershell.exe'
+    $action.Arguments = '"{0}" http://localhost:{1} "{2}" -NoProfile -ExecutionPolicy Bypass -File "{3}"' -f
+        $source, (Get-FocusPort), $powerShell, $controller
+    $registration = $scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-Tray', $task, 6, $UserSid, $null, 3, $null)
+    if ([IO.File]::Exists($source)) {
+        try { [void]$registration.Run($null) }
+        catch { Write-Verbose 'The Focus tray will open at the next Windows sign-in.' }
+    }
+}
+
 function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration, [string]$WorkspaceDocuments) {
     $desktop = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($DesktopConfiguration)) | ConvertFrom-Json
     $location = $Config.SelectSingleNode('/service/env[@name="APP_STORAGE_DEFAULT_LOCATION"]')
@@ -725,6 +755,9 @@ function Install-FocusService([string]$DesktopConfiguration = (Get-FocusDesktopC
     $config.service.executable = $targetExecutable
     Set-FocusWorkspaceDefaults $config $DesktopConfiguration $WorkspaceDocuments
     $config.Save($script:ConfigPath)
+    $desktopOwner = $config.SelectSingleNode('/service/env[@name="FOCUS_DESKTOP_SID"]').GetAttribute('value')
+    try { Register-FocusTray $desktopOwner $resolvedJava }
+    catch { Write-Warning "Could not register Focus tray startup: $($_.Exception.Message)" }
 
     foreach ($relativePath in 'logs', '..\..\productivity-app\storage', '..\..\productivity-app\postgres-data') {
         $directory = Join-Path $script:WindowsDir $relativePath

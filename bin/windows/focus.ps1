@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'service-common.ps1')
 
 try {
-    if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'backup', 'unregister', 'uninstall', 'help') {
+    if ($Action -notin 'install', 'start', 'stop', 'refresh', 'restart', 'status', 'backup', 'unregister', 'uninstall', 'tray', 'service-start', 'help') {
         throw "Unknown action '$Action'. Run focus.bat help for usage."
     }
     if ($WorkspaceDocuments -and $Action -notin 'install', 'start') {
@@ -17,12 +17,23 @@ try {
     }
     if ($All -and $Action -ne 'uninstall') { throw 'Use -all only with focus.bat uninstall.' }
     if ($Action -eq 'help') {
-        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|backup|unregister|help]'
+        Write-Output 'Usage: focus.bat [install|start|stop|refresh|restart|status|backup|unregister|tray|help]'
         Write-Output '       focus.bat install -WorkspaceDocuments <folder>'
         Write-Output '       focus.bat uninstall [-all]'
         Write-Output '       focus.bat update [--branch <branch>] [--repo <url>] [--no-restart]'
         Write-Output '       focus.bat update [status|rollback|help]'
         Write-Output '       focus.bat modules [list|hide <module|all>|show <module|all>|help]'
+        exit 0
+    }
+
+    if ($Action -eq 'tray') {
+        $java = Get-FocusJava '' -RequireJdk
+        $javaw = Join-Path (Split-Path -Parent $java) 'javaw.exe'
+        $source = Join-Path $script:RepoRoot 'bin\desktop\FocusTray.java'
+        $port = Get-FocusPort
+        $arguments = '"{0}" http://localhost:{1} "{2}" -NoProfile -ExecutionPolicy Bypass -File "{3}"' -f
+            $source, $port, (Join-Path $PSHOME 'powershell.exe'), $PSCommandPath
+        Start-Process -FilePath $javaw -ArgumentList $arguments
         exit 0
     }
 
@@ -126,6 +137,7 @@ try {
             if ($service.Status -eq 'Stopped') { Clear-FocusDefaultPort }
             Set-FocusServiceState $service $true
         }
+        'service-start' { Set-FocusServiceState $service $true }
         'stop' { Set-FocusServiceState $service $false }
         { $_ -in 'refresh', 'restart' } {
             Set-FocusServiceState $service $false

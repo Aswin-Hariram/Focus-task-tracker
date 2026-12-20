@@ -63,6 +63,10 @@ chmod 644 "${TARGET_PLIST}"
 source "${PROJECT_DIR}/scripts/free-focus-port.sh"
 free_focus_port "${SERVER_PORT}"
 launchctl load -w "${TARGET_PLIST}"
+if ! /bin/bash "${SCRIPT_DIR}/install-tray.sh" "${JAVA_PATH}" "${BIN_DIR}/desktop/FocusTray.java" \
+        "${SCRIPT_DIR}/tray-service.sh" "${SERVER_PORT}"; then
+    echo "Focus is installed, but its menu bar item could not start." >&2
+fi
 
 echo ""
 echo "Focus LaunchAgent service installed and loaded successfully!"

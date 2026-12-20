@@ -108,6 +108,9 @@ fi
 # Terminate any remaining java process running focus.jar
 pkill -f "focus\.jar" 2>/dev/null || true
 
+/bin/launchctl bootout "gui/$(id -u)/com.productivity.focus.tray" 2>/dev/null || true
+rm -f "$HOME/Library/LaunchAgents/com.productivity.focus.tray.plist"
+
 # 2. Remove LaunchAgent service
 log "[2/5] Removing macOS LaunchAgent service..."
 if launchctl list 2>/dev/null | grep -q "com.productivity.focus"; then

@@ -28,6 +28,10 @@ INPUT_DIR="${BUILD_DIR}/input"
 OUTPUT_DIR="${BUILD_DIR}/output"
 mkdir -p "${INPUT_DIR}" "${OUTPUT_DIR}"
 cp "${JAR_FILE}" "${INPUT_DIR}/focus.jar"
+mkdir -p "${BUILD_DIR}/tray"
+javac --release 17 -d "${BUILD_DIR}/tray" "${BIN_DIR}/desktop/FocusTray.java"
+jar --create --file "${INPUT_DIR}/focus-tray.jar" --main-class FocusTray -C "${BUILD_DIR}/tray" .
+cp "${SCRIPT_DIR}/install-tray.sh" "${SCRIPT_DIR}/tray-service.sh" "${INPUT_DIR}/"
 # Keep previous installers out of the app inside the new disk image.
 if unzip -Z1 "${INPUT_DIR}/focus.jar" "BOOT-INF/classes/installers/*.dmg" >/dev/null 2>&1; then
     zip -qd "${INPUT_DIR}/focus.jar" "BOOT-INF/classes/installers/*.dmg"
@@ -57,6 +61,7 @@ jpackage \
   --main-jar focus.jar \
   --main-class org.springframework.boot.loader.launch.JarLauncher \
   --java-options "-Dfocus.packaged=true" \
+  --jlink-options "--strip-debug --no-man-pages --no-header-files" \
   --icon "${PROJECT_DIR}/packaging/icon.icns" \
   --resource-dir "${RESOURCE_DIR}" \
   --dest "${OUTPUT_DIR}"
