@@ -1,5 +1,6 @@
 package com.productivity.settingsbackup.controller;
 
+import com.productivity.settingsbackup.service.FocusStorage;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,10 +21,12 @@ public class SettingsController {
     private static final Logger log = LoggerFactory.getLogger(SettingsController.class);
 
     @GetMapping("/settings")
-    public String settings(Model model) {
+    public String settings(Model model, HttpServletRequest request) {
         model.addAttribute("pageTitle", "Settings");
         model.addAttribute("supportsFolderPicker", FocusStorageController.supportsFolderPicker());
-        model.addAttribute("focusUpdateSupported", updateCommand(findProjectRoot()) != null);
+        model.addAttribute("focusUpdateSupported", FocusStorageController.isLocal(request)
+                && updateCommand(findProjectRoot()) != null);
+        model.addAttribute("focusUpdateNeedsDesktop", isWindowsService());
         model.addAttribute("focusUpdateAvailable", focusUpdateAvailable());
         return "settings";
     }
@@ -45,7 +48,13 @@ public class SettingsController {
                     .redirectOutput(updateLog.toFile())
                     .start();
             log.info("Focus updater output is recorded in {}", updateLog);
-            if (updater.waitFor(750, TimeUnit.MILLISECONDS) && updater.exitValue() != 0) {
+            boolean desktopUpdate = isWindowsService();
+            if (updater.waitFor(desktopUpdate ? 3000 : 750, TimeUnit.MILLISECONDS) && updater.exitValue() != 0) {
+                if (desktopUpdate) {
+                    redirect.addFlashAttribute("error", "Could not open the updater in your Windows session. "
+                            + "Sign in to the Windows desktop and run focus.bat update from the Focus folder once.");
+                    return "redirect:/settings";
+                }
                 redirect.addFlashAttribute("error", "The Focus updater exited with code " + updater.exitValue()
                         + ". See the update log at " + updateLog + ".");
                 return "redirect:/settings";
@@ -55,7 +64,9 @@ public class SettingsController {
                     log.warn("Focus updater exited with code {}. See {}", process.exitValue(), updateLog);
                 }
             });
-            redirect.addFlashAttribute("success", "Focus update started. The application will restart when it is ready.");
+            redirect.addFlashAttribute("success", desktopUpdate
+                    ? "Update requested. Check your Windows desktop for the administrator prompt."
+                    : "Focus update started. The application will restart when it is ready.");
         } catch (IOException ex) {
             log.warn("Could not launch Focus updater", ex);
             redirect.addFlashAttribute("error", "Could not start the Focus update.");
@@ -75,6 +86,9 @@ public class SettingsController {
         }
         if (os.contains("win")) {
             Path updater = project.resolve("bin/windows/update.ps1");
+            if (isWindowsService()) {
+                return List.of("schtasks.exe", "/run", "/tn", "FocusTracker-Update");
+            }
             return Files.isRegularFile(updater)
                     ? List.of("powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
                             "-ExecutionPolicy", "Bypass", "-File", updater.toString(), "update")
@@ -84,6 +98,11 @@ public class SettingsController {
         return Files.isExecutable(updater)
                 ? List.of("systemd-run", "--user", "--collect", "--wait", updater.toString(), "update")
                 : null;
+    }
+
+    private static boolean isWindowsService() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+                && FocusStorage.isWindowsService();
     }
 
     private static Path findProjectRoot() {

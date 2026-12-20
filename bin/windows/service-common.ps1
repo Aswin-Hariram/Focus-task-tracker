@@ -576,6 +576,7 @@ function Remove-FocusInstallation([switch]$All) {
         if ([IO.Directory]::Exists($directory)) { [IO.Directory]::Delete($directory, $true) }
     }
     Unregister-ScheduledTask -TaskName 'FocusTracker-OpenWorkspace' -Confirm:$false -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName 'FocusTracker-Update' -Confirm:$false -ErrorAction SilentlyContinue
     [IO.File]::Delete((Join-Path $script:WindowsDir 'focus-open-workspace.generated.ps1'))
     $modules = Join-Path $script:WindowsDir 'focus-modules.properties'
     foreach ($file in @($script:JarPath, $script:BackupJarPath, $script:WrapperPath, $modules)) {
@@ -643,6 +644,26 @@ Start-Process -FilePath $explorer -ArgumentList ('"{0}"' -f $folder)
     [void]$scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-OpenWorkspace', $task, 6, $UserSid, $null, 3, $permissions)
 }
 
+function Register-FocusDesktopUpdater([string]$UserSid) {
+    $scheduler = New-Object -ComObject 'Schedule.Service'
+    $scheduler.Connect()
+    $task = $scheduler.NewTask(0)
+    $task.RegistrationInfo.Description = 'Run the Focus updater in the signed-in Windows session.'
+    $task.Principal.UserId = $UserSid
+    $task.Principal.LogonType = 3
+    $task.Principal.RunLevel = 0
+    $task.Settings.DisallowStartIfOnBatteries = $false
+    $task.Settings.StopIfGoingOnBatteries = $false
+    $task.Settings.ExecutionTimeLimit = 'PT0S'
+    $action = $task.Actions.Create(0)
+    $action.Path = Join-Path $PSHOME 'powershell.exe'
+    $action.WorkingDirectory = $script:RepoRoot
+    $updater = Join-Path $script:WindowsDir 'update.ps1'
+    $action.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "{0}" update' -f $updater
+    $permissions = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;LS)(A;;GRGX;;;${UserSid})"
+    [void]$scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-Update', $task, 6, $UserSid, $null, 3, $permissions)
+}
+
 function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration, [string]$WorkspaceDocuments) {
     $desktop = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($DesktopConfiguration)) | ConvertFrom-Json
     $location = $Config.SelectSingleNode('/service/env[@name="APP_STORAGE_DEFAULT_LOCATION"]')
@@ -679,6 +700,7 @@ function Set-FocusWorkspaceDefaults([xml]$Config, [string]$DesktopConfiguration,
     if ($LASTEXITCODE -ne 0) { throw "Could not grant Focus access to $focusDirectory." }
 
     Register-FocusWorkspaceOpener $userSid
+    Register-FocusDesktopUpdater $userSid
 }
 
 function Install-FocusService([string]$DesktopConfiguration = (Get-FocusDesktopConfiguration), [string]$WorkspaceDocuments) {
