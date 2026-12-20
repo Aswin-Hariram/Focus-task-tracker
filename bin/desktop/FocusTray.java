@@ -111,14 +111,28 @@ public final class FocusTray {
             while (checkout != null && !Files.exists(checkout.resolve(".git"))) checkout = checkout.getParent();
             if (checkout == null) throw new IllegalStateException("The Focus Git checkout is unavailable.");
             git(checkout, "fetch", "--quiet", "origin");
-            Path installedRevision = checkout.resolve("bin/windows/.focus-installed-revision");
-            boolean useInstalledRevision = System.getProperty("os.name").startsWith("Windows")
-                    && Files.isRegularFile(installedRevision);
-            String revision = useInstalledRevision ? Files.readString(installedRevision).strip() : "HEAD";
-            if (useInstalledRevision && !revision.matches("[0-9a-f]{40}")) {
-                throw new IllegalStateException("The installed Focus revision is unavailable.");
+            String revision = git(checkout, "rev-parse", "HEAD");
+            String upstream = "@{upstream}";
+            if (System.getProperty("os.name").startsWith("Windows")) {
+                Path installedRevision = checkout.resolve("bin/windows/.focus-installed-revision");
+                if (!Files.isRegularFile(installedRevision)) {
+                    throw new IllegalStateException("The updater did not record the installed version. Update Focus again to enable version checks.");
+                }
+                var installed = Files.readAllLines(installedRevision);
+                if (installed.isEmpty() || !installed.get(0).matches("[0-9a-f]{40}")) {
+                    throw new IllegalStateException("The installed Focus revision is unavailable.");
+                }
+                revision = installed.get(0);
+                if (installed.size() > 1 && !installed.get(1).isBlank()) {
+                    upstream = "refs/remotes/origin/" + installed.get(1);
+                } else {
+                    // Older installers cloned the default branch independently of this checkout.
+                    upstream = git(checkout, "symbolic-ref", "refs/remotes/origin/HEAD");
+                }
             }
-            return Long.parseLong(git(checkout, "rev-list", "--count", revision + "..@{upstream}")) > 0;
+            String latest = git(checkout, "rev-parse", "--verify", upstream);
+            return !revision.equals(latest)
+                    && git(checkout, "merge-base", revision, latest).equals(revision);
         }
 
         try (var source = FocusTray.class.getResourceAsStream("/focus-revision.txt")) {

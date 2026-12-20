@@ -191,7 +191,7 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
         }
     }
     $revisionPath = Join-Path $script:WindowsDir '.focus-installed-revision'
-    [IO.File]::WriteAllText($revisionPath, $sourceRevision)
+    [IO.File]::WriteAllLines($revisionPath, [string[]]@($sourceRevision, $sourceBranch))
     $trayTaskName = 'FocusTracker-Tray'
     if (Get-ScheduledTask -TaskName $trayTaskName -ErrorAction SilentlyContinue) {
         try {
@@ -347,6 +347,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
         $sourceRevision = & $git -C $cloneDir rev-parse HEAD
         if ($LASTEXITCODE -ne 0) { throw 'Could not identify the fetched Focus revision.' }
+        $sourceBranch = & $git -C $cloneDir branch --show-current
+        if ($LASTEXITCODE -ne 0 -or -not $sourceBranch) { throw 'Could not identify the fetched Focus branch.' }
         Write-Host "Fetched Focus source revision $sourceRevision."
     }
 
