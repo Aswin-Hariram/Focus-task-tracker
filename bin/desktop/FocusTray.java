@@ -6,6 +6,9 @@ import java.awt.PopupMenu;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
 import java.awt.RenderingHints;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,10 +24,13 @@ import java.time.Duration;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 
 public final class FocusTray {
     private boolean busy;
     private boolean updateAvailable;
+    private JDialog updateDialog;
 
     public static void main(String[] args) throws Exception {
         if (!SystemTray.isSupported()) {
@@ -78,29 +84,117 @@ public final class FocusTray {
             throw new IllegalStateException("Could not add Focus to the system tray.", ex);
         }
         var checks = Executors.newSingleThreadScheduledExecutor();
-        checkUpdates.addActionListener(event -> checks.execute(() -> checkUpdates(icon, image, true)));
-        checks.scheduleWithFixedDelay(() -> checkUpdates(icon, image, false), 0, 6, TimeUnit.HOURS);
+        checkUpdates.addActionListener(event -> checks.execute(() -> checkUpdates(icon, image, args, true)));
+        checks.scheduleWithFixedDelay(() -> checkUpdates(icon, image, args, false), 0, 6, TimeUnit.HOURS);
     }
 
-    private void checkUpdates(TrayIcon icon, java.awt.Image image, boolean manual) {
+    private void checkUpdates(TrayIcon icon, java.awt.Image image, String[] args, boolean manual) {
         try {
             boolean available = newerVersionAvailable();
+            boolean dark = available && desktopUsesDarkMode();
             EventQueue.invokeLater(() -> {
                 boolean newlyAvailable = available && !updateAvailable;
                 updateAvailable = available;
                 icon.setImage(available ? updateBadge(image) : image);
                 icon.setToolTip(available ? "Focus · Update available" : "Focus");
-                String message = available ? "An update is available. Open Focus to update from Settings."
-                                           : "Focus is up to date.";
-                if (manual) {
-                    javax.swing.JOptionPane.showMessageDialog(null, message, "Focus",
-                            javax.swing.JOptionPane.INFORMATION_MESSAGE);
-                } else if (newlyAvailable) {
-                    icon.displayMessage("Focus", message, TrayIcon.MessageType.INFO);
+                if (available && (manual || newlyAvailable)) {
+                    showUpdateDialog(image, args, dark);
+                } else if (!available) {
+                    if (updateDialog != null) updateDialog.dispose();
+                    if (manual) JOptionPane.showMessageDialog(null, "Focus is up to date.", "Focus",
+                            JOptionPane.INFORMATION_MESSAGE);
                 }
             });
         } catch (Exception ex) {
             if (manual) EventQueue.invokeLater(() -> showError("Could not check for updates. " + ex.getMessage()));
+        }
+    }
+
+    private void showUpdateDialog(java.awt.Image image, String[] args, boolean dark) {
+        if (updateDialog != null && updateDialog.isShowing()) {
+            updateDialog.toFront();
+            return;
+        }
+        var dialog = new JDialog((java.awt.Frame) null, "Focus update");
+        updateDialog = dialog;
+        dialog.setIconImage(image);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+
+        Color surface = new Color(dark ? 0x19273C : 0xF8FAFF);
+        Color text = new Color(dark ? 0xE8EFFA : 0x14264A);
+        Color secondary = new Color(dark ? 0xBDCCE0 : 0x52647E);
+        var panel = new JPanel(new BorderLayout(0, 20));
+        panel.setBorder(new EmptyBorder(24, 26, 20, 26));
+        panel.setBackground(surface);
+        var title = new JLabel("Update available",
+                new ImageIcon(image.getScaledInstance(36, 36, java.awt.Image.SCALE_SMOOTH)), JLabel.LEADING);
+        title.setIconTextGap(12);
+        title.setForeground(text);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 22f));
+        panel.add(title, BorderLayout.NORTH);
+
+        boolean packaged = System.getProperty("focus.tray.icon") == null;
+        var description = new JLabel(packaged
+                ? "<html>A newer version of Focus is available.<br>Open the installation instructions to get the update.</html>"
+                : "<html>A newer version of Focus is available.<br>Focus will restart during installation.</html>");
+        description.setForeground(secondary);
+        panel.add(description, BorderLayout.CENTER);
+
+        var actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 0));
+        actions.setOpaque(false);
+        var later = new JButton("Later");
+        later.addActionListener(event -> dialog.dispose());
+        var update = new JButton(packaged ? "Open update instructions" : "Update Focus");
+        update.setForeground(Color.WHITE);
+        update.setBackground(new Color(0x2563EB));
+        update.setOpaque(true);
+        update.setBorder(new EmptyBorder(9, 16, 9, 16));
+        update.addActionListener(event -> {
+            if (packaged) {
+                try {
+                    Desktop.getDesktop().browse(URI.create(args[0]).resolve("/instructions"));
+                    dialog.dispose();
+                } catch (Exception ex) {
+                    showError("Could not open the Focus update instructions.");
+                }
+            } else if (runAction("Update", args, "update")) {
+                dialog.dispose();
+            }
+        });
+        actions.add(later);
+        actions.add(update);
+        panel.add(actions, BorderLayout.SOUTH);
+        dialog.setContentPane(panel);
+        dialog.getRootPane().setDefaultButton(update);
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
+                KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.pack();
+        dialog.setLocationRelativeTo(null);
+        dialog.setVisible(true);
+        dialog.toFront();
+    }
+
+    private static boolean desktopUsesDarkMode() {
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        var command = windows
+                ? java.util.List.of("reg.exe", "query",
+                        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme")
+                : java.util.List.of("/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle");
+        try {
+            var process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            if (!process.waitFor(2, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return false;
+            }
+            try (var output = process.getInputStream()) {
+                String value = new String(output.readAllBytes()).strip();
+                return process.exitValue() == 0 && (windows ? value.endsWith("0x0") : value.equals("Dark"));
+            }
+        } catch (java.io.IOException ex) {
+            return false;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -185,33 +279,40 @@ public final class FocusTray {
 
     private void addServiceAction(PopupMenu menu, String label, String[] args, String action) {
         var item = new MenuItem(label);
-        item.addActionListener(event -> {
-            if (busy) return;
-            busy = true;
-            new Thread(() -> {
-                String error = null;
-                try {
-                    var command = new ArrayList<>(Arrays.asList(args).subList(1, args.length));
-                    command.add(action);
-                    var process = new ProcessBuilder(command).redirectErrorStream(true).start();
-                    String output;
-                    try (var stream = process.getInputStream()) {
-                        byte[] sample = stream.readNBytes(1024);
-                        stream.transferTo(java.io.OutputStream.nullOutputStream());
-                        output = new String(sample).strip();
-                    }
-                    if (process.waitFor() != 0) error = output;
-                } catch (Exception ex) {
-                    error = ex.getMessage() == null ? "Could not run the service command." : ex.getMessage();
-                }
-                String message = error;
-                EventQueue.invokeLater(() -> {
-                    busy = false;
-                    if (message != null) showError(label + " failed. " + message);
-                });
-            }, "focus-tray-service").start();
-        });
+        item.addActionListener(event -> runAction(label, args, action));
         menu.add(item);
+    }
+
+    private boolean runAction(String label, String[] args, String action) {
+        if (busy) return false;
+        busy = true;
+        new Thread(() -> {
+            String error = null;
+            try {
+                var command = new ArrayList<>(Arrays.asList(args).subList(1, args.length));
+                if ("update".equals(action) && System.getProperty("os.name").startsWith("Windows")) {
+                    int controller = command.size() - 1;
+                    command.set(controller, Path.of(command.get(controller)).resolveSibling("update.ps1").toString());
+                }
+                command.add(action);
+                var process = new ProcessBuilder(command).redirectErrorStream(true).start();
+                String output;
+                try (var stream = process.getInputStream()) {
+                    byte[] sample = stream.readNBytes(1024);
+                    stream.transferTo(java.io.OutputStream.nullOutputStream());
+                    output = new String(sample).strip();
+                }
+                if (process.waitFor() != 0) error = output;
+            } catch (Exception ex) {
+                error = ex.getMessage() == null ? "Could not run the service command." : ex.getMessage();
+            }
+            String message = error;
+            EventQueue.invokeLater(() -> {
+                busy = false;
+                if (message != null) showError(label + " failed. " + message);
+            });
+        }, "focus-tray-service").start();
+        return true;
     }
 
     private static void showError(String message) {

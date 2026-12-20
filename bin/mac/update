@@ -82,7 +82,32 @@ ensure_java() {
     fi
 }
 
+LAUNCH_AGENT="gui/$(id -u)/com.productivity.focus"
+USE_LAUNCH_AGENT=false
+if /bin/launchctl print "$LAUNCH_AGENT" >/dev/null 2>&1; then
+    USE_LAUNCH_AGENT=true
+    plist="$HOME/Library/LaunchAgents/com.productivity.focus.plist"
+    if [[ -f "$plist" ]]; then
+        arguments=$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "$plist")
+        configured_port=$(sed -n 's/^[[:space:]]*-Dserver\.port=\([0-9][0-9]*\)$/\1/p' <<< "$arguments")
+        SERVER_PORT="${configured_port:-$SERVER_PORT}"
+    fi
+fi
+
+set_focus_state() {
+    if [[ "$USE_LAUNCH_AGENT" == true ]]; then
+        local action="$1"
+        if [[ "$action" == start ]]; then action=service-start; fi
+        /bin/bash "${SCRIPT_DIR}/tray-service.sh" "$action"
+    else
+        SERVER_PORT="$SERVER_PORT" "${SCRIPT_DIR}/focus" "$1"
+    fi
+}
+
 is_running() {
+    if [[ "$USE_LAUNCH_AGENT" == true ]]; then
+        return 0
+    fi
     if [[ -f "${PID_FILE}" ]]; then
         local pid
         pid=$(cat "${PID_FILE}" 2>/dev/null || true)
@@ -112,14 +137,14 @@ if [[ "${DO_ROLLBACK}" == "true" ]]; then
     if is_running; then
         WAS_RUNNING=true
         echo "Stopping running Focus instance..."
-        "${SCRIPT_DIR}/focus" stop
+        set_focus_state stop
     fi
     cp "${BACKUP_JAR}" "${TARGET_JAR}"
     echo "Restored ${TARGET_JAR} from ${BACKUP_JAR}."
     if [[ "${WAS_RUNNING}" == "true" && "${NO_RESTART}" != "true" ]]; then
         echo "Restarting Focus..."
         free_focus_port "${SERVER_PORT}"
-        "${SCRIPT_DIR}/focus" start
+        set_focus_state start
     fi
     echo "Rollback completed successfully."
     exit 0
@@ -137,7 +162,7 @@ finish_update() {
     stop_maintenance
     cleanup
     if [[ "$restore_on_error" == true && "$result" != 0 ]]; then
-        "${SCRIPT_DIR}/focus" start
+        set_focus_state start
     fi
 }
 trap finish_update EXIT
@@ -146,7 +171,7 @@ trap 'exit 143' TERM
 if is_running; then
     command -v python3 >/dev/null || { echo "Python 3 is required to serve the update notice." >&2; exit 1; }
     WAS_RUNNING=true
-    "${SCRIPT_DIR}/focus" stop
+    set_focus_state stop
     restore_on_error=true
     start_maintenance "${PROJECT_DIR}" "${SERVER_PORT}"
 fi
@@ -229,7 +254,7 @@ restore_on_error=false
 if [[ "${WAS_RUNNING}" == "true" && "${NO_RESTART}" != "true" ]]; then
     echo "Restarting Focus service..."
     free_focus_port "${SERVER_PORT}"
-    "${SCRIPT_DIR}/focus" start
+    set_focus_state start
 
     echo "Verifying application health..."
     HEALTHY=false

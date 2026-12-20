@@ -6,6 +6,11 @@ plist="$HOME/Library/LaunchAgents/com.productivity.focus.plist"
 domain="gui/$(id -u)"
 service="$domain/com.productivity.focus"
 
+if [[ "$1" == update ]]; then
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    exec /bin/bash "$script_dir/update" --from-source
+fi
+
 if [[ ! -f "$plist" ]]; then
     exec "$script_dir/focus" "${1#service-}"
 fi
