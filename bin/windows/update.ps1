@@ -328,17 +328,26 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
         $sourceRevision = & $git -C $cloneDir rev-parse --short HEAD
         if ($LASTEXITCODE -ne 0) { throw 'Could not identify the fetched Focus revision.' }
-        Write-Host "Using maintenance page from source revision $sourceRevision."
+        Write-Host "Fetched Focus source revision $sourceRevision."
     }
 
-    $staticRoot = if ($Action -eq 'update') {
-        Join-Path $cloneDir 'productivity-app\src\main\resources\static'
-    } else {
-        Join-Path $script:RepoRoot 'productivity-app\src\main\resources\static'
+    $staticPath = 'productivity-app\src\main\resources\static'
+    $localStaticRoot = Join-Path $script:RepoRoot $staticPath
+    $noticeRoots = @(if ($Action -eq 'update') { Join-Path $cloneDir $staticPath }; $localStaticRoot)
+    $staticRoot = $null
+    foreach ($noticeRoot in $noticeRoots) {
+        $noticePath = Join-Path $noticeRoot 'maintenance.html'
+        if (-not [IO.File]::Exists($noticePath)) { continue }
+        if (-not $staticRoot) { $staticRoot = $noticeRoot }
+        if ([IO.File]::ReadAllText($noticePath).Contains('id="update-progress"')) {
+            $staticRoot = $noticeRoot
+            break
+        }
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $staticRoot 'maintenance.html') -PathType Leaf)) {
-        throw "Could not find the maintenance page in $staticRoot."
+    if (-not $staticRoot) {
+        throw 'Could not find the Focus maintenance page in the fetched or local checkout.'
     }
+    Write-Host "Using maintenance page from $staticRoot."
 
     Write-Host 'Stopping Focus for maintenance.'
     Stop-ServiceForJarUpdate
