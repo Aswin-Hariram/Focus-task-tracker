@@ -142,13 +142,11 @@ public final class FocusTray {
 
         var actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 0));
         actions.setOpaque(false);
-        var later = new JButton("Later");
+        var later = updateDialogButton("Later", text, surface, new Color(dark ? 0x415573 : 0xCBD9ED));
         later.addActionListener(event -> dialog.dispose());
-        var update = new JButton(packaged ? "Open update instructions" : "Update Focus");
-        update.setForeground(Color.WHITE);
-        update.setBackground(new Color(0x2563EB));
-        update.setOpaque(true);
-        update.setBorder(new EmptyBorder(9, 16, 9, 16));
+        Color primary = new Color(0x2563EB);
+        var update = updateDialogButton(packaged ? "Open update instructions" : "Update Focus",
+                Color.WHITE, primary, primary);
         update.addActionListener(event -> {
             if (packaged) {
                 try {
@@ -172,6 +170,18 @@ public final class FocusTray {
         dialog.setLocationRelativeTo(null);
         dialog.setVisible(true);
         dialog.toFront();
+    }
+
+    private static JButton updateDialogButton(String label, Color foreground, Color background, Color border) {
+        var button = new JButton(label);
+        button.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+        button.setForeground(foreground);
+        button.setBackground(background);
+        button.setOpaque(true);
+        button.setFont(button.getFont().deriveFont(Font.BOLD));
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(border), new EmptyBorder(8, 15, 8, 15)));
+        return button;
     }
 
     private static boolean desktopUsesDarkMode() {

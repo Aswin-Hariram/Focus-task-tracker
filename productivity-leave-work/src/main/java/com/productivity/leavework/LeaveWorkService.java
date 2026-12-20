@@ -327,11 +327,14 @@ public class LeaveWorkService {
                 query.strip().toLowerCase(Locale.ROOT), SEARCH_PAGE_SIZE, (long) page * SEARCH_PAGE_SIZE);
     }
 
-    double approvedDays(LocalDate start, LocalDate end) {
-        return jdbc.queryForObject("""
-                select coalesce(sum(case when half_day then 0.5 else 1 end), 0)
-                from daily_work_log where leave_request_id is not null and work_date between ? and ?
-                """, Double.class, start, end);
+    Map<String, Double> approvedDaysByStatus(LocalDate start, LocalDate end) {
+        return jdbc.query("""
+                select request.status, sum(case when day.half_day then 0.5 else 1 end)
+                from daily_work_log day join leave_requests request on request.id = day.leave_request_id
+                where request.status in ('LEAVE', 'WFH', 'OTHER') and day.work_date between ? and ?
+                group by request.status
+                """, (rs, index) -> Map.entry(rs.getString(1), rs.getDouble(2)), start, end)
+                .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     boolean hasPendingRequests() {

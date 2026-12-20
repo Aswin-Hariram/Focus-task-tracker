@@ -133,7 +133,9 @@ class LeaveWorkController {
             model.addAttribute("historyCategory", category);
             model.addAttribute("requestCounts", Arrays.stream(Status.values()).collect(Collectors.toMap(Status::name,
                     value -> requests.stream().filter(request -> request.status() == value).count())));
-            model.addAttribute("approvedDays", leave.approvedDays(rangeStart, rangeEnd));
+            var approvedDays = leave.approvedDaysByStatus(rangeStart, rangeEnd);
+            model.addAttribute("approvedDaysByStatus", approvedDays);
+            model.addAttribute("approvedDays", approvedDays.values().stream().mapToDouble(Double::doubleValue).sum());
             model.addAttribute("kinds", Kind.values());
         }
         model.addAttribute("dayOptions", Arrays.stream(Classification.values())

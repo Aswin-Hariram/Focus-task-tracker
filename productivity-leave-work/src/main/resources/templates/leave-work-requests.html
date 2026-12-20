@@ -14,10 +14,13 @@
   <div class="lw-metrics lw-request-metrics" role="group"
        th:aria-label="${rangeFrom == null ? 'Request summary for ' + #temporals.format(month.atDay(1), 'MMMM yyyy') : 'Request summary for selected range'}">
     <div th:replace="~{:: metric('LEAVE','hourglass','Pending Requests',${pending.size()})}"></div>
-    <div th:replace="~{:: metric('WFH_OFFERED','check-circle','Approved as Leave',${requestCounts.get('LEAVE')})}"></div>
-    <div th:replace="~{:: metric('OFFICE','work-laptop','Approved as WFH',${requestCounts.get('WFH')})}"></div>
-    <div th:replace="~{:: metric('HOLIDAY','close','Rejected',${requestCounts.get('REJECTED')})}"></div>
-    <div th:replace="~{:: metric('WFH_TAKEN','calendar','Total Approved Days',${#numbers.formatDecimal(approvedDays, 1, 'NONE', approvedDays % 1 == 0 ? 0 : 1, 'POINT') + ' days'})}"></div>
+    <div th:replace="~{:: dayMetric('WFH_OFFERED','check-circle','Approved as Leave',${approvedDaysByStatus.getOrDefault('LEAVE', 0.0)})}"></div>
+    <div th:replace="~{:: dayMetric('OFFICE','work-laptop','Approved as WFH',${approvedDaysByStatus.getOrDefault('WFH', 0.0)})}"></div>
+    <th:block th:if="${approvedDaysByStatus.containsKey('OTHER')}">
+      <div th:replace="~{:: dayMetric('OFFICE','calendar','Approved as Other',${approvedDaysByStatus.get('OTHER')})}"></div>
+    </th:block>
+    <div th:replace="~{:: metric('HOLIDAY','close','Rejected Requests',${requestCounts.get('REJECTED')})}"></div>
+    <div th:replace="~{:: dayMetric('WFH_TAKEN','calendar','Total Approved Days',${approvedDays})}"></div>
   </div>
 
   <section class="lw-panel lw-request-panel" id="pending-requests">
@@ -131,6 +134,10 @@
       </footer>
     </form>
   </dialog>
+</th:block>
+
+<th:block th:fragment="dayMetric(color, icon, label, days)">
+  <div th:replace="~{:: metric(${color},${icon},${label},${#numbers.formatDecimal(days, 1, 'NONE', days % 1 == 0 ? 0 : 1, 'POINT') + (days == 1 ? ' day' : ' days')})}"></div>
 </th:block>
 
 <div th:fragment="metric(color, icon, label, count)" class="lw-metric" th:classappend="${color}">
