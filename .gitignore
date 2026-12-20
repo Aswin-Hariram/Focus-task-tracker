@@ -45,3 +45,6 @@ storage/exports/*
 
 # Locally generated sample task exports
 /outputs/daily-task-sample/
+
+# Installed Windows release used by the tray update check
+/bin/windows/.focus-installed-revision

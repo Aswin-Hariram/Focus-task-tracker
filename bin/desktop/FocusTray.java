@@ -1,20 +1,30 @@
 import java.awt.Desktop;
+import java.awt.Color;
 import java.awt.EventQueue;
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.time.Duration;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
 public final class FocusTray {
     private boolean busy;
+    private boolean updateAvailable;
 
     public static void main(String[] args) throws Exception {
         if (!SystemTray.isSupported()) {
@@ -55,6 +65,9 @@ public final class FocusTray {
         addServiceAction(menu, "Stop", args, "stop");
         addServiceAction(menu, "Restart", args, "restart");
         menu.addSeparator();
+        var checkUpdates = new MenuItem("Check for updates");
+        menu.add(checkUpdates);
+        menu.addSeparator();
         var quit = new MenuItem("Quit Focus Tray");
         quit.addActionListener(event -> System.exit(0));
         menu.add(quit);
@@ -64,6 +77,96 @@ public final class FocusTray {
         } catch (java.awt.AWTException ex) {
             throw new IllegalStateException("Could not add Focus to the system tray.", ex);
         }
+        var checks = Executors.newSingleThreadScheduledExecutor();
+        checkUpdates.addActionListener(event -> checks.execute(() -> checkUpdates(icon, image, true)));
+        checks.scheduleWithFixedDelay(() -> checkUpdates(icon, image, false), 0, 6, TimeUnit.HOURS);
+    }
+
+    private void checkUpdates(TrayIcon icon, java.awt.Image image, boolean manual) {
+        try {
+            boolean available = newerVersionAvailable();
+            EventQueue.invokeLater(() -> {
+                boolean newlyAvailable = available && !updateAvailable;
+                updateAvailable = available;
+                icon.setImage(available ? updateBadge(image) : image);
+                icon.setToolTip(available ? "Focus · Update available" : "Focus");
+                String message = available ? "An update is available. Open Focus to update from Settings."
+                                           : "Focus is up to date.";
+                if (manual) {
+                    javax.swing.JOptionPane.showMessageDialog(null, message, "Focus",
+                            javax.swing.JOptionPane.INFORMATION_MESSAGE);
+                } else if (newlyAvailable) {
+                    icon.displayMessage("Focus", message, TrayIcon.MessageType.INFO);
+                }
+            });
+        } catch (Exception ex) {
+            if (manual) EventQueue.invokeLater(() -> showError("Could not check for updates. " + ex.getMessage()));
+        }
+    }
+
+    private static boolean newerVersionAvailable() throws Exception {
+        String iconPath = System.getProperty("focus.tray.icon");
+        if (iconPath != null) {
+            Path checkout = Path.of(iconPath).toAbsolutePath().getParent();
+            while (checkout != null && !Files.exists(checkout.resolve(".git"))) checkout = checkout.getParent();
+            if (checkout == null) throw new IllegalStateException("The Focus Git checkout is unavailable.");
+            git(checkout, "fetch", "--quiet", "origin");
+            Path installedRevision = checkout.resolve("bin/windows/.focus-installed-revision");
+            boolean useInstalledRevision = System.getProperty("os.name").startsWith("Windows")
+                    && Files.isRegularFile(installedRevision);
+            String revision = useInstalledRevision ? Files.readString(installedRevision).strip() : "HEAD";
+            if (useInstalledRevision && !revision.matches("[0-9a-f]{40}")) {
+                throw new IllegalStateException("The installed Focus revision is unavailable.");
+            }
+            return Long.parseLong(git(checkout, "rev-list", "--count", revision + "..@{upstream}")) > 0;
+        }
+
+        try (var source = FocusTray.class.getResourceAsStream("/focus-revision.txt")) {
+            String revision = source == null ? "" : new String(source.readAllBytes()).strip();
+            if (!revision.matches("[0-9a-f]{40}")) {
+                throw new IllegalStateException("This build has no Git revision to compare.");
+            }
+            var request = HttpRequest.newBuilder(URI.create(
+                    "https://api.github.com/repos/Aswin-Hariram/Focus-task-tracker/compare/" + revision + "...main"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Accept", "application/vnd.github+json").build();
+            var response = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+            var ahead = java.util.regex.Pattern.compile("\"ahead_by\"\\s*:\\s*(\\d+)").matcher(response.body());
+            if (response.statusCode() != 200 || !ahead.find()) {
+                throw new IllegalStateException("GitHub could not compare this build with the latest version.");
+            }
+            return Long.parseLong(ahead.group(1)) > 0;
+        }
+    }
+
+    private static String git(Path checkout, String... args) throws Exception {
+        var command = new ArrayList<>(java.util.List.of("git", "-C", checkout.toString()));
+        command.addAll(Arrays.asList(args));
+        var builder = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
+        builder.environment().put("GIT_TERMINAL_PROMPT", "0");
+        var process = builder.start();
+        if (!process.waitFor(20, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            throw new IllegalStateException("The Git request timed out.");
+        }
+        try (var output = process.getInputStream()) {
+            if (process.exitValue() != 0) throw new IllegalStateException("Git could not compare the installed and upstream versions.");
+            return new String(output.readAllBytes()).strip();
+        }
+    }
+
+    private static BufferedImage updateBadge(java.awt.Image logo) {
+        var image = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        var graphics = image.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        graphics.drawImage(logo, 0, 0, 32, 32, null);
+        graphics.setColor(Color.WHITE);
+        graphics.fillOval(19, 0, 13, 13);
+        graphics.setColor(new Color(0xD97706));
+        graphics.fillOval(21, 2, 9, 9);
+        graphics.dispose();
+        return image;
     }
 
     private void addServiceAction(PopupMenu menu, String label, String[] args, String action) {

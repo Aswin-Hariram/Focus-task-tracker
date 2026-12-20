@@ -190,6 +190,8 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
             [IO.File]::Copy($srcFile, $entry.Dst, $true)
         }
     }
+    $revisionPath = Join-Path $script:WindowsDir '.focus-installed-revision'
+    [IO.File]::WriteAllText($revisionPath, $sourceRevision)
     $trayTaskName = 'FocusTracker-Tray'
     if (Get-ScheduledTask -TaskName $trayTaskName -ErrorAction SilentlyContinue) {
         try {
@@ -209,6 +211,7 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
 function Complete-FocusUpdate {
     if ($Action -eq 'rollback') {
         [IO.File]::Delete($rollbackPointer)
+        [IO.File]::Delete((Join-Path $script:WindowsDir '.focus-installed-revision'))
         return
     }
 
@@ -342,7 +345,7 @@ try {
         Write-Host 'Fetching the Focus source from Git.'
         & $git -c core.longpaths=true clone --single-branch --depth 1 @branchArgs -- $RepoUrl $cloneDir
         if ($LASTEXITCODE -ne 0) { throw "Could not fetch the Focus source from Git (exit code $LASTEXITCODE)." }
-        $sourceRevision = & $git -C $cloneDir rev-parse --short HEAD
+        $sourceRevision = & $git -C $cloneDir rev-parse HEAD
         if ($LASTEXITCODE -ne 0) { throw 'Could not identify the fetched Focus revision.' }
         Write-Host "Fetched Focus source revision $sourceRevision."
     }
