@@ -240,6 +240,7 @@
                 <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
                 <div>
                   <h4 id="settingsUpdate">Update Focus <span th:if="${focusUpdateAvailable}" class="settings-update-bubble" aria-label="Update available">New update</span></h4>
+                  <p>Installed version <strong th:text="${focusVersion}">Unavailable</strong></p>
                   <p th:if="${focusUpdateSupported and focusUpdateNeedsDesktop}">Approve the administrator prompt on the Windows desktop to install the update.</p>
                   <p th:if="${focusUpdateSupported and !focusUpdateNeedsDesktop}">Download the latest source changes, rebuild, and restart Focus.</p>
                   <p th:unless="${focusUpdateSupported}">Automatic updates are unavailable from this installation.</p>
