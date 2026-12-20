@@ -241,12 +241,13 @@
                 <div>
                   <h4 id="settingsUpdate">Update Focus <span th:if="${focusUpdateAvailable}" class="settings-update-bubble" aria-label="Update available">New update</span></h4>
                   <p th:if="${focusUpdateAvailable}">A newer version is available. Install it below and Focus will restart.</p>
-                  <p th:unless="${focusUpdateAvailable}">Download the latest source changes, rebuild, and restart Focus.</p>
+                  <p th:if="${focusUpdateSupported and !focusUpdateAvailable}">Download the latest source changes, rebuild, and restart Focus.</p>
+                  <p th:unless="${focusUpdateSupported}">Automatic updates are unavailable from this installation.</p>
                 </div>
               </div>
               <form method="post" th:action="@{/settings/update}" data-confirm="Update Focus now? The application will restart when the update completes.">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">
-                <button type="submit" class="btn btn-outline-primary btn-sm">
+                <button type="submit" class="btn btn-outline-primary btn-sm" th:disabled="${!focusUpdateSupported}">
                   <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>Update Focus
                 </button>
               </form>

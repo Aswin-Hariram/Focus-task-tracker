@@ -104,11 +104,13 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
 
     @Query("select t from Task t where t.archived = false and (" +
            "t.plannedDate = :today or " +
-           "(t.plannedDate < :today and ((t.status <> :completedStatus and not " + ROLLOVER_PAUSED + ") or " +
-           "(t.completedAt >= :todayStart and t.completedAt < :todayEnd)))) " +
+           "(t.plannedDate < :today and ((t.status not in ('COMPLETED', 'BLOCKED') and not " + ROLLOVER_PAUSED + ") or " +
+           "(t.completedAt >= :todayStart and t.completedAt < :todayEnd) or " +
+           "(t.status = 'BLOCKED' and exists (select a from TaskActivity a where a.taskId = t.id " +
+           "and a.action = 'STATUS_CHANGED' and a.status = 'BLOCKED' " +
+           "and a.occurredAt >= :todayStart and a.occurredAt < :todayEnd))))) " +
            "order by t.priority desc, t.plannedDate asc, t.createdAt asc")
     List<Task> findForBoardWithRollover(@Param("today") LocalDate today,
-                                       @Param("completedStatus") TaskStatus completedStatus,
                                        @Param("todayStart") LocalDateTime todayStart,
                                        @Param("todayEnd") LocalDateTime todayEnd);
 

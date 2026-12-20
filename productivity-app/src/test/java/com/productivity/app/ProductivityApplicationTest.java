@@ -3148,6 +3148,25 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
+    void blockedTasksStayOnTheirBoardDayWithoutCarryingOver() {
+        if (!hasBoard()) return;
+        LocalDate today = LocalDate.now();
+        LocalDate yesterday = today.minusDays(1);
+        Task blockedYesterday = createTask("Blocked yesterday", TaskStatus.BLOCKED);
+        blockedYesterday.setPlannedDate(yesterday);
+        tasks.save(blockedYesterday);
+        assertThat(taskService.forBoard(yesterday)).anyMatch(task -> task.getId().equals(blockedYesterday.getId()));
+        assertThat(taskService.forBoard(today)).noneMatch(task -> task.getId().equals(blockedYesterday.getId()));
+
+        Task blockedToday = createTask("Blocked today after carrying over", TaskStatus.IN_PROGRESS);
+        blockedToday.setPlannedDate(yesterday);
+        tasks.save(blockedToday);
+        taskService.changeStatus(blockedToday.getId(), TaskStatus.BLOCKED, null);
+        assertThat(taskService.forBoard(today)).filteredOn(task -> task.getId().equals(blockedToday.getId()))
+                .singleElement().satisfies(task -> assertThat(task.getStatus()).isEqualTo(TaskStatus.BLOCKED));
+    }
+
+    @Test
     void boardCarriesOverIncompleteTasksFromPastDatesToToday() throws Exception {
         if (!hasBoard()) return;
         LocalDate yesterday = LocalDate.now().minusDays(1);
@@ -4072,7 +4091,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void pastBlockedTaskRollsOverUntilArchived() throws Exception {
+    void pastBlockedTaskStaysOnItsOriginalBoardAfterArchive() throws Exception {
         if (!hasBoard()) return;
         LocalDate oct12 = LocalDate.now().minusDays(2);
         Task oct12Blocked = new Task();
@@ -4086,8 +4105,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         mvc.perform(get("/board"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "column-completed", "Oct 12 blocked task")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Oct 12 blocked task"))));
 
         taskService.archive(oct12Blocked.getId());
         mvc.perform(get("/board").param("date", oct12.toString()))

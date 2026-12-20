@@ -290,7 +290,7 @@
                 <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${#strings.capitalize(#strings.toLowerCase(task.priority))}">Priority</span>
                 <span th:if="${selectedDate.isBefore(today) and task.createdAt != null and task.createdAt.toLocalDate().isAfter(selectedDate)}"
                       class="rolled-over-pill" th:title="|Recorded on ${#temporals.format(task.createdAt, 'd MMM yyyy')}|">Backfilled</span>
-                <span th:if="${task.plannedDate != null and task.plannedDate.isBefore(selectedDate)}"
+                <span th:if="${task.plannedDate != null and task.plannedDate.isBefore(selectedDate) and task.status.name() != 'BLOCKED'}"
                       class="rolled-over-pill"
                       th:title="'Planned for ' + ${#temporals.format(task.plannedDate, 'd MMM')}">Rolled over</span>
               </div>
@@ -339,7 +339,7 @@
                         <svg class="btn-icon" aria-hidden="true" viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#arrow}" transform="rotate(90 12 12)"/></svg> Move down in column
                       </button>
                     </li>
-                    <li th:if="${selectedDate.equals(today) and task.plannedDate != null and task.plannedDate.isBefore(today) and task.status.name() != 'COMPLETED'}">
+                    <li th:if="${selectedDate.equals(today) and task.plannedDate != null and task.plannedDate.isBefore(today) and task.status.name() != 'COMPLETED' and task.status.name() != 'BLOCKED'}">
                       <form method="post" th:action="@{/tasks/{id}/rollover(id=${task.id})}">
                         <input type="hidden" name="_csrf" th:value="${_csrf}">
                         <input type="hidden" name="enabled" value="false">

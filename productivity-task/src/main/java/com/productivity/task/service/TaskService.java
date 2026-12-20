@@ -92,7 +92,7 @@ public class TaskService implements TaskContextPort {
         LocalDate today = LocalDate.now();
         if (date != null && date.isBefore(today)) return boardHistory(date, date).get(date);
         List<Task> boardTasks = date != null && date.equals(today)
-                ? repository.findForBoardWithRollover(today, TaskStatus.COMPLETED,
+                ? repository.findForBoardWithRollover(today,
                         today.atStartOfDay(), today.plusDays(1).atStartOfDay())
                 : forDate(date);
         return boardTasks.stream()
@@ -217,7 +217,7 @@ public class TaskService implements TaskContextPort {
                         && effectiveCompletedAt.isAfter(snapshotAt)
                         && taskEvents.isEmpty()) status = TaskStatus.YET_TO_START;
                 if (effectivePlannedDate.equals(date) || closedOnDate
-                        || (status != TaskStatus.COMPLETED && !rolloverStoppedAt(visibility, snapshotAt))) {
+                        || (status != TaskStatus.COMPLETED && status != TaskStatus.BLOCKED && !rolloverStoppedAt(visibility, snapshotAt))) {
                     Task snapshot = new Task();
                     BeanUtils.copyProperties(task, snapshot);
                     snapshot.setStatus(status);
@@ -1424,7 +1424,7 @@ public class TaskService implements TaskContextPort {
     @Transactional
     public void setRolloverEnabled(Long id, boolean enabled) {
         Task task = getForUpdate(id);
-        if (!enabled && (task.isArchived() || task.getStatus() == TaskStatus.COMPLETED
+        if (!enabled && (task.isArchived() || task.getStatus() == TaskStatus.COMPLETED || task.getStatus() == TaskStatus.BLOCKED
                 || task.getPlannedDate() == null || !task.getPlannedDate().isBefore(LocalDate.now()))) {
             throw new IllegalArgumentException("Only an unfinished task carried over from an earlier day can stop rolling over.");
         }

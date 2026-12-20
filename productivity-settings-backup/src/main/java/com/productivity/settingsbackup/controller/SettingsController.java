@@ -7,22 +7,23 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
-import org.springframework.http.HttpStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class SettingsController {
+    private static final Logger log = LoggerFactory.getLogger(SettingsController.class);
 
     @GetMapping("/settings")
     public String settings(Model model) {
         model.addAttribute("pageTitle", "Settings");
         model.addAttribute("supportsFolderPicker", FocusStorageController.supportsFolderPicker());
-        model.addAttribute("focusUpdateSupported", updateCommand() != null);
+        model.addAttribute("focusUpdateSupported", updateCommand(findProjectRoot()) != null);
         model.addAttribute("focusUpdateAvailable", focusUpdateAvailable());
         return "settings";
     }
@@ -30,26 +31,42 @@ public class SettingsController {
     @PostMapping("/settings/update")
     public String update(HttpServletRequest request, RedirectAttributes redirect) {
         FocusStorageController.requireLocal(request);
-        List<String> command = updateCommand();
+        Path project = findProjectRoot();
+        List<String> command = updateCommand(project);
         if (command == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "Automatic updates are unavailable");
+            redirect.addFlashAttribute("error", "Automatic updates are unavailable from this installation.");
+            return "redirect:/settings";
         }
-        Path project = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
         try {
-            new ProcessBuilder(command)
+            Path updateLog = Files.createTempFile("focus-update-", ".log");
+            Process updater = new ProcessBuilder(command)
                     .directory(project.toFile())
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .redirectErrorStream(true)
+                    .redirectOutput(updateLog.toFile())
                     .start();
+            log.info("Focus updater output is recorded in {}", updateLog);
+            if (updater.waitFor(750, TimeUnit.MILLISECONDS) && updater.exitValue() != 0) {
+                redirect.addFlashAttribute("error", "The Focus updater exited with code " + updater.exitValue()
+                        + ". See the update log at " + updateLog + ".");
+                return "redirect:/settings";
+            }
+            updater.onExit().thenAccept(process -> {
+                if (process.exitValue() != 0) {
+                    log.warn("Focus updater exited with code {}. See {}", process.exitValue(), updateLog);
+                }
+            });
             redirect.addFlashAttribute("success", "Focus update started. The application will restart when it is ready.");
         } catch (IOException ex) {
+            log.warn("Could not launch Focus updater", ex);
             redirect.addFlashAttribute("error", "Could not start the Focus update.");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            redirect.addFlashAttribute("error", "Could not confirm that the Focus update started.");
         }
         return "redirect:/settings";
     }
 
-    private static List<String> updateCommand() {
-        Path project = findProjectRoot();
+    private static List<String> updateCommand(Path project) {
         if (project == null) return null;
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.contains("mac")) {
@@ -57,11 +74,16 @@ public class SettingsController {
             return Files.isExecutable(updater) ? List.of(updater.toString(), "--from-source") : null;
         }
         if (os.contains("win")) {
-            Path updater = project.resolve("bin/windows/focus.bat");
-            return Files.isRegularFile(updater) ? List.of("cmd.exe", "/d", "/c", updater.toString(), "update") : null;
+            Path updater = project.resolve("bin/windows/update.ps1");
+            return Files.isRegularFile(updater)
+                    ? List.of("powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+                            "-ExecutionPolicy", "Bypass", "-File", updater.toString(), "update")
+                    : null;
         }
         Path updater = project.resolve("focus.sh");
-        return Files.isExecutable(updater) ? List.of(updater.toString(), "update") : null;
+        return Files.isExecutable(updater)
+                ? List.of("systemd-run", "--user", "--collect", "--wait", updater.toString(), "update")
+                : null;
     }
 
     private static Path findProjectRoot() {
@@ -102,8 +124,10 @@ public class SettingsController {
                 String count = new String(output.readAllBytes()).trim();
                 return count.matches("\\d+") && Integer.parseInt(count) > 0;
             }
-        } catch (IOException | InterruptedException ex) {
+        } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException ex) {
             return false;
         }
     }
