@@ -17,7 +17,7 @@
   <link rel="icon" type="image/png" sizes="32x32" th:href="@{/favicon-32x32.png}">
   <link rel="icon" type="image/png" sizes="16x16" th:href="@{/favicon-16x16.png}">
   <script th:src="@{/js/focus-theme.js(v=5)}"></script>
-  <link rel="stylesheet" th:href="@{/css/auth.css(v=9)}">
+  <link rel="stylesheet" th:href="@{/css/auth.css(v=10)}">
   <link th:if="${restoreAccount}" rel="stylesheet" th:href="@{/css/backup-progress.css(v='1.0.0')}">
   <script defer th:if="${restoreAccount}" th:src="@{/js/backup-progress.js(v='1.0.0')}"></script>
   <script defer th:src="@{/js/auth.js(v=7)}"></script>
@@ -29,7 +29,7 @@
 </aside>
 <main>
   <div class="auth-theme-control"><button th:replace="~{fragments/layout :: themeToggle}"></button></div>
-  <section th:classappend="${(register or restoreAccount) ? 'register' : ''}">
+  <section th:classappend="${restoreAccount ? 'register restore' : (register ? 'register signup' : '')}">
     <div class="brand"><img th:src="@{/images/auth/focus-logo.svg}" alt=""> Focus</div>
     <h1 th:text="${restoreAccount ? 'Restore from backup' : (register ? 'Create your account' : 'Welcome back')}"></h1>
     <p class="subtitle" th:text="${restoreAccount ? 'Recreate your account and workspace on this device from a Focus backup ZIP.' : (register ? 'Get started with a new Focus workspace.' : 'Sign in to your Focus workspace')}"></p>

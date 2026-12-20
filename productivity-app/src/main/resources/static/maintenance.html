@@ -60,29 +60,126 @@
     [data-theme="dark"] p { color: #bdcce0; }
     [data-theme="dark"] .estimate { background: #19273c; border-color: #415573; color: #bdcce0; }
     [data-theme="dark"] strong { color: #e8effa; }
+    .maintenance-status {
+      width: min(100%, 36rem);
+      margin: 1rem auto 0;
+      padding: clamp(1rem, 2vw, 1.5rem);
+      border: 1px solid #bed2f7;
+      border-radius: 1.25rem;
+      background: #edf3fc;
+      text-align: left;
+    }
+    .maintenance-status h2 {
+      display: flex;
+      align-items: center;
+      gap: .55rem;
+      margin: 0 0 .65rem;
+      font-size: 1rem;
+    }
+    .maintenance-status svg {
+      width: 1.15rem;
+      height: 1.15rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .maintenance-status progress { width: 100%; accent-color: #2563eb; }
+    .maintenance-status p { margin: .35rem 0 .85rem; font-size: .9rem; }
+    .maintenance-console {
+      margin: 0;
+      padding: .85rem 1rem .85rem 2.25rem;
+      border-radius: .65rem;
+      background: #14264a;
+      color: #e8effa;
+      font: .85rem/1.65 ui-monospace, monospace;
+      max-height: 9rem;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    [data-theme="dark"] .maintenance-status { background: #19273c; border-color: #415573; }
+    [data-theme="dark"] .maintenance-console { background: #101a2a; }
+    @media (min-width: 960px) {
+      main {
+        width: min(100%, 80rem);
+        margin-inline: auto;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: center;
+        gap: clamp(1.5rem, 4vw, 4rem);
+      }
+    }
   </style>
 </head>
 <body>
   <header><img src="/images/auth/focus-logo.svg" alt="">Focus</header>
   <main>
-    <img class="illustration" src="/images/auth/maintenance.svg" alt="">
-    <h1>We’ll be back soon</h1>
-    <p>Focus is currently under maintenance. We’re working to improve performance and will be back online shortly.</p>
-    <div class="estimate">
-      <svg viewBox="0 0 48 48" fill="none" stroke="#5284c5" stroke-width="4" aria-hidden="true">
-        <circle cx="24" cy="24" r="21"/>
-        <path d="M24 12v12l9 6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <div>Estimated return<strong><time id="return-time" datetime="" hidden></time></strong></div>
+    <div>
+      <img class="illustration" src="/images/auth/maintenance.svg" alt="">
+      <h1>We’ll be back soon</h1>
+      <p>Focus is currently under maintenance. We’re working to improve performance and will be back online shortly.</p>
+      <div class="estimate">
+        <svg viewBox="0 0 48 48" fill="none" stroke="#5284c5" stroke-width="4" aria-hidden="true">
+          <circle cx="24" cy="24" r="21"/>
+          <path d="M24 12v12l9 6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div>Estimated return<strong><time id="return-time" datetime="" hidden></time></strong></div>
+      </div>
     </div>
+    <section class="maintenance-status" aria-labelledby="maintenance-status-title">
+      <h2 id="maintenance-status-title">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+        Update progress
+      </h2>
+      <progress id="update-progress" max="5" aria-labelledby="maintenance-status-title"></progress>
+      <p id="update-remaining">Waiting for an estimate</p>
+      <h2 id="maintenance-console-title">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
+        Activity console
+      </h2>
+      <ol class="maintenance-console" id="maintenance-console" role="log" aria-labelledby="maintenance-console-title">
+        <li>Waiting for update status</li>
+      </ol>
+    </section>
   </main>
   <script>
     // During updates the notice can be served at any workspace URL.
     // Keep it visible through the brief gap between the two listeners.
+    const stages = [
+      "Maintenance listener ready",
+      "Preparing the update package",
+      "Validating the update package",
+      "Installing the update",
+      "Finishing maintenance"
+    ];
+    const progress = document.getElementById("update-progress");
+    const activity = document.getElementById("maintenance-console");
+    let lastStage = -1;
+
+    function logActivity(message) {
+      const entry = document.createElement("li");
+      entry.textContent = message;
+      activity.append(entry);
+      activity.scrollTop = activity.scrollHeight;
+    }
+
+    function showStage(value) {
+      if (value === null || !/^[0-4]$/.test(value)) return;
+      const stage = Number(value);
+      if (stage <= lastStage) return;
+      if (lastStage < 0) activity.replaceChildren();
+      logActivity(stages[stage]);
+      lastStage = stage;
+      progress.value = stage;
+      progress.setAttribute("aria-valuetext", stages[stage]);
+    }
+
     async function checkReady() {
       try {
         // The login route's security policy allows GET.
         const response = await fetch("/login", { cache: "no-store", credentials: "omit" });
+        showStage(response.headers.get("X-Focus-Maintenance-Stage"));
         if (response.ok && !response.headers.has("X-Focus-Maintenance")) {
           let previous;
           try {
@@ -97,15 +194,24 @@
       } catch {
         // The application may still be restarting.
       }
-      setTimeout(checkReady, 5000);
+      setTimeout(checkReady, 2000);
     }
-    setTimeout(checkReady, 5000);
+    checkReady();
     const estimate = document.getElementById("return-time");
     const returnTime = new Date(estimate.dateTime);
     if (Number.isFinite(returnTime.getTime())) {
       estimate.textContent = new Intl.DateTimeFormat(undefined, {
         hour: "numeric", minute: "2-digit"
       }).format(returnTime);
+      const remaining = document.getElementById("update-remaining");
+      function updateRemaining() {
+        const seconds = Math.ceil((returnTime.getTime() - Date.now()) / 1000);
+        remaining.textContent = seconds <= 0
+          ? "Estimate elapsed. Waiting for Focus to return."
+          : `About ${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s remaining`;
+        if (seconds > 0) setTimeout(updateRemaining, 1000);
+      }
+      updateRemaining();
     }
   </script>
 </body>

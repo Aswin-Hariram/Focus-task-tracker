@@ -1567,11 +1567,11 @@
 
   // Enterprise Accessible Confirmation Dialog (Delete & Modify)
   let confirmationOpen = false;
-  window.focusConfirm = function({ title, message, proceedLabel = 'Proceed', isDestructive = true, variant }) {
+  window.focusConfirm = function({ title, message, proceedLabel = 'Proceed', cancelLabel = 'Cancel', alternateLabel, isDestructive = true, variant }) {
     return new Promise((resolve) => {
       const modalEl = document.getElementById('focusConfirmModal');
       if (!modalEl || typeof bootstrap === 'undefined') {
-        resolve(window.confirm(message || 'Are you sure?'));
+        resolve(alternateLabel ? false : window.confirm(message || 'Are you sure?'));
         return;
       }
 
@@ -1588,10 +1588,16 @@
       const msgEl = document.getElementById('focusConfirmModalMessage');
       const proceedBtn = document.getElementById('focusConfirmProceedBtn');
       const cancelBtn = document.getElementById('focusConfirmCancelBtn');
+      const alternateBtn = document.getElementById('focusConfirmAlternateBtn');
       const iconBadge = document.getElementById('focusConfirmIconBadge');
 
       if (titleEl) titleEl.textContent = title || (isDestructive ? 'Delete Confirmation' : 'Confirm Modification');
       if (msgEl) msgEl.textContent = message || 'Are you sure you want to proceed?';
+      if (cancelBtn) cancelBtn.textContent = cancelLabel;
+      if (alternateBtn) {
+        alternateBtn.hidden = !alternateLabel;
+        alternateBtn.textContent = alternateLabel || '';
+      }
       if (proceedBtn) {
         proceedBtn.disabled = true;
         proceedBtn.textContent = proceedLabel;
@@ -1605,6 +1611,14 @@
             <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M10.1 5.8L12 2L15.1 8.3L22 9.3L17.4 13.8M18 17L18.2 21L12 17.7L5.8 21L7 14.1L2 9.3L6.2 8.7"/>
               <path d="M2 2L22 22"/>
+            </svg>
+          `;
+        } else if (variant === 'iteration-delete') {
+          iconBadge.className = 'confirm-icon-badge mx-auto mb-3';
+          iconBadge.innerHTML = `
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/>
+              <path d="M12 7v5l3 2"/>
             </svg>
           `;
         } else if (isDestructive) {
@@ -1634,8 +1648,14 @@
         modal.hide();
       };
 
+      const handleAlternate = () => {
+        confirmed = 'alternate';
+        modal.hide();
+      };
+
       const handleHidden = () => {
         proceedBtn?.removeEventListener('click', handleProceed);
+        alternateBtn?.removeEventListener('click', handleAlternate);
         modalEl.removeEventListener('hidden.bs.modal', handleHidden);
         confirmationOpen = false;
         if (!confirmed) trigger?.focus();
@@ -1643,6 +1663,7 @@
       };
 
       proceedBtn?.addEventListener('click', handleProceed, { once: true });
+      alternateBtn?.addEventListener('click', handleAlternate, { once: true });
       modalEl.addEventListener('hidden.bs.modal', handleHidden, { once: true });
 
       modalEl.addEventListener('shown.bs.modal', () => {
@@ -1901,7 +1922,36 @@
 
     if (!form.matches('[data-confirm]') || form.dataset.confirmed === 'true') return;
     event.preventDefault();
-    const message = form.dataset.confirm;
+    let message = form.dataset.confirm;
+    if (form.hasAttribute('data-iteration-delete-preview')) {
+      if (form.dataset.previewPending === 'true') return;
+      form.dataset.previewPending = 'true';
+      try {
+        const url = new URL(form.action);
+        url.pathname = url.pathname.replace(/\/delete$/, '/deletion-preview');
+        for (const name of ['expectedIterationId', 'expectedTaskVersion']) {
+          const value = form.elements.namedItem(name)?.value;
+          if (value) url.searchParams.set(name, value);
+        }
+        const response = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+        const impact = await response.json();
+        if (!response.ok) throw new Error(impact.error || 'Could not review the iteration. Refresh the task and try again.');
+        let revision = form.elements.namedItem('iterationRemovalRevision');
+        if (!revision) {
+          revision = document.createElement('input');
+          revision.type = 'hidden';
+          revision.name = 'iterationRemovalRevision';
+          form.append(revision);
+        }
+        revision.value = impact.revision;
+        message = `${message} Affected records include ${impact.sessions} work sessions (${impact.seconds} seconds), ${impact.updates} progress updates, ${impact.files} files, and ${impact.links} links.`;
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      } finally {
+        delete form.dataset.previewPending;
+      }
+    }
     const lower = message.toLowerCase();
     const movingToTrash = form.hasAttribute('data-trash-task');
     const isDel = movingToTrash || lower.includes('delete') || lower.includes('permanently') || lower.includes('remove');
@@ -2906,7 +2956,7 @@
     if (choice) submitTimelineDeletion(form, choice);
   });
 
-  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, boardStatus, backwardBoardMove, rollbackStatuses, opener, onComplete, onCancel }) {
+  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, historicalBoard, boardStatus, backwardBoardMove, rollbackStatuses, opener, onRecordedAtChange, onComplete, onCancel }) {
     const modalEl = document.getElementById('progressUpdateModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       if (onComplete) onComplete(new FormData());
@@ -3133,9 +3183,9 @@
         submit: 'Complete task'
       },
       BLOCKED: {
-        title: 'Move to Blocked/Closed', icon: 'slash', tone: 'danger', context: 'Moving to Blocked/Closed',
+        title: 'Move to Blocked', icon: 'slash', tone: 'danger', context: 'Moving to Blocked',
         details: 'Reason for blocking / closing', placeholder: 'Describe why this task is blocked or closed...',
-        submit: 'Move to Blocked/Closed'
+        submit: 'Move to Blocked'
       }
     };
     const logAction = progressActions[''];
@@ -3151,7 +3201,7 @@
     const editAction = { ...logAction, title: 'Edit progress update', context: 'Editing timeline for', submit: 'Save changes' };
     const boardLabels = {
       YET_TO_START: 'Yet to start', IN_PROGRESS: 'In progress',
-      COMPLETED: 'Completed', BLOCKED: 'Blocked/Closed'
+      COMPLETED: 'Completed', BLOCKED: 'Blocked'
     };
     modalEl.classList.toggle('board-status-dialog', Boolean(boardStatus));
     const artwork = document.getElementById('boardStatusArt');
@@ -3161,7 +3211,9 @@
     [artwork, intro, summary, document.getElementById('boardStatusWave'), document.getElementById('boardStatusClose')]
       .forEach(element => { element.hidden = !boardStatus; });
     const completedMove = boardStatus === 'COMPLETED' && status && status !== boardStatus;
-    options.hidden = options.disabled = !(completedMove || backwardBoardMove);
+    const pastBoard = historicalBoard ?? Boolean(boardDate && boardDate < localNow().slice(0, 10));
+    const pastBackwardMove = pastBoard && backwardBoardMove;
+    options.hidden = options.disabled = pastBoard ? !pastBackwardMove : !(completedMove || backwardBoardMove);
     options.querySelector('legend').textContent = completedMove
       ? 'Choose how to move this completed task' : 'Choose how to move this task back';
     const removeCompletionRadio = options.querySelector('input[value="REMOVE_COMPLETION"]');
@@ -3174,33 +3226,42 @@
       const allowedRollbacks = Array.isArray(rollbackStatuses)
         ? rollbackStatuses
         : (typeof rollbackStatuses === 'string' ? rollbackStatuses.split(',').filter(Boolean) : null);
-      const canRemoveCompletion = !options.hidden && (!allowedRollbacks || allowedRollbacks.includes(status));
+      const hasRollbackTarget = !allowedRollbacks || allowedRollbacks.includes(status);
+      const canSetStatusDirectly = Boolean(boardDate && boardDate <= localNow().slice(0, 10) && backwardBoardMove);
+      const canRemoveCompletion = !options.hidden && (canSetStatusDirectly || hasRollbackTarget);
       removeCompletionRadio.disabled = !canRemoveCompletion;
       removeCompletionRadio.closest('.board-status-option')?.classList.toggle('opacity-50', !canRemoveCompletion);
       if (reopenCompletionRadio) {
-        reopenCompletionRadio.checked = !options.hidden;
+        reopenCompletionRadio.checked = !options.hidden && !pastBackwardMove;
         const reopenOption = reopenCompletionRadio.closest('.board-status-option');
-        reopenOption.querySelector('strong').textContent = completedMove ? 'Start a new iteration' : 'Reopen';
-        reopenOption.querySelector('small').textContent = completedMove
+        reopenOption.querySelector('strong').textContent = pastBackwardMove ? 'Rework' : completedMove ? 'Start a new iteration' : 'Reopen';
+        reopenOption.querySelector('small').textContent = pastBackwardMove
+          ? 'Start a new iteration and remove later status changes. Work sessions and notes in this iteration stay.' : completedMove
           ? 'Keep the previous completion and history, and continue the task as a new iteration.'
           : 'Keep the status history and record the move in the current iteration.';
         removeCompletionRadio.closest('.board-status-option').querySelector('strong').textContent =
-          completedMove ? 'Move back' : 'Undo status changes';
+          pastBackwardMove ? 'Undo' : canSetStatusDirectly && !hasRollbackTarget
+            ? 'Move within this iteration' : completedMove ? 'Move back' : 'Undo status changes';
       }
       if (removeHint) {
-        removeHint.textContent = canRemoveCompletion || options.hidden
+        removeHint.textContent = pastBackwardMove
+          ? 'Continue this iteration and remove later status changes. Its work sessions and notes stay.'
+          : canSetStatusDirectly && !hasRollbackTarget
+            ? 'Set the selected status and continue the same iteration.' : canRemoveCompletion || options.hidden
           ? (completedMove ? removeHint.dataset.defaultText : 'Go back to the last time this task was in this status. Your notes and attachments stay.')
           : `This task hasn’t been in ${boardLabels[status] || status} before.`;
       }
     }
     const refreshBoardDate = () => {
       document.getElementById('boardStatusDate').textContent = recordedAtInput.value.replace('T', ' ') || 'Not set';
+      onRecordedAtChange?.(recordedAtInput.value, document.getElementById('progressModalDateHelp'));
     };
     const completionActionLabel = () => {
       if (options.hidden || !status) return;
       const selectedTransition = options.querySelector('input[name="completionTransition"]:checked')?.value;
-      const reopening = completedMove && selectedTransition === 'REOPEN';
-      if (reopening && boardDate && recordedAtInput && !initialRecordedAt && recordedAtInput.value.startsWith(boardDate)) {
+      if (!selectedTransition) return;
+      const reopening = (completedMove || pastBackwardMove) && selectedTransition === 'REOPEN';
+      if (reopening && !pastBoard && boardDate && recordedAtInput && !initialRecordedAt && recordedAtInput.value.startsWith(boardDate)) {
         recordedAtInput.value = localNow();
         refreshBoardDate();
       }
@@ -3315,15 +3376,17 @@
         return;
       }
       if (onComplete) {
+        const submit = e.submitter || form.querySelector('button[type="submit"]');
+        savingEdit = true;
+        if (submit) submit.disabled = true;
         try {
-          const result = await onComplete(formData);
-          if (result === false) {
-            if (recordedAtInput) recordedAtInput.disabled = wasRecordedAtDisabled;
-            return;
-          }
+          if (await onComplete(formData) === false) return;
         } catch {
-          if (recordedAtInput) recordedAtInput.disabled = wasRecordedAtDisabled;
           return;
+        } finally {
+          savingEdit = false;
+          if (submit) submit.disabled = false;
+          if (recordedAtInput) recordedAtInput.disabled = wasRecordedAtDisabled;
         }
       }
       form.removeEventListener('submit', handleSubmit);

@@ -6,6 +6,7 @@ import com.productivity.core.exception.ResourceNotFoundException;
 import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TimerDailySeconds;
 import com.productivity.task.enums.TaskStatus;
+import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.service.TaskService;
 import com.productivity.task.service.TaskService.CompletionTransition;
 
@@ -35,14 +36,21 @@ public class BoardController {
         this.tasks = tasks;
     }
 
+    public String board(LocalDate date, Long category, Model model) {
+        return board(date, category, null, model);
+    }
+
     @GetMapping("/board")
     public String board(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                         @RequestParam(required = false) Long category,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) java.time.LocalTime asOf,
                         Model model) {
         LocalDateTime now = LocalDateTime.now();
         LocalDate today = now.toLocalDate();
         LocalDate selected = date == null ? today : date;
-        var dayBoard = board.board(selected, category);
+        java.time.LocalTime snapshotTime = selected.isBefore(today) ? asOf : null;
+        var dayBoard = snapshotTime == null ? board.board(selected, category) : board.board(selected, category, snapshotTime);
+        model.addAttribute("boardAsOf", snapshotTime);
         int totalTasks = dayBoard.values().stream().mapToInt(java.util.List::size).sum();
         long completedTasks = dayBoard.getOrDefault(TaskStatus.COMPLETED, java.util.List.of()).stream()
                 .filter(task -> task.getStatus() == TaskStatus.COMPLETED).count();
@@ -69,7 +77,7 @@ public class BoardController {
         model.addAttribute("timerNextDayStart", today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli());
 
         java.util.Set<Long> runningIds = activeTimers.stream().map(Task::getId).collect(java.util.stream.Collectors.toSet());
-        model.addAttribute("boardTimerCandidates", selected.isBefore(today) ? List.of() : dayBoard.entrySet().stream()
+        model.addAttribute("boardTimerCandidates", !selected.equals(today) ? List.of() : dayBoard.entrySet().stream()
                 .filter(entry -> entry.getKey() == TaskStatus.IN_PROGRESS)
                 .flatMap(entry -> entry.getValue().stream())
                 .filter(task -> !runningIds.contains(task.getId()))
@@ -89,15 +97,40 @@ public class BoardController {
         model.addAttribute("selectedCategory", category);
         model.addAttribute("categories", categories.findActive());
         model.addAttribute("board", dayBoard);
+        List<Task> cards = dayBoard.values().stream().flatMap(List::stream).toList();
+        Map<Long, Integer> displayedIterations = cards.stream().filter(card -> card.getId() != null)
+                .collect(java.util.stream.Collectors.toMap(Task::getId, Task::getIteration));
+        model.addAttribute("boardIterationIds", displayedIterations.isEmpty() ? Map.of()
+                : tasks.boardIterationIds(displayedIterations.keySet(), displayedIterations));
         Map<Long, String> rollbackStatusesByTask = new java.util.HashMap<>();
-        for (Task task : dayBoard.values().stream().flatMap(List::stream).toList()) {
-            if (task.getId() != null && task.getStatus() != TaskStatus.YET_TO_START) {
-                rollbackStatusesByTask.put(task.getId(), tasks.boardRollbackTargets(task).stream()
-                        .map(TaskStatus::name)
-                        .collect(java.util.stream.Collectors.joining(",")));
+        Map<Long, String> backwardMoveBlockers = new java.util.HashMap<>();
+        Map<Long, Integer> latestIterations = new java.util.HashMap<>();
+        if (selected.isBefore(today)) {
+            List<Long> ids = cards.stream().map(Task::getId).filter(java.util.Objects::nonNull).toList();
+            Map<Long, Task> liveTasks = tasks.findByIds(ids).stream()
+                    .collect(java.util.stream.Collectors.toMap(Task::getId, task -> task));
+            for (Task card : cards) {
+                Task live = liveTasks.get(card.getId());
+                if (live == null) continue;
+                if (live.getIteration() > card.getIteration()) {
+                    latestIterations.put(card.getId(), live.getIteration());
+                }
+                if (live.getTimerStatus() != TaskTimerStatus.STOPPED) {
+                    backwardMoveBlockers.put(card.getId(), "Stop the task timer before changing its past status.");
+                }
+            }
+        } else {
+            for (Task task : cards) {
+                if (task.getId() != null && task.getStatus() != TaskStatus.YET_TO_START) {
+                    rollbackStatusesByTask.put(task.getId(), tasks.boardRollbackTargets(task).stream()
+                            .map(TaskStatus::name)
+                            .collect(java.util.stream.Collectors.joining(",")));
+                }
             }
         }
         model.addAttribute("rollbackStatusesByTask", rollbackStatusesByTask);
+        model.addAttribute("backwardMoveBlockers", backwardMoveBlockers);
+        model.addAttribute("latestIterations", latestIterations);
         model.addAttribute("statuses", java.util.List.of(TaskStatus.YET_TO_START, TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED));
         model.addAttribute("totalTasks", totalTasks);
         model.addAttribute("completedTasks", completedTasks);
@@ -112,7 +145,7 @@ public class BoardController {
             @RequestParam TaskStatus status,
             @RequestParam(required = false) String completionNote) {
         try {
-            tasks.changeStatus(id, status, completionNote);
+            tasks.changeBoardStatus(id, status, completionNote);
         } catch (ResourceNotFoundException ex) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", ex.getMessage()));
         } catch (IllegalArgumentException ex) {
@@ -128,7 +161,19 @@ public class BoardController {
             Long before,
             Long after,
             CompletionTransition completionTransition) {
-        return placeTask(id, date, status, before, after, completionTransition, null);
+        return placeTask(id, date, status, before, after, completionTransition, null, null);
+    }
+
+    public ResponseEntity<Map<String, Object>> placeTask(
+            Long id, LocalDate date, TaskStatus status, Long before, Long after,
+            CompletionTransition completionTransition, String completionNote) {
+        return placeTask(id, date, status, before, after, completionTransition, completionNote, null);
+    }
+
+    public ResponseEntity<Map<String, Object>> placeTask(
+            Long id, LocalDate date, TaskStatus status, Long before, Long after, CompletionTransition transition,
+            String completionNote, LocalDateTime recordedAt) {
+        return placeTask(id, date, status, before, after, transition, completionNote, recordedAt, null);
     }
 
     @PostMapping(path = "/board/tasks/{id}/move", params = "date")
@@ -140,9 +185,15 @@ public class BoardController {
             @RequestParam(required = false) Long before,
             @RequestParam(required = false) Long after,
             @RequestParam(required = false) CompletionTransition completionTransition,
-            @RequestParam(required = false) String completionNote) {
+            @RequestParam(required = false) String completionNote,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime recordedAt,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) java.time.LocalTime boardAsOf) {
         try {
-            if (completionTransition == null && completionNote == null) {
+            if (boardAsOf != null) {
+                tasks.placeOnBoard(id, date, status, before, after, completionTransition, completionNote, recordedAt, boardAsOf);
+            } else if (recordedAt != null) {
+                tasks.placeOnBoard(id, date, status, before, after, completionTransition, completionNote, recordedAt);
+            } else if (completionTransition == null && completionNote == null) {
                 tasks.placeOnBoard(id, date, status, before, after);
             } else if (completionNote == null) {
                 tasks.placeOnBoard(id, date, status, before, after, completionTransition);

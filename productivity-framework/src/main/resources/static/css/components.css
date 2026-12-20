@@ -24,6 +24,47 @@ h1, h2, h3, h4, h5, h6,
 .modal, .dropdown-menu, .tooltip, .popover { font-family: var(--font-sans); }
 .tabular-nums { font-variant-numeric: tabular-nums; }
 
+.focus-dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.focus-dialog-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm, .5rem);
+  color: var(--bs-primary-text-emphasis);
+  background: var(--bs-primary-bg-subtle);
+}
+.focus-dialog-icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.focus-dialog-heading-danger .focus-dialog-icon {
+  color: var(--bs-danger-text-emphasis);
+  background: var(--bs-danger-bg-subtle);
+}
+#uploadNotice,
+#timelineDeleteDialog {
+  max-inline-size: calc(100% - max(.75rem, env(safe-area-inset-left)) - max(.75rem, env(safe-area-inset-right)));
+  max-block-size: calc(100dvh - max(.75rem, env(safe-area-inset-top)) - max(.75rem, env(safe-area-inset-bottom)));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#uploadNotice .focus-dialog-heading { margin-bottom: 1rem; }
+#uploadNoticeTitle,
+#timelineDeleteTitle { margin: 0; }
+
 .modal-backdrop.show {
   opacity: .48;
   backdrop-filter: blur(3px);
@@ -183,10 +224,15 @@ h1, h2, h3, h4, h5, h6,
 
 @media (max-width: 767.98px) {
   .modal-dialog {
-    margin: max(.5rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
+    --dialog-top: max(var(--bs-modal-margin, .5rem), env(safe-area-inset-top));
+    --dialog-bottom: max(var(--bs-modal-margin, .5rem), env(safe-area-inset-bottom));
+    margin-block: var(--dialog-top) var(--dialog-bottom);
+  }
+  .modal-dialog-centered {
+    min-height: calc(100dvh - var(--dialog-top) - var(--dialog-bottom));
   }
   .modal-dialog-scrollable {
-    height: calc(100dvh - max(1rem, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+    height: calc(100dvh - var(--dialog-top) - var(--dialog-bottom));
   }
   .modal-footer {
     padding-bottom: max(.85rem, env(safe-area-inset-bottom));
@@ -194,5 +240,17 @@ h1, h2, h3, h4, h5, h6,
   .dropdown-item {
     min-height: 2.65rem;
     padding-block: .55rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .modal-dialog {
+    margin-inline: max(.5rem, env(safe-area-inset-left)) max(.5rem, env(safe-area-inset-right));
+  }
+  .modal-footer > .btn {
+    min-height: 2.75rem;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

@@ -22,6 +22,12 @@ public class TaskTimeLog extends AuditableEntity {
     @JoinColumn(name = "task_id", nullable = false)
     private Task task;
 
+    @Column(name = "iteration_number")
+    private Integer iterationNumber;
+
+    public Integer getIterationNumber() { return iterationNumber; }
+    public void setIterationNumber(Integer iterationNumber) { this.iterationNumber = iterationNumber; }
+
     @Column(name = "progress_update_id")
     private Long progressUpdateId;
 
@@ -97,6 +103,28 @@ public class TaskTimeLog extends AuditableEntity {
                     .sum();
         }
         return TimerDailySeconds.onDay(endedAt.minusSeconds(durationSeconds), endedAt, day);
+    }
+
+    public long secondsThrough(LocalDateTime cutoff) {
+        if (!startedAt.isBefore(cutoff)) return 0;
+        if (!endedAt.isAfter(cutoff)) return durationSeconds;
+        if (cutoff.toLocalTime().equals(java.time.LocalTime.MAX)) {
+            return startedAt.toLocalDate().datesUntil(cutoff.toLocalDate().plusDays(1)).mapToLong(this::secondsOn).sum();
+        }
+        if (timerIntervals == null || timerIntervals.isEmpty()) {
+            return Math.max(0, java.time.Duration.between(endedAt.minusSeconds(durationSeconds), cutoff).getSeconds());
+        }
+        return timerIntervals.stream().filter(interval -> interval.start().isBefore(cutoff))
+                .mapToLong(interval -> java.time.Duration.between(interval.start(),
+                        interval.end().isAfter(cutoff) ? cutoff : interval.end()).getSeconds()).sum();
+    }
+
+    public TaskTimeLog snapshotThrough(LocalDateTime cutoff) {
+        if (!endedAt.isAfter(cutoff)) return this;
+        TaskTimeLog snapshot = new TaskTimeLog(task, startedAt, cutoff, secondsThrough(cutoff), note);
+        snapshot.setId(id);
+        snapshot.setIterationNumber(iterationNumber);
+        return snapshot;
     }
 
     public String getFormattedDuration() {

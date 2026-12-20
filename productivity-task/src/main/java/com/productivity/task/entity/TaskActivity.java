@@ -3,6 +3,7 @@ package com.productivity.task.entity;
 import com.productivity.task.enums.TaskStatus;
 import jakarta.persistence.*;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,6 +19,12 @@ public class TaskActivity {
         COMPLETED("Completed", "Marked as completed", "check-circle"),
         STATUS_CHANGED("Status changed", "Status changed", "arrow"),
         UPDATED("Updated", "Task updated", "edit"),
+        BOARD_DETAILS("Board details", "Board details changed", "edit"),
+        ROLLBACK("Rollback", "Board rollback", "history"),
+        ARCHIVED("Archived", "Task archived", "layers"),
+        UNARCHIVED("Unarchived", "Task unarchived", "history"),
+        ROLLOVER_STOPPED("Rollover stopped", "Stopped carrying over", "history"),
+        ROLLOVER_RESUMED("Rollover resumed", "Resumed carrying over", "history"),
         DELETED("Deleted", "Task deleted", "trash"),
         RESTORED("Restored", "Task restored", "history"),
         SESSION("Work session", "Work session", "layers");
@@ -72,9 +79,27 @@ public class TaskActivity {
         this.note = note;
     }
 
+    @Column(name = "board_effective_at") private LocalDateTime boardEffectiveAt;
+    @Column(name = "board_planned_date") private LocalDate boardPlannedDate;
+    @Column(name = "board_deadline") private LocalDate boardDeadline;
+    @Column(name = "board_priority") private String boardPriority;
+
+    public LocalDateTime getBoardEffectiveAt() { return boardEffectiveAt; }
+    public LocalDate getBoardPlannedDate() { return boardPlannedDate; }
+    public LocalDate getBoardDeadline() { return boardDeadline; }
+    public String getBoardPriority() { return boardPriority; }
+
+    public void setBoardDetails(LocalDateTime effectiveAt, LocalDate plannedDate, LocalDate deadline, String priority) {
+        boardEffectiveAt = effectiveAt;
+        boardPlannedDate = plannedDate;
+        boardDeadline = deadline;
+        boardPriority = priority;
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getTaskId() { return taskId; }
+    public void setTaskId(Long taskId) { this.taskId = taskId; }
     public String getTaskName() { return taskName; }
     public Long getCategoryId() { return categoryId; }
     public String getCategoryName() { return categoryName; }

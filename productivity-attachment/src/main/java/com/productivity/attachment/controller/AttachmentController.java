@@ -54,7 +54,6 @@ public class AttachmentController {
                          @RequestParam(required = false) List<MultipartFile> file,
                          HttpServletRequest request,
                          RedirectAttributes redirect) {
-        Integer currentIteration = resolveTaskIteration(id);
         List<MultipartFile> allFiles = new ArrayList<>();
         if (request instanceof MultipartHttpServletRequest multipartRequest) {
             multipartRequest.getMultiFileMap().values().forEach(allFiles::addAll);
@@ -66,7 +65,7 @@ public class AttachmentController {
         int count = 0;
         try {
             attachments.validateUploadSizes(allFiles);
-            count = storeAttachmentsAtomically(id, currentIteration, allFiles);
+            count = storeAttachmentsAtomically(id, allFiles);
             if (ajax) {
                 if (count == 0) {
                     return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Choose a file to upload"));
@@ -90,8 +89,9 @@ public class AttachmentController {
         return timelineRedirect(request, id, "/tasks/" + id);
     }
 
-    private int storeAttachmentsAtomically(Long taskId, Integer iterationNumber, List<MultipartFile> files) throws IOException {
+    private int storeAttachmentsAtomically(Long taskId, List<MultipartFile> files) throws IOException {
         if (transactionTemplate == null) {
+            Integer iterationNumber = resolveTaskIteration(taskId);
             int saved = 0;
             for (MultipartFile f : files) {
                 if (f != null && !f.isEmpty()) {
@@ -104,6 +104,7 @@ public class AttachmentController {
         try {
             Integer result = transactionTemplate.execute(txStatus -> {
                 try {
+                    Integer iterationNumber = taskContext == null ? null : taskContext.lockCurrentIteration(taskId);
                     int saved = 0;
                     for (MultipartFile f : files) {
                         if (f != null && !f.isEmpty()) {
@@ -182,9 +183,15 @@ public class AttachmentController {
                           @RequestParam String url,
                           HttpServletRequest request,
                           RedirectAttributes redirect) {
-        Integer currentIteration = resolveTaskIteration(id);
         try {
-            attachments.addLink(id, currentIteration, label, url);
+            if (transactionTemplate == null) {
+                attachments.addLink(id, resolveTaskIteration(id), label, url);
+            } else {
+                transactionTemplate.executeWithoutResult(transaction -> {
+                    Integer iteration = taskContext == null ? null : taskContext.lockCurrentIteration(id);
+                    attachments.addLink(id, iteration, label, url);
+                });
+            }
             redirect.addFlashAttribute("success", "Reference link added");
         } catch (IllegalArgumentException ex) {
             redirect.addFlashAttribute("error", ex.getMessage());

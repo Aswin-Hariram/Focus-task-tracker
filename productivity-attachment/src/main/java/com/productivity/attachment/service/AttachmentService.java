@@ -21,16 +21,29 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
+@EnableScheduling
 @Transactional(readOnly = true)
 public class AttachmentService {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AttachmentService.class);
+
+    private static final String PENDING_DELETE_DIRECTORY = ".pending-attachment-deletions";
+    private final java.util.Set<Path> pendingDeletes = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    @Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate cleanupJdbc;
+
+    @Autowired(required = false)
+    private org.springframework.transaction.support.TransactionTemplate cleanupTransactions;
 
     private final AttachmentRepository attachments;
     private final ReferenceLinkRepository links;
@@ -330,6 +343,16 @@ public class AttachmentService {
             paths.forEach(this::removeStoredFile);
             return;
         }
+        if (cleanupJdbc != null) {
+            Path taskRoot = taskStorageRoot();
+            Path progressRoot = progressStorageRoot();
+            for (Path path : paths) {
+                if (path.getParent().equals(taskRoot) || path.getParent().equals(progressRoot)) {
+                    cleanupJdbc.update("insert into attachment_cleanup_jobs (storage_kind, stored_name) values (?, ?)",
+                            path.getParent().equals(taskRoot) ? "task" : "progress", path.getFileName().toString());
+                }
+            }
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -338,11 +361,101 @@ public class AttachmentService {
         });
     }
 
-    private void removeStoredFile(Path path) {
+    private synchronized void removeStoredFile(Path path) {
+        Path queue = path.getParent().resolve(PENDING_DELETE_DIRECTORY);
+        Path marker = queue.resolve(path.getFileName());
         try {
             Files.deleteIfExists(path);
+            if (Files.isDirectory(queue, LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(marker);
+            pendingDeletes.remove(path);
         } catch (IOException ex) {
-            LOG.warn("Could not remove attachment file {}", path, ex);
+            if (pendingDeletes.add(path)) {
+                LOG.warn("Could not remove attachment file {}; deletion will be retried", path, ex);
+            }
+            try {
+                Files.createDirectories(queue);
+                if (Files.isDirectory(queue, LinkOption.NOFOLLOW_LINKS)
+                        && !Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) Files.createFile(marker);
+            } catch (IOException markerFailure) {
+                LOG.debug("Could not persist pending attachment deletion for {}", path, markerFailure);
+            }
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${app.storage.attachment-cleanup-delay-ms:60000}", initialDelay = 5000)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void retryPendingAttachmentDeletes() {
+        List.copyOf(pendingDeletes).forEach(this::removeStoredFile);
+        drainCleanupJobs(null);
+        retryPendingDeletesIn(taskStorageRoot);
+        retryPendingDeletesIn(progressStorageRoot);
+        Path workspaces = taskStorageRoot.getParent().resolve("workspaces");
+        if (!Files.isDirectory(workspaces, LinkOption.NOFOLLOW_LINKS)) return;
+        try (var accounts = Files.newDirectoryStream(workspaces)) {
+            for (Path account : accounts) {
+                if (!Files.isDirectory(account, LinkOption.NOFOLLOW_LINKS)) continue;
+                try {
+                    if (!UUID.fromString(account.getFileName().toString()).toString().equals(account.getFileName().toString())) continue;
+                } catch (IllegalArgumentException ex) {
+                    continue;
+                }
+                drainCleanupJobs(UUID.fromString(account.getFileName().toString()));
+                retryPendingDeletesIn(account.resolve(taskStorageRoot.getFileName()));
+                retryPendingDeletesIn(account.resolve(progressStorageRoot.getFileName()));
+            }
+        } catch (IOException ex) {
+            LOG.warn("Could not scan workspace attachment cleanup markers", ex);
+        }
+    }
+
+    private record CleanupJob(long id, String kind, String storedName) {}
+
+    private void drainCleanupJobs(UUID workspace) {
+        if (cleanupJdbc == null || cleanupTransactions == null) return;
+        UUID previous = Workspace.current();
+        if (workspace == null) Workspace.leave();
+        else Workspace.enter(workspace);
+        try {
+            var jobs = cleanupTransactions.execute(transaction -> cleanupJdbc.query(
+                    "select id, storage_kind, stored_name from attachment_cleanup_jobs order by id limit 200",
+                    (row, index) -> new CleanupJob(row.getLong(1), row.getString(2), row.getString(3))));
+            if (jobs == null) return;
+            for (CleanupJob job : jobs) {
+                Path root = "task".equals(job.kind()) ? taskStorageRoot() : progressStorageRoot();
+                Path name = Path.of(job.storedName());
+                if (!name.equals(name.getFileName()) || name.toString().equals(".") || name.toString().equals("..")) {
+                    LOG.warn("Skipping invalid attachment cleanup job {}", job.id());
+                    continue;
+                }
+                Path file = root.resolve(name);
+                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) continue;
+                removeStoredFile(file);
+                if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+                    cleanupTransactions.executeWithoutResult(transaction -> cleanupJdbc.update(
+                            "delete from attachment_cleanup_jobs where id = ?", job.id()));
+                }
+            }
+        } catch (org.springframework.dao.DataAccessException ex) {
+            LOG.debug("Could not process pending attachment cleanup jobs", ex);
+        } finally {
+            if (previous == null) Workspace.leave();
+            else Workspace.enter(previous);
+        }
+    }
+
+    private void retryPendingDeletesIn(Path root) {
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return;
+        Path queue = root.resolve(PENDING_DELETE_DIRECTORY);
+        if (!Files.isDirectory(queue, LinkOption.NOFOLLOW_LINKS)) return;
+        try (var markers = Files.newDirectoryStream(queue)) {
+            for (Path marker : markers) {
+                if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) continue;
+                Path file = root.resolve(marker.getFileName());
+                if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) continue;
+                removeStoredFile(file);
+            }
+        } catch (IOException ex) {
+            LOG.warn("Could not scan attachment cleanup markers in {}", root, ex);
         }
     }
 

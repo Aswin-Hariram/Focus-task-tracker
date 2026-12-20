@@ -8,4 +8,8 @@ import java.util.Optional;
  */
 public interface TaskContextPort {
     Optional<Integer> currentIteration(Long taskId);
+
+    default int lockCurrentIteration(Long taskId) {
+        return currentIteration(taskId).orElseThrow(() -> new java.util.NoSuchElementException("Task not found"));
+    }
 }

@@ -126,6 +126,26 @@ public class TaskTimelineService {
         return List.copyOf(views);
     }
 
+    public IterationDetailView snapshotView(IterationDetailView viewed, Task snapshot, LocalDateTime cutoff) {
+        List<TimelineEntry> entries = viewed.timeline().stream()
+                .filter(entry -> !entry.time().isAfter(cutoff))
+                .map(entry -> new TimelineEntry(entry.time(), entry.title(), entry.icon(), entry.tone(),
+                        entry.description(), entry.update(), null, entry.status(), null)).toList();
+        List<TaskTimeLog> sessions = viewed.workSessions().values().stream().flatMap(group -> group.sessions().stream())
+                .filter(session -> session.getStartedAt().isBefore(cutoff))
+                .map(session -> session.snapshotThrough(cutoff)).toList();
+        var groups = timelineWorkSessions(entries, sessions);
+        TaskStatus status = snapshot != null ? snapshot.getStatus() : viewed.status();
+        LocalDateTime completed = viewed.completedAt();
+        if (completed != null && completed.isAfter(cutoff)) completed = null;
+        return new IterationDetailView(viewed.iterationNumber(), false, status, status.getLabel(), completed,
+                snapshot != null ? snapshot.getPlannedDate() : viewed.plannedDate(),
+                snapshot != null ? snapshot.getDeadline() : viewed.deadline(), viewed.deadline() != null
+                        && viewed.deadline().isBefore(cutoff.toLocalDate()) && status != TaskStatus.COMPLETED,
+                viewed.taskNotes(), completed == null ? null : viewed.completionNote(), entries, groups,
+                sumSessionSeconds(groups), countSessions(groups));
+    }
+
     private static long sumSessionSeconds(Map<Integer, TimelineWorkSessions> workSessions) {
         if (workSessions == null || workSessions.isEmpty()) return 0L;
         return workSessions.values().stream()
@@ -186,7 +206,7 @@ public class TaskTimelineService {
                 iterationStarts, storedIterationStarts, iterationsByNumber).stream()
                 .collect(Collectors.groupingBy(entry -> resolveEntryIteration(entry, iterationStarts, iterationsByNumber)));
         Map<Integer, List<TaskTimeLog>> sessionsByIteration = timeLogs.stream()
-                .collect(Collectors.groupingBy(session -> timelineIteration(session.getStartedAt(), iterationStarts)));
+                .collect(Collectors.groupingBy(session -> tasks.workSessionIteration(session, iterationStarts)));
 
         List<PastIterationView> pastHistory = new ArrayList<>();
         for (int i = 1; i < task.getIteration(); i++) {
@@ -263,7 +283,8 @@ public class TaskTimelineService {
                                              Map<Integer, LocalDateTime> storedIterationStarts,
                                              Map<Integer, com.productivity.task.entity.TaskIteration> iterationsByNumber) {
         List<TaskActivity> taskEvents = TaskActivity.deduplicate(events.stream()
-                .filter(event -> event.getAction() != Action.DELETED && event.getAction() != Action.UPDATED)
+                .filter(event -> event.getAction() != Action.DELETED && event.getAction() != Action.UPDATED
+                        && event.getAction() != Action.BOARD_DETAILS)
                 // Recovered starts have no previous status. Only recorded transitions start rework.
                 .filter(event -> !(event.getAction() == Action.STATUS_CHANGED
                         && event.getStatus() == TaskStatus.IN_PROGRESS && event.getPreviousStatus() == null
@@ -343,7 +364,7 @@ public class TaskTimelineService {
     private String activityDescription(TaskActivity event) {
         return switch (event.getAction()) {
             case CREATED -> "Created in " + event.getCategoryName();
-            case COMPLETED -> event.getNote();
+            case COMPLETED, ROLLBACK -> event.getNote();
             case STATUS_CHANGED -> event.getNote() != null && !event.getNote().isBlank()
                     ? event.getNote()
                     : event.getPreviousStatus() == null ? null : "From " + event.getPreviousStatus().getLabel();

@@ -40,7 +40,21 @@ public class Task extends AuditableEntity {
     private LocalDateTime completedAt;
     @Size(max = 2000, message = "Use 2,000 characters or fewer") @Column(length = 2000) private String completionNote;
     @Column(nullable = false) private int iteration = 1;
+    @Column(name = "archived_from_task_id") private Long archivedFromTaskId;
+
+    public Long getArchivedFromTaskId() { return archivedFromTaskId; }
+    public void setArchivedFromTaskId(Long archivedFromTaskId) { this.archivedFromTaskId = archivedFromTaskId; }
     @Column(nullable = false) private boolean archived;
+    @Column(name = "archived_at") private LocalDateTime archivedAt;
+
+    @jakarta.persistence.Transient
+    private boolean trashedBoardSnapshot;
+
+    public boolean isTrashedBoardSnapshot() { return trashedBoardSnapshot; }
+    public void setTrashedBoardSnapshot(boolean trashedBoardSnapshot) { this.trashedBoardSnapshot = trashedBoardSnapshot; }
+
+    public LocalDateTime getArchivedAt() { return archivedAt; }
+    public void setArchivedAt(LocalDateTime archivedAt) { this.archivedAt = archivedAt; }
     @Column(nullable = false) private boolean starred;
     @Column(name = "starred_at") private LocalDateTime starredAt;
     private Integer boardPosition;
@@ -95,8 +109,32 @@ public class Task extends AuditableEntity {
                 && status != TaskStatus.COMPLETED
                 && status != TaskStatus.BLOCKED;
     }
+    @Column(name = "board_position_date")
+    private LocalDate boardPositionDate;
+
+    public LocalDate getBoardPositionDate() { return boardPositionDate; }
+    public void setBoardPositionDate(LocalDate boardPositionDate) { this.boardPositionDate = boardPositionDate; }
+
+    @Column(name = "category_board_position")
+    private Integer categoryBoardPosition;
+    @Column(name = "category_board_position_date")
+    private LocalDate categoryBoardPositionDate;
+
+    public Integer getCategoryBoardPosition() { return categoryBoardPosition; }
+    public LocalDate getCategoryBoardPositionDate() { return categoryBoardPositionDate; }
+    public void setCategoryBoardPosition(Integer position, LocalDate date) {
+        categoryBoardPosition = position;
+        categoryBoardPositionDate = date;
+    }
+
     public Integer getBoardPosition() { return boardPosition; }
-    public void setBoardPosition(Integer boardPosition) { this.boardPosition = boardPosition; }
+    public void setBoardPosition(Integer boardPosition) {
+        this.boardPosition = boardPosition;
+        if (boardPosition == null) {
+            boardPositionDate = null;
+            setCategoryBoardPosition(null, null);
+        }
+    }
     public int getAttachmentCount() { return attachmentCount; }
     public void setAttachmentCount(int attachmentCount) { this.attachmentCount = attachmentCount; }
     public int getProgressUpdateCount() { return progressUpdateCount; }

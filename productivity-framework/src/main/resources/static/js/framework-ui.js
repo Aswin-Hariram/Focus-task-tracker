@@ -59,7 +59,7 @@
     });
   }
 
-  function bindSortable(root, { itemSelector, zoneSelector, listSelector, canStart, itemKey, onMove, onEnd }) {
+  function bindSortable(root, { itemSelector, zoneSelector, listSelector, canStart, canDrop, itemKey, onMove, onEnd }) {
     let source = null;
     let placeholder = null;
     const zones = root.querySelectorAll(zoneSelector);
@@ -101,7 +101,7 @@
       const items = () => Array.from(list.querySelectorAll(itemSelector));
       bindDropTarget(zone, {
         effect: 'move',
-        accepts: () => source !== null,
+        accepts: () => source !== null && (!canDrop || canDrop(source, zone)),
         over: event => {
           zones.forEach(other => { if (other !== zone) other.classList.remove('focus-drop-active'); });
           const next = items().find(item => {

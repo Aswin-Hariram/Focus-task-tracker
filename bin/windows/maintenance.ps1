@@ -4,13 +4,15 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
         throw "Could not find the maintenance page at $maintenancePage."
     }
 
-    $job = Start-Job -ArgumentList $Port, $staticRoot, $maintenancePage -ScriptBlock {
-        param([int]$Port, [string]$StaticRoot, [string]$MaintenancePage)
+    $stageFile = [IO.Path]::GetTempFileName()
+    $job = Start-Job -ArgumentList $Port, $staticRoot, $maintenancePage, $stageFile -ScriptBlock {
+        param([int]$Port, [string]$StaticRoot, [string]$MaintenancePage, [string]$StageFile)
         $ErrorActionPreference = 'Stop'
         $listener = New-Object System.Net.HttpListener
         $listener.Prefixes.Add("http://+:$Port/")
         $staticRoot = [IO.Path]::GetFullPath($StaticRoot)
         $staticRootPrefix = $staticRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $themeScript = [IO.Path]::GetFullPath((Join-Path $staticRoot '..\..\..\..\..\productivity-framework\src\main\resources\static\js\focus-theme.js'))
         $pageTemplate = [IO.File]::ReadAllText($MaintenancePage)
         try {
             $listener.Start()
@@ -31,11 +33,21 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
                     $response.StatusCode = 503
                     $response.Headers['Retry-After'] = '5'
                     $response.Headers['X-Focus-Maintenance'] = '1'
+                    $stage = '0'
+                    try {
+                        $value = [IO.File]::ReadAllText($StageFile).Trim()
+                        if ($value -match '^[0-4]$') { $stage = $value }
+                    } catch [IO.IOException] {}
+                    $response.Headers['X-Focus-Maintenance-Stage'] = $stage
                     $response.Headers['Cache-Control'] = 'no-store'
                     $body = $pageBody
                     $contentType = 'text/html; charset=utf-8'
                     $relativePath = [Uri]::UnescapeDataString($context.Request.Url.AbsolutePath.TrimStart('/'))
-                    if ($relativePath -and $relativePath -ne 'maintenance.html') {
+                    if ($relativePath -eq 'js/focus-theme.js' -and [IO.File]::Exists($themeScript)) {
+                        $response.StatusCode = 200
+                        $body = [IO.File]::ReadAllBytes($themeScript)
+                        $contentType = 'text/javascript; charset=utf-8'
+                    } elseif ($relativePath -and $relativePath -ne 'maintenance.html') {
                         $assetPath = [IO.Path]::GetFullPath((Join-Path $staticRoot $relativePath))
                         if ($assetPath.StartsWith($staticRootPrefix, [StringComparison]::OrdinalIgnoreCase) -and
                             [IO.File]::Exists($assetPath)) {
@@ -74,6 +86,7 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
         }
     }
 
+    $job | Add-Member -NotePropertyName FocusStageFile -NotePropertyValue $stageFile
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
         $jobOutput = @()
@@ -100,8 +113,17 @@ function Start-FocusMaintenance([int]$Port, [string]$StaticRoot = (Join-Path $sc
     }
 }
 
+function Set-FocusMaintenanceStage($Job, [int]$Stage) {
+    try {
+        [IO.File]::WriteAllText($Job.FocusStageFile, [string]$Stage)
+    } catch [IO.IOException] {
+        Write-Verbose 'Could not update the maintenance notice.'
+    }
+}
+
 function Stop-FocusMaintenance($Job) {
     if ($null -eq $Job) { return }
     Stop-Job -Job $Job -ErrorAction SilentlyContinue
     Remove-Job -Job $Job -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $Job.FocusStageFile -Force -ErrorAction SilentlyContinue
 }

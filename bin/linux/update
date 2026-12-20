@@ -171,6 +171,8 @@ if is_running; then
     start_maintenance "${PROJECT_DIR}" "${SERVER_PORT}"
 fi
 
+maintenance_stage 1
+
 # 1. Acquire new JAR
 case "${SOURCE_MODE}" in
     file)
@@ -215,6 +217,8 @@ case "${SOURCE_MODE}" in
         ;;
 esac
 
+maintenance_stage 2
+
 # 2. Validate new JAR integrity
 echo "Validating update package integrity..."
 if ! unzip -t -q "${TEMP_NEW_JAR}" >/dev/null 2>&1; then
@@ -222,6 +226,8 @@ if ! unzip -t -q "${TEMP_NEW_JAR}" >/dev/null 2>&1; then
     exit 1
 fi
 echo "Update package integrity check PASSED."
+
+maintenance_stage 3
 
 # 4. Backup existing JAR
 if [[ -f "${TARGET_JAR}" ]]; then
@@ -238,6 +244,8 @@ echo "Focus binaries updated successfully!"
 if [[ -n "${VERSION_TAG}" ]]; then
     echo "Version: ${VERSION_TAG}"
 fi
+
+maintenance_stage 4
 
 # 6. Restart & Health Check
 stop_maintenance

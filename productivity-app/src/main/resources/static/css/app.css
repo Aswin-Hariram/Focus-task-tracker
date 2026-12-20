@@ -1,5 +1,5 @@
 @import url('tokens.css?v=1.0.0');
-@import url('components.css?v=1.0.0');
+@import url('components.css?v=1.0.3');
 @import url('datepicker.css?v=1.0.3');
 
 .tabular-nums { font-variant-numeric: tabular-nums; }
@@ -3116,6 +3116,19 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 
 .progress-dialog { backdrop-filter: blur(4px); }
 .progress-dialog .modal-dialog { --bs-modal-width: 56rem; }
+
+@media (min-width: 1200px) {
+  #progressUpdateModal .modal-dialog,
+  #reworkModal .modal-dialog {
+    --bs-modal-width: clamp(56rem, 72vw, 72rem);
+  }
+  #timelineEntryModal .modal-dialog,
+  #editIterationNoteModal .modal-dialog,
+  #taskReminderModal .modal-dialog {
+    --bs-modal-width: clamp(36rem, 48vw, 52rem);
+  }
+}
+
 .progress-dialog .modal-content {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);

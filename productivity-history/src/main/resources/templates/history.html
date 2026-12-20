@@ -32,7 +32,7 @@
         <a th:href="@{/history(sort=${historySort},query=${query},category=${selectedCategory},from=${from},to=${to},action='STATUS_CHANGED',status='BLOCKED',view=${view})}"
            th:aria-current="${selectedStatus?.name() == 'BLOCKED' ? 'true' : null}">
           <svg aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>
-          <span>Blocked/Closed</span>
+          <span>Blocked</span>
         </a>
       </nav>
     </header>
@@ -231,7 +231,7 @@
 
 <th:block th:replace="~{fragments/task-timeline :: timelineModals}"></th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.34')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.35')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 <script th:src="@{/js/history.js(v='1.1.14')}"></script>
 

@@ -28,6 +28,17 @@ public interface TaskActivityRepository extends JpaRepository<TaskActivity, Long
     List<TaskActivity> findByActionInAndOccurredAtGreaterThanEqualOrderByOccurredAtAscIdAsc(
             java.util.Collection<TaskActivity.Action> actions, LocalDateTime start);
 
+    List<TaskActivity> findByTaskIdInAndActionInAndOccurredAtGreaterThanEqualOrderByOccurredAtAscIdAsc(
+            java.util.Collection<Long> ids, java.util.Collection<TaskActivity.Action> actions, LocalDateTime start);
+
+    List<TaskActivity> findByTaskIdInAndActionInOrderByOccurredAtAscIdAsc(
+            java.util.Collection<Long> ids, java.util.Collection<TaskActivity.Action> actions);
+
+    boolean existsByTaskIdAndBoardEffectiveAtIsNotNull(Long taskId);
+
+    List<TaskActivity> findByTaskIdInAndBoardEffectiveAtIsNotNullOrderByBoardEffectiveAtAscIdAsc(
+            java.util.Collection<Long> taskIds);
+
     List<TaskActivity> findAllByOrderByIdAsc();
 
     Optional<TaskActivity> findFirstByTaskIdOrderByIdDesc(Long taskId);

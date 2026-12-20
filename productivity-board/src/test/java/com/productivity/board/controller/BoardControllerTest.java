@@ -78,7 +78,7 @@ class BoardControllerTest {
 
         ResponseEntity<Map<String, Object>> response = controller.moveTask(taskId, newStatus, "Done via drag and drop");
 
-        verify(taskService).changeStatus(taskId, newStatus, "Done via drag and drop");
+        verify(taskService).changeBoardStatus(taskId, newStatus, "Done via drag and drop");
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().get("success")).isEqualTo(true);

@@ -26,12 +26,30 @@
       </a>
     </div>
 
+    <div class="alert alert-secondary py-2" th:if="${archiveSource != null}">
+      This task contains archived iterations from
+      <a th:href="@{/tasks/{id}(id=${archiveSource.id})}" th:text="${archiveSource.name}">the active task</a>.
+    </div>
+    <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Archived iterations" th:if="${!#lists.isEmpty(iterationArchives)}">
+      <a class="btn btn-outline-secondary btn-sm" th:each="archive : ${iterationArchives}"
+         th:href="@{/tasks/{id}(id=${archive.id})}"
+         th:text="|Archived work · ${#temporals.format(archive.createdAt, 'd MMM yyyy HH:mm')}|">Archived work</a>
+    </nav>
+
+    <div class="alert alert-secondary py-2" th:if="${taskBoardCutoff != null}">
+      <a th:href="@{/board(date=${taskBoardCutoff.toLocalDate()},asOf=${taskBoardAsOf})}">
+        Board for [[${#temporals.format(taskBoardCutoff, 'd MMM yyyy')}]]
+      </a>
+      <span th:if="${taskBoardAsOf != null}">as of [[${#temporals.format(taskBoardAsOf, 'HH:mm')}]]</span>
+      <a class="ms-2" th:href="@{/tasks/{id}(id=${task.id},iteration=${selectedIteration})}">Open full iteration</a>
+    </div>
+
     <div th:if="${task.archived}" class="alert alert-secondary d-flex align-items-center justify-content-between gap-3 mb-3" role="status">
       <div>
         <strong>Archived task</strong>
         <span class="ms-1">This task is hidden from active views until restored.</span>
       </div>
-      <form th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post" class="flex-shrink-0">
+      <form th:if="${viewingCurrentIteration and task.archivedFromTaskId == null}" th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post" class="flex-shrink-0">
         <input type="hidden" name="_csrf" th:value="${_csrf}">
         <button class="btn btn-primary btn-sm" type="submit">Unarchive task</button>
       </form>
@@ -53,12 +71,14 @@
               </span>
               <span th:class="'priority-pill priority-' + ${task.priority}" th:text="${task.priority.label}">Priority</span>
               <span class="task-detail-iteration" th:text="${'Iteration ' + viewedIteration.iterationNumber + (viewedIteration.iterationNumber > 1 ? ' (Rework)' : '')}">Iteration 1</span>
+              <span class="task-detail-iteration" th:if="${archivedIterationNumbers[viewedIteration.iterationNumber] != null}"
+                    th:text="|Originally iteration ${archivedIterationNumbers[viewedIteration.iterationNumber]}|">Originally iteration</span>
               <span class="task-detail-iteration is-past-view" th:if="${viewingPastIteration}">Past iteration</span>
               <span class="status-pill status-BLOCKED" th:if="${task.archived}">Archived</span>
             </div>
             <h1 th:text="${task.name}">Task</h1>
           </div>
-          <div class="task-detail-hero-actions">
+          <div class="task-detail-hero-actions" th:if="${viewingCurrentIteration}">
             <form th:action="@{/tasks/{id}/star(id=${task.id})}" method="post" th:data-confirm="${task.starred ? 'Unstar this task?' : null}" data-confirm-variant="unstar">
               <input type="hidden" name="_csrf" th:value="${_csrf}">
               <button class="icon-button task-detail-star" type="submit"
@@ -82,6 +102,13 @@
                 <a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
                   <svg class="btn-icon"><use th:href="@{/images/icons.svg#edit}"/></svg>Edit
                 </a>
+                <form th:if="${rolloverStopped and !task.archived}" method="post" th:action="@{/tasks/{id}/rollover(id=${task.id})}">
+                  <input type="hidden" name="_csrf" th:value="${_csrf}">
+                  <input type="hidden" name="enabled" value="true">
+                  <button class="dropdown-item" type="submit">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#arrow}"/></svg> Resume rollover
+                  </button>
+                </form>
                 <form th:unless="${task.archived}" th:action="@{/tasks/{id}/archive(id=${task.id})}" method="post"
                       data-confirm="Archive this task? It will be hidden from active views.">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
@@ -89,7 +116,7 @@
                     <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#layers}"/></svg>Archive
                   </button>
                 </form>
-                <form th:if="${task.archived}" th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post">
+                <form th:if="${task.archived and task.archivedFromTaskId == null}" th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post">
                   <input type="hidden" name="_csrf" th:value="${_csrf}">
                   <button class="dropdown-item" type="submit">
                     <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#history}"/></svg>Unarchive
@@ -192,6 +219,8 @@
         <section class="surface task-detail-timer-card" aria-labelledby="taskTimerTitle"
                  id="taskDetailTimerSection"
                  th:data-task-id="${task.id}"
+                 th:data-timer-iteration="${task.iteration}"
+                 th:data-timer-session="${task.timerSessionStartedAt == null ? '' : task.timerSessionStartedAt.toString()}"
                  th:data-timer-can-start="${viewingCurrentIteration and !task.archived and task.status.name() == 'IN_PROGRESS'}"
                  th:data-timer-status="${viewingCurrentIteration ? task.timerStatus.name() : 'STOPPED'}"
                  th:data-timer-started="${viewingCurrentIteration ? task.timerStartedAtMillis : null}"
@@ -422,7 +451,7 @@
                             th:unless="${emptyNote}">Hide</button>
                     <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
                             data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
-                            th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${viewedIteration.iterationNumber})}"
+                            th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${viewedIteration.iterationNumber},expectedIterationId=${iterationIds != null ? iterationIds[viewedIteration.iterationNumber] : null},expectedTaskVersion=${task != null ? task.updatedAt : null})}"
                             th:data-iteration="${viewedIteration.iterationNumber}" data-field="taskNotes"
                             th:data-note="${viewedIteration.taskNotes}"
                             th:aria-label="|${emptyNote ? 'Add' : 'Edit'} notes for Iteration ${viewedIteration.iterationNumber}|">
@@ -479,7 +508,7 @@
                       <p data-resource-empty th:hidden="${!viewedFiles.isEmpty()}">No files attached yet.</p>
                     </div>
                     <form id="taskAttachmentUploadForm" method="post" enctype="multipart/form-data" data-task-upload-form
-                          th:action="${viewingCurrentIteration} ? @{/tasks/{id}/attachments(id=${task.id})} : @{/tasks/{id}/iterations/{num}/attachments(id=${task.id},num=${viewedIteration.iterationNumber})}"
+                          th:action="${viewingCurrentIteration} ? @{/tasks/{id}/attachments(id=${task.id})} : @{/tasks/{id}/iterations/{num}/attachments(id=${task.id},num=${viewedIteration.iterationNumber},expectedIterationId=${iterationIds != null ? iterationIds[viewedIteration.iterationNumber] : null},expectedTaskVersion=${task != null ? task.updatedAt : null})}"
                           th:data-redirect-url="${task.iteration > 1} ? @{/tasks/{id}(id=${task.id},iteration=${viewedIteration.iterationNumber})} + '#taskNotesTitle' : null">
                       <input type="hidden" name="_csrf" th:value="${_csrf}">
                       <input type="file" id="taskAttachmentInput" name="files" multiple class="d-none" data-task-upload-input>
@@ -503,7 +532,7 @@
                     </div>
                     <button class="btn btn-outline-secondary btn-sm" type="button" id="taskResourceAddLink"
                             data-bs-toggle="modal" data-bs-target="#taskLinkModal"
-                            th:data-action="${viewingCurrentIteration} ? @{/tasks/{id}/links(id=${task.id})} : @{/tasks/{id}/iterations/{num}/links(id=${task.id},num=${viewedIteration.iterationNumber})}"
+                            th:data-action="${viewingCurrentIteration} ? @{/tasks/{id}/links(id=${task.id})} : @{/tasks/{id}/iterations/{num}/links(id=${task.id},num=${viewedIteration.iterationNumber},expectedIterationId=${iterationIds != null ? iterationIds[viewedIteration.iterationNumber] : null},expectedTaskVersion=${task != null ? task.updatedAt : null})}"
                             data-mode="create">
                       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg> Add link
                     </button>
@@ -528,7 +557,10 @@
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header">
-          <h2 class="modal-title fs-5" id="shareTaskTitle">Share task</h2>
+          <div class="focus-dialog-heading">
+            <span class="focus-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#external-link}"/></svg></span>
+            <h2 class="modal-title fs-5" id="shareTaskTitle">Share task</h2>
+          </div>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
@@ -549,9 +581,13 @@
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content progress-dialog rework-dialog">
         <form id="reworkForm" class="d-flex flex-column overflow-hidden" method="post" enctype="multipart/form-data" th:action="@{/tasks/{id}/rework(id=${task.id})}">
+          <input type="hidden" name="expectedIteration" th:value="${task.iteration}">
           <input type="hidden" name="_csrf" th:value="${_csrf}">
           <div class="modal-header">
-            <h5 class="modal-title" id="reworkModalLabel">Start task rework</h5>
+            <div class="focus-dialog-heading">
+              <span class="focus-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#history}"/></svg></span>
+              <h5 class="modal-title" id="reworkModalLabel">Start task rework</h5>
+            </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
@@ -595,7 +631,10 @@
     <form class="modal-content" id="taskLinkForm" method="post" action="">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
       <div class="modal-header">
-        <h2 class="modal-title fs-5" id="taskLinkTitle">Add reference link</h2>
+        <div class="focus-dialog-heading">
+          <span class="focus-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#link}"/></svg></span>
+          <h2 class="modal-title fs-5" id="taskLinkTitle">Add reference link</h2>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
@@ -626,7 +665,10 @@
       <input type="hidden" name="redirectUrl"
              th:value="@{/tasks/{id}(id=${task.id},iteration=${viewedIteration.iterationNumber})} + '#taskNotesTitle'">
       <div class="modal-header">
-        <h2 class="modal-title fs-5" id="taskReminderTitle">Things to remember</h2>
+        <div class="focus-dialog-heading">
+          <span class="focus-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#clipboard}"/></svg></span>
+          <h2 class="modal-title fs-5" id="taskReminderTitle">Things to remember</h2>
+        </div>
       </div>
       <div class="modal-body">
         <label class="form-label" for="taskReminderText">Reminder</label>
@@ -642,7 +684,7 @@
   </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.34')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.35')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 </body>
 </html>

@@ -1,7 +1,6 @@
 package com.productivity.task.repository;
 
 import com.productivity.task.entity.Task;
-import com.productivity.task.entity.TaskActivity;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.enums.TaskTimerStatus;
 import jakarta.persistence.LockModeType;
@@ -38,6 +37,7 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
                    or lower(coalesce(task.description, '')) like lower(concat('%', :query, '%')))
             """)
     List<Task> findOpenTimerTasks(String query, Long category, TaskTimerStatus stopped);
+    List<Task> findByArchivedFromTaskIdOrderByCreatedAtDesc(Long taskId);
     Optional<Task> findFirstByTimerStatus(TaskTimerStatus timerStatus);
     long countByStatusAndArchivedFalse(TaskStatus status);
     long countByArchivedFalse();
@@ -96,36 +96,41 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
                                @Param("completedFrom") LocalDateTime completedFrom,
                                @Param("completedBefore") LocalDateTime completedBefore);
 
+    String ROLLOVER_PAUSED = """
+            exists (select a from TaskActivity a where a.taskId = t.id and a.action = 'ROLLOVER_STOPPED'
+            and a.occurredAt < :todayEnd and not exists (select r from TaskActivity r where r.taskId = t.id
+            and r.action = 'ROLLOVER_RESUMED' and r.id > a.id and r.occurredAt < :todayEnd))
+            """;
+
     @Query("select t from Task t where t.archived = false and (" +
            "t.plannedDate = :today or " +
-           "(t.plannedDate < :today and t.status <> :completedStatus and t.status <> :blockedStatus) or " +
-           "(t.plannedDate < :today and t.status = :completedStatus and t.completedAt >= :todayStart and t.completedAt < :todayEnd) or " +
-           "(t.plannedDate < :today and t.status = :blockedStatus and exists (" +
-           "select 1 from TaskActivity a where a.taskId = t.id and a.action = :statusChangedAction " +
-           "and a.status = :blockedStatus and a.occurredAt >= :todayStart and a.occurredAt < :todayEnd))" +
-           ") order by t.priority desc, t.plannedDate asc, t.createdAt asc")
+           "(t.plannedDate < :today and ((t.status <> :completedStatus and not " + ROLLOVER_PAUSED + ") or " +
+           "(t.completedAt >= :todayStart and t.completedAt < :todayEnd)))) " +
+           "order by t.priority desc, t.plannedDate asc, t.createdAt asc")
     List<Task> findForBoardWithRollover(@Param("today") LocalDate today,
                                        @Param("completedStatus") TaskStatus completedStatus,
-                                       @Param("blockedStatus") TaskStatus blockedStatus,
-                                       @Param("statusChangedAction") TaskActivity.Action statusChangedAction,
                                        @Param("todayStart") LocalDateTime todayStart,
                                        @Param("todayEnd") LocalDateTime todayEnd);
 
-    default List<Task> findForBoardWithRollover(LocalDate today,
-                                               TaskStatus completedStatus,
-                                               TaskStatus blockedStatus,
-                                               LocalDateTime todayStart,
-                                               LocalDateTime todayEnd) {
-        return findForBoardWithRollover(today, completedStatus, blockedStatus,
-                TaskActivity.Action.STATUS_CHANGED, todayStart, todayEnd);
-    }
+    @Query("""
+            select t from Task t join fetch t.category
+            where t.archived = true and t.archivedFromTaskId is null and t.archivedAt >= :firstDay
+              and (t.plannedDate <= :end or exists (select 1 from TaskIteration i where i.task = t
+                   and (i.plannedDate <= :end or i.startedAt < :endExclusive)))
+            order by t.boardPosition asc, t.id asc
+            """)
+    List<Task> findTasksArchivedAfterBoardStart(@Param("firstDay") LocalDateTime firstDay,
+                                                @Param("end") LocalDate end,
+                                                @Param("endExclusive") LocalDateTime endExclusive);
 
-    default List<Task> findForBoardWithRollover(LocalDate today,
-                                               TaskStatus completedStatus,
-                                               LocalDateTime todayStart,
-                                               LocalDateTime todayEnd) {
-        return findForBoardWithRollover(today, completedStatus, TaskStatus.BLOCKED, todayStart, todayEnd);
-    }
+    @Query("""
+            select t from Task t join fetch t.category
+            where (t.archived = false or (t.archivedFromTaskId is null and t.archivedAt > :firstDay))
+              and exists (select a from TaskActivity a where a.taskId = t.id
+                  and a.boardPlannedDate <= :end and a.boardEffectiveAt < :endExclusive)
+            """)
+    List<Task> findTasksHistoricallyPlanned(@Param("firstDay") LocalDateTime firstDay, @Param("end") LocalDate end,
+                                             @Param("endExclusive") LocalDateTime endExclusive);
 
     @Query("""
             select distinct t from Task t join fetch t.category

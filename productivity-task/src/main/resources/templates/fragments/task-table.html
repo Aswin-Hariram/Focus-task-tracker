@@ -28,6 +28,8 @@
     <tbody role="rowgroup">
     <tr role="row" th:each="row : ${rows}"
         th:with="task=${row.task}, historical=${row.historical()}, status=${row.status()},
+                 pastDay=${selectedDate != null and today != null and selectedDate.isBefore(today)},
+                 rolloverPaused=${!historical and rolloverPausedTaskIds != null and rolloverPausedTaskIds.contains(task.id)},
                  detailUrl=${row.task.iteration > 1} ? @{/tasks/{id}(id=${row.task.id},iteration=${row.iteration()})} : @{/tasks/{id}(id=${row.task.id})}"
         th:data-task-status="${status.name()}"
         th:attr="data-past-iteration=${historical ? row.iteration() : null},
@@ -37,7 +39,7 @@
                  data-rollback-statuses=${!historical and rollbackStatusesByTask != null ? rollbackStatusesByTask[task.id] : null}">
       <td class="tasks-name" role="cell">
         <div class="tasks-name-content">
-          <form th:unless="${historical}" th:action="@{/tasks/{id}/star(id=${task.id})}" method="post" th:data-confirm="${task.starred ? 'Unstar this task?' : null}" data-confirm-variant="unstar" class="d-inline">
+          <form th:unless="${historical or pastDay}" th:action="@{/tasks/{id}/star(id=${task.id})}" method="post" th:data-confirm="${task.starred ? 'Unstar this task?' : null}" data-confirm-variant="unstar" class="d-inline">
             <input type="hidden" name="_csrf" th:value="${_csrf}">
             <input type="hidden" name="redirectUrl" th:value="${redirectUrl}">
             <button type="submit" class="task-star-btn" th:classappend="${task.starred} ? 'is-starred' : ''"
@@ -48,11 +50,13 @@
               </svg>
             </button>
           </form>
-          <span class="task-star-btn" th:if="${historical}" aria-hidden="true"></span>
+          <span class="task-star-btn" th:if="${historical or pastDay}" aria-hidden="true"></span>
           <div class="min-w-0">
             <a class="tasks-title" th:href="${detailUrl}" th:title="${task.name}" th:text="${task.name}">Task</a>
             <span class="tasks-iteration-badge" th:if="${task.iteration > 1}"
                   th:text="${(historical or status.name() == 'COMPLETED' ? 'Iteration ' : 'Reopened · Iteration ') + row.iteration()}">Iteration 1</span>
+            <span class="tasks-iteration-badge tasks-rollover-badge"
+                  th:if="${rolloverPaused}">Rollover paused</span>
             <span class="tasks-description" th:if="${!#strings.isEmpty(row.description())}" th:text="${row.description()}"></span>
           </div>
         </div>
@@ -106,7 +110,10 @@
             <li><hr class="dropdown-divider"></li>
             <li>
               <form th:action="@{/tasks/{id}/iterations/{num}/delete(id=${task.id},num=${row.iteration()})}" method="post"
+                    data-iteration-delete-preview
                     th:data-confirm="|Delete Iteration ${row.iteration()}? This permanently removes its notes, completion note, timeline updates, work sessions, files, and links.|">
+                <input type="hidden" name="expectedTaskVersion" th:if="${task.updatedAt != null}" th:value="${task.updatedAt}">
+                <input type="hidden" name="expectedIterationId" th:if="${row.past() != null}" th:value="${row.past().id}">
                 <input th:if="${redirectUrl != null}" type="hidden" name="redirectUrl" th:value="${redirectUrl}">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">
                 <button class="dropdown-item text-danger" type="submit">
@@ -119,18 +126,31 @@
             <li><a class="dropdown-item" th:href="${detailUrl}">
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#eye}"/></svg> View task
             </a></li>
-            <li><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
+            <li th:unless="${pastDay}"><a class="dropdown-item" th:href="@{/tasks/{id}/edit(id=${task.id})}">
               <svg aria-hidden="true"><use th:href="@{/images/icons.svg#edit}"/></svg> Edit task
             </a></li>
-            <li th:if="${selectedDate != null}">
+            <li th:if="${rolloverPaused and !pastDay and !task.archived}">
+              <form th:action="@{/tasks/{id}/rollover(id=${task.id})}" method="post">
+                <input type="hidden" name="_csrf" th:value="${_csrf}">
+                <input type="hidden" name="enabled" value="true">
+                <input type="hidden" name="redirectUrl" th:value="${redirectUrl}">
+                <button class="dropdown-item" type="submit">
+                  <svg aria-hidden="true"><use th:href="@{/images/icons.svg#arrow}"/></svg> Resume rollover
+                </button>
+              </form>
+            </li>
+            <li th:if="${selectedDate != null and !pastDay}">
               <button class="dropdown-item" type="button" data-dashboard-toggle-status
                       th:text="${task.status.name() == 'COMPLETED' ? 'Reopen task' : 'Mark completed'}">Mark completed</button>
             </li>
             <li class="dropdown-item-text small" th:if="${task.plannedDate != null}" th:text="|Planned ${#temporals.format(task.plannedDate, 'd MMM yyyy')}|"></li>
-            <li><hr class="dropdown-divider"></li>
-            <li th:if="${task.iteration > 1}">
+            <li th:unless="${pastDay}"><hr class="dropdown-divider"></li>
+            <li th:if="${!pastDay and task.iteration > 1}">
               <form th:action="@{/tasks/{id}/iterations/{num}/delete(id=${task.id},num=${row.iteration()})}" method="post"
+                    data-iteration-delete-preview
                     th:data-confirm="|Delete Iteration ${row.iteration()}? This permanently removes its notes, completion note, timeline updates, work sessions, files, and links.|">
+                <input type="hidden" name="expectedTaskVersion" th:if="${task.updatedAt != null}" th:value="${task.updatedAt}">
+                <input type="hidden" name="expectedIterationId" th:if="${row.past() != null}" th:value="${row.past().id}">
                 <input th:if="${redirectUrl != null}" type="hidden" name="redirectUrl" th:value="${redirectUrl}">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">
                 <button class="dropdown-item text-danger" type="submit">
@@ -139,7 +159,7 @@
                 </button>
               </form>
             </li>
-            <li th:if="${task.archived}">
+            <li th:if="${!pastDay and task.archived and task.archivedFromTaskId == null}">
               <form th:action="@{/tasks/{id}/unarchive(id=${task.id})}" method="post">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">
                 <button class="dropdown-item" type="submit">
@@ -147,7 +167,7 @@
                 </button>
               </form>
             </li>
-            <li>
+            <li th:unless="${pastDay}">
               <form th:action="@{/tasks/{id}/delete(id=${task.id})}" method="post" data-trash-task data-confirm="Move this task to Trash? You can restore it from Trash.">
                 <input th:if="${selectedDate != null}" type="hidden" name="redirectUrl" th:value="${redirectUrl}">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">

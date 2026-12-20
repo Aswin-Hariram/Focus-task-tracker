@@ -12,6 +12,9 @@
         <endpoint id="progress-latest" path="/tasks/{id}/progress/latest" methods="GET" description="Read the latest status or progress timestamp">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
+        <endpoint id="progress-iteration-removal" path="/tasks/{id}/progress/iteration-removal" methods="GET" description="Preview the work and resources affected by removing later task iterations">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
         <endpoint id="progress-add" path="/tasks/{id}/progress" methods="POST" description="Add progress update with optional attachments and links">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>

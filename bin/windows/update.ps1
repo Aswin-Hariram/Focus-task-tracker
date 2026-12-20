@@ -349,17 +349,22 @@ try {
     Write-Host "Maintenance page is available at http://localhost:$port/maintenance."
     Stop-FocusPostgres
 
+    Set-FocusMaintenanceStage $maintenance 1
     if ($Action -eq 'update') {
         $artifact = Join-Path $cloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
         Build-FocusJarFromDirectory -BuildRoot $cloneDir -ExpectedArtifact $artifact
+        Set-FocusMaintenanceStage $maintenance 2
         Test-FocusJarArchive $artifact
         $recoverySnapshot = Save-FocusSnapshot $snapshotRoot
+        Set-FocusMaintenanceStage $maintenance 3
         Publish-FocusJar -SourcePath $artifact -CreateBackup
     } else {
         $recoverySnapshot = Save-FocusSnapshot $snapshotRoot
+        Set-FocusMaintenanceStage $maintenance 3
         Restore-FocusUpdateSnapshot $rollbackSnapshot
     }
     $published = $true
+    Set-FocusMaintenanceStage $maintenance 4
 
     if (-not $DesktopConfiguration) { $DesktopConfiguration = Get-FocusDesktopConfiguration }
     if ($Action -eq 'update') {

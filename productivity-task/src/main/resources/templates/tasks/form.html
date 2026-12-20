@@ -19,6 +19,7 @@
     <form class="surface task-editor" th:classappend="${taskForm.id == null} ? 'task-editor-create'" method="post" enctype="multipart/form-data" th:action="@{/tasks/save}" th:object="${taskForm}"
           th:attr="data-confirm=${taskForm.id != null ? 'Save modifications to this task?' : null},data-status-confirm=${taskForm.id != null},data-original-status=${originalStatus != null ? originalStatus : taskForm.status}">
       <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <input type="hidden" th:if="${taskForm.id != null}" th:field="*{expectedVersion}">
       <div class="task-editor-hero-frame">
         <header class="task-editor-hero">
           <span th:if="${taskForm.id != null}" class="task-editor-mode">
@@ -37,6 +38,7 @@
       </div>
       <div class="surface-body">
         <input type="hidden" th:field="*{id}">
+        <input type="hidden" th:if="${taskForm.boardAsOf != null}" th:field="*{boardAsOf}">
         <input type="hidden" name="initialStatus" th:if="${taskForm.id == null and initialStatus != null}" th:value="${initialStatus}">
         <div class="field-error-summary" th:if="${#fields.hasGlobalErrors()}" role="alert">
           <div th:each="error : ${#fields.globalErrors()}" th:text="${error}">Error</div>
@@ -297,7 +299,10 @@
     <form class="modal-content" id="createCategoryForm">
       <div class="modal-header">
         <div>
-          <h2 class="modal-title fs-5" id="createCategoryTitle">Create category</h2>
+          <div class="focus-dialog-heading">
+            <span class="focus-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#tag}"/></svg></span>
+            <h2 class="modal-title fs-5" id="createCategoryTitle">Create category</h2>
+          </div>
           <p class="small text-secondary mb-0">Add a category with its name, icon, and accent color.</p>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

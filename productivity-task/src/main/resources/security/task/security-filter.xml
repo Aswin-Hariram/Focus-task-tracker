@@ -31,6 +31,9 @@
         <endpoint id="task-detail" path="/tasks/{id}" methods="GET" description="Task detail workspace">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
+        <endpoint id="task-rollover" path="/tasks/{id}/rollover" methods="POST" max-body-bytes="8192" description="Stop or resume task rollover">
+            <path-var name="id" regex-ref="common:positive-id"/>
+        </endpoint>
         <endpoint id="task-notes" path="/tasks/{id}/notes" methods="POST" max-body-bytes="65536" description="Update task completion notes">
             <path-var name="id" regex-ref="common:positive-id"/>
         </endpoint>
@@ -94,6 +97,10 @@
             <path-var name="iterationNumber" regex-ref="common:positive-int"/>
         </endpoint>
         <endpoint id="task-iteration-links" path="/tasks/{taskId}/iterations/{iterationNumber}/links" methods="POST" max-body-bytes="16384" description="Add reference link to a specific task iteration">
+            <path-var name="taskId" regex-ref="common:positive-id"/>
+            <path-var name="iterationNumber" regex-ref="common:positive-int"/>
+        </endpoint>
+        <endpoint id="task-iteration-deletion-preview" path="/tasks/{taskId}/iterations/{iterationNumber}/deletion-preview" methods="GET" description="Preview impact of deleting one iteration">
             <path-var name="taskId" regex-ref="common:positive-id"/>
             <path-var name="iterationNumber" regex-ref="common:positive-int"/>
         </endpoint>

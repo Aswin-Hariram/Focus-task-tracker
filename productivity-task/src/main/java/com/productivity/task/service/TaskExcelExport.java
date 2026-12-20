@@ -62,10 +62,10 @@ public class TaskExcelExport {
             "Moved to Yet to start",
             "Moved to In progress",
             "Moved to Completed",
-            "Moved to Blocked/Closed",
+            "Moved to Blocked",
             "Yet to apply",
             "Completed",
-            "Blocked/Closed",
+            "Blocked",
             "Progress update logged"
     );
     private final TaskExportData data;
@@ -665,11 +665,11 @@ public class TaskExcelExport {
             dropdown(5, lastRow, priorities);
             color(3, lastRow, "$D4=\"Completed\"", 0xDDF4E7);
             color(3, lastRow, "$D4=\"In progress\"", 0xDEECFF);
-            color(3, lastRow, "$D4=\"Blocked/Closed\"", 0xFCE4E6);
+            color(3, lastRow, "$D4=\"Blocked\"", 0xFCE4E6);
             color(5, lastRow, "$F4=\"High\"", 0xFEE2E2, 0xB91C1C, true);
             color(5, lastRow, "$F4=\"Medium\"", 0xFEF3C7, 0xB45309, true);
             color(5, lastRow, "$F4=\"Low\"", 0xF1F5F9, 0x475569, false);
-            color(4, lastRow, "AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$D4<>\"Blocked/Closed\",$M4<>TRUE)", 0xFCE4E6);
+            color(4, lastRow, "AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$D4<>\"Blocked\",$M4<>TRUE)", 0xFCE4E6);
         }
 
         private void dropdown(int column, int lastRow, String[] values) {

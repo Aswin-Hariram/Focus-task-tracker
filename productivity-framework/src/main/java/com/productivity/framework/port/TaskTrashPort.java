@@ -17,6 +17,12 @@ public interface TaskTrashPort {
 
     List<DeletedTaskSummary> deletedTasks();
 
+    default List<HistoricalBoardCard> historicalBoardCards(LocalDateTime cutoff) { return List.of(); }
+
+    record HistoricalBoardCard(Long id, String name, Long categoryId, String categoryName, String categoryColor,
+                               String priority, String status, java.time.LocalDate plannedDate, java.time.LocalDate deadline,
+                               int iteration, long seconds) {}
+
     TrashMetrics trashMetrics();
 
     DeletedTaskPreviewView previewDeletedTask(Long id) throws IOException;

@@ -43,6 +43,21 @@ class AttachmentServiceTest {
     }
 
     @Test
+    void retriesPersistedAttachmentCleanupAfterRestart() throws IOException {
+        Path root = tempDir.resolve(com.productivity.core.common.AppConstants.TASK_ATTACHMENTS_DIR);
+        Path file = Files.writeString(root.resolve("stored.txt"), "pending cleanup");
+        Path queue = Files.createDirectory(root.resolve(".pending-attachment-deletions"));
+        Path marker = Files.createFile(queue.resolve("stored.txt"));
+        Path retained = Files.writeString(root.resolve("retained.txt"), "still belongs to a task");
+
+        new AttachmentService(attachmentRepo, linkRepo, tempDir.toString()).retryPendingAttachmentDeletes();
+
+        assertThat(file).doesNotExist();
+        assertThat(marker).doesNotExist();
+        assertThat(retained).exists();
+    }
+
+    @Test
     void testStoreTaskAttachment() throws IOException {
         MockMultipartFile file = new MockMultipartFile("file", "test.txt", "text/plain", "hello world".getBytes());
         when(attachmentRepo.save(any(Attachment.class))).thenAnswer(i -> {

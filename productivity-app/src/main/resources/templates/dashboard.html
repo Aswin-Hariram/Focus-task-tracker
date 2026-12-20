@@ -394,7 +394,7 @@
           <dl class="completion-week-metrics">
             <div><dt>7-day avg</dt><dd th:text="${completion.average == null ? '—' : completion.average + '%'}">—</dd></div>
             <div><dt>On-time delivery</dt><dd th:text="${completion.onTime == null ? '—' : completion.onTime + '%'}">—</dd></div>
-            <div><dt>Focus logged</dt><dd th:text="${completion.focusLogged}">0m</dd></div>
+            <div><dt>Logged work time</dt><dd th:text="${completion.focusLogged}">0m</dd></div>
           </dl>
         </div>
       </section>
@@ -422,20 +422,20 @@
             <div class="overdue-empty-text">No tasks are overdue.</div>
           </div>
 
-          <!-- List of overdue tasks if any -->
-          <div th:if="${!overduePreview.isEmpty()}" class="overdue-list">
-            <div class="attachment-row" th:each="item : ${overduePreview}">
-              <div class="attachment-name">
-                <a th:href="@{/tasks/{id}(id=${item.task.id})}" class="text-reset text-decoration-none">
+          <ul th:unless="${overduePreview.isEmpty()}" class="overdue-list">
+            <li th:each="item : ${overduePreview}">
+              <a class="overdue-task-link" th:href="@{/tasks/{id}(id=${item.task.id})}">
+                <span class="overdue-task-copy">
                   <strong th:text="${item.task.name}">Task</strong>
-                </a>
-                <small class="text-danger" th:text="${item.daysOverdue + (item.daysOverdue == 1 ? ' day overdue' : ' days overdue')}">1 day overdue</small>
-              </div>
-              <a th:href="@{/tasks/{id}(id=${item.task.id})}" aria-label="View task">
-                <svg class="btn-icon"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
+                  <small class="overdue-task-age">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#clock}"/></svg>
+                    <span th:text="${item.daysOverdue + (item.daysOverdue == 1 ? ' day overdue' : ' days overdue')}">1 day overdue</span>
+                  </small>
+                </span>
+                <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#chevron-right}"/></svg>
               </a>
-            </div>
-          </div>
+            </li>
+          </ul>
         </div>
       </section>
     </div>

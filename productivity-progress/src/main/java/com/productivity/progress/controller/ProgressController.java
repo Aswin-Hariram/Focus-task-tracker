@@ -48,16 +48,22 @@ public class ProgressController {
     private final ProgressService progress;
     private final AttachmentService attachments;
     private final TaskActivityRepository activity;
+    private final com.productivity.framework.port.TaskTimelinePort taskTimeline;
+    private final com.productivity.framework.port.TaskAttachmentPort taskAttachments;
 
     public ProgressController(
             TaskService tasks,
             ProgressService progress,
             AttachmentService attachments,
-            TaskActivityRepository activity) {
+            TaskActivityRepository activity,
+            com.productivity.framework.port.TaskTimelinePort taskTimeline,
+            com.productivity.framework.port.TaskAttachmentPort taskAttachments) {
         this.tasks = tasks;
         this.progress = progress;
         this.attachments = attachments;
         this.activity = activity;
+        this.taskTimeline = taskTimeline;
+        this.taskAttachments = taskAttachments;
     }
 
     @ExceptionHandler(TaskService.BoardMoveRejectedException.class)
@@ -75,6 +81,60 @@ public class ProgressController {
         return ResponseEntity.ok(latest.map(date -> Map.of("recordedAt", date.toString())).orElseGet(Map::of));
     }
 
+    @GetMapping("/{id}/progress/iteration-removal")
+    @Transactional(readOnly = true)
+    public ResponseEntity<com.productivity.framework.port.TaskTimelinePort.IterationImpact> previewIterationRemoval(@PathVariable Long id,
+                                                                            @RequestParam int retainThrough,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime cutoff) {
+        Task task = tasks.get(id);
+        if (retainThrough < 1 || retainThrough >= task.getIteration()) {
+            throw new TaskService.BoardMoveRejectedException("The task iterations changed. Refresh the board and try again.");
+        }
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(taskTimeline.previewIterationRemoval(id, retainThrough, false, cutoff));
+    }
+
+    private Long archiveIterationResources(Task task, int retainThrough, TaskStatus retainedStatus) {
+        Long id = task.getId();
+        int latest = task.getIteration();
+        var starts = tasks.attachmentIterationStartMap(id);
+        var updates = progress.forTask(id).stream().filter(update -> update.getIteration() > retainThrough).toList();
+        var updatesById = updates.stream().collect(java.util.stream.Collectors.toMap(ProgressUpdate::getId, ProgressUpdate::getIteration));
+        var files = attachments.allFilesForTask(id);
+        var links = attachments.findAllLinksForTask(id);
+        Task archive = tasks.archiveNewerIterations(id, retainThrough, retainedStatus);
+        for (ProgressUpdate update : updates) {
+            update.setIteration(update.getIteration() - retainThrough);
+            update.setTask(archive);
+        }
+        for (Attachment file : files) {
+            int owner = file.getProgressUpdateId() != null
+                    ? updatesById.getOrDefault(file.getProgressUpdateId(), 0)
+                    : resourceIteration(file.getIterationNumber(), file.getCreatedAt(), latest, starts);
+            if (owner > retainThrough) {
+                file.setTaskId(archive.getId());
+                file.setIterationNumber(owner - retainThrough);
+            }
+        }
+        for (ReferenceLink link : links) {
+            int owner = link.getProgressUpdateId() != null
+                    ? updatesById.getOrDefault(link.getProgressUpdateId(), 0)
+                    : resourceIteration(link.getIterationNumber(), link.getCreatedAt(), latest, starts);
+            if (owner > retainThrough) {
+                link.setTaskId(archive.getId());
+                link.setIterationNumber(owner - retainThrough);
+            }
+        }
+        return archive.getId();
+    }
+
+    private int resourceIteration(Integer explicit, LocalDateTime addedAt, int current, Map<Integer, LocalDateTime> starts) {
+        if (explicit != null && explicit >= 1) return Math.min(explicit, current);
+        if (addedAt == null || starts.isEmpty()) return current;
+        return starts.entrySet().stream().filter(entry -> !addedAt.isBefore(entry.getValue()))
+                .mapToInt(Map.Entry::getKey).max().orElse(1);
+    }
+
     @Transactional
     @PostMapping("/{id}/progress")
     public Object addProgress(@PathVariable Long id,
@@ -85,6 +145,12 @@ public class ProgressController {
                               @RequestParam(required = false) TaskService.CompletionTransition completionTransition,
                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime recordedAt,
+                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) java.time.LocalTime boardAsOf,
+                              @RequestParam(required = false) String iterationRemovalRevision,
+                              @RequestParam(defaultValue = "false") boolean archiveNewerIterations,
+                              @RequestParam(required = false) Integer expectedLatestIteration,
+                              @RequestParam(required = false) Integer expectedBoardIteration,
+                              @RequestParam(required = false) Long boardCategory,
                               @RequestParam(required = false) Long before,
                               @RequestParam(required = false) Long after,
                               @RequestParam(required = false) List<MultipartFile> files,
@@ -100,13 +166,30 @@ public class ProgressController {
         String requestedWith = request != null ? request.getHeader("X-Requested-With") : null;
         boolean isAjax = "XMLHttpRequest".equalsIgnoreCase(requestedWith) || (accept != null && accept.contains("application/json"));
 
-        Task locked = tasks.lockForTimelineEdit(id);
-        if (expectedStatus != null && (status == null || locked.getStatus() != expectedStatus
+        Task locked = date != null && status != null ? tasks.lockForBoardEdit(id, date, status, boardCategory) : tasks.lockForTimelineEdit(id);
+        boolean pastBoardAction = date != null && date.isBefore(LocalDate.now());
+        TaskStatus sourceStatus = pastBoardAction ? tasks.forBoard(date, boardAsOf).stream()
+                .filter(task -> task.getId().equals(id)).map(Task::getStatus).findFirst().orElse(null)
+                : locked.getStatus();
+        if (pastBoardAction && status == null) {
+            Task card = tasks.forBoard(date, boardAsOf).stream().filter(task -> task.getId().equals(id))
+                    .findFirst().orElse(null);
+            if (card == null || locked.isArchived() || recordedAt == null || !recordedAt.toLocalDate().equals(date)) {
+                throw new TaskService.BoardMoveRejectedException("Choose a time on the selected board day for this progress update.");
+            }
+            int noteIteration = tasks.iterationStartMap(id).entrySet().stream()
+                    .filter(entry -> !entry.getValue().isAfter(recordedAt)).mapToInt(Map.Entry::getKey).max().orElse(1);
+            if (noteIteration != card.getIteration()) {
+                throw new TaskService.BoardMoveRejectedException("Choose a time within the iteration displayed on the board.");
+            }
+        }
+        if (expectedStatus != null && (status == null || sourceStatus != expectedStatus
                 || (date == null && completionTransition == null))) {
             throw new TaskService.BoardMoveRejectedException("The task status changed. Refresh the page and try again.");
         }
         if (completionTransition != null && (expectedStatus == null || status == null
-                || (completionTransition == TaskService.CompletionTransition.REOPEN
+                || (pastBoardAction ? !expectedStatus.isBackwardBoardMoveTo(status)
+                    : completionTransition == TaskService.CompletionTransition.REOPEN
                     ? expectedStatus != TaskStatus.COMPLETED || status == TaskStatus.COMPLETED
                     : !expectedStatus.isBackwardBoardMoveTo(status)
                             || (date == null && expectedStatus.getBoardColumn() != TaskStatus.COMPLETED)))) {
@@ -129,7 +212,7 @@ public class ProgressController {
             } else if (status == TaskStatus.COMPLETED) {
                 update.setDescription("Completed");
             } else if (status == TaskStatus.BLOCKED) {
-                update.setDescription("Blocked/Closed");
+                update.setDescription("Blocked");
             } else if (status != null) {
                 update.setDescription("Moved to " + status.getLabel());
             } else {
@@ -177,17 +260,56 @@ public class ProgressController {
             return "redirect:/tasks/" + id;
         }
 
+        Long createdArchive = null;
+        if (archiveNewerIterations || expectedLatestIteration != null || expectedBoardIteration != null) {
+            Task historical = pastBoardAction ? tasks.forBoard(date, boardAsOf).stream()
+                    .filter(task -> task.getId().equals(id)).findFirst().orElse(null) : null;
+            if (historical == null || completionTransition == null || expectedStatus == null
+                    || recordedAt == null || !recordedAt.toLocalDate().equals(date)
+                    || expectedBoardIteration == null || historical.getIteration() != expectedBoardIteration
+                    || expectedLatestIteration == null || locked.getIteration() != expectedLatestIteration
+                    || expectedBoardIteration >= expectedLatestIteration
+                    || locked.getTimerStatus() != com.productivity.task.enums.TaskTimerStatus.STOPPED
+                    || before != null || after != null) {
+                throw new TaskService.BoardMoveRejectedException("The task or move changed. Refresh the board and confirm again.");
+            }
+            boolean crossesIteration = tasks.iterationStartMap(id).entrySet().stream()
+                    .anyMatch(entry -> entry.getKey() > expectedBoardIteration && !entry.getValue().isAfter(recordedAt));
+            if (crossesIteration) {
+                throw new TaskService.BoardMoveRejectedException("Choose a time before the next iteration starts.");
+            }
+            if (!taskTimeline.previewIterationRemoval(id, expectedBoardIteration, false).revision().equals(iterationRemovalRevision)) {
+                throw new TaskService.BoardMoveRejectedException("The task changed. Cancel this move, refresh the board, and review the updated archive or deletion preview.");
+            }
+            try {
+                if (archiveNewerIterations) {
+                    createdArchive = archiveIterationResources(locked, expectedBoardIteration, expectedStatus);
+                } else {
+                    for (int iteration = expectedLatestIteration; iteration > expectedBoardIteration; iteration--) {
+                        tasks.deleteIteration(id, iteration, taskTimeline, taskAttachments);
+                    }
+                }
+            } catch (IOException ex) {
+                return mutationFailure(id, isAjax, redirect, "Could not remove later iterations: " + ex.getMessage());
+            }
+        }
+
         TaskActivity statusActivity = null;
         int originalIteration = locked.getIteration();
         if (status != null) {
             String note = status == TaskStatus.COMPLETED && hasDescription ? description : null;
             if (date != null) {
-                statusActivity = tasks.placeOnBoard(id, date, status, before, after, completionTransition, note, recordedAt);
+                statusActivity = tasks.placeOnBoard(id, date, status, before, after, completionTransition, note, recordedAt, boardAsOf, boardCategory);
             } else if (completionTransition == TaskService.CompletionTransition.REMOVE_COMPLETION) {
                 tasks.restoreStatusBeforeCompletion(id, status);
             } else {
                 statusActivity = tasks.updateStatus(id, status, note, recordedAt);
             }
+        }
+
+        if (pastBoardAction && completionTransition != null && recordedAt != null) {
+            tasks.recordBoardRollback(id, completionTransition, recordedAt,
+                    expectedBoardIteration == null ? null : expectedBoardIteration + 1, expectedLatestIteration, createdArchive);
         }
 
         if (locked.getIteration() > originalIteration && hasDescription) {
@@ -556,6 +678,7 @@ public class ProgressController {
         payload.put("iteration", currentTask.getIteration());
         payload.put("taskDescription", currentTask.getDescription());
         payload.put("timerStatus", currentTask.getTimerStatus().name());
+        payload.put("timerSessionStartedAt", currentTask.getTimerSessionStartedAt() == null ? "" : currentTask.getTimerSessionStartedAt().toString());
         payload.put("timerStartedAtMillis", currentTask.getTimerStartedAtMillis());
         payload.put("timerAccumulatedSeconds", currentTask.getTimerAccumulatedSeconds());
         payload.put("totalTimeSpentSeconds", currentTask.getTotalTimeSpentSeconds());

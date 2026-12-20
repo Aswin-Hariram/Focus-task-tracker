@@ -176,7 +176,11 @@
         <div class="lw-updates-body" data-updates-body></div>
       </dialog>
       <dialog class="lw-dialog lw-details-dialog" id="lw-balance-details" aria-labelledby="lw-balance-title">
-        <header class="lw-section-head"><h2 id="lw-balance-title" th:text="|Leave Balance · ${month.year}|"></h2>
+        <header class="lw-section-head">
+          <div class="focus-dialog-heading">
+            <span class="focus-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#calendar}"/></svg></span>
+            <h2 id="lw-balance-title" th:text="|Leave Balance · ${month.year}|"></h2>
+          </div>
           <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button></header>
         <div th:replace="~{:: balanceSummary}"></div>
         <footer class="lw-dialog-actions">

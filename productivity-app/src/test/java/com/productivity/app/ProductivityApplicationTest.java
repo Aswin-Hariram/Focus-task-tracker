@@ -734,13 +734,13 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
             assertThat(sheet.getRow(4).getCell(7).getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.BLANK);
             assertThat(sheet.getDataValidations()).hasSize(2);
             assertThat(sheet.getDataValidations().get(0).getValidationConstraint().getExplicitListValues())
-                    .containsExactly("Yet to start", "In progress", "Completed", "Blocked/Closed");
+                    .containsExactly("Yet to start", "In progress", "Completed", "Blocked");
             assertThat(sheet.getDataValidations().get(1).getValidationConstraint().getExplicitListValues())
                     .containsExactly("Low", "Medium", "High");
             assertThat(sheet.getPaneInformation().isFreezePane()).isTrue();
             assertThat(sheet.getSheetConditionalFormatting().getNumConditionalFormattings()).isEqualTo(7);
             assertThat(sheet.getSheetConditionalFormatting().getConditionalFormattingAt(6).getRule(0).getFormula1())
-                    .isEqualTo("AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$D4<>\"Blocked/Closed\",$M4<>TRUE)");
+                    .isEqualTo("AND(ISNUMBER($E4),$E4<TODAY(),$D4<>\"Completed\",$D4<>\"Blocked\",$M4<>TRUE)");
             assertThat(sheet.getTables()).hasSize(1);
             assertThat(sheet.getTables().get(0).getCTTable().getAutoFilter().getRef()).isEqualTo("A3:X5");
             assertThat(book.getSheet("Progress Updates").getRow(3).getCell(5).getStringCellValue()).isEqualTo("Reconciled the ledger");
@@ -1614,10 +1614,40 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .satisfies(attachment -> assertThat(attachment.getOriginalName()).isEqualTo(file.getOriginalName()));
     }
 
+    @Test
+    void trashRestoresArchiveLineageAndStableIterationIdentity() throws Exception {
+        Task source = createTask("Active source for archive", TaskStatus.YET_TO_START);
+        Task archived = createTask("Archived branch to restore", TaskStatus.IN_PROGRESS);
+        archived.setArchived(true);
+        archived.setArchivedAt(LocalDateTime.now().minusHours(1));
+        archived.setArchivedFromTaskId(source.getId());
+        tasks.save(archived);
+        TaskIteration iteration = new TaskIteration();
+        iteration.setTask(archived);
+        iteration.setStartedAt(LocalDateTime.now().minusDays(2));
+        Long iterationId = iterations.save(iteration).getId();
+        TaskTimeLog session = new TaskTimeLog(archived, iteration.getStartedAt(),
+                iteration.getStartedAt().plusMinutes(1), 60, "Archived work");
+        session.setIterationNumber(1);
+        timeLogs.save(session);
+
+        mvc.perform(post("/tasks/{id}/delete", archived.getId())).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/tasks/{id}/undo-delete", archived.getId())).andExpect(status().is3xxRedirection());
+        assertThat(taskService.iterationArchives(source.getId())).singleElement().satisfies(restored -> {
+            assertThat(restored.getId()).isEqualTo(archived.getId());
+            assertThat(restored.getArchivedAt()).isNotNull();
+        });
+        assertThat(iterations.findByTaskIdAndIterationNumber(archived.getId(), 1)).get()
+                .extracting(TaskIteration::getId).isEqualTo(iterationId);
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(archived.getId())).singleElement()
+                .extracting(TaskTimeLog::getIterationNumber).isEqualTo(1);
+    }
+
     private void addTimerAndIterationHistory(Task task) {
         LocalDate day = LocalDate.of(2026, 6, 30);
         var started = day.atTime(23, 30);
         task.setBoardPosition(4);
+        task.setBoardPositionDate(day);
         task.setIteration(2);
         task.setTotalTimeSpentSeconds(3600);
         task.setTimerStatus(TaskTimerStatus.PAUSED);
@@ -1639,12 +1669,14 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         TaskTimeLog log = new TaskTimeLog(task, started, started.plusHours(1), 3600, "Split session");
         log.setDailySeconds(Map.of(day, 2400L, day.plusDays(1), 1200L));
+        log.setIterationNumber(1);
         timeLogs.save(log);
     }
 
     private void assertTimerAndIterationHistory(Task task) {
         LocalDate day = LocalDate.of(2026, 6, 30);
         assertThat(task.getBoardPosition()).isEqualTo(4);
+        assertThat(task.getBoardPositionDate()).isEqualTo(day);
         assertThat(task.getIteration()).isEqualTo(2);
         assertThat(task.getTotalTimeSpentSeconds()).isEqualTo(3600);
         assertThat(task.getTimerStatus()).isEqualTo(TaskTimerStatus.PAUSED);
@@ -1659,6 +1691,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .satisfies(item -> assertThat(item.getCompletionNote()).isEqualTo("First iteration"));
         assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(task.getId())).singleElement().satisfies(item -> {
             assertThat(item.getNote()).isEqualTo("Split session");
+            assertThat(item.getIterationNumber()).isEqualTo(1);
             assertThat(item.secondsOn(day)).isEqualTo(2400);
             assertThat(item.secondsOn(day.plusDays(1))).isEqualTo(1200);
         });
@@ -2253,7 +2286,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(iter1Section.select(".js-edit-iteration-note").eachAttr("data-field"))
                 .containsExactly("taskNotes", "completionNote");
         assertThat(iter1Section.selectFirst("[data-task-upload-form]")).isNotNull();
-        assertThat(iter1Section.selectFirst("button[data-bs-target='#taskLinkModal'][data-action='/tasks/" + task.getId() + "/iterations/1/links']"))
+        assertThat(iter1Section.selectFirst("button[data-bs-target='#taskLinkModal'][data-action^='/tasks/" + task.getId() + "/iterations/1/links?']"))
                 .isNotNull();
 
         // Add task notes and completion note to old iteration 1
@@ -2564,7 +2597,107 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-in-progress")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("column-completed")))
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("column-blocked"))))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Blocked/Closed")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Blocked")));
+    }
+
+    @Test
+    void boardShowsTrashedTasksReadOnlyOnEarlierDates() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate yesterday = LocalDate.now().minusDays(1);
+        Task task = createTask("Still in yesterday’s board", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(yesterday);
+        tasks.save(task);
+        mvc.perform(post("/tasks/{id}/delete", task.getId())).andExpect(status().is3xxRedirection());
+        var page = org.jsoup.Jsoup.parse(mvc.perform(get("/board").param("date", yesterday.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var card = page.selectFirst(".task-card[data-task-id='" + task.getId() + "']");
+        assertThat(card).isNotNull();
+        assertThat(card.attr("data-task-url")).isEqualTo("/trash/" + task.getId());
+        assertThat(card.select("[data-board-action-toggle]")).isEmpty();
+        assertThat(card.text()).contains("In Trash");
+        assertThat(taskService.forBoard(LocalDate.now())).noneMatch(item -> task.getId().equals(item.getId()));
+    }
+
+    @Test
+    void categoryBoardReorderKeepsUnfilteredOrder() throws Exception {
+        if (!hasBoard()) return;
+        Task first = createTask("First category card", TaskStatus.YET_TO_START);
+        Task second = createTask("Second category card", TaskStatus.YET_TO_START);
+        String date = first.getPlannedDate().toString();
+        mvc.perform(post("/tasks/{id}/progress", second.getId()).param("date", date)
+                        .param("expectedStatus", "YET_TO_START").param("status", "YET_TO_START")
+                        .param("boardCategory", category.getId().toString()).param("before", first.getId().toString())
+                        .accept("application/json"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/board").param("category", category.getId().toString()))
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(second.getName(), first.getName())));
+        mvc.perform(get("/board"))
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(first.getName(), second.getName())));
+    }
+
+    @Test
+    void boardKeepsHistoricalDetailsWhenTaskIsRescheduled() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate past = LocalDate.now().minusDays(2);
+        Task task = createTask("Original board name", TaskStatus.YET_TO_START);
+        task.setPlannedDate(past);
+        tasks.save(task);
+
+        mvc.perform(post("/tasks/save").param("id", task.getId().toString())
+                        .param("name", "Renamed and rescheduled").param("plannedDate", LocalDate.now().plusDays(1).toString())
+                        .param("categoryId", category.getId().toString()).param("status", "YET_TO_START").param("priority", "HIGH"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(taskService.forBoard(past)).filteredOn(card -> task.getId().equals(card.getId()))
+                .singleElement().satisfies(card -> {
+                    assertThat(card.getName()).isEqualTo("Original board name");
+                    assertThat(card.getPlannedDate()).isEqualTo(past);
+                    assertThat(card.getPriority()).isEqualTo(Priority.MEDIUM);
+                });
+    }
+
+    @Test
+    void boardCanStopAndResumeRolloverWithoutTrashingTheTask() throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Optional carryover", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(LocalDate.now().minusDays(1));
+        tasks.save(task);
+        mvc.perform(post("/tasks/{id}/rollover", task.getId()).param("enabled", "false"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(taskService.forBoard(LocalDate.now())).noneMatch(card -> task.getId().equals(card.getId()));
+        assertThat(taskService.forBoard(task.getPlannedDate())).anyMatch(card -> task.getId().equals(card.getId()));
+        assertThat(tasks.findById(task.getId()).orElseThrow().isArchived()).isFalse();
+        var taskList = org.jsoup.Jsoup.parse(mvc.perform(get("/tasks"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(taskList.select(".tasks-rollover-badge").text()).isEqualTo("Rollover paused");
+        var resumeForm = taskList.selectFirst(".dropdown-menu form[action='/tasks/" + task.getId() + "/rollover']");
+        assertThat(resumeForm).isNotNull();
+        assertThat(resumeForm.select("button").text()).isEqualTo("Resume rollover");
+        assertThat(resumeForm.select("button svg use").attr("href")).endsWith("/images/icons.svg#arrow");
+        assertThat(resumeForm.select("input[name=enabled]").val()).isEqualTo("true");
+        mvc.perform(get("/board")).andExpect(content().string(org.hamcrest.Matchers.not(
+                org.hamcrest.Matchers.containsString("id=\"pausedRollover\""))));
+        mvc.perform(post("/tasks/{id}/rollover", task.getId()).param("enabled", "true")
+                        .param("redirectUrl", resumeForm.select("input[name=redirectUrl]").val()))
+                .andExpect(redirectedUrl("/tasks"));
+        assertThat(taskService.forBoard(LocalDate.now())).anyMatch(card -> task.getId().equals(card.getId()));
+        var resumedTaskList = org.jsoup.Jsoup.parse(mvc.perform(get("/tasks"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(resumedTaskList.select(".tasks-rollover-badge")).isEmpty();
+        assertThat(resumedTaskList.select(".dropdown-menu form[action='/tasks/" + task.getId() + "/rollover']")).isEmpty();
+    }
+
+    @Test
+    void boardQuickAddUsesItsHistoricalAsOfTime() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate past = LocalDate.now().minusDays(1);
+        mvc.perform(post("/tasks/save").param("name", "Quick add at historical time")
+                        .param("plannedDate", past.toString()).param("boardAsOf", "09:00")
+                        .param("categoryId", category.getId().toString()).param("initialStatus", "IN_PROGRESS")
+                        .param("priority", "MEDIUM"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(taskService.forBoard(past, java.time.LocalTime.NOON))
+                .filteredOn(card -> "Quick add at historical time".equals(card.getName())).singleElement()
+                .extracting(Task::getStatus).isEqualTo(TaskStatus.IN_PROGRESS);
     }
 
     @Test
@@ -2627,8 +2760,10 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         String detailHtml = mvc.perform(get("/tasks/{id}", task.getId()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "<div data-note-text class=\"timeline-copy mb-0\">Review finished</div>")).isEqualTo(1);
-        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(detailHtml, "data-timeline-card")).isEqualTo(2); // Task created + Marked as completed
+        var detail = org.jsoup.Jsoup.parse(detailHtml);
+        assertThat(detail.select("[data-note-text]").stream()
+                .filter(note -> note.ownText().equals("Review finished")).toList()).hasSize(1);
+        assertThat(detail.select("[data-timeline-card][data-timeline-status=COMPLETED]")).hasSize(1);
         assertThat(detailHtml).doesNotContain(">Progress update<");
 
         mvc.perform(post("/tasks/{id}/progress", task.getId())
@@ -2637,6 +2772,288 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
         assertThat(tasks.findById(task.getId()).orElseThrow().getStatus()).isEqualTo(TaskStatus.COMPLETED);
+    }
+
+    @Test
+    void pastBoardCorrectionDoesNotStopALiveTimer() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate yesterday = LocalDate.now().minusDays(1);
+        Task task = createTask("Keep the live timer running", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(yesterday);
+        tasks.save(task);
+        taskService.startTimer(task.getId());
+        mvc.perform(post("/tasks/{id}/progress", task.getId()).param("date", yesterday.toString())
+                        .param("expectedStatus", "IN_PROGRESS").param("status", "COMPLETED")
+                        .param("recordedAt", yesterday.atTime(10, 0).toString()).accept("application/json"))
+                .andExpect(status().isBadRequest());
+        assertThat(tasks.findById(task.getId()).orElseThrow().getTimerStatus().name()).isEqualTo("RUNNING");
+    }
+
+    @Test
+    void pastBoardForwardCorrectionPreservesLaterCompletion() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate earlier = LocalDate.now().minusDays(2);
+        Task task = createTask("Correct an earlier status", TaskStatus.YET_TO_START);
+        task.setPlannedDate(earlier);
+        tasks.save(task);
+        LocalDateTime finishedAt = earlier.plusDays(1).atTime(10, 0);
+        mvc.perform(post("/tasks/{id}/progress", task.getId()).param("status", "COMPLETED")
+                        .param("recordedAt", finishedAt.toString()).accept("application/json"))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/tasks/{id}/progress", task.getId()).param("date", earlier.toString())
+                        .param("expectedStatus", "YET_TO_START").param("status", "IN_PROGRESS")
+                        .param("recordedAt", earlier.atTime(10, 0).toString()).accept("application/json"))
+                .andExpect(status().isOk());
+
+        assertThat(taskService.forBoard(earlier)).filteredOn(card -> card.getId().equals(task.getId()))
+                .singleElement().satisfies(card -> assertThat(card.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getCompletedAt()).isEqualTo(finishedAt);
+    }
+
+    @Test
+    void pastBoardUndoAndReworkDiscardLaterStatusChanges() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate earlier = LocalDate.now().minusDays(2);
+        LocalDateTime cutoff = earlier.atTime(14, 0);
+        for (String transition : List.of("REMOVE_COMPLETION", "REOPEN")) {
+            Task task = createTask("Past board " + transition, TaskStatus.IN_PROGRESS);
+            task.setPlannedDate(earlier.minusDays(1));
+            tasks.save(task);
+            boolean rework = transition.equals("REOPEN");
+            LocalDateTime completedAt = rework ? earlier.atTime(16, 0) : earlier.plusDays(1).atTime(10, 0);
+            mvc.perform(post("/tasks/{id}/progress", task.getId())
+                            .param("status", "COMPLETED")
+                            .param("recordedAt", completedAt.toString())
+                            .accept("application/json"))
+                    .andExpect(status().isOk());
+
+            mvc.perform(post("/tasks/{id}/progress", task.getId())
+                            .param("date", earlier.toString()).param("recordedAt", cutoff.toString())
+                            .param("expectedStatus", rework ? "COMPLETED" : "IN_PROGRESS")
+                            .param("status", "YET_TO_START").param("completionTransition", transition)
+                            .accept("application/json"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("YET_TO_START"));
+
+            Task saved = tasks.findById(task.getId()).orElseThrow();
+            assertThat(saved.getIteration()).isEqualTo(rework ? 2 : 1);
+            assertThat(saved.getPlannedDate()).isEqualTo(rework ? earlier : earlier.minusDays(1));
+            assertThat(saved.getCompletedAt()).isNull();
+            assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                    .noneMatch(event -> event.getAction() == TaskActivity.Action.COMPLETED)
+                    .anyMatch(event -> event.getOccurredAt().equals(cutoff)
+                            && event.getStatus() == TaskStatus.YET_TO_START);
+        }
+    }
+
+    @Test
+    void creationInProgressRecordsYetToStartFirst() {
+        Task task = new Task();
+        task.setName("Start on creation");
+        task.setCategory(category);
+        task.setPlannedDate(LocalDate.now());
+        task.setPriority(Priority.MEDIUM);
+        Task saved = taskService.save(task, TaskStatus.IN_PROGRESS, null);
+
+        assertThat(saved.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(saved.getId()))
+                .satisfiesExactly(started -> {
+                    assertThat(started.getAction()).isEqualTo(TaskActivity.Action.STATUS_CHANGED);
+                    assertThat(started.getPreviousStatus()).isEqualTo(TaskStatus.YET_TO_START);
+                    assertThat(started.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+                }, created -> {
+                    assertThat(created.getAction()).isEqualTo(TaskActivity.Action.CREATED);
+                    assertThat(created.getStatus()).isEqualTo(TaskStatus.YET_TO_START);
+                });
+    }
+
+    @Test
+    void boardUndoCanMoveToStatusTheTaskHasNeverHad() throws Exception {
+        if (!hasBoard()) return;
+        Task task = createTask("Started directly in progress", TaskStatus.IN_PROGRESS);
+        mvc.perform(post("/tasks/{id}/progress", task.getId())
+                        .param("date", task.getPlannedDate().toString())
+                        .param("recordedAt", LocalDateTime.now().toString())
+                        .param("expectedStatus", "IN_PROGRESS").param("status", "YET_TO_START")
+                        .param("completionTransition", "REMOVE_COMPLETION").accept("application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("YET_TO_START"));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getIteration()).isEqualTo(task.getIteration());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"REMOVE_COMPLETION, IN_PROGRESS, 1, false", "REOPEN, YET_TO_START, 2, false",
+            "REMOVE_COMPLETION, IN_PROGRESS, 1, true", "REOPEN, YET_TO_START, 2, true"})
+    void pastBoardMoveRequiresConfirmationBeforeDeletingNewerIterations(
+            String transition, String resultingStatus, int resultingIteration, boolean archive) throws Exception {
+        if (!hasBoard()) return;
+        LocalDate day = LocalDate.now().minusDays(1);
+        Task task = createTask("Confirm newer iteration removal", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(day);
+        tasks.save(task);
+        mvc.perform(post("/tasks/{id}/progress", task.getId()).param("status", "COMPLETED")
+                        .param("recordedAt", day.atTime(10, 0).toString()).accept("application/json"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/tasks/{id}/rework", task.getId()).param("plannedDate", LocalDate.now().toString()))
+                .andExpect(status().is3xxRedirection());
+
+        Long newerIterationId = iterations.findByTaskIdAndIterationNumber(task.getId(), 2).orElseThrow().getId();
+        Task live = tasks.findById(task.getId()).orElseThrow();
+        LocalDateTime retainedStart = day.atTime(15, 0);
+        TaskTimeLog retained = new TaskTimeLog(live, retainedStart, retainedStart.plusMinutes(10), 600, "Keep this work");
+        retained.setIterationNumber(1);
+        timeLogs.save(retained);
+        LocalDateTime laterStart = taskService.iterationStartMap(task.getId()).get(2).plusMinutes(1);
+        TaskTimeLog removed = new TaskTimeLog(live, laterStart, laterStart.plusMinutes(5), 300, "Remove this work");
+        removed.setIterationNumber(2);
+        timeLogs.save(removed);
+
+        var move = post("/tasks/{id}/progress", task.getId()).param("date", day.toString())
+                .param("recordedAt", day.atTime(14, 0).toString()).param("expectedStatus", "COMPLETED")
+                .param("status", "IN_PROGRESS").param("completionTransition", transition)
+                .accept("application/json");
+        mvc.perform(move).andExpect(status().isBadRequest());
+        assertThat(tasks.findById(task.getId()).orElseThrow().getIteration()).isEqualTo(2);
+
+        String preview = mvc.perform(get("/tasks/{id}/progress/iteration-removal", task.getId())
+                        .param("retainThrough", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sessions").value(1))
+                .andExpect(jsonPath("$.seconds").value(300)).andReturn().getResponse().getContentAsString();
+        String staleRevision = com.jayway.jsonpath.JsonPath.read(preview, "$.revision");
+        mvc.perform(multipart("/tasks/{id}/progress", task.getId())
+                        .file(new MockMultipartFile("files", "archive.txt", "text/plain", "Preserved archive content".getBytes()))
+                        .param("linkUrls", "https://example.com/archived-work")
+                        .param("description", "Added after the deletion preview")
+                        .param("recordedAt", laterStart.toString()).accept("application/json"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/tasks/{id}/progress", task.getId()).param("date", day.toString())
+                        .param("recordedAt", day.atTime(14, 0).toString()).param("expectedStatus", "COMPLETED")
+                        .param("status", "IN_PROGRESS").param("completionTransition", transition)
+                        .param("expectedBoardIteration", "1").param("expectedLatestIteration", "2")
+                        .param("iterationRemovalRevision", staleRevision).accept("application/json"))
+                .andExpect(status().isBadRequest());
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(task.getId())).hasSize(2);
+        String refreshedPreview = mvc.perform(get("/tasks/{id}/progress/iteration-removal", task.getId())
+                        .param("retainThrough", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.updates").value(1))
+                .andReturn().getResponse().getContentAsString();
+        String revision = com.jayway.jsonpath.JsonPath.read(refreshedPreview, "$.revision");
+        mvc.perform(move.param("expectedBoardIteration", "1").param("expectedLatestIteration", "2")
+                        .param("iterationRemovalRevision", revision).param("archiveNewerIterations", Boolean.toString(archive)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(resultingStatus));
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(task.getId())).singleElement()
+                .satisfies(session -> {
+                    assertThat(session.getId()).isEqualTo(retained.getId());
+                    assertThat(session.getIterationNumber()).isEqualTo(1);
+                });
+        if (archive) {
+            assertThat(taskService.iterationArchives(task.getId())).singleElement().satisfies(archived -> {
+                assertThat(archived.isArchived()).isTrue();
+                assertThat(archived.getTotalTimeSpentSeconds()).isEqualTo(300);
+                assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(archived.getId())).singleElement()
+                        .satisfies(session -> assertThat(session.getId()).isEqualTo(removed.getId()));
+                assertThat(updates.findByTaskIdOrderByRecordedAtDesc(archived.getId())).singleElement()
+                        .satisfies(update -> {
+                            assertThat(update.getDescription()).isEqualTo("Added after the deletion preview");
+                            assertThat(attachments.findByProgressUpdateIdOrderByCreatedAtDesc(update.getId())).singleElement()
+                                    .satisfies(file -> assertThat(file.getTaskId()).isEqualTo(archived.getId()));
+                            assertThat(links.findByProgressUpdateIdOrderByCreatedAtDesc(update.getId())).singleElement()
+                                    .satisfies(link -> assertThat(link.getTaskId()).isEqualTo(archived.getId()));
+                        });
+            });
+            mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk())
+                    .andExpect(content().string(org.hamcrest.Matchers.containsString("Archived work")));
+            Task archiveTask = taskService.iterationArchives(task.getId()).get(0);
+            mvc.perform(get("/tasks/{id}", task.getId()).param("iterationId", newerIterationId.toString()))
+                    .andExpect(redirectedUrl("/tasks/" + archiveTask.getId() + "?iterationId=" + newerIterationId));
+            mvc.perform(post("/tasks/{id}/unarchive", archiveTask.getId()))
+                    .andExpect(flash().attributeExists("error"));
+            assertThat(tasks.findById(archiveTask.getId()).orElseThrow().isArchived()).isTrue();
+            mvc.perform(post("/tasks/{id}/delete", archiveTask.getId())).andExpect(status().is3xxRedirection());
+            mvc.perform(post("/tasks/{id}/undo-delete", archiveTask.getId())).andExpect(status().is3xxRedirection());
+            assertThat(taskService.iterationArchives(task.getId())).extracting(Task::getId).containsExactly(archiveTask.getId());
+            assertThat(iterations.findByTaskIdAndIterationNumber(archiveTask.getId(), 1)).get()
+                    .satisfies(archived -> {
+                        assertThat(archived.getId()).isEqualTo(newerIterationId);
+                        assertThat(archived.getOriginalIterationNumber()).isEqualTo(2);
+                    });
+            assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(archiveTask.getId())).singleElement()
+                    .satisfies(restored -> {
+                        assertThat(restored.getDurationSeconds()).isEqualTo(300);
+                        assertThat(restored.getIterationNumber()).isEqualTo(1);
+                    });
+            mvc.perform(get("/tasks/{id}", task.getId()).param("iterationId", newerIterationId.toString()))
+                    .andExpect(redirectedUrl("/tasks/" + archiveTask.getId() + "?iterationId=" + newerIterationId));
+        }
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .anyMatch(event -> event.getAction() == TaskActivity.Action.ROLLBACK);
+        Task saved = tasks.findById(task.getId()).orElseThrow();
+        assertThat(saved.getIteration()).isEqualTo(resultingIteration);
+        if (resultingIteration == 2) {
+            assertThat(taskService.iterationStartMap(saved.getId()).get(2)).isEqualTo(day.atTime(14, 0));
+        } else {
+            assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                    .noneMatch(event -> event.getAction() == TaskActivity.Action.COMPLETED);
+        }
+    }
+
+    @Test
+    void pastBoardAsOfTimeCanTargetAnEarlierIterationOnTheSameDay() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate day = LocalDate.now().minusDays(1);
+        Task task = createTask("Two iterations on the same day", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(day);
+        tasks.save(task);
+        taskService.updateStatus(task.getId(), TaskStatus.COMPLETED, null, day.atTime(10, 0));
+        taskService.updateStatus(task.getId(), TaskStatus.YET_TO_START, null, day.atTime(14, 0));
+
+        var earlier = org.jsoup.Jsoup.parse(mvc.perform(get("/board").param("date", day.toString()).param("asOf", "12:00"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .selectFirst(".task-card[data-task-id='" + task.getId() + "']");
+        assertThat(earlier).isNotNull();
+        assertThat(earlier.attr("data-board-iteration")).isEqualTo("1");
+        assertThat(earlier.attr("data-latest-iteration")).isEqualTo("2");
+        assertThat(earlier.attr("data-task-status")).isEqualTo("COMPLETED");
+
+        String preview = mvc.perform(get("/tasks/{id}/progress/iteration-removal", task.getId())
+                        .param("retainThrough", "1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String revision = com.jayway.jsonpath.JsonPath.read(preview, "$.revision");
+        mvc.perform(post("/tasks/{id}/progress", task.getId()).param("date", day.toString())
+                        .param("boardAsOf", "12:00").param("recordedAt", day.atTime(12, 0).toString())
+                        .param("expectedStatus", "COMPLETED").param("status", "IN_PROGRESS")
+                        .param("completionTransition", "REMOVE_COMPLETION").param("expectedBoardIteration", "1")
+                        .param("expectedLatestIteration", "2").param("iterationRemovalRevision", revision)
+                        .accept("application/json"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getIteration()).isEqualTo(1);
+    }
+
+    @Test
+    void pastBoardUndoRemovesEarlierCompletionOnTheSelectedDay() throws Exception {
+        if (!hasBoard()) return;
+        LocalDate day = LocalDate.now().minusDays(1);
+        Task task = createTask("Undo earlier completion", TaskStatus.IN_PROGRESS);
+        task.setPlannedDate(day);
+        tasks.save(task);
+        mvc.perform(post("/tasks/{id}/progress", task.getId())
+                        .param("status", "COMPLETED").param("recordedAt", day.atTime(10, 0).toString())
+                        .accept("application/json"))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/tasks/{id}/progress", task.getId())
+                        .param("date", day.toString()).param("recordedAt", day.atTime(14, 0).toString())
+                        .param("expectedStatus", "COMPLETED").param("status", "IN_PROGRESS")
+                        .param("completionTransition", "REMOVE_COMPLETION").accept("application/json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        assertThat(taskService.forBoard(day)).filteredOn(card -> card.getId().equals(task.getId()))
+                .singleElement().satisfies(card -> assertThat(card.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS));
+        assertThat(tasks.findById(task.getId()).orElseThrow().getCompletedAt()).isNull();
+        assertThat(activity.findByTaskIdOrderByOccurredAtDescIdDesc(task.getId()))
+                .noneMatch(event -> event.getAction() == TaskActivity.Action.COMPLETED);
     }
 
     @Test
@@ -2688,11 +3105,16 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         var card = page.selectFirst(".task-card[data-task-id='" + id + "']");
         assertThat(card).isNotNull();
-        assertThat(card.selectFirst(".task-card-title a").attr("href")).isEqualTo("/tasks/" + id + "?iteration=1");
+        assertThat(card.selectFirst(".task-card-title a").attr("href"))
+                .startsWith("/tasks/" + id + "?iteration=1&").contains("iterationId=", "boardDate=" + yesterday);
         assertThat(card.selectFirst("a.dropdown-item[href*='?iteration=1']")).isNotNull();
         assertThat(card.attr("data-timer-status")).isEqualTo("STOPPED");
         assertThat(card.attr("data-total-seconds")).isEqualTo("900");
-        assertThat(card.select(".drag-handle, [data-board-reorder]")).isEmpty();
+        assertThat(card.attr("draggable")).isEqualTo("true");
+        assertThat(card.attr("data-board-iteration")).isEqualTo("1");
+        assertThat(card.attr("data-latest-iteration")).isEqualTo("2");
+        assertThat(card.select(".drag-handle")).hasSize(1);
+        assertThat(card.select(".drag-handle[tabindex], [data-board-reorder]")).isEmpty();
 
         mvc.perform(post("/board/tasks/{id}/move", id).param("date", yesterday.toString())
                         .param("status", "IN_PROGRESS").param("before", "1"))
@@ -3650,29 +4072,31 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void pastClosedBlockedTaskIsNotShownTodayInBoardCompletedSection() throws Exception {
+    void pastBlockedTaskRollsOverUntilArchived() throws Exception {
         if (!hasBoard()) return;
-        LocalDate oct12 = LocalDate.of(2026, 10, 12);
+        LocalDate oct12 = LocalDate.now().minusDays(2);
         Task oct12Blocked = new Task();
         oct12Blocked.setName("Oct 12 blocked task");
-        oct12Blocked.setDescription("Should not show on today's board");
+        oct12Blocked.setDescription("Waiting for a dependency");
         oct12Blocked.setCategory(category);
         oct12Blocked.setPlannedDate(oct12);
         oct12Blocked.setPriority(Priority.HIGH);
         oct12Blocked.setStatus(TaskStatus.BLOCKED);
         tasks.save(oct12Blocked);
 
-        // 1. Today's board must NOT show the Oct 12 blocked task
+        mvc.perform(get("/board"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
+                        "column-completed", "Oct 12 blocked task")));
+
+        taskService.archive(oct12Blocked.getId());
+        mvc.perform(get("/board").param("date", oct12.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Oct 12 blocked task")));
         mvc.perform(get("/board"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.not(
                         org.hamcrest.Matchers.containsString("Oct 12 blocked task"))));
-
-        // 2. Oct 12's board DOES show the Oct 12 blocked task in the completed column
-        mvc.perform(get("/board").param("date", oct12.toString()))
-                .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
-                        "column-completed", "Oct 12 blocked task")));
     }
 
     @Test
@@ -3871,7 +4295,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         if (!applicationContext.containsBean("historyController")) return;
         Task task = createTask("Archived session accounting", TaskStatus.IN_PROGRESS);
         Long id = task.getId();
-        LocalDateTime start = LocalDate.now().atTime(12, 0);
+        LocalDateTime start = LocalDateTime.now().minusMinutes(2).withNano(0);
         TaskTimeLog session = timeLogs.save(new TaskTimeLog(task, start, start.plusMinutes(1), 60, "Archived session note"));
         mvc.perform(post("/tasks/{id}/timer/sessions/{sessionId}/edit", id, session.getId())
                         .param("startedAt", start.toString()).param("endedAt", start.toString())
@@ -5399,7 +5823,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(doc.select("[data-past-iteration-banner]")).isEmpty();
         assertThat(doc.selectFirst("section[data-iteration-details=1]")).isNotNull();
         assertThat(doc.selectFirst("#taskAttachmentUploadForm").attr("action"))
-                .isEqualTo("/tasks/" + taskId + "/iterations/1/attachments");
+                .startsWith("/tasks/" + taskId + "/iterations/1/attachments" + "?").contains("expectedIterationId=");
         assertThat(doc.selectFirst("#taskAttachmentUploadForm").attr("data-redirect-url"))
                 .isEqualTo("/tasks/" + taskId + "?iteration=1#taskNotesTitle");
         assertThat(doc.select("section[data-iteration-details=1] .task-iteration-closed-meta")).isEmpty();
@@ -5488,7 +5912,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                         .andExpect(status().isOk())
                         .andExpect(model().attribute("resultCount", 1))
                         .andReturn().getResponse().getContentAsString());
-        assertThat(listDoc.select("tr[data-past-iteration=1] .status-pill").text()).isEqualTo("Blocked/Closed");
+        assertThat(listDoc.select("tr[data-past-iteration=1] .status-pill").text()).isEqualTo("Blocked");
 
         // 2. Search archived list shows archived count & preserved filter clear link, and detail shows Archived banner & uncompleted past iteration badge
         mvc.perform(post("/tasks/{id}/archive", unfinished.getId())).andExpect(status().is3xxRedirection());

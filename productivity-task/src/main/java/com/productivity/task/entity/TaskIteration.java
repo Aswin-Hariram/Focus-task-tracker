@@ -21,6 +21,12 @@ public class TaskIteration extends AuditableEntity {
     @Column(nullable = false)
     private int iterationNumber = 1;
 
+    @Column(name = "original_iteration_number")
+    private Integer originalIterationNumber;
+
+    public Integer getOriginalIterationNumber() { return originalIterationNumber; }
+    public void setOriginalIterationNumber(Integer number) { originalIterationNumber = number; }
+
     @Column(nullable = false)
     private LocalDateTime startedAt = LocalDateTime.now();
 

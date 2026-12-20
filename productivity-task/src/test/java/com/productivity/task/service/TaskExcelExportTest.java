@@ -130,7 +130,7 @@ class TaskExcelExportTest {
             String notesCell = row.getCell(9).getStringCellValue();
             assertThat(notesCell).contains("[In progress] Implemented workbook styles | Reminder: Verify frozen columns");
             assertThat(notesCell).contains("[Iteration 2 update] Added formula support https://docs.example.com/formulas");
-            assertThat(notesCell).contains("[Blocked/Closed] Waiting for QA sign-off");
+            assertThat(notesCell).contains("[Blocked] Waiting for QA sign-off");
             assertThat(notesCell).contains("[Completed] Shipped to production");
             assertThat(notesCell).contains("[Iteration 1 · Completed] Initial draft completed");
             assertThat(notesCell).contains("[Work session] Paired with QA on test fixtures");
@@ -139,7 +139,7 @@ class TaskExcelExportTest {
             String linksCell = row.getCell(10).getStringCellValue();
             assertThat(linksCell).contains("Spec: https://example.com/spec");
             assertThat(linksCell).contains("[In progress] PR #12: https://github.com/org/repo/pull/12");
-            assertThat(linksCell).contains("[Blocked/Closed] https://tracker.example.com/issue/9");
+            assertThat(linksCell).contains("[Blocked] https://tracker.example.com/issue/9");
             assertThat(linksCell).contains("https://docs.example.com/overview");
             assertThat(linksCell).contains("https://docs.example.com/formulas");
             assertThat(row.getCell(10).getHyperlink().getType()).isEqualTo(HyperlinkType.DOCUMENT);

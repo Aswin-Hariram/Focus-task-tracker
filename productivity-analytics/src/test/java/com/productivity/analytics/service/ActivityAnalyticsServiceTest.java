@@ -78,7 +78,7 @@ class ActivityAnalyticsServiceTest {
         assertThat(report.activeDays()).isEqualTo(1);
         assertThat(report.points()).containsExactly(new ActivityAnalyticsService.Point("27 Nov", 4, 300));
         assertThat(report.statuses()).extracting(ActivityAnalyticsService.StatusSlice::label)
-                .containsExactly("Yet to start", "In progress", "Completed", "Deleted", "Blocked/Closed");
+                .containsExactly("Yet to start", "In progress", "Completed", "Deleted", "Blocked");
         assertThat(report.statuses()).extracting(ActivityAnalyticsService.StatusSlice::count)
                 .containsExactly(0L, 0L, 0L, 1L, 0L);
         assertThat(report.categories()).containsExactly(new ActivityAnalyticsService.CategoryTime("Uncategorized", "5m", 100, "tag"));

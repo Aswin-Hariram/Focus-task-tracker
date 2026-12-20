@@ -245,7 +245,8 @@ class TriggerStateTransitionTest extends ExistingWorkspaceFixture {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(StringUtils.countOccurrencesOf(iter1Html, "<div data-note-text class=\"timeline-copy timeline-note-box\">Started implementation</div>")).isEqualTo(1);
-        assertThat(StringUtils.countOccurrencesOf(iter1Html, "<div data-note-text class=\"timeline-copy mb-0\">Finished implementation</div>")).isEqualTo(1);
+        assertThat(org.jsoup.Jsoup.parse(iter1Html).select("[data-note-text]").stream()
+                .filter(note -> note.ownText().equals("Finished implementation")).toList()).hasSize(1);
         assertThat(StringUtils.countOccurrencesOf(iter1Html, ">Moved to In progress<")).isEqualTo(1);
         assertThat(StringUtils.countOccurrencesOf(iter1Html, "data-timeline-card")).isEqualTo(3);
         assertThat(iter1Html).doesNotContain(">Progress update<");

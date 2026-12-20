@@ -4,7 +4,7 @@ public enum TaskStatus {
     YET_TO_START("Yet to start"),
     IN_PROGRESS("In progress"),
     COMPLETED("Completed"),
-    BLOCKED("Blocked/Closed");
+    BLOCKED("Blocked");
 
     private final String label;
     TaskStatus(String label) { this.label = label; }

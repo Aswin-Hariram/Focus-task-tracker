@@ -29,8 +29,19 @@ public class TaskForm {
     private String linkLabel;
     private String linkUrl;
 
+    private String expectedVersion;
+    @DateTimeFormat(iso = DateTimeFormat.ISO.TIME)
+    private java.time.LocalTime boardAsOf;
+
+    public java.time.LocalTime getBoardAsOf() { return boardAsOf; }
+    public void setBoardAsOf(java.time.LocalTime boardAsOf) { this.boardAsOf = boardAsOf; }
+
+    public String getExpectedVersion() { return expectedVersion; }
+    public void setExpectedVersion(String expectedVersion) { this.expectedVersion = expectedVersion; }
+
     public static TaskForm from(Task task) {
         TaskForm form = new TaskForm();
+        form.setExpectedVersion(task.getUpdatedAt() == null ? null : task.getUpdatedAt().toString());
         form.id = task.getId(); form.name = task.getName(); form.description = task.getDescription();
         form.plannedDate = task.getPlannedDate(); form.deadline = task.getDeadline(); form.status = task.getStatus();
         form.priority = task.getPriority(); form.categoryId = task.getCategory().getId(); form.completionNote = task.getCompletionNote();

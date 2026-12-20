@@ -360,12 +360,12 @@ class TaskServiceTest {
         Task t1 = new Task();
         t1.setId(1L);
         t1.setName("Active task");
-        when(repository.findForBoardWithRollover(eq(today), eq(TaskStatus.COMPLETED), eq(TaskStatus.BLOCKED),
+        when(repository.findForBoardWithRollover(eq(today), eq(TaskStatus.COMPLETED),
                 eq(today.atStartOfDay()), eq(today.plusDays(1).atStartOfDay()))).thenReturn(List.of(t1));
 
         List<Task> boardTasks = service.forBoard(today);
         assertThat(boardTasks).containsExactly(t1);
-        verify(repository).findForBoardWithRollover(eq(today), eq(TaskStatus.COMPLETED), eq(TaskStatus.BLOCKED),
+        verify(repository).findForBoardWithRollover(eq(today), eq(TaskStatus.COMPLETED),
                 eq(today.atStartOfDay()), eq(today.plusDays(1).atStartOfDay()));
     }
 

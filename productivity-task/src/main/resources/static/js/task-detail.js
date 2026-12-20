@@ -408,6 +408,8 @@
 
     const postTimerAction = async (form) => {
       const formData = new FormData(form);
+      if (timerSection.dataset.timerIteration) formData.set('expectedTimerIteration', timerSection.dataset.timerIteration);
+      if (timerSection.dataset.timerSession != null) formData.set('expectedTimerSession', timerSection.dataset.timerSession);
       const cookieMatch = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
       const csrf = form.querySelector('input[name="_csrf"]')?.value
         || document.querySelector('meta[name="_csrf"]')?.content
@@ -427,7 +429,10 @@
         error.status = res.status;
         throw error;
       }
-      return await res.json();
+      const data = await res.json();
+      if (data.iteration != null) timerSection.dataset.timerIteration = String(data.iteration);
+      if (data.timerSessionStartedAt != null) timerSection.dataset.timerSession = data.timerSessionStartedAt;
+      return data;
     };
 
     const setTimerButtonsDisabled = (disabled) => {

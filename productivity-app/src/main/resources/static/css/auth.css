@@ -293,3 +293,48 @@ input.file-input { height: auto; padding: .55rem .75rem; cursor: pointer }
   .replace-dialog-actions .primary,
   .replace-dialog-actions .secondary { flex: 1; min-height: 2.85rem }
 }
+
+@media (min-width: 1200px) {
+  body {
+    grid-template-columns: clamp(24rem, 34vw, 52rem) minmax(0, 1fr);
+  }
+  aside {
+    padding: clamp(2.5rem, 7vh, 5rem) clamp(2.75rem, 5vw, 7rem);
+  }
+  .intro {
+    margin-top: clamp(4rem, 13vh, 10rem);
+  }
+  .intro h2 {
+    font-size: clamp(2.5rem, 3.3vw, 5rem);
+  }
+  .intro p {
+    max-width: 32ch;
+    font-size: clamp(1.05rem, 1.1vw, 1.3rem);
+  }
+  main {
+    padding: clamp(4rem, 7vh, 6rem) clamp(2rem, 5vw, 7rem);
+  }
+  main > section {
+    width: min(100%, 36rem);
+    padding: clamp(2.5rem, 3vw, 4rem);
+    box-shadow: 0 1.25rem 3rem rgb(15 23 42 / 12%);
+  }
+  main > section.register {
+    width: min(100%, 44rem);
+  }
+  main > section.restore {
+    width: min(100%, 48rem);
+  }
+  main h1 {
+    font-size: clamp(2rem, 2.5vw, 3rem);
+  }
+  main .subtitle {
+    max-width: 54ch;
+  }
+  .signup .identity {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .signup .identity label {
+    min-width: 0;
+  }
+}

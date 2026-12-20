@@ -140,7 +140,9 @@
 
       if (page.title) document.title = page.title;
       board.dataset.date = nextKanban.dataset.date || '';
+      board.dataset.asOf = nextKanban.dataset.asOf || '';
       board.dataset.pastBoard = nextKanban.dataset.pastBoard || 'false';
+      board.dataset.todayBoard = nextKanban.dataset.todayBoard || 'false';
 
       columns.forEach((col) => {
         const status = col.dataset.status;
@@ -162,8 +164,11 @@
 
         const addLink = col.querySelector('.board-add-task');
         const nextAddLink = nextCol.querySelector('.board-add-task');
-        if (addLink && nextAddLink) {
-          addLink.setAttribute('href', nextAddLink.getAttribute('href') || '#');
+        if (nextAddLink) {
+          if (addLink) addLink.setAttribute('href', nextAddLink.getAttribute('href') || '#');
+          else col.append(document.importNode(nextAddLink, true));
+        } else {
+          addLink?.remove();
         }
       });
 
@@ -201,6 +206,10 @@
             currentCat?.remove();
           }
         }
+
+        dateNav.querySelector('.board-history-time')?.remove();
+        const nextHistoryTime = nextDateNav.querySelector('.board-history-time');
+        if (nextHistoryTime) dateNav.append(document.importNode(nextHistoryTime, true));
 
         const currentToday = dateNav.querySelector('.date-strip-today');
         const nextToday = nextDateNav.querySelector('.date-strip-today');
@@ -290,6 +299,7 @@
     const url = new URL(categoryForm.action, window.location.origin);
     const params = new URLSearchParams(new FormData(categoryForm));
     if (!params.get('category')) params.delete('category');
+    if (board.dataset.asOf) params.set('asOf', board.dataset.asOf);
     url.search = params.toString();
     navigateBoard(url.toString(), true);
   });
@@ -338,6 +348,11 @@
 
   const syncCardTimerState = (card, data) => {
     if (!card || !data || board.dataset.pastBoard === 'true') return;
+    if (data.iteration != null) {
+      card.dataset.timerIteration = String(data.iteration);
+      card.dataset.boardIteration = String(data.iteration);
+    }
+    if (data.timerSessionStartedAt != null) card.dataset.timerSession = data.timerSessionStartedAt;
     const timerStatus = data.timerStatus || 'STOPPED';
     const accumulated = Number(data.timerAccumulatedSeconds || 0);
     const totalSeconds = Number(data.totalTimeSpentSeconds ?? card.dataset.totalSeconds ?? 0);
@@ -420,7 +435,7 @@
     if (!dropdown || !menu) return;
 
     const csrf = document.querySelector('meta[name="_csrf"]')?.content || '';
-    const candidates = board.dataset.pastBoard === 'true' ? [] : Array.from(board.querySelectorAll('.task-card[data-task-status="IN_PROGRESS"]'))
+    const candidates = board.dataset.todayBoard !== 'true' ? [] : Array.from(board.querySelectorAll('.task-card[data-task-status="IN_PROGRESS"]'))
       .filter(card => card.dataset.timerStatus !== 'RUNNING' && card.dataset.timerStatus !== 'PAUSED');
 
     menu.replaceChildren();
@@ -435,6 +450,8 @@
       form.action = `/tasks/${taskId}/timer/start`;
       form.className = 'board-timer-quick-start-form';
       form.dataset.timerStatus = card.dataset.timerStatus || 'STOPPED';
+      form.dataset.timerIteration = card.dataset.timerIteration;
+      form.dataset.timerSession = card.dataset.timerSession;
 
       const csrfInput = document.createElement('input');
       csrfInput.type = 'hidden';
@@ -483,6 +500,8 @@
         const isPaused = task.timerStatus === 'PAUSED';
         node.dataset.activeTaskId = String(task.taskId);
         node.dataset.timerStatus = task.timerStatus || 'RUNNING';
+        node.dataset.timerIteration = String(task.iteration);
+        node.dataset.timerSession = task.timerSessionStartedAt || '';
         node.classList.toggle('is-paused', isPaused);
         node.dataset.sessionSeconds = String(task.activeSessionSeconds || 0);
         node.dataset.todayBaseSeconds = String(task.todayBaseSeconds || 0);
@@ -702,42 +721,9 @@
     const timerGroup = card.querySelector('.card-timer-btn-group');
     if (timerGroup) timerGroup.hidden = newStatus !== 'IN_PROGRESS';
     const statusTextEl = card.querySelector('.task-card-status-text');
-    const progressPctEl = card.querySelector('.task-card-progress-pct');
-    const progressBarEl = card.querySelector('.task-progress-bar');
-
-    progressBarEl?.classList.remove('bg-danger');
-
-    if (newStatus === 'COMPLETED') {
-      if (statusTextEl) statusTextEl.textContent = 'Completed';
-      if (progressPctEl) progressPctEl.textContent = '100% completed';
-      if (progressBarEl) {
-        progressBarEl.style.width = '100%';
-        progressBarEl.classList.remove('bg-progress-blue', 'bg-primary');
-        progressBarEl.classList.add('bg-progress-green');
-      }
-    } else if (newStatus === 'IN_PROGRESS') {
-      if (statusTextEl) statusTextEl.textContent = 'In progress';
-      if (progressPctEl) progressPctEl.textContent = '50% completed';
-      if (progressBarEl) {
-        progressBarEl.style.width = '50%';
-        progressBarEl.classList.remove('bg-progress-green', 'bg-success');
-        progressBarEl.classList.add('bg-progress-blue');
-      }
-    } else if (newStatus === 'BLOCKED') {
-      if (statusTextEl) statusTextEl.textContent = 'Blocked/Closed';
-      if (progressPctEl) progressPctEl.textContent = '0% completed';
-      if (progressBarEl) {
-        progressBarEl.style.width = '0%';
-        progressBarEl.classList.remove('bg-progress-green', 'bg-progress-blue', 'bg-success', 'bg-primary');
-        progressBarEl.classList.add('bg-danger');
-      }
-    } else {
-      if (statusTextEl) statusTextEl.textContent = 'Yet to start';
-      if (progressPctEl) progressPctEl.textContent = '0% completed';
-      if (progressBarEl) {
-        progressBarEl.style.width = '0%';
-        progressBarEl.classList.remove('bg-progress-green', 'bg-progress-blue', 'bg-success', 'bg-primary');
-      }
+    if (statusTextEl) {
+      const labels = { COMPLETED: 'Completed', IN_PROGRESS: 'In progress', BLOCKED: 'Blocked', YET_TO_START: 'Yet to start' };
+      statusTextEl.textContent = labels[newStatus];
     }
   };
 
@@ -781,6 +767,8 @@
 
   const addBoardPosition = (body, before, after) => {
     body.set('date', board.dataset.date);
+    const category = categoryForm?.querySelector('select[name="category"]')?.value;
+    if (category) body.set('boardCategory', category);
     if (before) body.set('before', before);
     else if (after) body.set('after', after);
   };
@@ -788,6 +776,7 @@
   const reorderCard = async (card, beforeId, afterId) => {
     if (boardUpdatePending || board.dataset.pastBoard === 'true') return;
     const status = card.dataset.taskStatus;
+    const boardDate = board.dataset.date;
     const body = new URLSearchParams({ status, expectedStatus: status });
     addBoardPosition(body, beforeId, afterId);
     if (csrfToken) body.set('_csrf', csrfToken);
@@ -797,11 +786,13 @@
         method: 'POST', headers: { Accept: 'application/json' }, body
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok || (data && data.success === false)) {
+      if (!response.ok || !data?.success) {
         showToast(data?.error || 'Could not reorder the task. Please try again.', 'error');
         return;
       }
-      placeCard(card, status, beforeId, afterId, data);
+      if (board.dataset.date === boardDate && board.contains(card)) {
+        placeCard(card, status, beforeId, afterId, data);
+      }
     } catch (error) {
       console.error(error);
       showToast('Could not reorder the task. Please try again.', 'error');
@@ -810,30 +801,104 @@
     }
   };
 
-  const promptBoardUpdate = (card, targetStatus, opener, before, after) => {
+  const promptBoardUpdate = async (card, targetStatus, opener, before, after) => {
     if (boardUpdatePending) return;
     const previousStatus = card.dataset.taskStatus;
+    const boardDate = board.dataset.date;
+    const boardAsOf = board.dataset.asOf;
+    const boardCategory = categoryForm?.querySelector('select[name="category"]')?.value;
+    const pastBoard = board.dataset.pastBoard === 'true';
+    const backwardBoardMove = Boolean(targetStatus) && boardColumnOrder.indexOf(boardColumn(previousStatus))
+      > boardColumnOrder.indexOf(boardColumn(targetStatus));
+    if (backwardBoardMove && card.dataset.backwardMoveBlocker) {
+      showToast(card.dataset.backwardMoveBlocker, 'error');
+      return;
+    }
     boardUpdatePending = true;
+    const latestIteration = backwardBoardMove ? card.dataset.latestIteration : null;
+    let removalPreview;
+    let previewUrl;
+    let archiveNewerIterations = false;
+    if (latestIteration) {
+      try {
+        previewUrl = `/tasks/${card.dataset.taskId}/progress/iteration-removal?retainThrough=${card.dataset.boardIteration}`;
+        const localTime = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(11, 16);
+        const cutoff = `${boardDate}T${boardAsOf || localTime}`;
+        const response = await fetch(`${previewUrl}&cutoff=${encodeURIComponent(cutoff)}`,
+          { headers: { Accept: 'application/json' }, cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not review the newer iterations. Refresh the board and try again.');
+        removalPreview = await response.json();
+        if (removalPreview.latestIteration !== Number(latestIteration)) {
+          throw new Error('The task iterations changed. Refresh the board and try again.');
+        }
+        const first = Number(card.dataset.boardIteration) + 1;
+        const range = first === Number(latestIteration) ? `Iteration ${first}` : `Iterations ${first} through ${latestIteration}`;
+        const confirmed = await window.focusConfirm({
+          title: 'What should happen to newer iterations?',
+          message: `This move affects ${range}, including ${removalPreview.sessions} work sessions (${formatTimerDigits(removalPreview.seconds)}), ${removalPreview.updates} progress updates, ${removalPreview.files} files, and ${removalPreview.links} links. After the selected time, ${removalPreview.retainedSessions} work sessions and ${removalPreview.retainedUpdates} progress updates in the selected iteration will be kept. Archiving keeps newer work accessible from the task. Deletion is permanent once you save.`,
+          proceedLabel: 'Delete and continue',
+          alternateLabel: 'Archive and continue',
+          variant: 'iteration-delete'
+        });
+        archiveNewerIterations = confirmed === 'alternate';
+        if (!confirmed || board.dataset.date !== boardDate || !board.contains(card)) {
+          boardUpdatePending = false;
+          return;
+        }
+      } catch (error) {
+        boardUpdatePending = false;
+        showToast(error.message, 'error');
+        return;
+      }
+    }
     const originalNext = card.nextElementSibling?.classList.contains('task-card') ? card.nextElementSibling.dataset.taskId : undefined;
     const originalPrevious = card.previousElementSibling?.classList.contains('task-card') ? card.previousElementSibling.dataset.taskId : undefined;
     window.promptProgressUpdate({
       taskId: card.dataset.taskId,
       taskName: card.querySelector('.task-card-title a')?.textContent.trim(),
-      boardDate: board.dataset.date,
+      boardDate,
+      initialRecordedAt: boardAsOf ? `${boardDate}T${boardAsOf}` : undefined,
+      historicalBoard: pastBoard,
       boardStatus: previousStatus,
-      backwardBoardMove: Boolean(targetStatus) && boardColumnOrder.indexOf(boardColumn(previousStatus))
-        > boardColumnOrder.indexOf(boardColumn(targetStatus)),
+      backwardBoardMove,
       rollbackStatuses: card.dataset.rollbackStatuses || '',
       moveStatus: targetStatus,
       opener,
+      onRecordedAtChange: previewUrl ? async (value, help) => {
+        if (!value || !help) return;
+        help.dataset.rollbackCutoff = value;
+        try {
+          const response = await fetch(`${previewUrl}&cutoff=${encodeURIComponent(value)}`,
+            { headers: { Accept: 'application/json' }, cache: 'no-store' });
+          if (!response.ok) return;
+          const impact = await response.json();
+          if (help.dataset.rollbackCutoff === value && document.getElementById('progressModalRecordedAt')?.value === value) {
+            help.textContent = `The selected iteration keeps ${impact.retainedSessions} work sessions and ${impact.retainedUpdates} progress updates after this time.`;
+          }
+        } catch {
+          // The submit still validates the confirmed revision on the server.
+        }
+      } : undefined,
       onCancel: () => { boardUpdatePending = false; },
       onComplete: async (body) => {
         if (targetStatus) {
           body.set('expectedStatus', previousStatus);
           addBoardPosition(body, before, after);
+          if (boardCategory) body.set('boardCategory', boardCategory);
+          else body.delete('boardCategory');
+        }
+        if (targetStatus || pastBoard) {
+          body.set('date', boardDate);
+          if (boardAsOf) body.set('boardAsOf', boardAsOf);
+        }
+        if (latestIteration) {
+          body.set('expectedLatestIteration', latestIteration);
+          body.set('expectedBoardIteration', card.dataset.boardIteration);
+          body.set('iterationRemovalRevision', removalPreview.revision);
+          if (archiveNewerIterations) body.set('archiveNewerIterations', 'true');
         }
         const transition = body.get('completionTransition');
-        if (transition === 'REOPEN' && previousStatus !== 'COMPLETED') {
+        if (transition === 'REOPEN' && previousStatus !== 'COMPLETED' && !pastBoard) {
           body.delete('completionTransition');
         }
         if (csrfToken && !body.get('_csrf')) body.set('_csrf', csrfToken);
@@ -842,17 +907,19 @@
           const data = await response.json().catch(() => null);
           if (!response.ok || !data?.success) {
             showToast(data?.error || 'Could not save the task update. Please try again.', 'error');
-            return;
+            return false;
           }
-          const pastBoard = board.dataset.pastBoard === 'true';
-          if (targetStatus && !pastBoard) {
+          if (board.dataset.date !== boardDate || !board.contains(card)) return;
+          const recordedDay = body.get('recordedAt')?.slice(0, 10);
+          const refreshBoard = pastBoard || (targetStatus && recordedDay && recordedDay !== boardDate);
+          if (targetStatus && !refreshBoard) {
             const sameColumn = boardColumn(targetStatus) === boardColumn(data.status);
             placeCard(card, data.status, sameColumn ? before : null, sameColumn ? after : null, data);
           }
           const message = transition === 'REOPEN' ? 'Task reopened'
             : transition === 'REMOVE_COMPLETION' ? 'Task state restored'
             : targetStatus ? `Task moved to ${data.statusLabel}` : 'Progress update saved';
-          if (pastBoard) {
+          if (refreshBoard) {
             await navigateBoard(window.location.href, false);
             showToast(message);
           } else if (targetStatus && !body.has('completionTransition')) {
@@ -873,6 +940,7 @@
         } catch (error) {
           console.error(error);
           showToast('Could not save the task update. Please try again.', 'error');
+          return false;
         } finally {
           boardUpdatePending = false;
         }
@@ -893,15 +961,19 @@
     itemSelector: '.task-card',
     zoneSelector: '.kanban-column',
     listSelector: '.kanban-list',
-    canStart: () => !boardUpdatePending && board.dataset.pastBoard !== 'true',
+    canStart: () => !boardUpdatePending,
+    canDrop: (card, column) => board.dataset.pastBoard !== 'true' || card.closest('.kanban-column') !== column,
     itemKey: card => card.dataset.taskId,
     onEnd: () => { dragEndTime = Date.now(); },
     onMove: (card, column, before, after) => {
       if (card.closest('.kanban-column') === column) {
         reorderCard(card, before?.dataset.taskId, after?.dataset.taskId);
       } else {
-        promptBoardUpdate(card, column.dataset.status, card.querySelector('[data-board-action-toggle]'),
-          before?.dataset.taskId, after?.dataset.taskId);
+        const opener = card.querySelector('[data-board-action-toggle]');
+        if (!opener) return;
+        const pastBoard = board.dataset.pastBoard === 'true';
+        promptBoardUpdate(card, column.dataset.status, opener,
+          pastBoard ? undefined : before?.dataset.taskId, pastBoard ? undefined : after?.dataset.taskId);
       }
     }
   });
@@ -981,8 +1053,10 @@
   });
 
   // Card & Board Active Timer AJAX Form Handler
-  const postBoardTimerAction = async (form) => {
+  const postBoardTimerAction = async (form, timerContext) => {
     const formData = new FormData(form);
+    if (timerContext.timerIteration) formData.set('expectedTimerIteration', timerContext.timerIteration);
+    if (timerContext.timerSession != null) formData.set('expectedTimerSession', timerContext.timerSession);
     const csrf = form.querySelector('input[name="_csrf"]')?.value;
     const res = await fetch(form.action, {
       method: 'POST',
@@ -1012,11 +1086,13 @@
     if (submitBtn?.disabled) return;
     if (submitBtn) submitBtn.disabled = true;
     try {
-      const timerStatus = form.closest('.task-card')?.dataset.timerStatus || form.dataset.timerStatus;
+      const context = form.closest('.task-card, [data-active-task-id]')?.dataset || form.dataset;
+      const timerContext = { timerIteration: context.timerIteration, timerSession: context.timerSession };
+      const timerStatus = context.timerStatus || form.dataset.timerStatus;
       const stopping = form.action.endsWith('/timer/stop');
       const starting = form.action.endsWith('/timer/start') && timerStatus !== 'PAUSED';
       if ((starting || stopping) && !(await window.captureTimerNote(form, starting))) return;
-      const data = await postBoardTimerAction(form);
+      const data = await postBoardTimerAction(form, timerContext);
       if (starting || stopping) void window.notifyWorkSession?.(starting, data);
       document.querySelectorAll('.board-timer-quick-start-form').forEach((candidate) => {
         if (candidate.action.endsWith(`/tasks/${data.taskId}/timer/start`)) {

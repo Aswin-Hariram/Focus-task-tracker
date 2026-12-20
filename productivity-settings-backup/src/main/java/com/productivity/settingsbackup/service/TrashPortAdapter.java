@@ -38,6 +38,11 @@ public class TrashPortAdapter implements TaskTrashPort {
     }
 
     @Override
+    public List<HistoricalBoardCard> historicalBoardCards(java.time.LocalDateTime cutoff) {
+        return backups.historicalBoardCards(cutoff);
+    }
+
+    @Override
     public TrashMetrics trashMetrics() {
         var metrics = backups.trashMetrics();
         return new TrashMetrics(metrics.deletedLast30Days(), metrics.restoredLast30Days(), metrics.permanentlyDeleted());

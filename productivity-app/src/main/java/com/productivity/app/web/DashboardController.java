@@ -137,16 +137,11 @@ public class DashboardController {
 
         LocalDate trendStart = selectedDate.minusDays(6);
         LocalDate priorStart = trendStart.minusWeeks(1);
-        List<Task> plannedTasks = tasks == null ? List.of() : tasks.forBoard(selectedDate);
-        if (isToday) {
-            plannedTasks = plannedTasks.stream()
-                    .filter(task -> task.getStatus() == TaskStatus.YET_TO_START || task.getStatus() == TaskStatus.IN_PROGRESS)
-                    .toList();
-        } else {
-            plannedTasks = plannedTasks.stream()
-                    .filter(task -> task.getStatus() != TaskStatus.BLOCKED)
-                    .toList();
-        }
+        List<Task> boardTasks = tasks == null ? List.of() : tasks.forBoard(selectedDate);
+        List<Task> plannedTasks = boardTasks.stream()
+                .filter(task -> task.getStatus() != TaskStatus.BLOCKED)
+                .filter(task -> !isToday || task.getStatus() != TaskStatus.COMPLETED)
+                .toList();
         List<Task> completedTasks = tasks != null ? tasks.completed("", null, priorStart, selectedDate) : List.of();
         var completionsByDate = completedTasks.stream()
                 .collect(Collectors.groupingBy(task -> task.getCompletedAt().toLocalDate()));
@@ -208,7 +203,9 @@ public class DashboardController {
                 .filter(row -> row.status() == TaskStatus.COMPLETED && row.completedAt() != null
                         && row.completedAt().toLocalDate().equals(selectedDate))
                 .toList();
-        var visibleRows = completedOnly ? completedRows : dashboardRows;
+        var visibleRows = completedOnly || tasks == null ? completedRows : tasks.tableRowsForDay(
+                mergeTasks(dateTasks, boardTasks.stream().filter(task -> task.getStatus() == TaskStatus.BLOCKED).toList()),
+                selectedDate);
         Map<Long, String> rollbackStatusesByTask = new java.util.HashMap<>();
         if (tasks != null) {
             for (var row : visibleRows) {

@@ -372,7 +372,10 @@
       <input type="hidden" name="_csrf" th:value="${_csrf}">
       <input type="hidden" name="confirmed" value="true">
       <div class="modal-header">
-        <h2 class="modal-title fs-5" id="resetAppTitle">Reset app?</h2>
+        <div class="focus-dialog-heading focus-dialog-heading-danger">
+          <span class="focus-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#warning}"/></svg></span>
+          <h2 class="modal-title fs-5" id="resetAppTitle">Reset app?</h2>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
