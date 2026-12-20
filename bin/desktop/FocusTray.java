@@ -1,12 +1,9 @@
-import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.EventQueue;
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
-import java.awt.RenderingHints;
 import java.awt.SystemTray;
 import java.awt.TrayIcon;
-import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -14,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import javax.imageio.ImageIO;
 
 public final class FocusTray {
     private boolean busy;
@@ -26,28 +24,23 @@ public final class FocusTray {
         try (var channel = FileChannel.open(state.resolve("tray.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              var lock = channel.tryLock()) {
             if (lock == null) return;
-            EventQueue.invokeAndWait(() -> new FocusTray().install(args));
+            var iconPath = System.getProperty("focus.tray.icon");
+            try (var logo = iconPath == null ? FocusTray.class.getResourceAsStream("/focus-tray.png")
+                    : Files.newInputStream(Path.of(iconPath))) {
+                if (logo == null) throw new IllegalStateException("The Focus tray logo is missing.");
+                var image = ImageIO.read(logo);
+                if (image == null) throw new IllegalStateException("Could not read the Focus tray logo.");
+                EventQueue.invokeAndWait(() -> new FocusTray().install(args, image));
+            }
             new java.util.concurrent.CountDownLatch(1).await();
         }
     }
 
-    private void install(String[] args) {
+    private void install(String[] args, java.awt.Image image) {
         var tray = SystemTray.getSystemTray();
-        var size = tray.getTrayIconSize();
-        var image = new BufferedImage(size.width, size.height, BufferedImage.TYPE_INT_ARGB);
-        var graphics = image.createGraphics();
-        graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        int side = Math.min(size.width, size.height);
-        graphics.translate((size.width - side) / 2.0, (size.height - side) / 2.0);
-        graphics.scale(side / 24.0, side / 24.0);
-        graphics.setColor(new Color(0x14264A));
-        graphics.fillRoundRect(0, 0, 24, 24, 7, 7);
-        graphics.setColor(new Color(0xFFD690));
-        graphics.fillPolygon(new int[]{12, 19, 12, 5}, new int[]{5, 12, 19, 12}, 4);
-        graphics.dispose();
-
         var menu = new PopupMenu();
         var icon = new TrayIcon(image, "Focus", menu);
+        icon.setImageAutoSize(true);
         var open = new MenuItem("Open in browser");
         open.addActionListener(event -> {
             try {

@@ -190,6 +190,7 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
             [IO.File]::Copy($srcFile, $entry.Dst, $true)
         }
     }
+    Stop-ScheduledTask -TaskName 'FocusTracker-Tray' -ErrorAction SilentlyContinue
     Start-ScheduledTask -TaskName 'FocusTracker-Tray' -ErrorAction SilentlyContinue
 }
 

@@ -28,6 +28,9 @@ xml_string() {
     xml_string "-Dapple.awt.UIElement=true"
     if [[ "$tray_path" == *.jar ]]; then
         xml_string "-jar"
+    else
+        project_dir="$(cd "$(dirname "$tray_path")/../.." && pwd)"
+        xml_string "-Dfocus.tray.icon=$project_dir/productivity-framework/src/main/resources/static/favicon-32x32.png"
     fi
     xml_string "$tray_path"
     xml_string "http://localhost:$port"

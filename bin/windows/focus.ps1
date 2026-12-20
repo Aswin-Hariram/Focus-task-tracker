@@ -30,9 +30,10 @@ try {
         $java = Get-FocusJava '' -RequireJdk
         $javaw = Join-Path (Split-Path -Parent $java) 'javaw.exe'
         $source = Join-Path $script:RepoRoot 'bin\desktop\FocusTray.java'
+        $logo = Join-Path $script:RepoRoot 'productivity-framework\src\main\resources\static\favicon-32x32.png'
         $port = Get-FocusPort
-        $arguments = '"{0}" http://localhost:{1} "{2}" -NoProfile -ExecutionPolicy Bypass -File "{3}"' -f
-            $source, $port, (Join-Path $PSHOME 'powershell.exe'), $PSCommandPath
+        $arguments = '"-Dfocus.tray.icon={4}" "{0}" http://localhost:{1} "{2}" -NoProfile -ExecutionPolicy Bypass -File "{3}"' -f
+            $source, $port, (Join-Path $PSHOME 'powershell.exe'), $PSCommandPath, $logo
         Start-Process -FilePath $javaw -ArgumentList $arguments
         exit 0
     }

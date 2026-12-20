@@ -30,6 +30,7 @@ mkdir -p "${INPUT_DIR}" "${OUTPUT_DIR}"
 cp "${JAR_FILE}" "${INPUT_DIR}/focus.jar"
 mkdir -p "${BUILD_DIR}/tray"
 javac --release 17 -d "${BUILD_DIR}/tray" "${BIN_DIR}/desktop/FocusTray.java"
+cp "${PROJECT_DIR}/productivity-framework/src/main/resources/static/favicon-32x32.png" "${BUILD_DIR}/tray/focus-tray.png"
 jar --create --file "${INPUT_DIR}/focus-tray.jar" --main-class FocusTray -C "${BUILD_DIR}/tray" .
 cp "${SCRIPT_DIR}/install-tray.sh" "${SCRIPT_DIR}/tray-service.sh" "${INPUT_DIR}/"
 # Keep previous installers out of the app inside the new disk image.

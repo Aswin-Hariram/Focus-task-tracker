@@ -205,7 +205,9 @@ case "${1:-}" in
             SERVER_PORT="${configured_port:-$SERVER_PORT}"
         fi
         mkdir -p "$LOG_DIR"
-        nohup java -Dapple.awt.UIElement=true "$BIN_DIR/desktop/FocusTray.java" \
+        nohup java -Dapple.awt.UIElement=true \
+            "-Dfocus.tray.icon=$PROJECT_DIR/productivity-framework/src/main/resources/static/favicon-32x32.png" \
+            "$BIN_DIR/desktop/FocusTray.java" \
             "http://localhost:$SERVER_PORT" /bin/bash "$SCRIPT_DIR/tray-service.sh" \
             </dev/null >>"$LOG_DIR/focus-tray.log" 2>&1 &
         ;;
