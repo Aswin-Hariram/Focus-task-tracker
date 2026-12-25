@@ -831,8 +831,9 @@ class AccountWorkspaceTest {
                             .param("tab", "requests").param("month", month))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             var requestDocument = org.jsoup.Jsoup.parse(requestPage);
-            assertThat(requestDocument.select(".lw-request-metrics b").eachText()).containsExactly(
-                    "0", decision.equals("LEAVE") ? "1" : "0", decision.equals("WFH") ? "1" : "0", "0",
+            assertThat(requestDocument.select(".lw-request-metrics .metric-card-value").eachText()).containsExactly(
+                    "0", decision.equals("LEAVE") ? "0.5 days" : "0 days",
+                    decision.equals("WFH") ? "0.5 days" : "0 days", "0",
                     decision.equals("DELETE") ? "0 days" : "0.5 days");
             var savedLog = requestDocument.selectFirst("#taken-leave-logs #request-" + id);
             if (decision.equals("DELETE")) {
@@ -867,8 +868,8 @@ class AccountWorkspaceTest {
                                     .param("tab", "requests").param("from", "2026-12-22").param("to", "2027-01-08"))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     var rangeDocument = org.jsoup.Jsoup.parse(ranged);
-                    assertThat(rangeDocument.select(".lw-request-metrics b").eachText())
-                            .containsExactly("0", "1", "0", "0", "0.5 days");
+                    assertThat(rangeDocument.select(".lw-request-metrics .metric-card-value").eachText())
+                            .containsExactly("0", "0.5 days", "0 days", "0", "0.5 days");
                     assertThat(rangeDocument.selectFirst("#taken-leave-logs #request-" + id)).isNotNull();
                     assertThat(rangeDocument.selectFirst(".lw-history-filters input[name=from]").val())
                             .isEqualTo("2026-12-22");
@@ -877,7 +878,7 @@ class AccountWorkspaceTest {
                                     .param("from", "2026-12-23").param("to", "2027-01-08"))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     var workDocument = org.jsoup.Jsoup.parse(workPage);
-                    assertThat(workDocument.selectFirst(".lw-overview-metrics .LEAVE b").text()).isEqualTo("0");
+                    assertThat(workDocument.selectFirst(".lw-overview-metrics .LEAVE .metric-card-value").text()).isEqualTo("0");
                     assertThat(workDocument.selectFirst(".lw-cell[data-day=2026-12-22]").hasClass("lw-outside-range")).isTrue();
                     assertThat(workDocument.select("#daily-work-log tbody tr")).isEmpty();
 
