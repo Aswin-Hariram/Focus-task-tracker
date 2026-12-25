@@ -1233,6 +1233,11 @@ public class BackupService {
         jdbc.update("delete from deleted_tasks");
         jdbc.update("delete from trash_operations");
         jdbc.update("delete from work_holidays");
+        jdbc.update("delete from remember_items");
+        jdbc.update("delete from remember_collections");
+        jdbc.update("delete from remember_vault_files");
+        jdbc.update("delete from remember_vault_entries");
+        jdbc.update("delete from remember_vault_config");
         jdbc.update("""
                 update workspace_settings
                 set demo_seed_disabled = true,
@@ -1245,6 +1250,7 @@ public class BackupService {
                     working_days = 31,
                     inactivity_snoozed_on = null,
                     work_check_in = default,
+                    check_in_skipped_on = default,
                     minimum_inactive_days = default,
                     annual_entitlement = default,
                     sick_entitlement = default,

@@ -81,6 +81,42 @@ class AccountArchiveRoundTripTest {
                     """)).isEqualTo(1);
             preferences.update("dark", true, "tasks", "{\"status\":\"IN_PROGRESS\"}");
             preferences.updateUploadLimit(25L * 1024L * 1024L);
+            UUID rememberItem = UUID.randomUUID();
+            UUID rememberBlock = UUID.randomUUID();
+            UUID rememberAttachment = UUID.randomUUID();
+            UUID vaultEntry = UUID.randomUUID();
+            UUID vaultFile = UUID.randomUUID();
+            byte[] attachmentBytes = new byte[] {0x00, 0x01, 0x02, 0x7f, (byte) 0xfe};
+            byte[] vaultFileBytes = new byte[] {0x09, 0x08, 0x07, 0x06, 0x05};
+            jdbc.update("insert into remember_collections(name) values ('Runbooks')");
+            jdbc.update("""
+                    insert into remember_items(id, title, description, collection, tags, state, pinned)
+                    values (?, 'Deploy checklist', 'Steps for release', 'Runbooks', 'ops,release', 'active', true)
+                    """, rememberItem);
+            jdbc.update("""
+                    insert into remember_item_tasks(item_id, task_id, sort_order)
+                    values (?, 71, 0)
+                    """, rememberItem);
+            jdbc.update("""
+                    insert into remember_blocks(id, item_id, type, title, body, sort_order)
+                    values (?, ?, 'text', 'Note', 'Verify backups before rollout', 0)
+                    """, rememberBlock, rememberItem);
+            jdbc.update("""
+                    insert into remember_attachments(id, item_id, file_name, content_type, size_bytes, content)
+                    values (?, ?, 'rollout.bin', 'application/octet-stream', ?, ?)
+                    """, rememberAttachment, rememberItem, attachmentBytes.length, attachmentBytes);
+            jdbc.update("""
+                    insert into remember_vault_config(id, salt, iterations, verifier_iv, verifier_ct)
+                    values (1, 'c2FsdA==', 100000, 'aXZpdi==', 'Y3Q=')
+                    """);
+            jdbc.update("""
+                    insert into remember_vault_entries(id, iv, ciphertext)
+                    values (?, 'aXZpdi==', 'c2VjcmV0')
+                    """, vaultEntry);
+            jdbc.update("""
+                    insert into remember_vault_files(id, entry_id, meta_iv, meta_ct, file_iv, size_bytes, content)
+                    values (?, ?, 'bWV0YWl2', 'bWV0YWN0', 'ZmlsZWl2', ?, ?)
+                    """, vaultFile, vaultEntry, vaultFileBytes.length, vaultFileBytes);
             Path file = storage.workspaceFolder(storage.location()).resolve("Exports/Tasks/edited.txt");
             Files.writeString(file,"Edited directly in Finder");
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -104,6 +140,20 @@ class AccountArchiveRoundTripTest {
             assertThat(preferences.current().maxUploadBytes()).isEqualTo(25L * 1024L * 1024L);
             assertThat(Files.readString(storage.workspaceFolder(storage.location()).resolve("Exports/Tasks/edited.txt")))
                     .isEqualTo("Edited directly in Finder");
+            assertThat(jdbc.queryForObject("select title from remember_items where id = ?", String.class, rememberItem))
+                    .isEqualTo("Deploy checklist");
+            assertThat(jdbc.queryForObject("select task_id from remember_item_tasks where item_id = ?", Long.class, rememberItem))
+                    .isEqualTo(71L);
+            assertThat(jdbc.queryForObject("select body from remember_blocks where id = ?", String.class, rememberBlock))
+                    .isEqualTo("Verify backups before rollout");
+            assertThat(jdbc.queryForObject("select content from remember_attachments where id = ?", byte[].class, rememberAttachment))
+                    .isEqualTo(attachmentBytes);
+            assertThat(jdbc.queryForObject("select count(*) from remember_vault_config where id = 1", Integer.class))
+                    .isEqualTo(1);
+            assertThat(jdbc.queryForObject("select ciphertext from remember_vault_entries where id = ?", String.class, vaultEntry))
+                    .isEqualTo("c2VjcmV0");
+            assertThat(jdbc.queryForObject("select content from remember_vault_files where id = ?", byte[].class, vaultFile))
+                    .isEqualTo(vaultFileBytes);
         } finally { Workspace.leave(); }
     }
 
@@ -117,6 +167,10 @@ class AccountArchiveRoundTripTest {
             storage.syncAll();
             jdbc.update("insert into categories(id,name,color,created_at,updated_at) values(10,'Migration','#2563eb',now(),now())");
             jdbc.update("insert into tasks(id,name,planned_date,status,priority,category_id,created_at,updated_at) values (20,'Portable Task',current_date,'YET_TO_START','MEDIUM',10,now(),now())");
+            jdbc.update("""
+                    insert into progress_updates(task_id, description, reminder, recorded_at, created_at, updated_at)
+                    values (20, 'Legacy progress', 'Check the restored reminder', now(), now(), now())
+                    """);
             preferences.update("light", true, null, null);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             backups.createBackup(out);
@@ -204,7 +258,9 @@ class AccountArchiveRoundTripTest {
                 wsRow.remove("ui_preferences");
                 wsRow.remove("max_upload_bytes");
                 wsRow.put("unknown_future_col", "ignored");
-                ((ObjectNode) manifest.path("tables")).remove("trash_file_cleanup");
+                ((ObjectNode) manifest.path("tables")).remove(List.of("trash_file_cleanup", "remember_collections",
+                        "remember_items", "remember_item_tasks", "remember_blocks", "procedure_runs",
+                        "remember_attachments", "remember_vault_config", "remember_vault_entries", "remember_vault_files"));
                 byte[] bytes = mapper.writeValueAsBytes(manifest);
                 outZip.putNextEntry(new ZipEntry("manifest.sha256"));
                 outZip.write(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
@@ -217,6 +273,10 @@ class AccountArchiveRoundTripTest {
             Workspace.enter(provisioned.id());
             try {
                 backups.restore(compatFile, deviceBFolder);
+                assertThat(jdbc.queryForObject("""
+                        select b.body from remember_items i join remember_blocks b on b.item_id = i.id
+                        where i.source_task_id = 20
+                        """, String.class)).isEqualTo("Check the restored reminder");
                 assertThat(preferences.current().themePreference()).isEqualTo("auto");
                 assertThat(preferences.current().sidebarCollapsed()).isFalse();
                 assertThat(preferences.current().maxUploadBytes()).isEqualTo(-1L);

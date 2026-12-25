@@ -26,7 +26,7 @@
     <endpoints>
         <endpoint id="work-location-claim" path="/work-log/check-in/claim" methods="POST" max-body-bytes="4096" description="Claim the daily work location check-in after an activity"/>
         <endpoint id="work-location-defer" path="/work-log/check-in/defer" methods="POST" max-body-bytes="4096" description="Remind the user to check in after the next task update"/>
-        <endpoint id="work-location-disable" path="/work-log/check-in/disable" methods="POST" max-body-bytes="4096" description="Turn off automatic work location prompts"/>
+        <endpoint id="work-location-disable" path="/work-log/check-in/disable" methods="POST" max-body-bytes="4096" description="Skip automatic work location prompts for today"/>
         <endpoint id="work-location-save" path="/work-log/check-in" methods="GET,POST" max-body-bytes="4096" description="Save today's work location"/>
         <endpoint id="work-location-edit" path="/settings/work-calendar/location" methods="POST" max-body-bytes="4096" description="Edit a recorded work location"/>
         <endpoint id="work-location-preview" path="/settings/work-calendar/location-preview" methods="GET" description="Preview the daily work location check-in"/>

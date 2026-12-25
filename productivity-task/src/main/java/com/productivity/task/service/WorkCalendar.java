@@ -144,7 +144,13 @@ public class WorkCalendar {
 
     public Map<LocalDate, Day> calendar(LocalDate start, LocalDate end) {
         Map<LocalDate, Day> days = new LinkedHashMap<>();
-        dates("select work_date from work_holidays where work_date between ? and ?", start, end)
+        dates("""
+                select holiday.work_date from work_holidays holiday
+                where holiday.work_date between ? and ?
+                  and not exists (
+                      select 1 from daily_work_log log where log.work_date = holiday.work_date and log.location is not null
+                  )
+                """, start, end)
                 .forEach(date -> days.put(date, new Day(date, Reason.PUBLIC_HOLIDAY, false)));
         jdbc.query("""
                 select work_date, reason from daily_work_log where reason is not null and work_date between ? and ? order by work_date desc
@@ -251,12 +257,15 @@ public class WorkCalendar {
                   and (reason is null or reason = 'WEEKEND')
                   and not exists (select 1 from work_holidays where work_date = ?)
                   and (activity_revision > prompted_revision or (? and remind_on_task_update))
-                  and (select work_check_in from workspace_settings where id = 1)
-                """, today, today, afterTaskUpdate) == 1;
+                  and exists (
+                      select 1 from workspace_settings
+                      where id = 1 and work_check_in and check_in_skipped_on is distinct from ?
+                  )
+                """, today, today, afterTaskUpdate, today) == 1;
     }
 
-    public void disableLocationCheckInPrompts() {
-        jdbc.update("update workspace_settings set work_check_in = false where id = 1");
+    public void skipLocationCheckInPrompts(LocalDate today) {
+        jdbc.update("update workspace_settings set check_in_skipped_on = ? where id = 1", today);
     }
 
     @Transactional
@@ -281,8 +290,24 @@ public class WorkCalendar {
         return result;
     }
 
+    public boolean checkInRequiresWorkOverride(LocalDate day) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select not exists (
+                    select 1 from daily_work_log
+                    where work_date = ? and (location is not null or leave_request_id is not null)
+                ) and (
+                    exists (select 1 from work_holidays where work_date = ?)
+                    or exists (
+                        select 1 from daily_work_log
+                        where work_date = ? and reason in ('PUBLIC_HOLIDAY', 'LEAVE', 'SICK')
+                    )
+                )
+                """, Boolean.class, day, day, day));
+    }
+
     @Transactional
-    public void saveLocation(LocalDate day, Location location, String note, LocalDate today, boolean editHistory) {
+    public void saveLocation(LocalDate day, Location location, String note, LocalDate today,
+                             boolean editHistory, boolean workOverride) {
         if (day.isAfter(today) || (!editHistory && !day.equals(today)) || note.length() > 200) {
             throw new IllegalArgumentException("Choose a valid work date and enter up to 200 characters.");
         }
@@ -301,9 +326,12 @@ public class WorkCalendar {
         if (jdbc.update("""
                 update daily_work_log set location = ?, note = ?, reason = null, leave_category = null, half_day = false,
                                           remind_on_task_update = false
-                where work_date = ? and (reason is null or reason = 'WEEKEND') and leave_request_id is null
-                  and not exists (select 1 from work_holidays where work_date = ?)
-                """, location.name(), note.strip(), day, day) == 0) {
+                where work_date = ? and leave_request_id is null
+                  and (reason is null or reason = 'WEEKEND' or (? and reason in ('PUBLIC_HOLIDAY', 'LEAVE', 'SICK')))
+                  and (location is not null or ? or not exists (
+                      select 1 from work_holidays where work_date = ?
+                  ))
+                """, location.name(), note.strip(), day, workOverride, workOverride, day) == 0) {
             throw new IllegalArgumentException("This day is a public holiday or has a leave request or absence classification. Review it in Leave and Work Management.");
         }
     }

@@ -3652,58 +3652,244 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void taskNotesAndResourcesHandleRemindersForTheSelectedIteration() throws Exception {
-        Task task = createTask("Task with reminders", TaskStatus.IN_PROGRESS);
-        long id = task.getId();
-        String firstIteration = "/tasks/" + id + "?iteration=1#taskNotesTitle";
-        String secondIteration = "/tasks/" + id + "?iteration=2#taskNotesTitle";
+    void rememberMigrationPreservesLegacyReminderTextAndOrder() {
+        var database = new org.springframework.jdbc.datasource.SingleConnectionDataSource(
+                "jdbc:h2:mem:remember-migration;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE", "sa", "", true);
+        try {
+            var legacy = new JdbcTemplate(database);
+            String root = "db/migration/";
+            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                    new org.springframework.core.io.ClassPathResource(root + "V1__initial_schema.sql")).execute(database);
+            legacy.update("""
+                    insert into categories(id, name, color, created_at, updated_at)
+                    values (1, 'Development', '#000000', current_timestamp, current_timestamp)
+                    """);
+            legacy.update("""
+                    insert into tasks(id, name, status, priority, category_id, planned_date, created_at, updated_at)
+                    values (1, 'Deploy application', 'IN_PROGRESS', 'MEDIUM', 1, current_date, current_timestamp, current_timestamp)
+                    """);
+            legacy.update("""
+                    insert into progress_updates(id, task_id, description, reminder, recorded_at, created_at, updated_at)
+                    values (1, 1, '', 'Check build', timestamp '2026-01-02 12:00:00', current_timestamp, current_timestamp),
+                           (2, 1, '', 'Read release notes', timestamp '2026-01-01 12:00:00', current_timestamp, current_timestamp),
+                           (3, 1, '', '  ', current_timestamp, current_timestamp, current_timestamp)
+                    """);
 
-        mvc.perform(multipart("/tasks/{id}/progress", id)
-                        .param("status", "COMPLETED").param("description", "Delivered the first draft")
-                        .param("reminder", "Review the first draft"))
-                .andExpect(status().is3xxRedirection());
-        var firstUpdate = updates.findByTaskIdOrderByRecordedAtDesc(id).get(0);
-        taskService.updateStatus(id, TaskStatus.YET_TO_START, null);
+            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                    new org.springframework.core.io.ClassPathResource(root + "V49__remember.sql")).execute(database);
 
-        mvc.perform(post("/tasks/{id}/progress/reminder", id)
-                        .param("reminder", "Send the revised draft").param("iteration", "2").param("redirectUrl", secondIteration))
-                .andExpect(redirectedUrl(secondIteration));
-        mvc.perform(post("/tasks/{id}/progress/reminder", id)
-                        .param("reminder", "  ").param("iteration", "2").param("redirectUrl", secondIteration))
-                .andExpect(flash().attribute("error", "Enter something to remember."));
-        mvc.perform(post("/tasks/{id}/progress/reminder", id)
-                        .param("reminder", "Reminder from an old tab").param("iteration", "1"))
-                .andExpect(flash().attribute("error", "The current iteration changed. Open it before adding a reminder."));
-        assertThat(updates.findByTaskIdOrderByRecordedAtDesc(id)).hasSize(2);
-
-        mvc.perform(post("/tasks/{id}/progress/reminder", id).param("progressId", firstUpdate.getId().toString())
-                        .param("reminder", "x".repeat(1501)).param("iteration", "1").param("redirectUrl", firstIteration))
-                .andExpect(flash().attribute("error", "Things to remember must be 1,500 characters or fewer."));
-        mvc.perform(post("/tasks/{id}/progress/reminder", id).param("progressId", firstUpdate.getId().toString())
-                        .param("reminder", "  Review the signed draft  ").param("iteration", "1").param("redirectUrl", firstIteration))
-                .andExpect(redirectedUrl(firstIteration));
-
-        for (int iteration : List.of(1, 2)) {
-            String html = mvc.perform(get("/tasks/{id}", id).param("iteration", Integer.toString(iteration)))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            var page = org.jsoup.Jsoup.parse(html);
-            var reminders = page.selectFirst("section[aria-labelledby=taskNotesTitle] section[aria-labelledby=taskRemindersTitle]");
-            assertThat(reminders.select("[data-note-text]").eachText())
-                    .containsExactly(iteration == 1 ? "Review the signed draft" : "Send the revised draft");
-            assertThat(reminders.select("button:not([data-reminder-progress-id])")).hasSize(iteration == 1 ? 0 : 1);
+            assertThat(legacy.queryForObject("select source_task_id from remember_items", Long.class)).isEqualTo(1L);
+            assertThat(legacy.queryForList("select body from remember_blocks order by sort_order", String.class))
+                    .containsExactly("Read release notes", "Check build");
+        } finally {
+            database.destroy();
         }
+    }
 
-        mvc.perform(post("/tasks/{id}/progress/reminder", id).param("progressId", firstUpdate.getId().toString())
-                        .param("reminder", "").param("iteration", "1").param("redirectUrl", firstIteration))
-                .andExpect(redirectedUrl(firstIteration));
-        assertThat(updates.findById(firstUpdate.getId())).hasValueSatisfying(saved -> {
-            assertThat(saved.getReminder()).isNull();
-            assertThat(saved.getDescription()).isEqualTo("Delivered the first draft");
-            assertThat(saved.getRecordedAt()).isEqualTo(firstUpdate.getRecordedAt());
-            assertThat(saved.getIteration()).isEqualTo(1);
-        });
-        assertThat(iterations.findByTaskIdAndIterationNumber(id, 1)).hasValueSatisfying(iteration ->
-                assertThat(iteration.getCompletionNote()).isEqualTo("Delivered the first draft"));
+    @Test
+    void rememberReplacesTaskReminderEditorAndSavesNestedBlocks() throws Exception {
+        Task task = createTask("Remember source task", TaskStatus.IN_PROGRESS);
+        String taskPage = mvc.perform(get("/tasks/{id}", task.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(taskPage).contains("href=\"/remember\"").doesNotContain("Things to remember");
+
+        mvc.perform(get("/remember")).andExpect(status().isOk()).andExpect(view().name("remember"));
+        mvc.perform(post("/remember/collections").contentType("application/json").content("""
+                {"name":"Development"}
+                """)).andExpect(status().isNoContent());
+
+        String id = java.util.UUID.randomUUID().toString();
+        String procedure = java.util.UUID.randomUUID().toString();
+        String step = java.util.UUID.randomUUID().toString();
+        String text = java.util.UUID.randomUUID().toString();
+        String item = """
+                {"id":"%s","revision":-1,"title":"Deployment","description":"","tags":"production",
+                 "state":"active","pinned":true,"collection":"Development","blocks":[
+                  {"id":"%s","type":"procedure","title":"Deploy","body":""},
+                  {"id":"%s","parentId":"%s","type":"step","title":"Check build","body":""},
+                  {"id":"%s","parentId":"%s","type":"text","title":"","body":"Read the release notes"}
+                 ]}
+                """.formatted(id, procedure, step, procedure, text, step);
+
+        mvc.perform(post("/remember/items").contentType("application/json").content(item))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(0));
+        mvc.perform(post("/remember/items").contentType("application/json").content(item))
+                .andExpect(status().isConflict());
+        String update = item.replace("\"revision\":-1", "\"revision\":0").replace("release notes", "build output");
+        mvc.perform(post("/remember/items").contentType("application/json").content(update))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(post("/remember/items").contentType("application/json")
+                        .content(update.replace("\"revision\":0", "\"revision\":1").replace("\"text\"", "\"password\"")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/remember/items")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].blocks[2].parentId").value(step))
+                .andExpect(jsonPath("$.items[0].blocks[2].body").value("Read the build output"));
+
+        mvc.perform(get("/remember/items").param("summary", "true").param("itemId", id))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].blocks[2].body").value(""));
+        mvc.perform(get("/remember/items").param("summary", "true").param("term", "build output"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].blocks[2].body").value("Read the build output"));
+
+        var started = mvc.perform(post("/remember/runs/start").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("itemId", id, "procedureId", procedure))))
+                .andExpect(status().isOk()).andReturn();
+        String run = objectMapper.readTree(started.getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(post("/remember/runs").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "id", run, "revision", 0, "notes", "Build passed", "completedSteps", 1))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(post("/remember/items").contentType("application/json")
+                        .content(update.replace("\"revision\":0", "\"revision\":1").replace("build output", "deployment log")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/remember/runs").param("itemId", id).param("procedureId", procedure))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].finishedAt").isNotEmpty())
+                .andExpect(jsonPath("$[0].notes").value("Build passed"))
+                .andExpect(jsonPath("$[0].snapshot.blocks[1].body").value("Read the build output"));
+    }
+
+    @Test
+    void rememberEmptyTrashDeletesOnlyConfirmedUnchangedItems() throws Exception {
+        var visible = java.util.UUID.randomUUID();
+        var concurrent = java.util.UUID.randomUUID();
+        jdbc.update("insert into remember_items(id, title, state) values (?, ?, 'trash'), (?, ?, 'trash')",
+                visible, "Reviewed", concurrent, "Added in another window");
+        var stale = List.of(Map.of("id", visible, "revision", 0), Map.of("id", concurrent, "revision", 1));
+        mvc.perform(post("/remember/trash/empty").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("items", stale))))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("select count(*) from remember_items where id = ?", Integer.class, visible))
+                .isEqualTo(1);
+        mvc.perform(post("/remember/trash/empty").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("items", List.of(Map.of("id", visible, "revision", 0))))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.deleted").value(1));
+        assertThat(jdbc.queryForObject("select count(*) from remember_items where id = ?", Integer.class, concurrent))
+                .isEqualTo(1);
+        jdbc.update("delete from remember_items where id = ?", concurrent);
+    }
+
+    @Test
+    void rememberAcceptsValidItemsLargerThanThePreviousRequestLimit() throws Exception {
+        var blocks = java.util.stream.IntStream.range(0, 200)
+                .mapToObj(index -> Map.of("id", java.util.UUID.randomUUID(), "type", "text",
+                        "title", "Block " + index, "body", "x".repeat(12000))).toList();
+        var id = java.util.UUID.randomUUID();
+        mvc.perform(post("/remember/items").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("id", id, "revision", -1,
+                                "title", "Large item", "state", "active", "blocks", blocks))))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select count(*) from remember_blocks where item_id = ?", Integer.class, id))
+                .isEqualTo(200);
+        jdbc.update("delete from remember_items where id = ?", id);
+    }
+
+    @Test
+    void rememberSchedulesDatesAndEnforcesProcedurePrerequisites() throws Exception {
+        Task task = createTask("Deployment focus", TaskStatus.IN_PROGRESS);
+        var id = java.util.UUID.randomUUID();
+        var procedure = java.util.UUID.randomUUID();
+        var optional = java.util.UUID.randomUUID();
+        var dependent = java.util.UUID.randomUUID();
+        var date = java.util.UUID.randomUUID();
+        var blocks = List.of(
+                Map.of("id", procedure, "type", "procedure", "title", "Deploy", "body", ""),
+                Map.of("id", optional, "parentId", procedure, "type", "step", "title", "Verify",
+                        "body", "", "optionalStep", true),
+                Map.of("id", dependent, "parentId", procedure, "type", "step", "title", "Release",
+                        "body", "", "requiredStepId", optional),
+                Map.of("id", date, "type", "date", "title", "Release date", "body", "2026-01-01",
+                        "remindAt", java.time.Instant.now().minusSeconds(60).toString()));
+        mvc.perform(post("/remember/items").contentType("application/json").content(objectMapper.writeValueAsString(
+                        Map.of("id", id, "revision", -1, "title", "Deployment", "state", "active",
+                                "sourceTaskId", task.getId(), "blocks", blocks))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/remember/items").param("itemId", id.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].sourceTaskId").value(task.getId().intValue()));
+        mvc.perform(get("/remember/reminders/due")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].blockId").value(date.toString()))
+                .andExpect(jsonPath("$[0].title").doesNotExist());
+        var started = mvc.perform(post("/remember/runs/start").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of("itemId", id, "procedureId", procedure))))
+                .andExpect(status().isOk()).andReturn();
+        String run = objectMapper.readTree(started.getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(post("/remember/runs").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "id", run, "revision", 0, "completedSteps", 1, "skip", true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.skippedSteps[0]").value(optional.toString()));
+        mvc.perform(post("/remember/runs").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "id", run, "revision", 1, "completedSteps", 2))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/remember/runs").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "id", run, "revision", 1, "completedSteps", 0))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.skippedSteps").isEmpty());
+        mvc.perform(post("/remember/runs").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "id", run, "revision", 2, "completedSteps", 1))))
+                .andExpect(status().isOk());
+        mvc.perform(post("/remember/runs").contentType("application/json")
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "id", run, "revision", 3, "completedSteps", 2))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.finishedAt").isNotEmpty());
+        jdbc.update("delete from remember_items where id = ?", id);
+    }
+
+    @Test
+    void rememberSearchPreviewMatchesItemsBlocksAndAttachmentsAndExcludesTrash() throws Exception {
+        java.util.UUID activeId = java.util.UUID.randomUUID();
+        java.util.UUID blockId = java.util.UUID.randomUUID();
+        java.util.UUID archivedId = java.util.UUID.randomUUID();
+        java.util.UUID trashedId = java.util.UUID.randomUUID();
+        java.util.UUID attachmentId = java.util.UUID.randomUUID();
+        try {
+            jdbc.update("insert into remember_collections(name) values ('SearchCol') on conflict do nothing");
+            jdbc.update("""
+                    insert into remember_items(id, title, description, collection, tags, state, pinned)
+                    values (?, 'Alpha deploy guide', 'Release notes', 'SearchCol', 'ops', 'active', true)
+                    """, activeId);
+            jdbc.update("""
+                    insert into remember_blocks(id, item_id, type, title, body, sort_order)
+                    values (?, ?, 'text', 'Check', 'UniquePhrase99 in block body', 0)
+                    """, blockId, activeId);
+            jdbc.update("""
+                    insert into remember_attachments(id, item_id, file_name, content_type, size_bytes, content)
+                    values (?, ?, 'runbook-diagram.png', 'image/png', 1, ?)
+                    """, attachmentId, activeId, new byte[] {1});
+            jdbc.update("""
+                    insert into remember_items(id, title, description, state)
+                    values (?, 'Archived Alpha note', 'Old', 'archived')
+                    """, archivedId);
+            jdbc.update("""
+                    insert into remember_items(id, title, description, state)
+                    values (?, 'Trashed Alpha note', 'Hidden', 'trash')
+                    """, trashedId);
+
+            mvc.perform(get("/remember/search-preview").param("query", "alpha"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.count").value(2))
+                    .andExpect(jsonPath("$.hasMore").value(false))
+                    .andExpect(jsonPath("$.matches[0].name").value("Alpha deploy guide"))
+                    .andExpect(jsonPath("$.matches[0].url").value("/remember#item=" + activeId))
+                    .andExpect(jsonPath("$.matches[1].name").value("Archived Alpha note"))
+                    .andExpect(jsonPath("$.matches[1].detail").value("Archived"));
+
+            mvc.perform(get("/remember/search-preview").param("query", "uniquephrase99"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.count").value(1))
+                    .andExpect(jsonPath("$.matches[0].url").value("/remember#item=" + activeId + "&block=" + blockId));
+
+            mvc.perform(get("/remember/search-preview").param("query", "runbook-diagram"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.count").value(1))
+                    .andExpect(jsonPath("$.matches[0].name").value("Alpha deploy guide"));
+
+            mvc.perform(get("/remember/search-preview").param("query", "alpha").param("page", "-1"))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            jdbc.update("delete from remember_items where id in (?, ?, ?)", activeId, archivedId, trashedId);
+            jdbc.update("delete from remember_collections where name = 'SearchCol'");
+        }
     }
 
     @Test
@@ -5474,7 +5660,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
 
         assertThat(html).contains("id=\"taskLinkModal\"")
                 .contains("class=\"supporting-files-badge progress-badge-details\"")
-                .contains("class=\"supporting-files-badge progress-badge-reminder\"")
+                .doesNotContain("class=\"supporting-files-badge progress-badge-reminder\"")
                 .contains("class=\"supporting-files-badge progress-badge-date\"")
                 .contains("class=\"supporting-files-badge progress-badge-files\"")
                 .contains("class=\"supporting-files-badge progress-badge-links\"")

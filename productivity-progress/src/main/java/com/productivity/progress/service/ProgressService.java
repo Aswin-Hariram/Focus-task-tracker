@@ -111,32 +111,6 @@ public class ProgressService {
     }
 
     @Transactional
-    public void saveReminder(Long taskId, Long progressId, int viewedIteration, String reminder) {
-        String text = reminder.strip();
-        if (text.length() > 1500) {
-            throw new IllegalArgumentException("Things to remember must be 1,500 characters or fewer.");
-        }
-        if (progressId != null) {
-            ProgressUpdate update = requireBelongsToTask(progressId, taskId);
-            update.setReminder(text.isEmpty() ? null : text);
-            return;
-        }
-        if (text.isEmpty()) {
-            throw new IllegalArgumentException("Enter something to remember.");
-        }
-        Task task = tasks.lockForTimelineEdit(taskId);
-        if (task.getIteration() != viewedIteration) {
-            throw new IllegalArgumentException("The current iteration changed. Open it before adding a reminder.");
-        }
-        ProgressUpdate update = new ProgressUpdate();
-        update.setTask(task);
-        update.setIteration(viewedIteration);
-        update.setDescription("Thing to remember added");
-        update.setReminder(text);
-        repository.save(update);
-    }
-
-    @Transactional
     public void delete(Long id) {
         ProgressUpdate update = get(id);
         repository.delete(update);

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<security-filter-policy xmlns="http://productivity.com/schema/security-filter" module="remember">
+    <endpoints>
+        <endpoint id="remember-page" path="/remember" methods="GET" cache-control="no-store" description="Remember workspace"/>
+        <endpoint id="remember-search-preview" path="/remember/search-preview" methods="GET" cache-control="no-store" description="Search remembered items">
+            <param name="query" required="false" max-length="200"/>
+            <param name="page" required="false" max-length="10"/>
+        </endpoint>
+        <endpoint id="remember-items" path="/remember/items" methods="GET" description="Read remembered items">
+            <param name="summary" required="false" max-length="5"/>
+            <param name="itemId" required="false" max-length="36"/>
+            <param name="term" required="false" allow-multiple="true" max-length="120"/>
+        </endpoint>
+        <endpoint id="remember-save" path="/remember/items" methods="POST" content-types="application/json" max-body-bytes="16777216" max-json-depth="6" description="Save a remembered item"/>
+        <endpoint id="remember-collections" path="/remember/collections" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="4" description="Create a collection"/>
+        <endpoint id="remember-collections-rename" path="/remember/collections/rename" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="4" description="Rename a collection"/>
+        <endpoint id="remember-collections-delete" path="/remember/collections/delete" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="4" description="Delete a collection"/>
+        <endpoint id="remember-item-delete" path="/remember/items/delete" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="4" description="Permanently delete a trashed item"/>
+        <endpoint id="remember-trash-empty" path="/remember/trash/empty" methods="POST" content-types="application/json" max-body-bytes="2097152" max-json-depth="5" description="Empty Remember trash"/>
+        <endpoint id="remember-runs" path="/remember/runs" methods="GET" description="Read procedure history">
+            <param name="itemId" required="true" max-length="36"/>
+            <param name="procedureId" required="true" max-length="36"/>
+        </endpoint>
+        <endpoint id="remember-run-start" path="/remember/runs/start" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="4" description="Start a procedure run"/>
+        <endpoint id="remember-run-save" path="/remember/runs" methods="POST" content-types="application/json" max-body-bytes="32768" max-json-depth="4" description="Update procedure progress"/>
+        <endpoint id="remember-run-delete" path="/remember/runs/delete" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="4" description="Delete a procedure run"/>
+        <endpoint id="remember-reminders-due" path="/remember/reminders/due" methods="GET" description="Read due reminder identifiers"/>
+        <endpoint id="remember-vault-load" path="/remember/vault" methods="GET" cache-control="no-store" description="Load encrypted vault state"/>
+        <endpoint id="remember-vault-setup" path="/remember/vault/setup" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="3" cache-control="no-store" description="Initialize encrypted vault"/>
+        <endpoint id="remember-vault-save" path="/remember/vault/entries" methods="POST" content-types="application/json" max-body-bytes="139264" max-json-depth="3" cache-control="no-store" description="Save encrypted vault entry"/>
+        <endpoint id="remember-vault-delete" path="/remember/vault/entries/delete" methods="POST" content-types="application/json" max-body-bytes="4096" max-json-depth="3" cache-control="no-store" description="Delete encrypted vault entry"/>
+        <endpoint id="remember-vault-files-upload" path="/remember/vault/files" methods="POST" cache-control="no-store" description="Upload encrypted vault file"/>
+        <endpoint id="remember-vault-files-replace" path="/remember/vault/files/replace" methods="POST" cache-control="no-store" description="Replace encrypted vault file during re-key"/>
+        <endpoint id="remember-vault-files-download" path="/remember/vault/files/download" methods="GET" cache-control="no-store" description="Download encrypted vault file">
+            <param name="id" required="true" max-length="36"/>
+        </endpoint>
+        <endpoint id="remember-vault-files-delete" path="/remember/vault/files/delete" methods="POST" content-types="application/json" max-body-bytes="2048" max-json-depth="3" cache-control="no-store" description="Delete encrypted vault file"/>
+        <endpoint id="remember-vault-rekey" path="/remember/vault/rekey" methods="POST" content-types="application/json" max-body-bytes="4194304" max-json-depth="5" cache-control="no-store" description="Re-key encrypted vault with a new passphrase"/>
+        <endpoint id="remember-vault-reset" path="/remember/vault/reset" methods="POST" content-types="application/json" max-body-bytes="1024" max-json-depth="2" cache-control="no-store" description="Reset encrypted vault"/>
+        <endpoint id="remember-attachments-list" path="/remember/attachments" methods="GET" cache-control="no-store" description="List attachments for a remembered item">
+            <param name="itemId" required="true" max-length="36"/>
+        </endpoint>
+        <endpoint id="remember-attachments-upload" path="/remember/attachments" methods="POST" cache-control="no-store" description="Upload a file attachment to a remembered item"/>
+        <endpoint id="remember-attachments-download" path="/remember/attachments/download" methods="GET" cache-control="no-store" description="Download a remembered item attachment">
+            <param name="id" required="true" max-length="36"/>
+        </endpoint>
+        <endpoint id="remember-attachments-delete" path="/remember/attachments/delete" methods="POST" content-types="application/json" max-body-bytes="2048" max-json-depth="3" cache-control="no-store" description="Delete a remembered item attachment"/>
+    </endpoints>
+</security-filter-policy>

@@ -143,7 +143,9 @@ function UploadSlot({ slot, entry, onSelect, onRemove, disabled }) {
     <article
       className={`admin-upload-card${dragging ? ' dragging' : ''}${entry ? ' has-file' : ''}`}
       onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();
+        e.dataTransfer.dropEffect = disabled ? 'none' : 'copy';
         if (!disabled) setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
@@ -151,6 +153,17 @@ function UploadSlot({ slot, entry, onSelect, onRemove, disabled }) {
         e.preventDefault();
         setDragging(false);
         handleFiles(e.dataTransfer.files);
+      }}
+      onPaste={(e) => {
+        if (disabled) return;
+        const { files, items } = e.clipboardData;
+        const pasted = files.length ? files : Array.from(items || [])
+          .filter((item) => item.kind === 'file')
+          .map((item) => item.getAsFile())
+          .filter(Boolean);
+        if (!pasted.length) return;
+        e.preventDefault();
+        handleFiles(pasted);
       }}
     >
       <div className="admin-slot-head">
@@ -196,7 +209,7 @@ function UploadSlot({ slot, entry, onSelect, onRemove, disabled }) {
           onClick={() => inputRef.current?.click()}
         >
           <FileUp size={22} aria-hidden="true" />
-          <span><strong>Click to upload</strong> or drag &amp; drop</span>
+          <span><strong>Click to upload</strong>, drop or paste a file</span>
           <small>Accepted: {slot.accept}</small>
         </button>
       ) : (

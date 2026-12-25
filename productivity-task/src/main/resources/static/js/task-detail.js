@@ -186,25 +186,6 @@
     return undefined;
   };
 
-  const reminderModal = document.getElementById('taskReminderModal');
-  if (reminderModal) {
-    const form = reminderModal.querySelector('form');
-    const reminder = form.elements.namedItem('reminder');
-    reminderModal.addEventListener('show.bs.modal', (event) => {
-      const entry = event.relatedTarget?.dataset;
-      const progressId = entry?.reminderProgressId || '';
-      form.elements.namedItem('progressId').value = progressId;
-      reminder.value = entry?.reminderText || '';
-      reminder.required = !progressId;
-      reminder.setCustomValidity('');
-      document.getElementById('taskReminderHelp').hidden = !progressId;
-    });
-    reminderModal.addEventListener('shown.bs.modal', () => reminder.focus());
-    reminder.addEventListener('input', () => {
-      reminder.setCustomValidity(reminder.required && !reminder.value.trim() ? 'Enter something to remember.' : '');
-    });
-  }
-
   const setHiddenRedirect = (form, url) => {
     if (!form) return;
     let field = form.elements.namedItem('redirectUrl');
@@ -259,7 +240,6 @@
           deleteUrl: card.dataset.progressDeleteUrl,
           progressId: card.dataset.progressId,
           initialDescription: card.dataset.progressDescription,
-          initialReminder: card.dataset.progressReminder,
           initialRecordedAt: card.dataset.progressRecordedAt,
           milestone: card.dataset.progressMilestone === 'true',
           reopenAfter: card.dataset.timelineStatus === 'IN_PROGRESS' ? timeline.dataset.completedAt : null,

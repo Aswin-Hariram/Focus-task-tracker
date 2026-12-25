@@ -4,46 +4,66 @@
     '[data-draft-link] a', '[data-saved-link-open]', '.progress-dialog-link-row a[data-open]'
   ].join(', ');
 
-  function referenceIcon(href) {
-    if (!href) return 'link';
+  function referenceBrand(href) {
+    if (!href) return null;
     let url;
     try {
       url = new URL(href);
     } catch {
-      return 'link';
+      return null;
     }
-    if (!['https:', 'http:'].includes(url.protocol)) return 'link';
-    const host = url.hostname.toLowerCase();
+    if (!['https:', 'http:'].includes(url.protocol)) return null;
+    const host = url.hostname;
     const path = url.pathname.toLowerCase();
     const on = domain => host === domain || host.endsWith(`.${domain}`);
 
-    if (on('docs.google.com')) {
-      if (path.startsWith('/spreadsheets/')) return 'grid';
-      if (path.startsWith('/document/')) return 'file-text';
+    if ((on('docs.google.com') && path.startsWith('/spreadsheets/')) ||
+        on('sheets.google.com') || on('sheets.new')) return 'google-sheets.ico';
+    if ((on('docs.google.com') && path.startsWith('/document/')) || on('docs.new')) return 'google-docs.ico';
+    if (on('drive.google.com') || on('drive.new')) return 'google-drive.png';
+    if (on('github.com')) return 'github.png';
+    if (on('gitlab.com')) return 'gitlab.png';
+    if (on('bitbucket.org')) return 'bitbucket.ico';
+    if (on('dropbox.com')) return 'dropbox.ico';
+
+    const zohoHost = host.match(/^(?:(.+)\.)?(?:zoho\.(?:com(?:\.au|\.cn)?|eu|in|jp|ca|sa|uk)|zohocloud\.ca)$/);
+    if (zohoHost) {
+      const products = {
+        sheet: 'sheet', writer: 'writer', workdrive: 'workdrive', drive: 'workdrive',
+        desk: 'desk', creator: 'creator', catalyst: 'catalyst'
+      };
+      const subdomains = zohoHost[1]?.split('.') || [];
+      const service = [...subdomains, path.split('/')[1]].find(part => Object.hasOwn(products, part));
+      return service ? `zoho-${products[service]}.png` : 'zoho.ico';
     }
-    if (on('sheets.google.com') || on('sheets.new') || /\.(xlsx?|ods|csv)$/.test(path)) return 'grid';
-    if (on('drive.google.com') || on('1drv.ms') || on('sharepoint.com') || on('dropbox.com')) return 'folder';
-    if (on('github.com') || on('gitlab.com') || on('bitbucket.org') || on('dev.azure.com')
-        || /\.git\/?$/.test(path)) return 'terminal';
-    if (/^(?:[a-z0-9-]+\.)*(?:zoho\.(?:com(?:\.au)?|eu|in|jp|ca|sa|uk|com\.cn)|zohocloud\.ca)$/.test(host)) {
-      const service = host.split('.').find(part => ['sheet', 'writer', 'workdrive', 'drive', 'desk', 'build', 'creator'].includes(part));
-      return { sheet: 'grid', writer: 'file-text', workdrive: 'folder', drive: 'folder',
-        desk: 'inbox', build: 'cpu', creator: 'cpu' }[service] || 'layers';
-    }
-    if (on('docs.new') || /\.(docx?|odt|pdf)$/.test(path)) return 'file-text';
-    return 'link';
+    return null;
   }
 
   function updateLinkIcon(link) {
     const row = link.closest('[data-draft-link], [data-saved-link-id], .task-detail-reference, .progress-dialog-link-row') || link;
-    const use = row.querySelector('use');
-    if (!use) return;
-    const sprite = (use.dataset.focusSpriteHref || use.getAttribute('href') || '').split('#')[0] || '/images/icons.svg';
-    const href = `${sprite}#${referenceIcon(link.getAttribute('href'))}`;
-    if (href !== (use.dataset.focusSpriteHref || use.getAttribute('href'))) {
-      use.dataset.focusSpriteHref = href;
-      use.setAttribute('href', href);
+    const fallback = row.querySelector('svg');
+    if (!fallback) return;
+
+    const filename = referenceBrand(link.getAttribute('href'));
+    const existing = fallback.previousElementSibling;
+    const brand = existing?.matches('.reference-brand') ? existing : null;
+    if (!filename) {
+      brand?.remove();
+      return;
     }
+
+    const src = `/images/link-brands/${filename}`;
+    if (brand?.getAttribute('src') === src) return;
+    brand?.remove();
+
+    const logo = document.createElement('img');
+    logo.className = 'reference-brand';
+    logo.alt = '';
+    logo.hidden = true;
+    logo.addEventListener('load', () => { logo.hidden = false; }, { once: true });
+    logo.addEventListener('error', () => logo.remove(), { once: true });
+    logo.src = src;
+    fallback.before(logo);
   }
 
   document.querySelectorAll(linkSelector).forEach(updateLinkIcon);
@@ -1141,10 +1161,11 @@
       };
 
       upload.addEventListener('click', () => input.click());
-      const dropTarget = input.id === 'progressModalFiles' || input.id === 'reworkModalFiles' ? picker : upload;
-      if (dropTarget !== upload || upload.id === 'taskEditorDropzone' || upload.hasAttribute('data-file-drop') || upload.classList.contains('file-dropzone')) {
-        window.FocusFramework.bindFileDrop(dropTarget, addFiles, upload);
-      }
+      const dropTarget = upload.closest('#task-editor-file-panel') || picker;
+      window.FocusFramework.bindFileIntake(dropTarget, addFiles, {
+        pasteTarget: input.form || dropTarget,
+        enabled: () => upload.getClientRects().length > 0 && !input.matches(':disabled')
+      });
 
       input.addEventListener('change', () => {
         addFiles(input.files);
@@ -1362,10 +1383,7 @@
       input.classList.add('d-none');
       trigger.hidden = false;
       trigger.addEventListener('click', () => input.click());
-      window.FocusFramework.bindFileDrop(trigger, files => {
-        input.files = files;
-        showUploadModal(form, input, input.files);
-      });
+      window.FocusFramework.bindFileInput(form, input);
       input.addEventListener('change', () => {
         if (input.files && input.files.length) {
           showUploadModal(form, input, input.files);
@@ -2276,6 +2294,7 @@
     const pageHeading = searchPanel.querySelector('#searchPageGroup');
     const pages = [...searchPanel.querySelector('[data-search-pages]').content.querySelectorAll('li')];
     const leaveIcon = searchPanel.querySelector('[data-search-leave-icon]');
+    const rememberIcon = searchPanel.querySelector('[data-search-remember-icon]');
     const facets = [...searchPanel.querySelectorAll('[data-search-field]')];
     const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
     form.querySelector('.search-kbd').textContent = isMac ? '⌘ K' : 'Ctrl K';
@@ -2356,7 +2375,7 @@
       return item;
     };
 
-    const renderLeaveHit = (match) => {
+    const renderExtraHit = (match, iconTemplate) => {
       const item = document.createElement('li');
       const link = document.createElement('a');
       link.href = match.url;
@@ -2367,7 +2386,7 @@
       const detail = document.createElement('small');
       detail.textContent = match.detail;
       body.append(title, detail);
-      link.append(leaveIcon.content.cloneNode(true), body);
+      link.append(iconTemplate.content.cloneNode(true), body);
       item.append(link);
       return item;
     };
@@ -2424,17 +2443,30 @@
       source.failed = false;
       if (firstPage) {
         if (source.field) session.taskCounts = preview.counts;
-        else session.leaveCount = preview.count;
+        else session.extraCounts[source.key] = preview.count;
         if (session.taskCounts) {
+          const extraSources = session.sources.filter((s) => !s.field);
+          const allExtrasReady = extraSources.every((s) => session.extraCounts[s.key] !== undefined);
+          const extraTotal = extraSources.reduce((sum, s) => sum + (session.extraCounts[s.key] ?? 0), 0);
           const all = session.field === 'all'
-            ? (session.leaveCount === undefined ? undefined : session.taskCounts.all + session.pages + session.leaveCount)
+            ? (allExtrasReady ? session.taskCounts.all + session.pages + extraTotal : undefined)
             : currentCounts?.all;
-          currentCounts = { ...session.taskCounts, all };
+          currentCounts = {
+            ...session.taskCounts,
+            remember: session.extraCounts.remember ?? currentCounts?.remember,
+            all
+          };
+          updateFacets(currentCounts);
+        } else if (source.key === 'remember') {
+          currentCounts = { ...currentCounts, remember: preview.count };
           updateFacets(currentCounts);
         }
       }
 
-      if (!source.field) return appendMatches(session, 'leave', preview.matches, renderLeaveHit);
+      if (!source.field) {
+        const icon = source.key === 'remember' ? rememberIcon : leaveIcon;
+        return appendMatches(session, source.key, preview.matches, (match) => renderExtraHit(match, icon));
+      }
       if (source.field === 'attachment' || source.field === 'link') {
         return appendMatches(session, source.field, preview.matches, renderSearchHit);
       }
@@ -2485,7 +2517,7 @@
       scrollEnd.hidden = true;
       results.scrollTop = 0;
       moreButton.hidden = true;
-      viewAll.hidden = !query;
+      viewAll.hidden = !query || searchField === 'remember';
       updateFacets(counts);
 
       const terms = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
@@ -2496,11 +2528,18 @@
       status.textContent = query ? 'Searching workspace…' : '';
       if (!query) return;
 
-      const sources = [{ endpoint: form.dataset.suggestionsUrl, field: searchField, page: 0, more: true }];
-      if (allFields) sources.push({ endpoint: form.dataset.leaveSearchUrl, page: 0, more: true });
+      const sources = searchField === 'remember'
+        ? (form.dataset.rememberSearchUrl ? [{ endpoint: form.dataset.rememberSearchUrl, key: 'remember', page: 0, more: true }] : [])
+        : [{ endpoint: form.dataset.suggestionsUrl, field: searchField, page: 0, more: true }];
+      if (allFields) {
+        sources.push({ endpoint: form.dataset.leaveSearchUrl, key: 'leave', page: 0, more: true });
+        if (form.dataset.rememberSearchUrl) {
+          sources.push({ endpoint: form.dataset.rememberSearchUrl, key: 'remember', page: 0, more: true });
+        }
+      }
       const session = {
         query, field: searchField, sources, pages: matchingPages.length,
-        seen: {}, controller: new AbortController()
+        extraCounts: {}, seen: {}, controller: new AbortController()
       };
       search = session;
       debounce = setTimeout(() => {
@@ -3021,7 +3060,7 @@
     if (choice) submitTimelineDeletion(form, choice);
   });
 
-  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialReminder, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, historicalBoard, boardStatus, backwardBoardMove, rollbackStatuses, opener, onRecordedAtChange, onComplete, onCancel }) {
+  window.promptProgressUpdate = function({ taskId, taskName, initialDescription, initialRecordedAt, milestone = false, reopenAfter, nextIteration, moveStatus, editUrl, deleteUrl, progressId, existingMaterials, redirectUrl, boardDate, historicalBoard, boardStatus, backwardBoardMove, rollbackStatuses, opener, onRecordedAtChange, onComplete, onCancel }) {
     const modalEl = document.getElementById('progressUpdateModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       if (onComplete) onComplete(new FormData());
@@ -3040,7 +3079,6 @@
     descInput.required = Boolean(editUrl && !milestone);
     document.getElementById('progressModalRequiredDetails').hidden = !descInput.required;
     document.getElementById('progressModalOptionalDetails').hidden = descInput.required;
-    document.getElementById('progressModalReminder').value = initialReminder || '';
 
     const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     const now = localNow();
@@ -3157,7 +3195,9 @@
         const replacementPreview = row.querySelector('[data-replacement-preview]');
         replacement.name = `replaceFile.${id}`;
         replace.setAttribute('aria-label', `Replace ${name}`);
+        replace.title = 'Replace file by browsing, dropping onto this row, or pasting a file here';
         replace.addEventListener('click', () => replacement.click());
+        window.FocusFramework.bindFileInput(replace.closest('.progress-material-card'), replacement);
         replacement.addEventListener('change', () => {
           const selected = replacement.files[0];
           if (selected && isFileOverUploadLimit(selected)) {

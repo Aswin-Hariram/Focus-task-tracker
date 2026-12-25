@@ -9,21 +9,27 @@
   const previewResult = document.getElementById('locationPreviewResult');
   const dateLabel = dialog.querySelector('time');
   const save = form.querySelector('[type=submit]');
+  const workOverride = form.elements.workOverride;
   const updateCounter = () => { counter.textContent = `${note.value.length} / 200`; };
-  const updateSaveState = () => { save.disabled = !form.querySelector('[name=location]:checked'); };
+  const updateSaveState = () => {
+    save.disabled = !form.querySelector('[name=location]:checked') || (workOverride.required && !workOverride.checked);
+  };
   let checking = false;
   let queued = false;
   let queuedFromUpdate = false;
   let deferring = false;
   let savingLocation = false;
-  let automaticPromptsDisabled = false;
   let pendingDay = null;
   let manualCheckIn = false;
   const modalOpen = () => Boolean(document.querySelector('dialog[open], .modal.show, .modal[aria-modal=true]'));
 
-  function open(day, location = '', text = '', manual = false) {
+  function open(day, location = '', text = '', manual = false, workOverrideRequired = false) {
     if (dialog.open || modalOpen()) return false;
     manualCheckIn = manual;
+    workOverride.closest('[data-work-override]').hidden = !workOverrideRequired;
+    workOverride.disabled = !workOverrideRequired;
+    workOverride.required = workOverrideRequired;
+    workOverride.checked = false;
     dialog.querySelector('[data-location-disable]').hidden = manual;
     dialog.querySelector('[data-location-dismiss-label]').textContent = manual ? 'Cancel' : 'Remind me later';
     form.elements.day.value = day;
@@ -43,7 +49,7 @@
   }
 
   async function claim() {
-    if (automaticPromptsDisabled || checking || document.hidden || dialog.open || modalOpen()) return;
+    if (checking || document.hidden || dialog.open || modalOpen()) return;
     if (pendingDay) {
       if (open(pendingDay)) pendingDay = null;
       return;
@@ -62,7 +68,7 @@
       });
       if (response.ok && response.status !== 204) {
         const data = await response.json();
-        if (!automaticPromptsDisabled && (document.hidden || !open(data.date))) pendingDay = data.date;
+        if (document.hidden || !open(data.date)) pendingDay = data.date;
       }
       if (response.ok && !queued) clearNavigation();
     } catch {
@@ -92,16 +98,15 @@
   };
 
   function schedule(afterTaskUpdate = false) {
-    if (automaticPromptsDisabled) return;
     queued = true;
     queuedFromUpdate ||= afterTaskUpdate;
     setTimeout(claim, 0);
   }
 
-  async function dismiss(disablePrompts = false) {
+  async function dismiss(skipToday = false) {
     if (preview) {
-      previewResult.textContent = disablePrompts
-        ? 'Automatic prompts would be turned off. Your settings are unchanged in this preview.'
+      previewResult.textContent = skipToday
+        ? 'Automatic prompts would be skipped for today.'
         : 'Check-in skipped in this preview.';
       dialog.close();
       return;
@@ -115,20 +120,19 @@
 
     deferring = true;
     try {
-      const response = await fetch(disablePrompts ? dialog.dataset.disable : dialog.dataset.defer, {
+      const response = await fetch(skipToday ? dialog.dataset.disable : dialog.dataset.defer, {
         method: 'POST',
         headers: { 'X-CSRF-TOKEN': form.elements._csrf.value },
         keepalive: true,
       });
       if (response.status !== 204) throw new Error('Could not set the work location reminder.');
-      if (disablePrompts) automaticPromptsDisabled = true;
       queued = false;
       queuedFromUpdate = false;
       pendingDay = null;
       clearNavigation();
       dialog.close();
     } catch {
-      error.textContent = disablePrompts ? 'Could not turn off automatic prompts. Try again.'
+      error.textContent = skipToday ? 'Could not skip automatic prompts for today. Try again.'
         : 'Could not save the reminder. Try again or choose a work location.';
       error.hidden = false;
     } finally {
@@ -137,6 +141,7 @@
   }
 
   note.addEventListener('input', updateCounter);
+  workOverride.addEventListener('change', updateSaveState);
   form.querySelector('.work-location-choices').addEventListener('change', updateSaveState);
   dialog.querySelectorAll('[data-location-close]').forEach(button => button.addEventListener('click', () => dismiss()));
   dialog.querySelector('[data-location-disable]').addEventListener('click', () => dismiss(true));
@@ -301,7 +306,9 @@
     try {
       const data = await fetchCurrentCheckIn();
       updateCurrentCheckIn(data);
-      if (!document.hidden && open(data.date, data.location || '', data.note || '', true)) pendingDay = null;
+      if (!document.hidden && open(data.date, data.location || '', data.note || '', true, data.workOverrideRequired)) {
+        pendingDay = null;
+      }
     } catch {
       const today = localIsoToday();
       const sameDay = checkIn.dataset.day === today;
@@ -318,7 +325,6 @@
 
   const navigationKey = `focus-work-write:${document.querySelector('meta[name=workspace]').content}`;
   function markNavigation(afterTaskUpdate = false) {
-    if (automaticPromptsDisabled) return;
     try { sessionStorage.setItem(navigationKey, afterTaskUpdate ? 'saved' : 'submitted'); }
     catch { /* Storage may be disabled. */ }
   }

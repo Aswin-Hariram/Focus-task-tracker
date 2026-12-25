@@ -41,7 +41,7 @@
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
   <link rel="stylesheet" th:href="@{/css/tokens.css(v='1.0.0')}">
   <link rel="stylesheet" th:href="@{/css/components.css(v='1.0.3')}">
-  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.87')}">
+  <link rel="stylesheet" th:href="@{/css/app.css(v='1.0.90')}">
   <link rel="stylesheet" th:href="@{/css/notes-markdown.css(v='6')}">
   <link rel="stylesheet" th:href="@{/css/selection-flow.css(v=2)}">
   <link rel="stylesheet" th:href="@{/css/datepicker.css(v='1.0.11')}">
@@ -49,6 +49,7 @@
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/analytics')}" rel="stylesheet" th:href="@{/css/analytics.css(v='1.0.13')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/categories') or (#strings.startsWith(currentPath, '/tasks') and categoryIcons != null))}" rel="stylesheet" th:href="@{/css/categories.css(v='1.0.10')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/history')}" rel="stylesheet" th:href="@{/css/history.css(v='1.1.44')}">
+  <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/remember')}" rel="stylesheet" th:href="@{/css/remember.css(v='2.5.5')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/starred')}" rel="stylesheet" th:href="@{/css/starred.css(v='1.0.8')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.8')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.15')}">
@@ -62,7 +63,7 @@
         rel="stylesheet" th:href="@{/css/month-picker.css(v=2)}">
   <link th:if="${currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/dashboard.css(v='1.0.37')}">
   <link th:if="${currentPath == '/tasks' or currentPath == '/' or currentPath == '/dashboard'}" rel="stylesheet" th:href="@{/css/tasks.css(v='1.0.23')}">
-  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.55')}">
+  <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash') or (#strings.startsWith(currentPath, '/tasks/') and task != null))}" rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.56')}">
 </head>
 <body>
 <button th:fragment="themeToggle" class="icon-button theme-toggle-btn" type="button" data-theme-toggle aria-label="Switch theme" title="Switch theme">
@@ -79,6 +80,7 @@
     <a th:href="@{/dashboard}" th:classappend="${currentPath == '/' or currentPath == '/dashboard'} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#grid}"/></svg><span>Dashboard</span></a>
     <a th:if="${hasBoardModule == null or hasBoardModule}" th:href="@{/board}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/board')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#board}"/></svg><span>Daily board</span></a>
     <a th:href="@{/tasks}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/tasks')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#check-square}"/></svg><span>Tasks</span></a>
+    <a th:href="@{/remember}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/remember')} ? ' active' : ''"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#book-open}"/></svg><span>Remember</span></a>
     <a th:if="${hasStarredModule == null or hasStarredModule}" th:href="@{/starred}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/starred')} ? ' active' : ''"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Starred</span></a>
     <a th:if="${hasOverdueModule == null or hasOverdueModule}" th:href="@{/overdue}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/overdue')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#clock}"/></svg><span>Overdue</span></a>
     <a th:if="${hasHistoryModule == null or hasHistoryModule}" th:href="@{/history}" th:classappend="${currentPath != null and #strings.startsWith(currentPath, '/history')} ? ' active' : ''"><svg><use th:href="@{/images/icons.svg#history}"/></svg><span>History</span></a>
@@ -104,10 +106,10 @@
   </a>
   <button class="icon-button sidebar-toggle" type="button" data-sidebar-toggle aria-controls="appSidebar" aria-expanded="false" aria-label="Open sidebar"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#menu}"/></svg></button>
   <div class="topbar-date" th:with="displayDate=${today ?: T(java.time.LocalDate).now()}"><span th:text="${#temporals.format(displayDate, 'EEEE')}">Monday</span><strong th:text="${#temporals.format(displayDate, 'd MMMM yyyy')}">1 January 2026</strong></div>
-  <form class="topbar-search" th:action="@{/tasks}" th:data-suggestions-url="@{/tasks/search-preview}" th:data-leave-search-url="@{/leave-work-management/search-preview}" method="get" role="search" aria-label="Workspace">
+  <form class="topbar-search" th:action="@{/tasks}" th:data-suggestions-url="@{/tasks/search-preview}" th:data-leave-search-url="@{/leave-work-management/search-preview}" th:data-remember-search-url="@{/remember/search-preview}" method="get" role="search" aria-label="Workspace">
     <svg class="search-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
     <input type="search" name="query" th:value="${currentPath == '/tasks' ? query : null}" class="search-input"
-           placeholder="Search workspace…" aria-label="Search tasks, notes, attachment names, links, pages, leave requests and daily work logs"
+           placeholder="Search workspace…" aria-label="Search tasks, notes, attachment names, links, Remember items, pages, leave requests and daily work logs"
            autocomplete="off" enterkeyhint="search" aria-controls="topbarSearchSuggestions" aria-keyshortcuts="Control+k Meta+k" id="topbarSearchInput">
     <input type="hidden" name="field" value="all">
     <button type="button" class="search-clear" aria-label="Clear search" hidden>
@@ -118,6 +120,7 @@
       <div class="search-facets" role="group" aria-label="Filter search results">
         <button type="button" data-search-field="all" aria-pressed="true">All results <span data-search-count></span></button>
         <button type="button" data-search-field="tasks" aria-pressed="false"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#clipboard}"/></svg>Tasks <span data-search-count></span></button>
+        <button type="button" data-search-field="remember" aria-pressed="false"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#book-open}"/></svg>Remember <span data-search-count></span></button>
         <button type="button" data-search-field="notes" aria-pressed="false"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#file-text}"/></svg>Notes <span data-search-count></span></button>
         <button type="button" data-search-field="attachment" aria-pressed="false"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#paperclip}"/></svg>Attachments <span data-search-count></span></button>
         <button type="button" data-search-field="link" aria-pressed="false"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#link}"/></svg>Links <span data-search-count></span></button>
@@ -139,6 +142,10 @@
         <div class="search-result-group" hidden>
           <p id="searchLeaveGroup">Leave &amp; work logs</p>
           <ul data-search-results="leave" aria-labelledby="searchLeaveGroup"></ul>
+        </div>
+        <div class="search-result-group" hidden>
+          <p id="searchRememberGroup">Remember</p>
+          <ul data-search-results="remember" aria-labelledby="searchRememberGroup"></ul>
         </div>
         <div class="search-result-group" hidden>
           <p id="searchPageGroup">Pages</p>
@@ -165,10 +172,17 @@
             <span class="search-result-body"><strong>Leave and Work Management</strong><small>Workspace</small></span>
           </a>
         </li>
+        <li>
+          <a th:href="@{/remember}" data-search-keywords="remember notes procedures checklists reminders collections vault">
+            <span class="search-result-star"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#book-open}"/></svg></span>
+            <span class="search-result-body"><strong>Remember</strong><small>Workspace</small></span>
+          </a>
+        </li>
       </template>
       <template data-search-task-icon><svg aria-hidden="true"><use th:href="@{/images/icons.svg#clipboard}"/></svg></template>
       <template data-search-star><svg aria-hidden="true"><use th:href="@{/images/icons.svg#star}"/></svg></template>
       <template data-search-leave-icon><span class="search-result-star"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#calendar}"/></svg></span></template>
+      <template data-search-remember-icon><span class="search-result-star"><svg aria-hidden="true"><use th:href="@{/images/icons.svg#book-open}"/></svg></span></template>
       <div class="search-suggestions-footer">
         <div class="search-keys" aria-hidden="true">
           <span><kbd>↵</kbd> Open</span>
@@ -276,7 +290,7 @@
 <img th:fragment="heroIllustration" class="hero-banner-illustration" th:src="@{/images/good_morning_card.svg}" alt="">
 <th:block th:fragment="scripts">
   <th:block th:replace="~{fragments/work-location :: checkIn}"></th:block>
-  <script defer th:src="@{/js/work-location.js(v=10)}"></script>
+  <script defer th:src="@{/js/work-location.js(v=12)}"></script>
   <div class="sidebar-backdrop" data-sidebar-close aria-hidden="true"></div>
 
   <nav class="mobile-tab-bar" aria-label="Mobile quick navigation">
@@ -416,20 +430,6 @@
                 <label for="progressModalDescription" class="form-label fw-semibold small"><span id="progressModalDetailsLabel">Progress details</span> <span id="progressModalOptionalDetails" class="text-muted fw-normal">(optional)</span><span id="progressModalRequiredDetails" class="text-danger" hidden>*</span></label>
                 <textarea class="form-control" data-markdown-editor id="progressModalDescription" name="description" rows="3" maxlength="3000" placeholder="Describe work completed, milestones achieved, or blockers solved..."></textarea>
                 <div class="progress-dialog-count" data-count-for="progressModalDescription">0 / 3000</div>
-              </div>
-            </div>
-
-            <div class="progress-dialog-panel progress-dialog-field">
-              <span class="supporting-files-badge progress-badge-reminder" aria-hidden="true">
-                <svg class="btn-icon" viewBox="0 0 24 24">
-                  <path d="M9 6h11M9 12h11M9 18h11"/>
-                  <path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/>
-                </svg>
-              </span>
-              <div class="progress-dialog-field-content">
-                <label for="progressModalReminder" class="form-label fw-semibold small">Things to remember <span class="text-muted fw-normal">(optional)</span></label>
-                <textarea class="form-control" data-markdown-editor id="progressModalReminder" name="reminder" rows="3" maxlength="1500" placeholder="Add notes, next steps or key points…"></textarea>
-                <div class="progress-dialog-count" data-count-for="progressModalReminder">0 / 1500</div>
               </div>
             </div>
 
@@ -724,11 +724,13 @@
 
   <script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
   <script th:src="@{/webjars/markdown-it/15.0.3/dist/browser/markdown-it.umd.min.js}"></script>
-  <script th:src="@{/js/notes-markdown.js(v='5')}"></script>
-  <script th:src="@{/js/framework-ui.js(v='1.0.3')}"></script>
+  <script th:src="@{/js/notes-markdown.js(v='8')}"></script>
+  <script th:src="@{/js/framework-ui.js(v='1.0.4')}"></script>
   <script th:src="@{/js/selection-flow.js(v=3)}"></script>
   <script th:if="${currentPath == '/analytics' or currentPath == '/history'}" th:src="@{/js/worked-duration.js(v=3)}"></script>
-  <script th:src="@{/js/app.js(v='1.0.126')}"></script>
+  <script th:if="${workspaceId != null}" th:src="@{/js/remember-reminders.js}"
+          th:data-due="@{/remember/reminders/due}" th:data-page="@{/remember}"></script>
+  <script th:src="@{/js/app.js(v='1.0.129')}"></script>
   <script th:src="@{/js/task-sync.js(v=1)}"></script>
   <script th:src="@{/js/category-search.js(v='2')}"></script>
   <script th:src="@{/js/datepicker.js(v='1.0.12')}"></script>
@@ -753,7 +755,7 @@
       </span>
       <div>
         <label class="supporting-files-title" th:for="${inputId}"><strong><span th:text="${progressPicker ? 'Attachments' : 'Supporting files'}">Supporting files</span><span th:if="${progressPicker}" th:id="|${pickerPrefix}FileCount|" data-supporting-files-count></span></strong> <span th:unless="${progressPicker}">(optional)</span></label>
-        <div class="supporting-files-hint" th:id="|${inputId}-hint|" th:text="${progressPicker ? 'Add files (PDF, DOC, XLSX, images, and more).' : 'Select one or more files of any type.'}">Select one or more files of any type.</div>
+        <div class="supporting-files-hint" th:id="|${inputId}-hint|" th:text="${progressPicker ? 'Browse, drop or paste files.' : 'Select one or more files of any type.'}">Select one or more files of any type.</div>
       </div>
     </div>
     <button th:if="${progressPicker}" type="button" class="btn btn-sm btn-outline-primary progress-dialog-add-files-btn"
@@ -768,7 +770,7 @@
             th:classappend="${progressPicker} ? 'progress-dialog-dropzone'" data-file-drop="true"
             th:if="${inputId != 'attachmentFile'}" hidden>
       <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg>
-      <span>Drag and drop files here, or <strong>click to browse</strong></span>
+      <span>Drop or paste files here, or <strong>click to browse</strong></span>
       <small th:text="${workspaceMaxUploadBytes != null and workspaceMaxUploadBytes > 0 ? 'Max ' + workspaceMaxUploadLabel + ' per file · PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types' : 'PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types'}">PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types</small>
     </button>
     <ul class="supporting-files-list" aria-label="Selected files" aria-live="polite" hidden></ul>

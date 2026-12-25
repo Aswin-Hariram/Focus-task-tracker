@@ -131,8 +131,8 @@ public class WorkCalendarController {
 
     @PostMapping("/work-log/check-in/disable")
     @ResponseBody
-    public ResponseEntity<Void> disableCheckInPrompts() {
-        calendar.disableLocationCheckInPrompts();
+    public ResponseEntity<Void> skipCheckInPrompts() {
+        calendar.skipLocationCheckInPrompts(LocalDate.now());
         return ResponseEntity.noContent().build();
     }
 
@@ -144,22 +144,23 @@ public class WorkCalendarController {
         var saved = calendar.locations(today, today).getOrDefault(today, new WorkCalendar.CheckIn(today, null, ""));
         var reminder = calendar.checkInReminder(today, now.toLocalTime());
         return new CurrentCheckIn(today, saved.location(), saved.note(), reminder,
-                today.plusDays(1).atStartOfDay(now.getZone()).toInstant().toEpochMilli());
+                calendar.checkInRequiresWorkOverride(today), today.plusDays(1).atStartOfDay(now.getZone()).toInstant().toEpochMilli());
     }
 
     public record CurrentCheckIn(LocalDate date, Location location, String note,
-                                 WorkCalendar.CheckInReminder reminder, long nextDay) {}
+                                 WorkCalendar.CheckInReminder reminder, boolean workOverrideRequired, long nextDay) {}
 
     @PostMapping("/work-log/check-in")
     @ResponseBody
     public ResponseEntity<?> checkIn(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day,
                                      @RequestParam(required = false) Location location,
-                                     @RequestParam(defaultValue = "") String note) {
+                                     @RequestParam(defaultValue = "") String note,
+                                     @RequestParam(defaultValue = "false") boolean workOverride) {
         if (location == null) {
             return ResponseEntity.badRequest().body(Map.of("message", "Choose a work location."));
         }
         try {
-            calendar.saveLocation(day, location, note, LocalDate.now(), false);
+            calendar.saveLocation(day, location, note, LocalDate.now(), false, workOverride);
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
@@ -177,7 +178,7 @@ public class WorkCalendarController {
 
     private void saveLocation(LocalDate day, Location location, String note, boolean editHistory) {
         try {
-            calendar.saveLocation(day, location, note, LocalDate.now(), editHistory);
+            calendar.saveLocation(day, location, note, LocalDate.now(), editHistory, false);
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         }

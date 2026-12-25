@@ -29,7 +29,8 @@ public class AccountArchive {
     private static final List<String> TABLES = List.of("categories", "tasks", "progress_updates", "attachments",
             "reference_links", "task_iterations", "task_time_logs", "task_activity", "deleted_tasks",
             "trash_operations", "trash_file_cleanup", "leave_requests", "daily_work_log",
-            "work_holidays", "workspace_settings");
+            "work_holidays", "workspace_settings", "remember_collections", "remember_items", "remember_item_tasks", "remember_blocks",
+            "procedure_runs", "remember_attachments", "remember_vault_config", "remember_vault_entries", "remember_vault_files");
     private static final Set<String> WINDOWS_RESERVED_NAMES = Set.of(
             "CON", "PRN", "AUX", "NUL",
             "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
@@ -69,7 +70,8 @@ public class AccountArchive {
 
     private static boolean hasIdentity(String table) {
         return !Set.of("deleted_tasks", "workspace_settings", "trash_file_cleanup",
-                "daily_work_log", "work_holidays").contains(table);
+                "daily_work_log", "work_holidays", "remember_collections", "remember_items", "remember_item_tasks", "remember_blocks",
+                "procedure_runs", "remember_attachments", "remember_vault_config", "remember_vault_entries", "remember_vault_files").contains(table);
     }
 
     private void checkSchema() throws IOException {
@@ -303,6 +305,26 @@ public class AccountArchive {
                 if (high == Long.MAX_VALUE) throw new IOException("Invalid identity sequence.");
                 jdbc.execute("alter table " + table + " alter column id restart with " + (high + 1));
             }
+        }
+        if (backupSchema < 49 && !tables.path("remember_items").isArray()) {
+            // Flyway ran before the legacy rows were restored. Reuse its original backfill.
+            var migration = new org.springframework.core.io.ClassPathResource("db/migration/V49__remember.sql");
+            try (var stream = migration.getInputStream()) {
+                String sql = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                int backfill = sql.indexOf("insert into remember_items");
+                if (backfill < 0) throw new IOException("Remember backfill is missing from the migration.");
+                for (String statement : sql.substring(backfill).split(";")) {
+                    if (!statement.isBlank()) jdbc.update(statement);
+                }
+            }
+        }
+        if (!tables.path("remember_item_tasks").isArray()) {
+            jdbc.update("""
+                    insert into remember_item_tasks(item_id, task_id, sort_order)
+                    select id, source_task_id, 0 from remember_items
+                    where source_task_id is not null
+                    on conflict do nothing
+                    """);
         }
         if (!tables.path("daily_work_log").isArray()) {
             if (tables.path("work_day_reasons").isArray()) {

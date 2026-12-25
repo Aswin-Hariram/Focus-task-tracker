@@ -65,7 +65,7 @@
               </div>
               <div class="form-span-2" th:if="${taskForm.id != null}" data-reopen-task-notes hidden>
                 <label class="form-label" for="reopenTaskNotes">Notes for the new iteration <span class="muted">(optional)</span></label>
-                <textarea class="form-control" name="description" id="reopenTaskNotes" maxlength="3000" rows="3"
+                <textarea class="form-control" name="description" data-markdown-editor id="reopenTaskNotes" maxlength="3000" rows="3"
                           aria-describedby="task-reopen-notes-count"
                           placeholder="What needs attention in this iteration?" disabled></textarea>
                 <div id="task-reopen-notes-count" class="form-text text-end">0 / 3000</div>
@@ -162,7 +162,7 @@
               <h3 id="task-editor-files-heading" class="visually-hidden">Files</h3>
               <button type="button" class="file-dropzone task-editor-dropzone" id="taskEditorDropzone" data-file-drop="true" hidden>
                 <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg>
-                <span>Drag and drop files here, or <strong>click to browse</strong></span>
+                <span>Drop or paste files here, or <strong>click to browse</strong></span>
                 <small th:text="${workspaceMaxUploadBytes != null and workspaceMaxUploadBytes > 0 ? 'Max ' + workspaceMaxUploadLabel + ' per file · PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types' : 'PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types'}">PDF, PNG, JPG, XLSX, DOCX, TXT, and other file types</small>
               </button>
               <div th:replace="~{fragments/layout :: supportingFiles('attachmentFile', 'attachments')}"></div>
