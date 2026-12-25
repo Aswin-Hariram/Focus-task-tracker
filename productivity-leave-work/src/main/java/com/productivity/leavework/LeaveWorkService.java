@@ -265,7 +265,6 @@ public class LeaveWorkService {
     public void saveDay(LocalDate day, Classification classification, Reason reason, Category category,
                         boolean halfDay, String note) {
         lockWorkspace();
-        validate(classification != Classification.HOLIDAY, "Manage public holidays in Settings.");
         dayRow(day);
         Integer managed = jdbc.queryForObject("""
                 select count(*) from daily_work_log where work_date = ? and leave_request_id is not null
@@ -277,6 +276,8 @@ public class LeaveWorkService {
         if (classification == Classification.LEAVE) {
             checkBalance(category, List.of(day), halfDay);
             writeDay(day, null, Reason.LEAVE, category, halfDay, cleanNote, null);
+        } else if (classification == Classification.HOLIDAY) {
+            writeDay(day, null, Reason.PUBLIC_HOLIDAY, null, false, cleanNote, null);
         } else if (classification == Classification.NON_WORKING) {
             validate(reason == Reason.WEEKEND || reason == Reason.BREAK || reason == Reason.PUBLIC_HOLIDAY,
                     "Choose a non-working reason.");
@@ -329,9 +330,9 @@ public class LeaveWorkService {
 
     Map<String, Double> approvedDaysByStatus(LocalDate start, LocalDate end) {
         return jdbc.query("""
-                select request.status, sum(case when day.half_day then 0.5 else 1 end)
-                from daily_work_log day join leave_requests request on request.id = day.leave_request_id
-                where request.status in ('LEAVE', 'WFH', 'OTHER') and day.work_date between ? and ?
+                select request.status, sum(case when work_log.half_day then 0.5 else 1 end)
+                from daily_work_log work_log join leave_requests request on request.id = work_log.leave_request_id
+                where request.status in ('LEAVE', 'WFH', 'OTHER') and work_log.work_date between ? and ?
                 group by request.status
                 """, (rs, index) -> Map.entry(rs.getString(1), rs.getDouble(2)), start, end)
                 .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));

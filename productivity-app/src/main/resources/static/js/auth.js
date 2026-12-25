@@ -114,6 +114,7 @@ document.getElementById('chooseAuthRestoreFolder')?.addEventListener('click', as
 
 const backupInput = document.getElementById('restoreBackupFile');
 if (backupInput) {
+  window.FocusFramework.bindFileInput(backupInput.closest('label'), backupInput, backupInput.form);
   const select = document.getElementById('backupUser');
   const label = document.getElementById('backupUserLabel');
   const legacy = document.getElementById('legacyBackupIdentity');
@@ -137,7 +138,7 @@ if (backupInput) {
     passwordTitle.textContent = 'Original account password';
     password.placeholder = 'Enter the original account password';
     password.autocomplete = 'current-password';
-    status.textContent = file ? 'Reading backup users…' : 'Choose a backup to see its users.';
+    status.textContent = file ? 'Reading backup users…' : 'Choose, drop or paste a backup ZIP to see its users.';
     if (!file) return;
     try {
       const csrf = backupInput.form.elements.namedItem('_csrf')?.value

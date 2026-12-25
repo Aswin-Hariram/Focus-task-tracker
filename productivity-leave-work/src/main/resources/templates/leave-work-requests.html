@@ -103,7 +103,7 @@
             </div>
             <output class="lw-duration-pill tabular-nums" data-duration aria-live="polite">—</output>
           </div>
-          <label>Reason<textarea name="note" class="form-control" maxlength="200" rows="3" required></textarea></label>
+          <label>Reason<textarea data-markdown-editor name="note" class="form-control" maxlength="200" rows="3" required></textarea></label>
           <small class="lw-counter" data-note-count>0 / 200</small>
           <label class="form-check mt-3">
             <input class="form-check-input" type="checkbox" name="halfDay" value="true"> Apply as half day
@@ -140,9 +140,19 @@
   <div th:replace="~{:: metric(${color},${icon},${label},${#numbers.formatDecimal(days, 1, 'NONE', days % 1 == 0 ? 0 : 1, 'POINT') + (days == 1 ? ' day' : ' days')})}"></div>
 </th:block>
 
-<div th:fragment="metric(color, icon, label, count)" class="lw-metric" th:classappend="${color}">
-  <span class="lw-icon" th:classappend="${color}"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${icon}"/></svg></span>
-  <div><strong th:text="${label}"></strong><b th:text="${count}"></b></div>
+<div th:fragment="metric(color, icon, label, count)"
+     th:with="cardTone=${color == 'OFFICE' ? 'metric-card-blue' : (color == 'WFH_OFFERED' ? 'metric-card-green' : (color == 'WFH_TAKEN' ? 'metric-card-purple' : (color == 'LEAVE' ? 'metric-card-amber' : (color == 'HOLIDAY' ? 'metric-card-red' : 'metric-card-slate'))))},
+              iconTone=${color == 'OFFICE' ? 'icon-box-blue' : (color == 'WFH_OFFERED' ? 'icon-box-green' : (color == 'WFH_TAKEN' ? 'icon-box-purple' : (color == 'LEAVE' ? 'icon-box-amber' : (color == 'HOLIDAY' ? 'icon-box-red' : 'icon-box-slate'))))}"
+     class="metric-card surface lw-metric" th:classappend="|${color} ${cardTone}|">
+  <div class="metric-card-top">
+    <div class="metric-icon-box" th:classappend="${iconTone}">
+      <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${icon}"/></svg>
+    </div>
+  </div>
+  <div class="metric-card-body">
+    <span class="metric-card-label" th:text="${label}"></span>
+    <div class="metric-card-value" th:text="${count}"></div>
+  </div>
 </div>
 
 <div th:fragment="requestTable(rows, isPending)" class="lw-table-wrap">

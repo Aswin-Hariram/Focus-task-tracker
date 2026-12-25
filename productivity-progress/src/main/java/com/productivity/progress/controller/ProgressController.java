@@ -388,19 +388,6 @@ public class ProgressController {
         return "redirect:/tasks/" + id;
     }
 
-    @PostMapping("/{taskId}/progress/reminder")
-    public String saveReminder(@PathVariable Long taskId, @RequestParam(required = false) Long progressId,
-                               @RequestParam int iteration, @RequestParam String reminder,
-                               HttpServletRequest request, RedirectAttributes redirect) {
-        try {
-            progress.saveReminder(taskId, progressId, iteration, reminder);
-            redirect.addFlashAttribute("success", "Things to remember saved.");
-        } catch (IllegalArgumentException ex) {
-            redirect.addFlashAttribute("error", ex.getMessage());
-        }
-        return timelineRedirect(request, taskId, "/tasks/" + taskId + "#taskNotesTitle");
-    }
-
     @Transactional
     @PostMapping("/{taskId}/progress/activity/{activityId}/edit")
     public Object editActivityProgress(@PathVariable Long taskId, @PathVariable Long activityId,

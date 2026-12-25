@@ -48,15 +48,34 @@
     });
   }
 
-  function bindFileDrop(target, onFiles, highlight = target) {
+  function bindFileIntake(target, onFiles, { pasteTarget = target, enabled = () => true } = {}) {
     bindDropTarget(target, {
-      highlight,
       effect: 'copy',
-      accepts: event => Array.from(event.dataTransfer.types).includes('Files'),
+      accepts: event => enabled() && !event.defaultPrevented && event.dataTransfer?.types.includes('Files'),
       drop: event => {
         if (event.dataTransfer.files.length) onFiles(event.dataTransfer.files);
       }
     });
+    pasteTarget.addEventListener('paste', event => {
+      if (event.defaultPrevented || !enabled() || !event.clipboardData) return;
+      const { files, items } = event.clipboardData;
+      const pasted = files.length ? files : Array.from(items || [])
+        .filter(item => item.kind === 'file')
+        .map(item => item.getAsFile())
+        .filter(Boolean);
+      if (!pasted.length) return;
+      event.preventDefault();
+      onFiles(pasted);
+    });
+  }
+
+  function bindFileInput(target, input, pasteTarget = target) {
+    bindFileIntake(target, files => {
+      const transfer = new DataTransfer();
+      Array.from(files).slice(0, input.multiple ? files.length : 1).forEach(file => transfer.items.add(file));
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { pasteTarget, enabled: () => typeof DataTransfer === 'function' && !input.matches(':disabled') });
   }
 
   function bindSortable(root, { itemSelector, zoneSelector, listSelector, canStart, canDrop, itemKey, onMove, onEnd }) {
@@ -330,7 +349,8 @@
     csrfHeader,
     fetchWithCsrf,
     formatBytes,
-    bindFileDrop,
+    bindFileIntake,
+    bindFileInput,
     bindSortable,
     hydrateSvgSprites
   });

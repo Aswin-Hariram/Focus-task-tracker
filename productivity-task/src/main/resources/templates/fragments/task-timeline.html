@@ -453,7 +453,7 @@
             th:data-redirect-url="@{/tasks/{id}(id=${taskId},iteration=${iterNumber})} + '#taskNotesTitle'">
         <input type="hidden" name="_csrf" th:value="${_csrf}">
         <input type="file" name="files" multiple class="d-none" data-task-upload-input>
-        <button class="btn btn-outline-secondary btn-sm" type="button" data-task-upload-trigger data-file-drop="true">
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-task-upload-trigger data-file-drop="true" title="Browse, drop or paste files" aria-label="Upload files by browsing, dropping or pasting">
           <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg> Upload files
         </button>
       </form>

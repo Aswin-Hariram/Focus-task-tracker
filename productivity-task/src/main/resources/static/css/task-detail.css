@@ -1100,17 +1100,11 @@
   width: 2.65rem;
   height: 2.65rem;
   border-radius: .6rem;
-  color: #6d28d9;
-  background: #ede9fe;
 }
 .task-detail-reference .attachment-filesize {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-:root[data-theme="dark"] .task-detail-reference .task-editor-link-icon {
-  color: #c4b5fd;
-  background: #362558;
 }
 
 :root[data-theme="dark"] .task-detail {

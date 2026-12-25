@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<aside th:replace="~{fragments/layout :: sidebar}"></aside>
+<header th:replace="~{fragments/layout :: topbar}"></header>
+<main class="page-shell">
+  <div class="page-container remember" id="remember" th:data-url="@{/remember}" th:data-tasks="@{/tasks}" th:data-icons="@{/images/icons.svg}">
+
+    <!-- Page Header -->
+    <header class="remember-hero">
+      <div class="remember-title-group">
+        <div class="remember-hero-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 6c-3-2-6-3-10-2v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2Zm0 0v15"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="remember-title">Remember</h1>
+          <p class="remember-subtitle">Your personal knowledge base for notes, checklists, links, dates, and runnable procedures.</p>
+        </div>
+      </div>
+      <div class="remember-hero-actions">
+        <button class="btn btn-outline-secondary btn-sm remember-hero-btn" id="remember-shortcuts-btn" type="button" title="Keyboard shortcuts">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>
+          </svg>
+          <span>Shortcuts</span>
+        </button>
+        <button class="btn btn-primary btn-sm remember-hero-btn" id="remember-new" type="button" disabled>
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#plus}"/></svg>
+          <span>New item</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="remember-workspace">
+      <!-- View Navigation Pills (matches Starred module pill bar) -->
+      <nav class="remember-nav-bar surface" id="remember-nav" aria-label="Remember views"></nav>
+
+      <!-- Main Library / Editor Pane -->
+      <section class="remember-main" aria-label="Remember library">
+        <div id="remember-library">
+          <div class="dashboard-metrics-grid summary-metrics remember-stats" id="remember-stats"></div>
+
+          <div class="surface remember-toolbar" role="search" aria-label="Filter and sort Remember items">
+            <div class="remember-search-wrap">
+              <svg class="remember-search-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
+              <input class="form-control form-control-sm remember-search-input" type="search"
+                     aria-label="Search Remember" placeholder="Search titles, notes, tags, or type:procedure…"
+                     id="remember-search" autocomplete="off">
+              <button type="button" class="remember-search-clear" id="remember-search-clear" aria-label="Clear search" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18"/>
+                </svg>
+              </button>
+            </div>
+            <div class="remember-toolbar-controls">
+              <select class="form-select form-select-sm remember-select" aria-label="Filter by block type" id="remember-filter">
+                <option value="">All block types</option>
+              </select>
+              <div class="remember-sort-pill">
+                <span class="remember-sort-prefix">Sort by:</span>
+                <select class="form-select form-select-sm remember-sort-select" aria-label="Sort items" id="remember-sort">
+                  <option value="updatedAt">Recently modified</option>
+                  <option value="createdAt">Newest first</option>
+                  <option value="title">Title (A–Z)</option>
+                  <option value="titleDesc">Title (Z–A)</option>
+                  <option value="blocks">Most blocks</option>
+                </select>
+              </div>
+              <div class="remember-view-toggle" role="group" aria-label="Layout mode">
+                <button class="remember-view-btn active" type="button" id="remember-layout-list" aria-label="List view" aria-pressed="true" title="List view">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                    <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+                  </svg>
+                </button>
+                <button class="remember-view-btn" type="button" id="remember-layout-grid" aria-label="Grid view" aria-pressed="false" title="Grid view">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="remember-active-filters" class="remember-active-filters" hidden></div>
+          <div id="remember-view-banner"></div>
+          <div id="remember-overview"></div>
+          <div id="remember-results-header" class="remember-section-header" hidden></div>
+          <div id="remember-results" class="remember-grid is-list"></div>
+          <div id="remember-collections" hidden></div>
+        </div>
+
+        <section class="remember-editor surface" id="remember-editor" aria-label="Item editor" hidden></section>
+        <div class="remember-status-bar" id="remember-status-wrap" hidden>
+          <span class="remember-status-dot" aria-hidden="true"></span>
+          <p id="remember-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Procedure Runs Popup -->
+    <dialog id="remember-run" class="remember-dialog remember-run" aria-labelledby="remember-run-title"></dialog>
+
+    <!-- Block Picker Popup -->
+    <dialog id="remember-picker" class="remember-dialog remember-picker" aria-labelledby="remember-picker-title">
+      <div class="remember-dialog-header">
+        <div class="focus-dialog-heading">
+          <span class="focus-dialog-icon remember-icon-blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </span>
+          <div>
+            <h2 id="remember-picker-title" class="remember-dialog-title">Add a block</h2>
+            <p class="remember-dialog-subtitle">Choose content to insert into this item.</p>
+          </div>
+        </div>
+        <button class="icon-button remember-dialog-close" type="button" id="remember-picker-close" aria-label="Close block picker">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+        </button>
+      </div>
+      <div class="remember-dialog-body">
+        <div class="remember-search-wrap mb-3">
+          <svg class="remember-search-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#search}"/></svg>
+          <input class="form-control form-control-sm remember-search-input" type="search" id="remember-picker-search"
+                 aria-label="Find block types" placeholder="Search block types (e.g. checklist, procedure, code)…">
+        </div>
+        <div id="remember-picker-options" class="remember-picker-grid"></div>
+      </div>
+    </dialog>
+
+    <!-- Confirmation Popup -->
+    <dialog id="remember-confirm" class="remember-dialog remember-confirm-dialog" aria-labelledby="remember-confirm-title">
+      <div class="remember-confirm-body">
+        <div class="confirm-icon-badge mx-auto mb-3" id="remember-confirm-badge" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <h2 class="remember-dialog-title mb-2" id="remember-confirm-title">Confirm action</h2>
+        <p class="remember-dialog-subtitle mb-4" id="remember-confirm-message">Are you sure?</p>
+        <div class="d-flex gap-2 justify-content-center flex-wrap">
+          <button type="button" class="btn btn-outline-secondary btn-sm px-3" id="remember-confirm-cancel">Cancel</button>
+          <button type="button" class="btn btn-danger btn-sm px-3" id="remember-confirm-ok">Confirm</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Collection Rename / Create Popup -->
+    <dialog id="remember-collection-dialog" class="remember-dialog remember-collection-dialog" aria-labelledby="remember-collection-dialog-title">
+      <div class="remember-dialog-header">
+        <div class="focus-dialog-heading">
+          <span class="focus-dialog-icon remember-icon-purple" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg#folder}"/></svg>
+          </span>
+          <div>
+            <h2 id="remember-collection-dialog-title" class="remember-dialog-title">Rename collection</h2>
+            <p class="remember-dialog-subtitle" id="remember-collection-dialog-desc">Items in this collection will move to the new name.</p>
+          </div>
+        </div>
+        <button class="icon-button remember-dialog-close" type="button" id="remember-collection-close" aria-label="Close">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+        </button>
+      </div>
+      <form id="remember-collection-form" class="remember-dialog-body" novalidate>
+        <label class="form-label fw-semibold small" for="remember-collection-input">Collection name</label>
+        <div class="remember-input-wrap">
+          <svg class="remember-input-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>
+          <input class="form-control" id="remember-collection-input" type="text" maxlength="80" placeholder="e.g. Architecture, Runbooks, Personal" required>
+        </div>
+        <small class="remember-field-hint">Use short, clear names (up to 80 characters) to group related items.</small>
+        <p class="small text-danger mt-2 mb-0" id="remember-collection-error" role="alert" hidden></p>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-collection-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm px-3" id="remember-collection-save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Keyboard Shortcuts Popup -->
+    <dialog id="remember-shortcuts" class="remember-dialog remember-shortcuts-dialog" aria-labelledby="remember-shortcuts-title">
+      <div class="remember-dialog-header">
+        <div class="focus-dialog-heading">
+          <span class="focus-dialog-icon remember-icon-cyan" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+          </span>
+          <div>
+            <h2 id="remember-shortcuts-title" class="remember-dialog-title">Keyboard shortcuts</h2>
+            <p class="remember-dialog-subtitle">Move faster inside Remember.</p>
+          </div>
+        </div>
+        <button class="icon-button remember-dialog-close" type="button" id="remember-shortcuts-close" aria-label="Close shortcuts">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+        </button>
+      </div>
+      <div class="remember-dialog-body">
+        <ul class="remember-shortcut-list">
+          <li><span>Search all items</span><kbd>Ctrl / ⌘ + K</kbd></li>
+          <li><span>New item (in library)</span><kbd>N</kbd></li>
+          <li><span>Open block picker (in editor)</span><kbd>/</kbd></li>
+          <li><span>Reorder focused block</span><kbd>Alt + ↑ / ↓</kbd></li>
+          <li><span>Undo last change (in editor)</span><kbd>Ctrl / ⌘ + Z</kbd></li>
+          <li><span>Redo change (in editor)</span><kbd>Ctrl / ⌘ + Shift + Z</kbd></li>
+          <li><span>Save now (in editor)</span><kbd>Ctrl / ⌘ + S</kbd></li>
+          <li><span>Close popup</span><kbd>Esc</kbd></li>
+        </ul>
+        <p class="remember-dialog-subtitle mt-3 mb-0">
+          Search tips: <code>type:procedure</code>, <code>tag:prod</code>, <code>collection:"My Folder"</code>, <code>is:pinned</code>
+        </p>
+      </div>
+    </dialog>
+
+    <!-- Vault Secret Editor Popup -->
+    <dialog id="remember-vault-dialog" class="remember-dialog remember-vault-dialog" aria-labelledby="remember-vault-dialog-title">
+      <div class="remember-dialog-header">
+        <div class="focus-dialog-heading">
+          <span class="focus-dialog-icon remember-icon-blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <div>
+            <h2 id="remember-vault-dialog-title" class="remember-dialog-title">New secret</h2>
+            <p class="remember-dialog-subtitle">Encrypted locally with AES-256-GCM before saving.</p>
+          </div>
+        </div>
+        <button class="icon-button remember-dialog-close" type="button" id="remember-vault-close" aria-label="Close">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+        </button>
+      </div>
+      <form id="remember-vault-form" class="remember-dialog-body" novalidate>
+        <div class="row g-2">
+          <div class="col-sm-4">
+            <label class="remember-field-label" for="remember-vault-type">Type</label>
+            <select class="form-select form-select-sm" id="remember-vault-type">
+              <option value="password">Password</option>
+              <option value="note">Secure note</option>
+              <option value="api">API key</option>
+              <option value="card">Card</option>
+              <option value="file">Encrypted file</option>
+            </select>
+          </div>
+          <div class="col-sm-8">
+            <label class="remember-field-label" for="remember-vault-name">Title</label>
+            <div class="remember-input-wrap">
+              <svg class="remember-input-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <input class="form-control form-control-sm" id="remember-vault-name" type="text" maxlength="120" placeholder="e.g. GitHub, Stripe API Key…">
+            </div>
+          </div>
+        </div>
+        <div class="mt-2">
+          <label class="remember-field-label" for="remember-vault-username">Username / Email (optional)</label>
+          <div class="remember-input-wrap">
+            <svg class="remember-input-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <input class="form-control form-control-sm" id="remember-vault-username" type="text" maxlength="200" autocomplete="off" placeholder="e.g. you@company.com or service-account">
+          </div>
+        </div>
+        <div class="mt-2">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <label class="remember-field-label mb-0" for="remember-vault-secret">Secret / Password</label>
+            <div class="d-flex align-items-center gap-1">
+              <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none remember-vault-inline-link" id="remember-vault-multiline-toggle">Multiline</button>
+              <span class="text-muted small">·</span>
+              <select class="form-select form-select-sm remember-vault-gen-len" id="remember-vault-gen-length" aria-label="Generated password length">
+                <option value="16">16</option>
+                <option value="20" selected>20</option>
+                <option value="28">28</option>
+                <option value="36">36</option>
+              </select>
+            </div>
+          </div>
+          <div class="remember-vault-pw-group">
+            <div class="remember-input-wrap" id="remember-vault-secret-single-wrap">
+              <svg class="remember-input-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <input class="form-control form-control-sm" id="remember-vault-secret" type="password" maxlength="4000" autocomplete="new-password" placeholder="Enter password, token, or key…">
+            </div>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-secret-toggle">Show</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="remember-vault-generate">Generate</button>
+          </div>
+          <textarea class="form-control form-control-sm remember-vault-secret-multi mt-1" id="remember-vault-secret-multi" rows="4" maxlength="16000" spellcheck="false" autocomplete="off" placeholder="Paste SSH key, certificate, recovery codes, or multiline secret…" hidden></textarea>
+          <div class="remember-vault-meter mt-2" id="remember-vault-secret-meter-wrap">
+            <div class="remember-vault-meter-fill" id="remember-vault-secret-meter"></div>
+          </div>
+          <div class="d-flex align-items-center justify-content-between mt-1 gap-2">
+            <small class="remember-field-hint m-0" id="remember-vault-secret-strength">Encrypted in your browser before leaving this device.</small>
+          </div>
+        </div>
+        <div class="mt-2">
+          <label class="remember-field-label" for="remember-vault-url">Website URL (optional)</label>
+          <div class="remember-input-wrap">
+            <svg class="remember-input-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>
+            <input class="form-control form-control-sm" id="remember-vault-url" type="url" maxlength="500" placeholder="https://…">
+          </div>
+          <small class="remember-field-hint">Must start with http:// or https://</small>
+        </div>
+        <div class="mt-2">
+          <label class="remember-field-label" for="remember-vault-notes">Notes (optional)</label>
+          <textarea class="form-control form-control-sm" id="remember-vault-notes" rows="3" maxlength="8000" placeholder="Recovery codes, rotation schedule, or extra context…"></textarea>
+        </div>
+        <div class="mt-3">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <label class="remember-field-label mb-0" for="remember-vault-file-input">Encrypted files (optional · max 10 MB each)</label>
+            <span class="small text-muted" id="remember-vault-files-count">0 files</span>
+          </div>
+          <div class="remember-vault-dropzone" id="remember-vault-dropzone">
+            <input type="file" id="remember-vault-file-input" class="visually-hidden" multiple>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-file-pick">Choose files</button>
+            <span class="small text-muted">or drop files here — encrypted locally before upload</span>
+          </div>
+          <div id="remember-vault-files-list" class="remember-vault-files-list mt-2"></div>
+        </div>
+        <p class="small text-danger mt-2 mb-0" id="remember-vault-error" role="alert" hidden></p>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm px-3" id="remember-vault-save">Save securely</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Vault Change Passphrase Popup -->
+    <dialog id="remember-vault-rekey-dialog" class="remember-dialog remember-vault-dialog" aria-labelledby="remember-vault-rekey-title">
+      <div class="remember-dialog-header">
+        <div class="focus-dialog-heading">
+          <span class="focus-dialog-icon remember-icon-purple" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <div>
+            <h2 id="remember-vault-rekey-title" class="remember-dialog-title">Change master passphrase</h2>
+            <p class="remember-dialog-subtitle">Re-encrypts all vault entries and stored files in your browser.</p>
+          </div>
+        </div>
+        <button class="icon-button remember-dialog-close" type="button" id="remember-vault-rekey-close" aria-label="Close">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+        </button>
+      </div>
+      <form id="remember-vault-rekey-form" class="remember-dialog-body" novalidate autocomplete="off">
+        <div>
+          <label class="remember-field-label" for="remember-vault-rekey-current">Current passphrase</label>
+          <input class="form-control form-control-sm" id="remember-vault-rekey-current" type="password" autocomplete="off" placeholder="Enter current master passphrase…">
+        </div>
+        <div class="mt-2">
+          <label class="remember-field-label" for="remember-vault-rekey-new">New passphrase</label>
+          <input class="form-control form-control-sm" id="remember-vault-rekey-new" type="password" autocomplete="off" placeholder="At least 8 characters…">
+          <div class="remember-vault-meter"><div class="remember-vault-meter-fill" id="remember-vault-rekey-meter"></div></div>
+          <small class="text-muted d-block mt-1" id="remember-vault-rekey-strength">Enter a new passphrase to check strength</small>
+        </div>
+        <div class="mt-2">
+          <label class="remember-field-label" for="remember-vault-rekey-confirm">Confirm new passphrase</label>
+          <input class="form-control form-control-sm" id="remember-vault-rekey-confirm" type="password" autocomplete="off" placeholder="Re-enter new passphrase…">
+        </div>
+        <p class="small text-muted mt-2 mb-0" id="remember-vault-rekey-progress" hidden></p>
+        <p class="small text-danger mt-2 mb-0" id="remember-vault-rekey-error" role="alert" hidden></p>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-rekey-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm px-3" id="remember-vault-rekey-save">Update passphrase</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- In-App File Preview Popup -->
+    <dialog id="remember-preview-dialog" class="remember-dialog remember-preview-dialog" aria-labelledby="remember-preview-title">
+      <div class="remember-dialog-header remember-preview-header">
+        <div class="focus-dialog-heading remember-preview-heading">
+          <span class="focus-dialog-icon remember-icon-blue" aria-hidden="true" id="remember-preview-icon">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </span>
+          <div class="remember-preview-title-wrap">
+            <h2 id="remember-preview-title" class="remember-dialog-title remember-preview-title">File preview</h2>
+            <p class="remember-dialog-subtitle remember-preview-meta" id="remember-preview-meta"></p>
+          </div>
+        </div>
+        <div class="remember-preview-actions">
+          <a class="btn btn-outline-secondary btn-sm" id="remember-preview-open-tab" target="_blank" rel="noopener noreferrer" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6m0-6-8 8m6 0v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/></svg>
+            <span>Open</span>
+          </a>
+          <button class="btn btn-primary btn-sm" type="button" id="remember-preview-download" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Download</span>
+          </button>
+          <button class="icon-button remember-dialog-close" type="button" id="remember-preview-close" aria-label="Close preview">
+            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="remember-preview-body" id="remember-preview-body"></div>
+    </dialog>
+
+    <!-- Toast Notification Container -->
+    <div id="remember-toasts" class="remember-toast-stack" aria-live="polite" aria-atomic="true"></div>
+  </div>
+</main>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/remember-vault.js(v='2.2.0')}" defer></script>
+<script th:src="@{/js/remember.js(v='4.6.1')}" defer></script>
+</body>
+</html>

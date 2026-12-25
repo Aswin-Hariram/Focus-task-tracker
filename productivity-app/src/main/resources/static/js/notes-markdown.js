@@ -79,7 +79,88 @@
     markdown.renderer.rules.image = (tokens, index) => markdown.utils.escapeHtml(tokens[index].content);
   }
 
-  const selector = '[data-note-text], textarea[data-markdown-editor]';
+  const editorSelector = 'textarea[data-markdown-editor]';
+  const selector = `[data-note-text], ${editorSelector}`;
+  const formattingMarkers = new Map([
+    ['b', '**'],
+    ['i', '_'],
+    ['x', '~~']
+  ]);
+
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey ||
+        event.metaKey === event.ctrlKey) return;
+
+    const editor = event.target;
+    if (!editor.matches?.(editorSelector) || editor.readOnly || editor.disabled) return;
+
+    const key = event.key.toLowerCase();
+    if (event.shiftKey !== (key === 'x' || key === 'k')) return;
+    const marker = formattingMarkers.get(key);
+    if (!marker && key !== 'k') return;
+
+    event.preventDefault();
+    if (event.repeat) return;
+
+    const { value, selectionDirection } = editor;
+    let { selectionStart: start, selectionEnd: end } = editor;
+    let selected = value.slice(start, end);
+    let replacement;
+    let selectionOffset = 0;
+
+    if (key === 'k') {
+      const url = window.prompt('Enter a link URL')?.trim();
+      if (!url) return;
+
+      // Match the protocols accepted by the note renderer and exclude data URLs.
+      if (!markdown || !markdown.validateLink(url)) {
+        window.alert('This link URL is not supported.');
+        return;
+      }
+
+      const destination = url.replace(/[\s<>\\]/g, character => encodeURIComponent(character));
+      selected = (selected.trim() || url).replace(/[\\\[\]]/g, '\\$&');
+      replacement = `[${selected}](<${destination}>)`;
+      selectionOffset = 1;
+    } else {
+      const markerLength = marker.length;
+      const surrounded = start >= markerLength &&
+        value.slice(start - markerLength, start) === marker &&
+        value.slice(end, end + markerLength) === marker;
+      const includesMarkers = selected.length >= 2 * markerLength &&
+        selected.startsWith(marker) && selected.endsWith(marker);
+
+      if (surrounded) {
+        start -= markerLength;
+        end += markerLength;
+        replacement = selected;
+      } else if (includesMarkers) {
+        selected = selected.slice(markerLength, -markerLength);
+        replacement = selected;
+      } else {
+        const leadingSpace = selected.match(/^\s*/)[0];
+        selected = selected.slice(leadingSpace.length);
+        const trailingSpace = selected.match(/\s*$/)[0];
+        selected = selected.slice(0, selected.length - trailingSpace.length);
+        replacement = `${leadingSpace}${marker}${selected}${marker}${trailingSpace}`;
+        selectionOffset = leadingSpace.length + markerLength;
+      }
+    }
+
+    if (editor.maxLength >= 0 && value.length - (end - start) + replacement.length > editor.maxLength) return;
+
+    // Use the browser's editing command when available to preserve native undo.
+    editor.setSelectionRange(start, end);
+    const applied = document.execCommand?.(replacement ? 'insertText' : 'delete', false, replacement);
+    if (!applied) {
+      editor.setRangeText(replacement, start, end);
+    }
+    const selectionStart = start + selectionOffset;
+    editor.setSelectionRange(selectionStart, selectionStart + selected.length, selectionDirection);
+    if (!applied) {
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
   const initialized = new WeakSet();
 
   function initialize(element) {
@@ -103,9 +184,11 @@
     preview.className = 'notes-markdown-preview form-text';
     const summary = document.createElement('summary');
     summary.textContent = 'Markdown preview';
+    const shortcuts = document.createElement('div');
+    shortcuts.textContent = 'Use Cmd or Ctrl with B for bold, I for italic, Shift+X for strikethrough, or Shift+K for links.';
     const content = document.createElement('div');
     content.className = 'notes-markdown-content';
-    preview.append(summary, content);
+    preview.append(summary, shortcuts, content);
 
     // Keep the textarea adjacent to any validation message or character counter.
     const refresh = () => {

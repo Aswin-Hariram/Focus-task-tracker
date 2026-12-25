@@ -81,10 +81,6 @@ public class TaskTimelineAdapter implements TaskTimelinePort, TaskProgressExport
             others = List.of();
         }
         model.addAttribute("viewedIteration", viewed);
-        model.addAttribute("viewedReminders", viewed.timeline().stream()
-                .filter(entry -> entry.update() != null && entry.update().getReminder() != null
-                        && !entry.update().getReminder().isBlank())
-                .toList());
         model.addAttribute("otherIterations", others);
         model.addAttribute("viewingCurrentIteration", viewed.current());
         model.addAttribute("viewingPastIteration", !viewed.current());

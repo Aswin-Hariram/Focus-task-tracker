@@ -33,12 +33,17 @@
         <input class="form-check-input mt-0" type="radio" name="location" th:value="${choice.name()}" required>
       </label>
     </fieldset>
+    <label class="form-check mb-3" data-work-override hidden>
+      <input class="form-check-input" type="checkbox" name="workOverride" value="true" disabled>
+      <span class="form-check-label">I’m working today</span>
+      <small class="d-block text-body-secondary">Record today as a work day in your work log.</small>
+    </label>
     <label for="workLocationNote" class="form-label">Add a note <span class="text-body-secondary">(optional)</span></label>
     <textarea id="workLocationNote" class="form-control" name="note" rows="2" maxlength="200"></textarea>
     <div class="text-end small text-body-secondary" data-location-counter>0 / 200</div>
     <p data-location-error class="text-danger mb-0" role="alert" hidden></p>
     <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
-      <button class="btn btn-outline-secondary" type="button" data-location-disable>Don’t ask me again</button>
+      <button class="btn btn-outline-secondary" type="button" data-location-disable>Don’t ask again today</button>
       <button class="btn btn-outline-secondary" type="button" data-location-close data-location-dismiss-label>Remind me later</button>
       <button class="btn btn-primary" type="submit">Save &amp; continue</button>
     </div>

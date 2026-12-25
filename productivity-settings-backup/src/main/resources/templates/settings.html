@@ -166,7 +166,7 @@
                     <p>Replace current data with a previously downloaded backup.</p>
                   </div>
                 </div>
-                <div class="backup-file-picker">
+                <div class="backup-file-picker" title="Choose, drop or paste a backup ZIP">
                   <label class="visually-hidden" for="backupFile">Focus backup ZIP</label>
                   <input class="backup-file-native" id="backupFile" name="backup" type="file" accept=".zip,application/zip" required>
                   <label class="backup-file-trigger" for="backupFile">
@@ -490,6 +490,9 @@
     backupFileName.classList.toggle('is-selected', Boolean(selected));
   };
   backupFileInput?.addEventListener('change', syncBackupFileName);
+  if (backupFileInput) {
+    window.FocusFramework.bindFileInput(backupFileInput.closest('.backup-file-picker'), backupFileInput, backupFileInput.form);
+  }
   document.getElementById('browseBackupFile')?.addEventListener('click', () => backupFileInput?.click());
   syncBackupFileName();
 

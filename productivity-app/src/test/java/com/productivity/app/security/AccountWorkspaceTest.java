@@ -354,7 +354,7 @@ class AccountWorkspaceTest {
     }
 
     @Test
-    void topbarCheckInReplacesWeekendClassificationButPreservesLeave() throws Exception {
+    void topbarCheckInRequiresConfirmationToWorkOnLeaveOrHoliday() throws Exception {
         var user = submit("/register", "weekend-check-in@example.org");
         var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie())).andReturn().getRequest();
         var session = (MockHttpSession) page.getSession();
@@ -387,10 +387,46 @@ class AccountWorkspaceTest {
                         .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("absence classification")));
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.workOverrideRequired").value(true));
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE")
+                        .param("workOverride", "true"))
+                .andExpect(status().isNoContent());
+
+        Workspace.enter(user.accountId());
+        try {
+            assertThat(workCalendar.calendar(today, today)).doesNotContainKey(today);
+            jdbc.update("update daily_work_log set location = null where work_date = ?", today);
+            jdbc.update("insert into work_holidays (work_date) values (?)", today);
+        } finally {
+            Workspace.leave();
+        }
+
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.workOverrideRequired").value(true));
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE")
+                        .param("workOverride", "true"))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "WFH_TAKEN"))
+                .andExpect(status().isNoContent());
+
+        Workspace.enter(user.accountId());
+        try {
+            assertThat(workCalendar.holidays()).contains(today);
+            assertThat(workCalendar.calendar(today, today)).doesNotContainKey(today);
+        } finally {
+            Workspace.leave();
+        }
     }
 
     @Test
-    void disablingWorkLocationPromptsLeavesCalendarIntactAcrossDays() throws Exception {
+    void skippingWorkLocationPromptsOnlySuppressesTheCurrentDay() throws Exception {
         var user = submit("/register", "disable-location-check-in@example.org");
         var page = mvc.perform(get("/dashboard").cookie(user.jwtCookie())).andExpect(status().isOk()).andReturn();
         var session = (MockHttpSession) page.getRequest().getSession();
@@ -417,11 +453,13 @@ class AccountWorkspaceTest {
 
         Workspace.enter(user.accountId());
         try {
-            assertThat(jdbc.queryForObject("select work_check_in from workspace_settings where id = 1", Boolean.class)).isFalse();
+            assertThat(jdbc.queryForObject("select work_check_in from workspace_settings where id = 1", Boolean.class)).isTrue();
             assertThat(jdbc.queryForMap("select * from daily_work_log where work_date = ?", today))
                     .containsEntry("reason", "WEEKEND").containsEntry("location", null)
                     .containsEntry("remind_on_task_update", true);
-            assertThat(workCalendar.claimCheckIn(tomorrow, true)).isFalse();
+            jdbc.update("update daily_work_log set activity_revision = activity_revision + 1 where work_date = ?", today);
+            assertThat(workCalendar.claimCheckIn(today, false)).isFalse();
+            assertThat(workCalendar.claimCheckIn(tomorrow, true)).isTrue();
         } finally {
             Workspace.leave();
         }
@@ -793,8 +831,9 @@ class AccountWorkspaceTest {
                             .param("tab", "requests").param("month", month))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             var requestDocument = org.jsoup.Jsoup.parse(requestPage);
-            assertThat(requestDocument.select(".lw-request-metrics b").eachText()).containsExactly(
-                    "0", decision.equals("LEAVE") ? "1" : "0", decision.equals("WFH") ? "1" : "0", "0",
+            assertThat(requestDocument.select(".lw-request-metrics .metric-card-value").eachText()).containsExactly(
+                    "0", decision.equals("LEAVE") ? "0.5 days" : "0 days",
+                    decision.equals("WFH") ? "0.5 days" : "0 days", "0",
                     decision.equals("DELETE") ? "0 days" : "0.5 days");
             var savedLog = requestDocument.selectFirst("#taken-leave-logs #request-" + id);
             if (decision.equals("DELETE")) {
@@ -829,8 +868,8 @@ class AccountWorkspaceTest {
                                     .param("tab", "requests").param("from", "2026-12-22").param("to", "2027-01-08"))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     var rangeDocument = org.jsoup.Jsoup.parse(ranged);
-                    assertThat(rangeDocument.select(".lw-request-metrics b").eachText())
-                            .containsExactly("0", "1", "0", "0", "0.5 days");
+                    assertThat(rangeDocument.select(".lw-request-metrics .metric-card-value").eachText())
+                            .containsExactly("0", "0.5 days", "0 days", "0", "0.5 days");
                     assertThat(rangeDocument.selectFirst("#taken-leave-logs #request-" + id)).isNotNull();
                     assertThat(rangeDocument.selectFirst(".lw-history-filters input[name=from]").val())
                             .isEqualTo("2026-12-22");
@@ -839,7 +878,7 @@ class AccountWorkspaceTest {
                                     .param("from", "2026-12-23").param("to", "2027-01-08"))
                             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
                     var workDocument = org.jsoup.Jsoup.parse(workPage);
-                    assertThat(workDocument.selectFirst(".lw-overview-metrics .LEAVE b").text()).isEqualTo("0");
+                    assertThat(workDocument.selectFirst(".lw-overview-metrics .LEAVE .metric-card-value").text()).isEqualTo("0");
                     assertThat(workDocument.selectFirst(".lw-cell[data-day=2026-12-22]").hasClass("lw-outside-range")).isTrue();
                     assertThat(workDocument.select("#daily-work-log tbody tr")).isEmpty();
 
@@ -926,6 +965,12 @@ class AccountWorkspaceTest {
         mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.location").value("WFH_OFFERED"))
                 .andExpect(jsonPath("$.note").value("Team remote day"));
+        var calendarPage = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn();
+        var calendarDocument = org.jsoup.Jsoup.parse(calendarPage.getResponse().getContentAsString());
+        assertThat(calendarDocument.select(".lw-cell[data-day=" + today + "]").attr("title")).isEqualTo("Team remote day");
+        assertThat(calendarDocument.select("#daily-work-log table").text()).doesNotContain("Team remote day");
+        assertThat(calendarDocument.select("#daily-work-log [data-note-text]")).isEmpty();
 
         mvc.perform(post("/leave-work-management/day").cookie(user.jwtCookie()).session(session)
                         .param("_csrf", csrf).param("month", month).param("day", today.toString()))
@@ -938,6 +983,17 @@ class AccountWorkspaceTest {
                 .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Work log updated."));
         mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.location").doesNotExist());
+
+        var overview = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(org.jsoup.Jsoup.parse(overview.getResponse().getContentAsString())
+                .select("input[name=classification][value=HOLIDAY]")).hasSize(1);
+        mvc.perform(post("/leave-work-management/day").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("month", month).param("day", today.toString())
+                        .param("classification", "HOLIDAY"))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Work log updated."));
+        mvc.perform(get("/work-log/check-in").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.workOverrideRequired").value(true));
 
         LocalDate day = LocalDate.of(2025, 12, 8);
         String[] reasons = {"LEAVE", "SICK", "WEEKEND"};

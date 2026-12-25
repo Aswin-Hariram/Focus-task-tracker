@@ -138,9 +138,8 @@ class LeaveWorkController {
             model.addAttribute("approvedDays", approvedDays.values().stream().mapToDouble(Double::doubleValue).sum());
             model.addAttribute("kinds", Kind.values());
         }
-        model.addAttribute("dayOptions", Arrays.stream(Classification.values())
-                .filter(value -> value != Classification.HOLIDAY).toList());
-        model.addAttribute("nonWorkingReasons", List.of(Reason.WEEKEND, Reason.PUBLIC_HOLIDAY, Reason.BREAK));
+        model.addAttribute("dayOptions", Classification.values());
+        model.addAttribute("nonWorkingReasons", List.of(Reason.WEEKEND, Reason.BREAK));
         return "leave-work";
     }
 

@@ -102,6 +102,7 @@ select.plain-input { min-width: 0; color-scheme: light; cursor: pointer }
 [data-theme="dark"] select.plain-input { color-scheme: dark }
 #backupUserLabel { min-width: 0; grid-template-columns: minmax(0, 1fr) }
 input.file-input { height: auto; padding: .55rem .75rem; cursor: pointer }
+#restoreAccountForm .focus-drop-active .file-input { outline: 2px solid currentColor; outline-offset: 2px }
 .restore-folder-row { display: flex; gap: .5rem; align-items: stretch }
 .restore-folder-row .plain-input { flex: 1; min-width: 0 }
 .restore-folder-row .folder-btn { padding: 0 .9rem; white-space: nowrap; background: transparent }

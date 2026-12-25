@@ -200,10 +200,8 @@
             const data = button.dataset;
             form.reset();
             fields.day.value = data.day;
-            fields.classification.value = data.classification === 'HOLIDAY'
-                ? 'NON_WORKING' : (data.classification || '');
-            fields.reason.value = ['WEEKEND', 'PUBLIC_HOLIDAY', 'BREAK'].includes(data.reason)
-                ? data.reason : (data.classification === 'HOLIDAY' ? 'PUBLIC_HOLIDAY' : 'WEEKEND');
+            fields.classification.value = data.classification || '';
+            fields.reason.value = data.reason === 'BREAK' ? 'BREAK' : 'WEEKEND';
             fields.category.value = data.category || (data.reason === 'SICK' ? 'SICK' : 'ANNUAL');
             fields.halfDay.value = data.halfDay || 'false';
             fields.note.value = data.note || '';

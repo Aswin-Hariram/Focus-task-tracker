@@ -2563,13 +2563,12 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 .progress-badge-reminder { --supporting-badge-color: #d97706; }
 .progress-badge-date { --supporting-badge-color: #0d9488; }
 .progress-badge-files { --supporting-badge-color: #ea580c; }
-.progress-badge-links { --supporting-badge-color: #7c3aed; }
+.progress-badge-links { --supporting-badge-color: var(--color-muted); background: transparent; }
 
 :root[data-theme="dark"] .progress-badge-details { --supporting-badge-color: #60a5fa; }
 :root[data-theme="dark"] .progress-badge-reminder { --supporting-badge-color: #fbbf24; }
 :root[data-theme="dark"] .progress-badge-date { --supporting-badge-color: #2dd4bf; }
 :root[data-theme="dark"] .progress-badge-files { --supporting-badge-color: #fb923c; }
-:root[data-theme="dark"] .progress-badge-links { --supporting-badge-color: #a78bfa; }
 
 .supporting-files-title {
   font-size: var(--text-sm);
@@ -2876,7 +2875,7 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
   font-weight: 800;
 }
 .task-editor-file-type { background: transparent; }
-.task-editor-link-icon { color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
+.task-editor-link-icon { background: transparent; }
 
 .task-editor-item-action {
   display: grid;
@@ -3067,8 +3066,7 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
 .task-editor-materials li:has([data-file-type="PDF"]) { border-inline-start-color: #ef4444; }
 .task-editor-materials li:has([data-file-type="XLS"]),
 .task-editor-materials li:has([data-file-type="CSV"]) { border-inline-start-color: #22c55e; }
-.task-editor-materials .task-editor-saved-links li { border-inline-start-color: #7c3aed; }
-.task-editor-materials .task-editor-link-icon { color: #6d28d9; background: #ede9fe; }
+.task-editor-materials .task-editor-saved-links li { border-inline-start-color: var(--color-border); }
 .task-editor-file-type .supporting-file-icon { width: 1.55rem; height: 1.85rem; }
 .task-editor-materials-divider { margin: 1rem 0; border-color: var(--color-border); opacity: 1; }
 .task-editor-materials .task-editor-saved-links { margin-bottom: 0; }
@@ -4009,4 +4007,24 @@ svg.rate-limit-illustration {
 .worked-duration-toggle:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+.reference-brand {
+  flex: 0 0 auto;
+  inline-size: var(--reference-brand-size, 1.125rem);
+  block-size: var(--reference-brand-size, 1.125rem);
+  object-fit: contain;
+}
+
+.reference-brand:not([hidden]) + svg {
+  display: none;
+}
+
+:root :is(.task-editor-item-icon.task-editor-link-icon, .supporting-files-badge.progress-badge-links):has(> .reference-brand:not([hidden])) {
+  --reference-brand-size: 1.5rem;
+}
+
+:root[data-theme="dark"] .reference-brand[src$="/github.png"] {
+  background: #fff;
+  border-radius: 50%;
 }

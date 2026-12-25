@@ -17,6 +17,11 @@
     <dependencies>
         <dependency>
             <groupId>com.productivity</groupId>
+            <artifactId>productivity-remember</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.productivity</groupId>
             <artifactId>productivity-leave-work</artifactId>
             <version>${project.version}</version>
         </dependency>
