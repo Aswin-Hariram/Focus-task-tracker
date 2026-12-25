@@ -49,6 +49,7 @@ fi
 
 # Generate target plist with resolved paths
 sed \
+    -e "s|{{TRAY_SERVICE_SCRIPT}}|${SCRIPT_DIR}/tray-service.sh|g" \
     -e "s|{{JAVA_PATH}}|${JAVA_PATH}|g" \
     -e "s|{{JAR_PATH}}|${JAR_PATH}|g" \
     -e "s|{{WORKING_DIR}}|${PROJECT_DIR}|g" \

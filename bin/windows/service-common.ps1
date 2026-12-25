@@ -516,6 +516,12 @@ function Set-FocusServiceState([System.ServiceProcess.ServiceController]$Service
     if ($Running -and $Service.Status -ne 'Running') {
         Start-Service -InputObject $Service
         $Service.WaitForStatus('Running', $wait)
+        try {
+            $tray = Get-ScheduledTask -TaskName 'FocusTracker-Tray' -ErrorAction SilentlyContinue
+            if ($tray.State -eq 'Ready') { $tray | Start-ScheduledTask }
+        } catch {
+            Write-Warning "Could not start the Focus tray in this session: $($_.Exception.Message)"
+        }
     } elseif (-not $Running -and $Service.Status -ne 'Stopped') {
         Stop-Service -InputObject $Service
         $Service.WaitForStatus('Stopped', $wait)

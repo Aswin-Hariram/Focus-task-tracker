@@ -3331,7 +3331,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
-    void latestUpdateReturnsNewestStatusOrProgressDate() throws Exception {
+    void latestUpdateAndTimelineUseIndividualSessionDates() throws Exception {
         Task task = createTask("Task for latest update test", TaskStatus.IN_PROGRESS);
         String url = "/tasks/{id}/progress/latest";
         mvc.perform(get(url, task.getId()))
@@ -3354,6 +3354,21 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         mvc.perform(get(url, task.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recordedAt").value(progressDate.toString()));
+
+        timeLogs.save(new TaskTimeLog(task, progressDate.minusMinutes(30), progressDate.minusMinutes(20), 600, null));
+        timeLogs.save(new TaskTimeLog(task, progressDate.plusMinutes(5), progressDate.plusMinutes(15), 600, null));
+        LocalDateTime latestSessionEnd = progressDate.plusMinutes(30);
+        var latestSession = timeLogs.save(new TaskTimeLog(task, progressDate.plusMinutes(20), latestSessionEnd, 600, null));
+
+        mvc.perform(get(url, task.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recordedAt").value(latestSessionEnd.toString()));
+
+        var detail = mvc.perform(get("/tasks/{id}", task.getId())).andExpect(status().isOk()).andReturn();
+        var timeline = org.jsoup.Jsoup.parse(detail.getResponse().getContentAsString()).selectFirst(".task-detail-timeline");
+        assertThat(timeline.select(".timeline-work-sessions .timeline-work-list")).hasSize(2);
+        assertThat(timeline.select(".timeline-work-list > li").first().id())
+                .isEqualTo("work-session-" + latestSession.getId());
     }
 
     @Test
@@ -4992,6 +5007,23 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         assertThat(log.getStartedAt()).isEqualTo(start);
         assertThat(log.secondsOn(today.minusDays(1))).isEqualTo(30);
         assertThat(log.secondsOn(today)).isEqualTo(log.getDurationSeconds() - 30);
+    }
+
+    @Test
+    void stoppingWorkSessionPreservesStartAndWrapUpNotes() throws Exception {
+        Task task = createTask("Work session with start and stop notes", TaskStatus.IN_PROGRESS);
+        String startNote = "a".repeat(500);
+        String wrapUpNote = "b".repeat(500);
+
+        mvc.perform(post("/tasks/{id}/timer/start", task.getId()).header("Accept", "application/json")
+                        .param("note", startNote))
+                .andExpect(status().isOk());
+        mvc.perform(post("/tasks/{id}/timer/stop", task.getId()).header("Accept", "application/json")
+                        .param("note", wrapUpNote))
+                .andExpect(status().isOk());
+
+        assertThat(timeLogs.findByTaskIdOrderByStartedAtDesc(task.getId())).singleElement()
+                .extracting(TaskTimeLog::getNote).isEqualTo(startNote + "\n\n" + wrapUpNote);
     }
 
     @Test

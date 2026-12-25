@@ -141,8 +141,19 @@ do_stop() {
 }
 
 do_restart() {
+    if [[ -f "$HOME/Library/LaunchAgents/com.productivity.focus.plist" ]]; then
+        exec /bin/bash "$SCRIPT_DIR/tray-service.sh" restart
+    fi
     do_stop
     sleep 2
+    ensure_java
+    local tray_plist="$HOME/Library/LaunchAgents/com.productivity.focus.tray.plist"
+    if [[ -f "$tray_plist" ]]; then
+        /bin/bash "$SCRIPT_DIR/tray-service.sh" run /usr/bin/true
+    else
+        /bin/bash "$SCRIPT_DIR/install-tray.sh" "$(command -v java)" "$BIN_DIR/desktop/FocusTray.java" \
+            "$SCRIPT_DIR/tray-service.sh" "$SERVER_PORT" || echo "Could not start the Focus menu bar item." >&2
+    fi
     do_start
 }
 

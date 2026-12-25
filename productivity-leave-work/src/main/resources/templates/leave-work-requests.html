@@ -190,7 +190,7 @@
             <span th:if="${state == 'REJECTED'}">—</span>
           </td>
         </th:block>
-        <td class="lw-request-note" th:text="${draft.note}"></td>
+        <td class="lw-request-note"><div data-note-text th:text="${draft.note}"></div></td>
         <td data-field="state">
           <span th:if="${isPending}" class="lw-tag LEAVE"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#hourglass'"/></svg> Pending</span>
           <span th:if="${state == 'REJECTED'}" class="lw-tag HOLIDAY"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#close'"/></svg> Rejected</span>

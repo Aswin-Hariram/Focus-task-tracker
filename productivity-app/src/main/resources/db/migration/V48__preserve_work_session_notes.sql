@@ -1,0 +1,1 @@
+ALTER TABLE task_time_logs ALTER COLUMN note TYPE VARCHAR(1002);

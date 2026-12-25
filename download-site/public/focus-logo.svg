@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>Focus</title>
+  <rect width="256" height="256" rx="58" fill="#182650"/>
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="none" stroke="#8BA9FF" stroke-opacity=".55" stroke-width="8"/>
+  <path fill="#8BA9FF" d="M32 108V72a40 40 0 0 1 40-40h36v32H72a8 8 0 0 0-8 8v36Z"/>
+  <path fill="#50E2D0" d="M224 148v36a40 40 0 0 1-40 40h-36v-32h36a8 8 0 0 0 8-8v-36Z"/>
+  <path fill="#FFD58A" d="M123.8 88.2a6 6 0 0 1 8.4 0l35.6 35.6a6 6 0 0 1 0 8.4l-35.6 35.6a6 6 0 0 1-8.4 0l-35.6-35.6a6 6 0 0 1 0-8.4Z"/>
+</svg>

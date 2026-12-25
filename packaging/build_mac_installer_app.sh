@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-INSTALLER_APP_DIR="${PROJECT_DIR}/packaging/Install Focus.app"
+INSTALLER_APP_DIR="${1:-${PROJECT_DIR}/packaging/Install Focus.app}"
 CONTENTS_DIR="${INSTALLER_APP_DIR}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
@@ -14,7 +14,7 @@ rm -rf "${INSTALLER_APP_DIR}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
 # 1. Copy App Icon
-cp "${PROJECT_DIR}/packaging/icon.icns" "${RESOURCES_DIR}/Focus.icns"
+/bin/bash "${PROJECT_DIR}/packaging/macos-icon.sh" "${RESOURCES_DIR}/Focus.icns"
 cp "${PROJECT_DIR}/scripts/free-focus-port.sh" "${RESOURCES_DIR}/free-focus-port.sh"
 
 # 2. Write Info.plist
@@ -127,6 +127,9 @@ cat <<PLIST_CONTENT > "${PLIST_FILE}"
     <string>com.productivity.focus</string>
     <key>ProgramArguments</key>
     <array>
+        <string>/bin/bash</string>
+        <string>/Applications/Focus.app/Contents/app/tray-service.sh</string>
+        <string>run</string>
         <string>/Applications/Focus.app/Contents/MacOS/Focus</string>
     </array>
     <key>RunAtLoad</key>
@@ -157,10 +160,11 @@ if ! free_focus_port 8484; then
 fi
 launchctl load -w "${PLIST_FILE}"
 tray_assets="${TARGET_APP}/Contents/app"
-tray_java="${TARGET_APP}/Contents/runtime/Contents/Home/bin/java"
-if [[ -x "${tray_java}" && -f "${tray_assets}/focus-tray.jar" ]]; then
-    /bin/bash "${tray_assets}/install-tray.sh" "${tray_java}" "${tray_assets}/focus-tray.jar" \
-        "${tray_assets}/tray-service.sh" 8484 || true
+tray_launcher="${TARGET_APP}/Contents/MacOS/FocusTray"
+tray_status="Running in the menu bar"
+if [[ ! -x "${tray_launcher}" ]] || ! /bin/bash "${tray_assets}/install-tray.sh" \
+    "${tray_launcher}" "" "${tray_assets}/tray-service.sh" 8484; then
+    tray_status="Could not start. See ~/Library/Logs/Focus/focus-tray.log."
 fi
 
 # 4. Open default web browser to the dashboard
@@ -168,7 +172,7 @@ sleep 1.5
 open "http://localhost:8484" 2>/dev/null || true
 
 # 5. Display completion confirmation
-DONE_MSG="Focus Productivity Tracker has been installed successfully!\n\n• Location: /Applications/Focus.app\n• Background Service: Configured and running (starts on login)\n• Web Dashboard: Active at http://localhost:8484"
+DONE_MSG="Focus Productivity Tracker has been installed successfully!\n\n• Location: /Applications/Focus.app\n• Background Service: Configured and running (starts on login)\n• Menu Bar: ${tray_status}\n• Web Dashboard: Active at http://localhost:8484"
 gui_dialog "${DONE_MSG}" "Installation Complete" '{"OK"}' "OK" "note" >/dev/null 2>&1 || true
 EOF
 

@@ -6,7 +6,7 @@
 <header th:replace="~{fragments/layout :: topbar}"></header>
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
-  <link rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.54')}">
+  <link rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.55')}">
   <link rel="stylesheet" th:href="@{/css/leave-work.css(v=21)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
@@ -146,7 +146,10 @@
                       <svg th:if="${day.classification != null and !day.isWeekend()}" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#' + ${day.classification.icon}"/></svg>
                       <span th:text="${day.workLogLocationLabel()}"></span></span>
                         <small th:if="${day.halfDay}">½ day</small></td>
-                    <td th:text="${!day.note.isEmpty() ? day.note : (day.reason?.label ?: '—')}"></td>
+                    <td>
+                      <div th:if="${!day.note.isEmpty()}" data-note-text th:text="${day.note}"></div>
+                      <span th:if="${day.note.isEmpty()}" th:text="${day.reason?.label ?: '—'}"></span>
+                    </td>
                     <td>
                       <button th:if="${day.visibleUpdates > 0}" type="button" class="lw-date-button lw-updates-button"
                               aria-haspopup="dialog" aria-controls="lw-day-updates-dialog"

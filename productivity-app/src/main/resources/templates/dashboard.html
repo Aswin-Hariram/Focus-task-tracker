@@ -69,9 +69,9 @@
         </div>
       </div>
       <div class="metric-card-body">
-        <span class="metric-card-label" th:text="${isToday ? 'Tasks today' : 'Tasks for ' + #temporals.format(selectedDate, 'd MMM')}">Tasks today</span>
+        <span class="metric-card-label" th:text="${isToday ? 'Tasks today' : 'Tasks · ' + #temporals.format(selectedDate, 'd MMM')}">Tasks today</span>
         <div class="metric-card-value" th:text="${todayCount}">6</div>
-        <div class="metric-card-note" th:text="${isToday ? 'Includes unfinished carryovers' : 'Planned for ' + #temporals.format(selectedDate, 'EEEE, d MMMM')}">Includes unfinished carryovers</div>
+        <div class="metric-card-note" th:text="${isToday ? 'Includes carryovers' : 'Planned tasks'}">Includes carryovers</div>
       </div>
     </a>
 
@@ -86,7 +86,7 @@
       <div class="metric-card-body">
         <span class="metric-card-label">In progress</span>
         <div class="metric-card-value" th:text="${summary.inProgress}">2</div>
-        <div class="metric-card-note">Active across all dates</div>
+        <div class="metric-card-note">Active tasks</div>
       </div>
     </a>
 
@@ -99,9 +99,9 @@
         </div>
       </div>
       <div class="metric-card-body">
-        <span class="metric-card-label" th:text="${isToday ? 'Completed today' : 'Completed for ' + #temporals.format(selectedDate, 'd MMM')}">Completed today</span>
+        <span class="metric-card-label" th:text="${isToday ? 'Completed today' : 'Completed · ' + #temporals.format(selectedDate, 'd MMM')}">Completed today</span>
         <div class="metric-card-value" th:text="${todayCompletedCount}">0</div>
-        <div class="metric-card-note" th:text="${isToday ? 'Completed for the current date' : 'Completed for ' + #temporals.format(selectedDate, 'EEEE, d MMMM')}">Completed for the current date</div>
+        <div class="metric-card-note" th:text="${isToday ? 'Done today' : 'Completed tasks'}">Done today</div>
       </div>
     </a>
 
@@ -116,7 +116,7 @@
       <div class="metric-card-body">
         <span class="metric-card-label">Overdue</span>
         <div class="metric-card-value" th:text="${summary.overdue}">0</div>
-        <div class="metric-card-note">Needs a date or status update</div>
+        <div class="metric-card-note">Needs attention</div>
       </div>
     </a>
   </section>

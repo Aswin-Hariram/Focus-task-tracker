@@ -267,6 +267,16 @@
             </dependencies>
         </profile>
         <profile>
+            <id>linux-x64</id>
+            <dependencies>
+                <dependency>
+                    <groupId>io.zonky.test.postgres</groupId>
+                    <artifactId>embedded-postgres-binaries-linux-amd64</artifactId>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
             <id>windows-x64</id>
             <activation>
                 <os><family>windows</family><arch>amd64</arch></os>

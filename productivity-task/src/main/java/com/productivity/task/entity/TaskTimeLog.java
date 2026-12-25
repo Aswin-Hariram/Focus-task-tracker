@@ -14,6 +14,8 @@ import java.util.Map;
         @Index(name = "idx_task_time_logs_task_id", columnList = "task_id")
 })
 public class TaskTimeLog extends AuditableEntity {
+    public static final int MAX_NOTE_LENGTH = 1002;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -52,8 +54,8 @@ public class TaskTimeLog extends AuditableEntity {
     @Column(name = "daily_seconds", columnDefinition = "text")
     private Map<LocalDate, Long> dailySeconds;
 
-    @Size(max = 500)
-    @Column(length = 500)
+    @Size(max = MAX_NOTE_LENGTH)
+    @Column(length = MAX_NOTE_LENGTH)
     private String note;
 
     protected TaskTimeLog() {}

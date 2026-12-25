@@ -901,19 +901,15 @@ public class BackupService {
             if (!Objects.equals(Objects.requireNonNullElse(iterationAt(deleted, session.startedAt()), 1), number)) continue;
             int position = 0;
             for (var entry : entries) {
-                boolean milestone = switch (entry.tone()) {
-                    case "CREATED", "COMPLETED", "STATUS_CHANGED", "REOPENED", "DELETED" -> true;
-                    default -> false;
-                };
-                boolean completionDuringSession = "COMPLETED".equals(entry.tone()) && session.startedAt().isBefore(entry.time());
-                if (milestone && !completionDuringSession && !entry.time().isAfter(session.endedAt())) break;
+                if (entry.time().isBefore(session.endedAt())
+                        || (entry.time().equals(session.endedAt()) && !("COMPLETED".equals(entry.tone())))) break;
                 position++;
             }
             groups.computeIfAbsent(position, unused -> new ArrayList<>()).add(session);
         }
         var workSessions = new LinkedHashMap<Integer, RetainedWorkSessions>();
         groups.forEach((position, sessions) -> {
-            sessions.sort(Comparator.comparing(TimeLogData::startedAt));
+            sessions.sort(Comparator.comparing(TimeLogData::endedAt).reversed());
             long total = sessions.stream().mapToLong(TimeLogData::durationSeconds).sum();
             workSessions.put(position, new RetainedWorkSessions(sessions, Task.formatSeconds(total)));
         });

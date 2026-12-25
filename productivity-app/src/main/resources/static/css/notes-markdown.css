@@ -39,3 +39,72 @@
 :is(.notes-markdown-content, .notes-markdown-rendered) table {
   display: block;
 }
+
+.note-disclosure {
+  flex-shrink: 0;
+}
+
+.note-disclosure.btn,
+.note-icon-action.btn {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 2rem;
+  padding-inline: .45rem;
+}
+
+.note-disclosure:focus-visible {
+  background: var(--bs-tertiary-bg);
+  color: var(--color-text, var(--bs-body-color));
+}
+
+.note-disclosure:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.note-disclosure[hidden] {
+  display: none;
+}
+
+:where(.note-disclosure) svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.note-disclosure[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+
+.note-disclosure-heading {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  font-size: var(--text-caption, .8125rem);
+  font-weight: 600;
+}
+
+.task-detail-entry-header > .note-disclosure {
+  margin-inline-start: auto;
+}
+
+.history-task-event-details:has(> .note-disclosure) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.history-task-event-details > .note-disclosure {
+  grid-area: 1 / 2;
+}
+
+.history-timeline-meta > .note-disclosure {
+  position: relative;
+  z-index: 2;
+}

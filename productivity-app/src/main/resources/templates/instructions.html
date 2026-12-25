@@ -61,7 +61,10 @@ bin\windows\focus.bat status</code></pre>
                 <p>The Mac disk image is unavailable on this server.</p>
               </th:block>
             </li>
-            <li><h3>Install from a disk image</h3><p>Open the Focus DMG in Finder and launch <strong>Install Focus.app</strong>. Follow the prompts, then visit <code>http://localhost:8484</code>.</p></li>
+            <li><h3>Install Focus in Applications</h3>
+              <p>Open the Focus DMG in Finder, then double-click <strong>Install Focus.app</strong> and follow the prompts. The installer places <strong>Focus.app</strong> in <strong>Applications</strong>.</p>
+              <p>Eject the disk image, then open <strong>Finder → Applications → Focus</strong>. When Focus starts, visit <code>http://localhost:8484</code>.</p>
+            </li>
             <li><h3>Run from source</h3><p>If you have the source folder, install a Java 17 JDK and Maven 3.8 or later. Open Terminal in that folder and run:</p>
               <pre><code>mvn package
 java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar</code></pre>

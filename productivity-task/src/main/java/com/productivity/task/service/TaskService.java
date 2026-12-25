@@ -1519,7 +1519,7 @@ public class TaskService implements TaskContextPort {
             task.setTimerDailySeconds(java.util.Map.of());
             task.setTimerIntervals(List.of());
             task.setTimerSessionStartedAt(now);
-            task.setTimerSessionNote(normalizeSessionNote(note));
+            task.setTimerSessionNote(normalizeSessionNote(note, 500));
         } else {
             if (task.getTimerSessionStartedAt() == null) {
                 LocalDateTime lastUpdated = task.getUpdatedAt() == null ? now : task.getUpdatedAt();
@@ -1580,8 +1580,13 @@ public class TaskService implements TaskContextPort {
         if (task.getTimerStatus() == TaskTimerStatus.STOPPED) {
             return task;
         }
-        note = normalizeSessionNote(note);
-        if (note == null) note = task.getTimerSessionNote();
+        note = normalizeSessionNote(note, 500);
+        String startNote = task.getTimerSessionNote();
+        if (note == null) {
+            note = startNote;
+        } else if (startNote != null && !startNote.equals(note)) {
+            note = startNote + "\n\n" + note;
+        }
         LocalDateTime effectiveNow = now;
         if (task.getTimerStatus() == TaskTimerStatus.RUNNING
                 && task.getTimerStartedAt() != null && effectiveNow.isBefore(task.getTimerStartedAt())) {
@@ -1642,7 +1647,7 @@ public class TaskService implements TaskContextPort {
         }
         TaskTimeLog session = timeLogs.findByIdAndTaskId(sessionId, taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Work session not found"));
-        session.setNote(normalizeSessionNote(note));
+        session.setNote(normalizeSessionNote(note, TaskTimeLog.MAX_NOTE_LENGTH));
     }
 
     @Transactional
@@ -1684,7 +1689,7 @@ public class TaskService implements TaskContextPort {
         Task task = getForUpdate(taskId);
         TaskTimeLog session = timeLogs.findByIdAndTaskId(sessionId, taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("Work session not found"));
-        session.setNote(normalizeSessionNote(note));
+        session.setNote(normalizeSessionNote(note, TaskTimeLog.MAX_NOTE_LENGTH));
         // The editor displays timestamps to the second. A note-only edit must preserve recorded timer intervals.
         if (startedAt.equals(session.getStartedAt().truncatedTo(ChronoUnit.SECONDS))
                 && endedAt.equals(session.getEndedAt().truncatedTo(ChronoUnit.SECONDS))) {
@@ -2238,11 +2243,11 @@ public class TaskService implements TaskContextPort {
                 });
     }
 
-    private String normalizeSessionNote(String note) {
+    private String normalizeSessionNote(String note, int maxLength) {
         if (note == null || note.isBlank()) return null;
         String trimmed = note.trim();
-        if (trimmed.length() > 500) {
-            throw new IllegalArgumentException("Work session notes must be 500 characters or fewer.");
+        if (trimmed.length() > maxLength) {
+            throw new IllegalArgumentException("Work session notes must be " + maxLength + " characters or fewer.");
         }
         return trimmed;
     }

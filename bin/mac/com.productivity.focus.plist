@@ -6,6 +6,9 @@
     <string>com.productivity.focus</string>
     <key>ProgramArguments</key>
     <array>
+        <string>/bin/bash</string>
+        <string>{{TRAY_SERVICE_SCRIPT}}</string>
+        <string>run</string>
         <string>{{JAVA_PATH}}</string>
         <string>-Dfocus.packaged=true</string>
         <string>-Dserver.port={{SERVER_PORT}}</string>

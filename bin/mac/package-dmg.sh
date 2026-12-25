@@ -15,10 +15,12 @@ command -v jpackage >/dev/null 2>&1 || { echo "Error: JDK 17+ with jpackage is r
 
 # Always package the current sources, even when a release JAR already exists.
 MAVEN_ARGS=(-f "${PROJECT_DIR}/pom.xml" package -DskipTests)
-if [[ -d "${PROJECT_DIR}/.m2repo" ]]; then
+if [[ -n "${FOCUS_MAVEN_REPO:-}" ]]; then
+    MAVEN_ARGS+=("-Dmaven.repo.local=${FOCUS_MAVEN_REPO}")
+elif [[ -d "${PROJECT_DIR}/.m2repo" ]]; then
     MAVEN_ARGS+=("-Dmaven.repo.local=${PROJECT_DIR}/.m2repo")
 fi
-mvn "${MAVEN_ARGS[@]}"
+mvn "${MAVEN_ARGS[@]}" "$@"
 JAR_FILE="${PROJECT_DIR}/productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar"
 
 RESOURCE_DIR="${PROJECT_DIR}/packaging/resources"
@@ -27,6 +29,12 @@ trap 'rm -rf "${BUILD_DIR}"' EXIT
 INPUT_DIR="${BUILD_DIR}/input"
 OUTPUT_DIR="${BUILD_DIR}/output"
 mkdir -p "${INPUT_DIR}" "${OUTPUT_DIR}"
+/bin/bash "${PROJECT_DIR}/packaging/macos-icon.sh" "${BUILD_DIR}/Focus.icns"
+cat > "${BUILD_DIR}/tray.properties" <<'PROPERTIES'
+main-jar=focus-tray.jar
+main-class=FocusTray
+java-options=-Dapple.awt.UIElement=true
+PROPERTIES
 cp "${JAR_FILE}" "${INPUT_DIR}/focus.jar"
 mkdir -p "${BUILD_DIR}/tray"
 javac --release 17 -d "${BUILD_DIR}/tray" "${BIN_DIR}/desktop/FocusTray.java"
@@ -64,22 +72,22 @@ jpackage \
   --main-class org.springframework.boot.loader.launch.JarLauncher \
   --java-options "-Dfocus.packaged=true" \
   --jlink-options "--strip-debug --no-man-pages --no-header-files" \
-  --icon "${PROJECT_DIR}/packaging/icon.icns" \
+  --add-launcher "FocusTray=${BUILD_DIR}/tray.properties" \
+  --icon "${BUILD_DIR}/Focus.icns" \
   --resource-dir "${RESOURCE_DIR}" \
   --dest "${OUTPUT_DIR}"
 
 # Build 1-Click GUI Installer Application
 echo "Building automated 1-Click Install Focus.app..."
-"${PROJECT_DIR}/packaging/build_mac_installer_app.sh"
-cp -R "${PROJECT_DIR}/packaging/Install Focus.app" "${OUTPUT_DIR}/Install Focus.app"
+"${PROJECT_DIR}/packaging/build_mac_installer_app.sh" "${OUTPUT_DIR}/Install Focus.app"
 
-# Archive standalone app
-echo "Creating Focus-1.0.0-macOS.zip..."
-(cd "${OUTPUT_DIR}" && zip -q -r -y "${BUILD_DIR}/Focus-1.0.0-macOS.zip" Focus.app)
-
-cp "${JAR_FILE}" "${BUILD_DIR}/focus.jar"
-mv -f "${BUILD_DIR}/focus.jar" "${BIN_DIR}/focus.jar"
-mv -f "${BUILD_DIR}/Focus-1.0.0-macOS.zip" "${BIN_DIR}/mac/Focus-1.0.0-macOS.zip"
+if [[ "${FOCUS_DMG_ONLY:-0}" != 1 ]]; then
+    echo "Creating Focus-1.0.0-macOS.zip..."
+    (cd "${OUTPUT_DIR}" && zip -q -r -y "${BUILD_DIR}/Focus-1.0.0-macOS.zip" Focus.app)
+    cp "${JAR_FILE}" "${BUILD_DIR}/focus.jar"
+    mv -f "${BUILD_DIR}/focus.jar" "${BIN_DIR}/focus.jar"
+    mv -f "${BUILD_DIR}/Focus-1.0.0-macOS.zip" "${BIN_DIR}/mac/Focus-1.0.0-macOS.zip"
+fi
 
 # Only the installer is visible when Finder opens the disk image.
 mv "${OUTPUT_DIR}/Focus.app" "${OUTPUT_DIR}/Install Focus.app/Contents/Resources/Focus.app"

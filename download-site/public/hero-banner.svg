@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="480" viewBox="0 0 1440 480" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070F21"/>
+      <stop offset="45%" stop-color="#101C3D"/>
+      <stop offset="100%" stop-color="#172E80"/>
+    </linearGradient>
+    <linearGradient id="blueWave" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#182557"/>
+      <stop offset="50%" stop-color="#2563EB"/>
+      <stop offset="80%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="purpleWave" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#312E81"/>
+      <stop offset="55%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#A78BFA"/>
+    </linearGradient>
+    <radialGradient id="blueGlow">
+      <stop offset="0%" stop-color="#2563EB" stop-opacity=".65"/>
+      <stop offset="100%" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="purpleGlow">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity=".5"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="35"/></filter>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#FFFFFF" stroke-opacity=".025"/>
+    </pattern>
+    <clipPath id="bannerClip"><rect width="1440" height="480" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#bannerClip)">
+    <rect width="1440" height="480" fill="url(#background)"/>
+    <ellipse cx="1100" cy="80" rx="500" ry="300" fill="url(#blueGlow)"/>
+    <ellipse cx="1440" cy="230" rx="320" ry="280" fill="url(#purpleGlow)"/>
+    <rect width="1440" height="480" fill="url(#grid)"/>
+    <path d="M-100 340 C180 620 430 540 690 300 S1190 -40 1540 40 L1540 580 H-100Z" fill="url(#purpleWave)" opacity=".35"/>
+    <path d="M-100 450 C230 620 470 480 720 270 S1180 80 1540 -80 L1540 90 C1200 170 1000 220 770 370 S270 670 -100 510Z" fill="url(#blueWave)" opacity=".65"/>
+    <path d="M-100 450 C230 620 470 480 720 270 S1180 80 1540 -80" fill="none" stroke="#60A5FA" stroke-width="2" opacity=".45"/>
+    <path d="M-50 480 C340 580 550 440 780 280 S1220 130 1500 10" fill="none" stroke="#3B82F6" stroke-width="45" opacity=".35" filter="url(#blur)"/>
+    <path d="M1440 100 C1370 260 1250 290 1100 320 C1290 330 1430 250 1500 150Z" fill="url(#purpleWave)" opacity=".6"/>
+    <path d="M-100 420 C230 590 420 520 650 400 S1140 300 1540 390 V580 H-100Z" fill="#080F25" opacity=".55"/>
+  </g>
+</svg>

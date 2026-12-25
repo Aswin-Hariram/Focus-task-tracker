@@ -74,6 +74,11 @@ public final class FocusTray {
         var checkUpdates = new MenuItem("Check for updates");
         menu.add(checkUpdates);
         menu.addSeparator();
+        if (System.getProperty("os.name").startsWith("Mac")) {
+            var uninstall = new MenuItem("Uninstall Focus…");
+            uninstall.addActionListener(event -> confirmUninstall(args));
+            menu.add(uninstall);
+        }
         var quit = new MenuItem("Quit Focus Tray");
         quit.addActionListener(event -> System.exit(0));
         menu.add(quit);
@@ -285,6 +290,16 @@ public final class FocusTray {
         graphics.fillOval(21, 2, 9, 9);
         graphics.dispose();
         return image;
+    }
+
+    private void confirmUninstall(String[] args) {
+        if (busy) return;
+        Object[] options = {"Uninstall", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(null,
+                "Uninstall Focus and remove its background services? Your tasks and database will be kept.",
+                "Uninstall Focus", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, options, options[1]);
+        if (choice == 0) runAction("Uninstall Focus", args, "uninstall");
     }
 
     private void addServiceAction(PopupMenu menu, String label, String[] args, String action) {

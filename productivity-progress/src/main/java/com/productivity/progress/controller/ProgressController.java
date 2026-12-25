@@ -8,6 +8,7 @@ import com.productivity.progress.entity.ProgressUpdate;
 import com.productivity.progress.service.ProgressService;
 import com.productivity.task.entity.Task;
 import com.productivity.task.entity.TaskActivity;
+import com.productivity.task.entity.TaskTimeLog;
 import com.productivity.task.entity.TaskActivity.Action;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskActivityRepository;
@@ -76,7 +77,8 @@ public class ProgressController {
         tasks.get(id);
         var statusDate = activity.findFirstByTaskIdAndActionInOrderByOccurredAtDesc(id,
                 List.of(Action.STATUS_CHANGED, Action.COMPLETED)).map(TaskActivity::getOccurredAt);
-        var latest = Stream.concat(progress.latestRecordedAt(id).stream(), statusDate.stream())
+        var latest = Stream.concat(Stream.concat(progress.latestRecordedAt(id).stream(), statusDate.stream()),
+                        tasks.timeLogsForTask(id).stream().map(TaskTimeLog::getEndedAt))
                 .max(LocalDateTime::compareTo);
         return ResponseEntity.ok(latest.map(date -> Map.of("recordedAt", date.toString())).orElseGet(Map::of));
     }

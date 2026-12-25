@@ -1,0 +1,36 @@
+name: Build Focus Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Add WiX 3 to PATH
+        shell: pwsh
+        run: |
+          $wixBin = Join-Path $env:WIX 'bin'
+          if (!(Test-Path (Join-Path $wixBin 'candle.exe'))) {
+            throw 'WiX 3 is required to run jpackage.'
+          }
+          $wixBin >> $env:GITHUB_PATH
+      - name: Build installer
+        shell: pwsh
+        run: ./packaging/package-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Focus-Windows-x64
+          path: download-site/public/downloads/Focus-1.0.0-windows-x64.exe
+          if-no-files-found: error

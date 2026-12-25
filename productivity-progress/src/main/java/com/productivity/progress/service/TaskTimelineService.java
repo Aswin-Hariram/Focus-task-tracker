@@ -261,17 +261,15 @@ public class TaskTimelineService {
         for (TaskTimeLog session : timeLogs) {
             int position = 0;
             for (TimelineEntry entry : timeline) {
-                boolean milestone = entry.status() != null || Action.CREATED.name().equals(entry.tone());
-                boolean completionDuringSession = entry.status() == TaskStatus.COMPLETED
-                        && !session.getStartedAt().isAfter(entry.time());
-                if (milestone && !completionDuringSession && !entry.time().isAfter(session.getEndedAt())) break;
+                if (entry.time().isBefore(session.getEndedAt())
+                        || (entry.time().equals(session.getEndedAt()) && entry.status() != TaskStatus.COMPLETED)) break;
                 position++;
             }
             grouped.computeIfAbsent(position, unused -> new ArrayList<>()).add(session);
         }
         Map<Integer, TimelineWorkSessions> cards = new LinkedHashMap<>();
         grouped.forEach((position, sessions) -> {
-            sessions.sort(Comparator.comparing(TaskTimeLog::getStartedAt));
+            sessions.sort(Comparator.comparing(TaskTimeLog::getEndedAt).reversed());
             long total = sessions.stream().mapToLong(TaskTimeLog::getDurationSeconds).sum();
             cards.put(position, new TimelineWorkSessions(List.copyOf(sessions), Task.formatSeconds(total)));
         });

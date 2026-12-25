@@ -413,14 +413,15 @@
                     <h3 id="currentIterationNotesTitle">Notes</h3>
                   </div>
                   <div class="task-note-actions">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-note-fold="notes"
-                            aria-controls="taskNotesBody" aria-expanded="true" aria-label="Hide notes"
-                            th:hidden="${!hasCurrentNotes}">Hide</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="taskNotesToggle"
+                    <button type="button" class="note-icon-action btn btn-sm btn-outline-secondary" id="taskNotesToggle"
+                            th:title="${hasCurrentNotes ? 'Edit notes' : 'Add notes'}"
                             aria-controls="taskNotesEditor" aria-expanded="false">
                       <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${hasCurrentNotes ? 'edit' : 'plus'}}"/></svg>
-                      <span data-notes-toggle-label th:text="${hasCurrentNotes ? 'Edit notes' : 'Add notes'}">Add notes</span>
+                      <span class="visually-hidden" data-notes-toggle-label th:text="${hasCurrentNotes ? 'Edit notes' : 'Add notes'}">Add notes</span>
                     </button>
+                    <button type="button" class="note-disclosure btn btn-sm btn-outline-secondary" data-note-fold="notes"
+                            aria-controls="taskNotesBody" aria-expanded="true" aria-label="Hide notes" title="Hide notes"
+                            th:hidden="${!hasCurrentNotes}"><svg class="btn-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
                   </div>
                 </div>
                 <div class="task-resource-items" id="taskNotesBody" th:hidden="${!hasCurrentNotes}">
@@ -446,18 +447,18 @@
                     <h3 id="currentIterationNotesTitle">Notes</h3>
                   </div>
                   <div class="task-note-actions">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" data-note-fold="notes"
-                            aria-controls="taskNotesBody" aria-expanded="true" aria-label="Hide notes"
-                            th:unless="${emptyNote}">Hide</button>
-                    <button class="btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
+                    <button class="note-icon-action btn btn-outline-secondary btn-sm flex-shrink-0 js-edit-iteration-note" type="button"
+                            th:title="${emptyNote ? 'Add notes' : 'Edit notes'}"
                             data-bs-toggle="modal" data-bs-target="#editIterationNoteModal"
                             th:data-action="@{/tasks/{taskId}/iterations/{num}/edit(taskId=${task.id},num=${viewedIteration.iterationNumber},expectedIterationId=${iterationIds != null ? iterationIds[viewedIteration.iterationNumber] : null},expectedTaskVersion=${task != null ? task.updatedAt : null})}"
                             th:data-iteration="${viewedIteration.iterationNumber}" data-field="taskNotes"
                             th:data-note="${viewedIteration.taskNotes}"
                             th:aria-label="|${emptyNote ? 'Add' : 'Edit'} notes for Iteration ${viewedIteration.iterationNumber}|">
                       <svg class="btn-icon" aria-hidden="true"><use th:href="@{'/images/icons.svg#' + ${emptyNote ? 'plus' : 'edit'}}"/></svg>
-                      <span th:text="${emptyNote ? 'Add notes' : 'Edit'}">Add notes</span>
                     </button>
+                    <button type="button" class="note-disclosure btn btn-sm btn-outline-secondary" data-note-fold="notes"
+                            aria-controls="taskNotesBody" aria-expanded="true" aria-label="Hide notes" title="Hide notes"
+                            th:unless="${emptyNote}"><svg class="btn-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
                   </div>
                 </div>
                 <div class="task-resource-items" id="taskNotesBody" th:unless="${emptyNote}">
@@ -485,8 +486,8 @@
               </div>
               <div class="task-resource-items" th:unless="${#lists.isEmpty(viewedReminders)}">
                 <div class="timeline-note-box" th:each="entry : ${viewedReminders}">
-                  <div class="d-flex align-items-center justify-content-between gap-2">
-                    <time class="section-caption" th:datetime="${entry.time}"
+                  <div class="d-flex align-items-center gap-2" data-note-actions>
+                    <time class="section-caption me-auto" th:datetime="${entry.time}"
                           th:text="${#temporals.format(entry.time, 'd MMM yyyy, HH:mm')}"></time>
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-bs-toggle="modal" data-bs-target="#taskReminderModal" aria-haspopup="dialog"
@@ -684,7 +685,7 @@
   </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/task-detail.js(v='1.0.35')}"></script>
+<script th:src="@{/js/task-detail.js(v='1.0.39')}"></script>
 <script th:src="@{/js/focus-storage.js(v='1.0.2')}"></script>
 </body>
 </html>

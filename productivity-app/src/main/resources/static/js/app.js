@@ -1,4 +1,68 @@
 (() => {
+  const linkSelector = [
+    'a[data-progress-link-id]', '.task-detail-reference a[target="_blank"]',
+    '[data-draft-link] a', '[data-saved-link-open]', '.progress-dialog-link-row a[data-open]'
+  ].join(', ');
+
+  function referenceIcon(href) {
+    if (!href) return 'link';
+    let url;
+    try {
+      url = new URL(href);
+    } catch {
+      return 'link';
+    }
+    if (!['https:', 'http:'].includes(url.protocol)) return 'link';
+    const host = url.hostname.toLowerCase();
+    const path = url.pathname.toLowerCase();
+    const on = domain => host === domain || host.endsWith(`.${domain}`);
+
+    if (on('docs.google.com')) {
+      if (path.startsWith('/spreadsheets/')) return 'grid';
+      if (path.startsWith('/document/')) return 'file-text';
+    }
+    if (on('sheets.google.com') || on('sheets.new') || /\.(xlsx?|ods|csv)$/.test(path)) return 'grid';
+    if (on('drive.google.com') || on('1drv.ms') || on('sharepoint.com') || on('dropbox.com')) return 'folder';
+    if (on('github.com') || on('gitlab.com') || on('bitbucket.org') || on('dev.azure.com')
+        || /\.git\/?$/.test(path)) return 'terminal';
+    if (/^(?:[a-z0-9-]+\.)*(?:zoho\.(?:com(?:\.au)?|eu|in|jp|ca|sa|uk|com\.cn)|zohocloud\.ca)$/.test(host)) {
+      const service = host.split('.').find(part => ['sheet', 'writer', 'workdrive', 'drive', 'desk', 'build', 'creator'].includes(part));
+      return { sheet: 'grid', writer: 'file-text', workdrive: 'folder', drive: 'folder',
+        desk: 'inbox', build: 'cpu', creator: 'cpu' }[service] || 'layers';
+    }
+    if (on('docs.new') || /\.(docx?|odt|pdf)$/.test(path)) return 'file-text';
+    return 'link';
+  }
+
+  function updateLinkIcon(link) {
+    const row = link.closest('[data-draft-link], [data-saved-link-id], .task-detail-reference, .progress-dialog-link-row') || link;
+    const use = row.querySelector('use');
+    if (!use) return;
+    const sprite = (use.dataset.focusSpriteHref || use.getAttribute('href') || '').split('#')[0] || '/images/icons.svg';
+    const href = `${sprite}#${referenceIcon(link.getAttribute('href'))}`;
+    if (href !== (use.dataset.focusSpriteHref || use.getAttribute('href'))) {
+      use.dataset.focusSpriteHref = href;
+      use.setAttribute('href', href);
+    }
+  }
+
+  document.querySelectorAll(linkSelector).forEach(updateLinkIcon);
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        if (record.target.matches(linkSelector)) updateLinkIcon(record.target);
+        continue;
+      }
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.matches(linkSelector)) updateLinkIcon(node);
+        node.querySelectorAll(linkSelector).forEach(updateLinkIcon);
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+})();
+
+(() => {
   document.getElementById('openSignOut')?.addEventListener('click', () => {
     document.getElementById('signOutDialog').showModal();
   });
@@ -172,6 +236,7 @@
     document.getElementById('workSessionTitle').textContent = starting ? 'Start work session' : 'Stop work session';
     document.getElementById('workSessionSubmit').textContent = starting ? 'Start session' : 'Stop and save';
     input.placeholder = starting ? 'What will you work on?' : 'What did you work on?';
+    input.maxLength = 500;
     input.value = '';
     let confirmed = false;
     const save = (event) => {

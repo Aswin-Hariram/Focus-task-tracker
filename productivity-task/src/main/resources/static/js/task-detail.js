@@ -1,15 +1,11 @@
 (() => {
   const setNoteExpanded = (button, expanded) => {
     const action = expanded ? 'Hide' : 'Show';
-    button.textContent = action;
-    button.setAttribute('aria-label', `${action} ${button.dataset.noteFold}`);
+    button.title = `${action} ${button.dataset.noteFold}`;
+    button.setAttribute('aria-label', button.title);
     button.setAttribute('aria-expanded', String(expanded));
     document.getElementById(button.getAttribute('aria-controls')).hidden = !expanded;
   };
-
-  document.querySelectorAll('[data-note-fold]').forEach((button) => {
-    button.addEventListener('click', () => setNoteExpanded(button, button.getAttribute('aria-expanded') !== 'true'));
-  });
 
   const notes = document.getElementById('taskNotes');
   if (notes) {
@@ -18,10 +14,12 @@
     const notesBody = document.getElementById('taskNotesBody');
     const toggle = document.getElementById('taskNotesToggle');
     const fold = document.querySelector('[data-note-fold][aria-controls="taskNotesBody"]');
-    const toggleLabel = toggle?.querySelector('[data-notes-toggle-label]') || toggle;
+    const toggleLabel = toggle?.querySelector('[data-notes-toggle-label]');
     const toggleIconUse = toggle?.querySelector('use');
     const setToggleAppearance = (editing, hasNotes) => {
-      if (toggleLabel) toggleLabel.textContent = editing ? 'Done' : (hasNotes ? 'Edit notes' : 'Add notes');
+      const label = editing ? 'Done' : (hasNotes ? 'Edit notes' : 'Add notes');
+      if (toggleLabel) toggleLabel.textContent = label;
+      if (toggle) toggle.title = label;
       if (toggleIconUse) {
         const iconName = editing ? 'check' : (hasNotes ? 'edit' : 'plus');
         const originalHref = toggleIconUse.dataset.focusSpriteHref || toggleIconUse.getAttribute('href') || '/images/icons.svg';
@@ -610,6 +608,7 @@
       ended.min = trigger.dataset.startedAt || '';
     }
     if (note) {
+      note.maxLength = 1002;
       note.placeholder = 'What did you work on?';
       note.value = trigger.dataset.note || '';
     }

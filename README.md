@@ -88,6 +88,11 @@ The Maven reactor is a modular monolith. Category, task, progress, and attachmen
 
 ## Native Installers & Executables
 
+To install on macOS, open the Focus DMG in Finder, double-click
+**Install Focus.app**, and follow the prompts. The installer places Focus in
+**Applications**. Eject the disk image and launch Focus from
+**Finder → Applications → Focus**.
+
 Build the local distributions from source. On macOS, the packaging script generates the DMG, portable ZIP, and standalone JAR under [`bin/`](bin/).
 
 ```bash
@@ -136,3 +141,8 @@ mvn test
 ```
 
 The application integration tests start the full Spring context against an in-memory H2 database, run Flyway, render primary routes, validate task input, verify the task completion lifecycle, and check CSV export.
+
+## License
+
+Focus is available under the [MIT License](LICENSE). Third-party components
+retain their own licenses.

@@ -700,6 +700,7 @@
 .task-note-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: stretch;
   gap: .35rem;
 }
 .task-resource-items[hidden],
@@ -1298,7 +1299,11 @@
   .timer-controls-row .btn-timer {
     min-height: 2.75rem;
   }
-  .timeline-more {
+  .task-detail-entry:has(+ .task-detail-entry-actions > .note-disclosure) .task-detail-entry-header {
+  padding-inline-end: 3.75rem;
+}
+
+.timeline-more {
     width: 2.45rem;
     height: 2.45rem;
   }
@@ -1329,6 +1334,9 @@
 }
 button.timeline-card-title:hover { color: var(--detail-accent); }
 .task-detail-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
   position: absolute;
   inset-block-start: .65rem;
   inset-inline-end: .75rem;
@@ -1348,7 +1356,7 @@ button.timeline-card-title:hover { color: var(--detail-accent); }
   line-height: 1;
   transition: color .15s ease, background-color .15s ease, border-color .15s ease;
 }
-.timeline-more:is(:hover, [aria-expanded="true"]) {
+.timeline-more:is(:hover, [data-bs-toggle][aria-expanded="true"]) {
   color: var(--detail-accent);
   background: color-mix(in srgb, var(--detail-accent) 10%, var(--color-surface));
   border-color: color-mix(in srgb, var(--detail-accent) 25%, transparent);
