@@ -283,10 +283,7 @@ try {
     Test-FocusRuntimeRequirements
 
     if ($Action -eq 'update' -and -not $RepoUrl) {
-        $preGit = Get-FocusTool 'git.exe' @(
-            "$env:ProgramFiles\Git\cmd\git.exe",
-            "$env:LocalAppData\Programs\Git\cmd\git.exe"
-        )
+        $preGit = Find-FocusGit
         if ($preGit) {
             $originUrl = & $preGit -C $script:RepoRoot config --get remote.origin.url 2>$null
             if ($LASTEXITCODE -eq 0 -and $originUrl) { $RepoUrl = $originUrl.Trim() }
@@ -297,16 +294,8 @@ try {
     Import-FocusUserEnvironment
 
     if ($Action -eq 'update') {
-        $git = Get-FocusTool 'git.exe' @(
-            "$env:ProgramFiles\Git\cmd\git.exe",
-            "$env:LocalAppData\Programs\Git\cmd\git.exe"
-        )
-        $maven = Get-FocusTool 'mvn.cmd' @(
-            "$env:ProgramFiles\Apache\maven*\bin\mvn.cmd",
-            "$env:ProgramData\chocolatey\bin\mvn.cmd",
-            "$env:LocalAppData\Programs\Apache\maven*\bin\mvn.cmd"
-        )
-        if (-not $git -or -not $maven) { throw 'Install Git for Windows and Maven and make them available on PATH.' }
+        $git = Initialize-FocusGit
+        [void](Initialize-FocusMaven)
         if (-not $RepoUrl) {
             $originUrl = & $git -C $script:RepoRoot config --get remote.origin.url 2>$null
             if ($LASTEXITCODE -eq 0 -and $originUrl) { $RepoUrl = $originUrl.Trim() }

@@ -6,18 +6,15 @@ automatically after Windows boots.
 
 ## 1. Install the prerequisites
 
-Install Git for Windows, a 64-bit Java 17 JDK, Maven, and the
+Install a 64-bit Java 17 JDK and the
 [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe)
-required by bundled PostgreSQL. Make Git and Maven available on `PATH`.
-The first start needs internet access to build the JAR
-and fetch WinSW. Set `JAVA_HOME` to the JDK directory. Open a new
-Command Prompt and check the tools:
+required by bundled PostgreSQL. Set `JAVA_HOME` to the JDK directory.
 
-```cmd
-git --version
-java -version
-mvn -version
-```
+If you already have the Focus source files, `focus.bat install` and
+`focus.bat update` can install missing Git through Windows Package Manager
+(App Installer) and missing Maven from Maven Central. They use the tools
+in the same run. Internet access is required for downloads and builds.
+To clone Focus from the command line, install Git before running the next step.
 
 Focus uses the installing Windows user's Documents folder for its default workspace.
 If you upgrade from a release whose updater predates Documents support, run

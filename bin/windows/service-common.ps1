@@ -66,6 +66,70 @@ function Get-FocusTool([string]$CommandName, [string[]]$CandidatePaths) {
     return $null
 }
 
+function Find-FocusGit {
+    Get-FocusTool 'git.exe' @(
+        "$env:ProgramFiles\Git\cmd\git.exe",
+        "$env:LocalAppData\Programs\Git\cmd\git.exe"
+    )
+}
+
+function Initialize-FocusGit {
+    $git = Find-FocusGit
+    if (-not $git) {
+        $winget = Get-Command 'winget.exe' -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if (-not $winget) {
+            throw 'Git is missing and Windows Package Manager is unavailable. Install Git for Windows or enable App Installer, then retry.'
+        }
+        Write-Host 'Installing Git for Windows.'
+        & $winget.Source install --id Git.Git --exact --source winget --scope machine --silent `
+            --disable-interactivity --accept-package-agreements --accept-source-agreements | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Git installation failed (winget exit code $LASTEXITCODE)." }
+        $git = Find-FocusGit
+        if (-not $git) { throw 'Windows Package Manager finished but Focus could not locate git.exe.' }
+    }
+    $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
+    return $git
+}
+
+function Initialize-FocusMaven {
+    $version = '3.9.11'
+    $base = Join-Path $env:ProgramFiles 'Focus Build Tools'
+    $home = Join-Path $base "apache-maven-$version"
+    $maven = Get-FocusTool 'mvn.cmd' @(
+        (Join-Path $home 'bin\mvn.cmd'),
+        "$env:ProgramFiles\Apache\maven*\bin\mvn.cmd",
+        "$env:ProgramData\chocolatey\bin\mvn.cmd",
+        "$env:LocalAppData\Programs\Apache\maven*\bin\mvn.cmd"
+    )
+    if (-not $maven) {
+        Write-Host "Installing Apache Maven $version."
+        $staging = Join-Path $base ([Guid]::NewGuid().ToString('N'))
+        $archive = Join-Path $staging 'maven.zip'
+        try {
+            [void][IO.Directory]::CreateDirectory($staging)
+            $uri = "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$version/apache-maven-$version-bin.zip"
+            Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $archive -TimeoutSec 120
+            $expected = '03e2d65d4483a3396980629f260e25cac0d8b6f7f2791e4dc20bc83f9514db8d0f05b0479e699a5f34679250c49c8e52e961262ded468a20de0be254d8207076'
+            if ((Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash -ne $expected) {
+                throw 'The Apache Maven download failed checksum verification.'
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath $staging
+            $extracted = Join-Path $staging "apache-maven-$version"
+            if (-not [IO.File]::Exists((Join-Path $extracted 'bin\mvn.cmd'))) {
+                throw 'The Apache Maven archive is missing bin\mvn.cmd.'
+            }
+            $maven = Join-Path $home 'bin\mvn.cmd'
+            try { [IO.Directory]::Move($extracted, $home) }
+            catch { if (-not [IO.File]::Exists($maven)) { throw } }
+        } finally {
+            Remove-TempDirectory $staging
+        }
+    }
+    $env:PATH = "$(Split-Path -Parent $maven);$env:PATH"
+    return $maven
+}
+
 function Get-FocusService {
     Get-Service -Name $script:ServiceName -ErrorAction SilentlyContinue
 }
@@ -230,12 +294,7 @@ function Get-FocusJava([string]$ConfiguredExecutable, [switch]$RequireJdk) {
 }
 
 function Build-FocusJarFromDirectory([string]$BuildRoot, [string]$ExpectedArtifact) {
-    $maven = Get-FocusTool 'mvn.cmd' @(
-        "$env:ProgramFiles\Apache\maven*\bin\mvn.cmd",
-        "$env:ProgramData\chocolatey\bin\mvn.cmd",
-        "$env:LocalAppData\Programs\Apache\maven*\bin\mvn.cmd"
-    )
-    if (-not $maven) { throw 'Install Maven and add its bin directory to PATH, then run focus.bat start again.' }
+    $maven = Initialize-FocusMaven
 
     $configuredJava = ''
     if (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf) {

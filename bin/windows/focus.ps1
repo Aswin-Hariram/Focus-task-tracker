@@ -108,6 +108,10 @@ try {
         }
         exit 0
     }
+    if ($Action -eq 'install') {
+        [void](Initialize-FocusGit)
+        [void](Initialize-FocusMaven)
+    }
     if ($Action -in 'install', 'start') {
         $publishJar = $Action -eq 'start' -or -not [IO.File]::Exists($script:JarPath)
         if ($publishJar) {
