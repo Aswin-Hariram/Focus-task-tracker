@@ -231,6 +231,8 @@ public class DashboardController {
     public String instructions(Model model) {
         model.addAttribute("pageTitle", "Instructions");
         model.addAttribute("macDmgAvailable", macInstaller().isReadable());
+        model.addAttribute("sourceInstructions",
+                !Boolean.getBoolean("focus.packaged") && !Boolean.getBoolean("focus.portable"));
         return "instructions";
     }
 

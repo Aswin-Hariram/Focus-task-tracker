@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<style>
+:root { --w: 1080px; --h: 1350px; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: var(--w);
+  height: var(--h);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+.canvas {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  overflow: hidden;
+}
+.dark-bg {
+  background:
+    radial-gradient(ellipse 85% 60% at 88% 12%, rgba(37, 99, 235, 0.42) 0%, rgba(37, 99, 235, 0) 65%),
+    radial-gradient(ellipse 65% 55% at 12% 88%, rgba(79, 70, 229, 0.34) 0%, rgba(79, 70, 229, 0) 65%),
+    radial-gradient(ellipse 45% 45% at 62% 72%, rgba(80, 226, 208, 0.14) 0%, rgba(80, 226, 208, 0) 65%),
+    linear-gradient(140deg, #070F21 0%, #0E1B3B 48%, #14265E 100%);
+  color: #F8FAFF;
+}
+.light-bg {
+  background:
+    radial-gradient(ellipse 70% 55% at 12% 8%, rgba(37, 99, 235, 0.10) 0%, rgba(37, 99, 235, 0) 65%),
+    radial-gradient(ellipse 60% 55% at 92% 92%, rgba(80, 226, 208, 0.12) 0%, rgba(80, 226, 208, 0) 65%),
+    linear-gradient(180deg, #FFFFFF 0%, #F4F7FE 100%);
+  color: #0F172A;
+}
+.grid-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255,255,255,0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255,255,255,0.032) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.grid-overlay-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(15,23,42,0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15,23,42,0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.win {
+  border-radius: 16px;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow:
+    0 32px 72px rgba(4, 9, 24, 0.55),
+    0 12px 24px rgba(4, 9, 24, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.win-light {
+  border-radius: 14px;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  box-shadow:
+    0 22px 50px rgba(15, 23, 42, 0.12),
+    0 4px 12px rgba(15, 23, 42, 0.06);
+}
+.win-bar {
+  height: 28px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #F1F5F9;
+  border-bottom: 1px solid #E2E8F0;
+}
+.win-bar-sm {
+  height: 22px;
+  padding: 0 9px;
+  gap: 5px;
+}
+.dot { width: 9px; height: 9px; border-radius: 50%; }
+.dot-sm { width: 7px; height: 7px; }
+.dot-r { background: #FF5F57; }
+.dot-y { background: #FEBC2E; }
+.dot-g { background: #28C840; }
+.win-url {
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #64748B;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.win img, .win-light img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.logo-box {
+  flex: none;
+  border-radius: 22%;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(7, 15, 33, 0.45);
+}
+.logo-box-light {
+  flex: none;
+  border-radius: 22%;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(24, 38, 80, 0.22);
+}
+.wave-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+
+</style>
+</head>
+<body>
+    <div class="canvas dark-bg" style="padding:58px 60px 54px; display:flex; flex-direction:column; justify-content:space-between;">
+      <div class="grid-overlay"></div>
+
+      <!-- Top brand bar -->
+      <div style="position:relative; z-index:4; display:flex; align-items:center; justify-content:space-between;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="logo-box" style="width:44px; height:44px;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="100%" height="100%">
+  <rect width="256" height="256" rx="58" fill="#182650"/>
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="none" stroke="#8BA9FF" stroke-opacity=".55" stroke-width="8"/>
+  <path fill="#8BA9FF" d="M32 108V72a40 40 0 0 1 40-40h36v32H72a8 8 0 0 0-8 8v36Z"/>
+  <path fill="#50E2D0" d="M224 148v36a40 40 0 0 1-40 40h-36v-32h36a8 8 0 0 0 8-8v-36Z"/>
+  <path fill="#FFD58A" d="M123.8 88.2a6 6 0 0 1 8.4 0l35.6 35.6a6 6 0 0 1 0 8.4l-35.6 35.6a6 6 0 0 1-8.4 0l-35.6-35.6a6 6 0 0 1 0-8.4Z"/>
+</svg></div>
+          <span style="font-size:26px; font-weight:800; letter-spacing:-0.04em; color:#FFFFFF;">Focus</span>
+        </div>
+        <span style="padding:7px 15px; border-radius:999px; background:rgba(139,169,255,0.18); color:#DCE8FF; font-size:14px; font-weight:750; letter-spacing:0.04em;">PRODUCT LAUNCH · v1.0.0</span>
+      </div>
+
+      <!-- Title block -->
+      <div style="position:relative; z-index:4; margin-top:24px;">
+        <h1 style="font-size:56px; line-height:1.05; font-weight:800; letter-spacing:-0.042em; color:#FFFFFF; margin-bottom:14px;">Meet <span style="background:linear-gradient(90deg,#8BA9FF,#50E2D0);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Focus</span>.</h1>
+        <p style="font-size:22px; line-height:1.45; color:#CBD8F5; max-width:900px; font-weight:450;">One local-first desktop workspace for tasks, timers, notes, an encrypted vault, leave tracking &amp; analytics.</p>
+      </div>
+
+      <!-- Middle content -->
+      <div style="position:relative; z-index:4; flex:1; display:flex; flex-direction:column; justify-content:center; margin:24px 0;">
+        
+    <div style="position:relative; width:100%;">
+      
+    <div class="win" style="">
+      <div class="win-bar">
+        <span class="dot dot-r"></span>
+        <span class="dot dot-y"></span>
+        <span class="dot dot-g"></span>
+        <span class="win-url">localhost:8484/dashboard</span>
+      </div>
+      <img src="file:///Users/aswinhariram/My%20Creativity/Productivity_Management/personal-productivity-tracker/launch-assets/launch-kit/templates/dashboard-new.jpg" alt=""/>
+    </div>
+      <div style="margin-top:26px; display:grid; grid-template-columns:repeat(3, 1fr); gap:14px;">
+        <div style="padding:16px 18px; border-radius:14px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); text-align:center;">
+          <div style="font-size:26px; font-weight:800; color:#50E2D0;">100%</div>
+          <div style="font-size:14px; color:#DCE8FF; font-weight:600; margin-top:2px;">Local on-device data</div>
+        </div>
+        <div style="padding:16px 18px; border-radius:14px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); text-align:center;">
+          <div style="font-size:26px; font-weight:800; color:#8BA9FF;">3 OS</div>
+          <div style="font-size:14px; color:#DCE8FF; font-weight:600; margin-top:2px;">macOS · Windows · Linux</div>
+        </div>
+        <div style="padding:16px 18px; border-radius:14px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); text-align:center;">
+          <div style="font-size:26px; font-weight:800; color:#FFD58A;">Free</div>
+          <div style="font-size:14px; color:#DCE8FF; font-weight:600; margin-top:2px;">No subscription needed</div>
+        </div>
+      </div>
+    </div>
+      </div>
+
+      <!-- Footer -->
+      <div style="position:relative; z-index:4; display:flex; align-items:center; justify-content:space-between; padding-top:22px; border-top:1px solid rgba(255,255,255,0.14);">
+        <div style="display:flex; align-items:center; gap:8px;"><span style="width:34px; height:8px; border-radius:999px; background:#50E2D0; display:inline-block;"></span><span style="width:10px; height:8px; border-radius:999px; background:rgba(255,255,255,0.25); display:inline-block;"></span><span style="width:10px; height:8px; border-radius:999px; background:rgba(255,255,255,0.25); display:inline-block;"></span><span style="width:10px; height:8px; border-radius:999px; background:rgba(255,255,255,0.25); display:inline-block;"></span><span style="width:10px; height:8px; border-radius:999px; background:rgba(255,255,255,0.25); display:inline-block;"></span></div>
+        <span style="font-size:15px; color:#CBD8F5; font-weight:650;">1 / 5</span>
+        <div style="padding:11px 20px; border-radius:999px; background:rgba(255,255,255,0.1); color:#FFFFFF; font-size:16px; font-weight:750;">Swipe →</div>
+      </div>
+    </div></body>
+</html>

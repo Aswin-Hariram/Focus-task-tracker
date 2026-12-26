@@ -41,7 +41,7 @@ public class SettingsController {
         boolean traySupported = FocusStorageController.isLocal(request) && trayCommand() != null;
         model.addAttribute("focusTraySupported", traySupported);
         model.addAttribute("focusTrayVisible", traySupported && trayVisible());
-        model.addAttribute("focusUpdateAvailable", focusUpdateAvailable());
+        model.addAttribute("focusUpdateAvailable", !isPackagedInstall() && focusUpdateAvailable());
         return "settings";
     }
 
@@ -214,7 +214,7 @@ public class SettingsController {
     }
 
     private static List<String> updateCommand(Path project) {
-        if (project == null) return null;
+        if (project == null || isPackagedInstall()) return null;
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.contains("mac")) {
             Path updater = project.resolve("bin/mac/update");
@@ -236,6 +236,10 @@ public class SettingsController {
         return Files.isExecutable(updater)
                 ? List.of("systemd-run", "--user", "--collect", "--wait", updater.toString(), "update")
                 : null;
+    }
+
+    private static boolean isPackagedInstall() {
+        return Boolean.getBoolean("focus.packaged") || Boolean.getBoolean("focus.portable");
     }
 
     private static boolean isWindowsService() {

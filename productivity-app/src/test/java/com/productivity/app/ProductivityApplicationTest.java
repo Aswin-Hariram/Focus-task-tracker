@@ -391,6 +391,25 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
     }
 
     @Test
+    void packagedInstallOffersReleaseDownloadsAndDisablesSourceUpdates() throws Exception {
+        String previous = System.getProperty("focus.packaged");
+        System.setProperty("focus.packaged", "true");
+        try {
+            mvc.perform(get("/settings"))
+                    .andExpect(status().isOk())
+                    .andExpect(model().attribute("focusUpdateSupported", false));
+            String instructions = mvc.perform(get("/instructions"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(instructions).contains("/releases/latest")
+                    .doesNotContain("focus.bat update", "./focus.sh update", "git pull --ff-only");
+        } finally {
+            if (previous == null) System.clearProperty("focus.packaged");
+            else System.setProperty("focus.packaged", previous);
+        }
+    }
+
+    @Test
     void themeToggleAndScriptArePresentInLayout() throws Exception {
         mvc.perform(get("/dashboard"))
                 .andExpect(status().isOk())

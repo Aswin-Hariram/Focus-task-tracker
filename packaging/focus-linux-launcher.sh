@@ -5,4 +5,4 @@ if [[ "${1:-run}" == run && $# -gt 0 ]]; then
     shift
 fi
 cd "$root"
-exec java -jar "$root/lib/focus.jar" "$@"
+exec java -Dfocus.portable=true -jar "$root/lib/focus.jar" "$@"

@@ -33,6 +33,12 @@
       <div class="tab-content">
         <div class="tab-pane active" id="windows-setup" role="tabpanel" aria-labelledby="windows-tab" tabindex="0">
           <ol class="instructions-steps">
+            <li><h3>Install or update with the Windows EXE</h3>
+              <p>Download the Windows x64 installer, close Focus if it is running, then run the EXE. Open Focus from the Start menu after installation.</p>
+              <a class="btn btn-primary btn-sm" href="https://github.com/Aswin-Hariram/Focus-task-tracker/releases/latest">Get the Windows installer</a>
+            </li>
+          </ol>
+          <ol class="instructions-steps" th:if="${sourceInstructions}">
             <li><h3>Install the prerequisites</h3>
               <p>Install Git, a 64-bit Java 17 JDK, Maven 3.8 or later, and the Microsoft Visual C++ Redistributable (x64). Set <code>JAVA_HOME</code> to your JDK directory and make Git, Java, and Maven available on <code>PATH</code>.</p>
             </li>
@@ -57,28 +63,33 @@ bin\windows\focus.bat status</code></pre>
                 <p>Download the Focus disk image for macOS.</p>
                 <a class="btn btn-primary btn-sm mt-2" th:href="@{/instructions/mac/download}" download><svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"></use></svg>Download for Mac (.dmg)</a>
               </th:block>
-              <th:block th:unless="${macDmgAvailable}">
-                <p>The Mac disk image is unavailable on this server.</p>
-              </th:block>
+              <a class="btn btn-outline-primary btn-sm mt-2" href="https://github.com/Aswin-Hariram/Focus-task-tracker/releases/latest">Get the latest Mac installer</a>
             </li>
             <li><h3>Install Focus in Applications</h3>
               <p>Open the Focus DMG in Finder, then double-click <strong>Install Focus.app</strong> and follow the prompts. The installer places <strong>Focus.app</strong> in <strong>Applications</strong>.</p>
               <p>Eject the disk image, then open <strong>Finder → Applications → Focus</strong>. When Focus starts, visit <code>http://localhost:8484</code>.</p>
             </li>
-            <li><h3>Run from source</h3><p>If you have the source folder, install a Java 17 JDK and Maven 3.8 or later. Open Terminal in that folder and run:</p>
+            <li th:if="${sourceInstructions}"><h3>Run from source</h3><p>If you have the source folder, install a Java 17 JDK and Maven 3.8 or later. Open Terminal in that folder and run:</p>
               <pre><code>mvn package
 java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar</code></pre>
               <p>Open <code>http://localhost:8484</code>. Keep Terminal open while using Focus. Press <kbd>Control+C</kbd> to stop it.</p></li>
             <li><h3>Update Focus</h3>
               <p>For a disk image installation, open the newer Focus DMG, run <strong>Install Focus.app</strong>, and choose <strong>Upgrade</strong> to keep your settings.</p>
-              <p>For a source installation, stop Focus with <kbd>Ctrl+C</kbd>. In the same Git checkout, fetch the latest changes, rebuild, and start the updated JAR.</p>
-              <pre><code>git pull --ff-only &amp;&amp; mvn clean package &amp;&amp; java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar</code></pre>
+              <p th:if="${sourceInstructions}">For a source installation, stop Focus with <kbd>Ctrl+C</kbd>. In the same Git checkout, fetch the latest changes, rebuild, and start the updated JAR.</p>
+              <pre th:if="${sourceInstructions}"><code>git pull --ff-only &amp;&amp; mvn clean package &amp;&amp; java -jar productivity-app/target/productivity-app-1.0.0-SNAPSHOT.jar</code></pre>
               <p>Refresh the dashboard once Focus has started.</p>
             </li>
           </ol>
         </div>
         <div class="tab-pane" id="linux-setup" role="tabpanel" aria-labelledby="linux-tab" tabindex="0">
           <ol class="instructions-steps">
+            <li><h3>Install or update with the Linux ZIP</h3>
+              <p>Download and extract the Linux x64 ZIP. For an update, stop Focus and copy the new <code>lib</code> and <code>bin</code> files into your existing Focus folder. Keep your storage and database folders in place.</p>
+              <p>Start Focus from that folder with <code>bash bin/focus run</code>.</p>
+              <a class="btn btn-primary btn-sm" href="https://github.com/Aswin-Hariram/Focus-task-tracker/releases/latest">Get the Linux package</a>
+            </li>
+          </ol>
+          <ol class="instructions-steps" th:if="${sourceInstructions}">
             <li><h3>Install and start the Linux service</h3>
               <p>Use a Linux system with systemd, Git, a Java 17 JDK, and Maven 3.8 or later. From your Focus Git checkout, run these commands as your regular user.</p>
               <pre><code>./focus.sh start
