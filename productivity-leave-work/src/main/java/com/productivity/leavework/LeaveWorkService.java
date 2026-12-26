@@ -1,5 +1,6 @@
 package com.productivity.leavework;
 
+import com.productivity.core.common.BuiltInHolidays;
 import com.productivity.task.entity.TaskActivity.Action;
 import com.productivity.task.enums.TaskStatus;
 import com.productivity.task.repository.TaskTimeLogRepository;
@@ -10,6 +11,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -94,7 +96,7 @@ public class LeaveWorkService {
     }
 
     @Transactional
-    public void configure(Settings settings, boolean inactivity, Set<DayOfWeek> weekdays, Set<LocalDate> holidays,
+    public void configure(Settings settings, boolean inactivity, Set<DayOfWeek> weekdays, List<WorkCalendar.Holiday> holidays,
                           Set<Location> locations, Set<Reason> reasons) {
         validate(locations != null && !locations.isEmpty(), "Enable at least one work location.");
         validate(reasons != null && !reasons.isEmpty(), "Enable at least one inactivity reason.");
@@ -123,9 +125,15 @@ public class LeaveWorkService {
 
     private record DayActivity(long total, long visible) {}
 
+    Set<LocalDate> holidayDates() {
+        var dates = new HashSet<>(BuiltInHolidays.DATES);
+        dates.addAll(calendar.holidays());
+        return dates;
+    }
+
     List<Day> days(LocalDate start, LocalDate end) {
         var preferences = calendar.preferences();
-        var holidays = Set.copyOf(calendar.holidays());
+        var holidays = holidayDates();
         Map<LocalDate, Day> logged = jdbc.query("""
                 select work_date, location, reason, leave_category, note, half_day, leave_request_id,
                        active from daily_work_log where work_date between ? and ?
@@ -284,6 +292,12 @@ public class LeaveWorkService {
             writeDay(day, null, reason, null, false, cleanNote, null);
         } else {
             writeDay(day, classification.name(), null, null, false, cleanNote, null);
+            if (day.equals(LocalDate.now())) {
+                jdbc.update("""
+                        update daily_work_log set checked_in_at_ms = coalesce(checked_in_at_ms, ?)
+                        where work_date = ?
+                        """, System.currentTimeMillis(), day);
+            }
         }
     }
 
@@ -350,7 +364,7 @@ public class LeaveWorkService {
 
     private List<Request> readRequests(String filter, Object... args) {
         var preferences = calendar.preferences();
-        var holidays = Set.copyOf(calendar.holidays());
+        var holidays = holidayDates();
         return jdbc.query("""
                 select id, requested_on, request_type, category, start_date, end_date, half_day, note, status,
                        (select count(*) from daily_work_log where leave_request_id = leave_requests.id)
@@ -440,7 +454,7 @@ public class LeaveWorkService {
 
     private List<LocalDate> workingDates(Draft draft) {
         var preferences = calendar.preferences();
-        var holidays = Set.copyOf(calendar.holidays());
+        var holidays = holidayDates();
         var dates = draft.start().datesUntil(draft.end().plusDays(1))
                 .filter(date -> preferences.worksOn(date.getDayOfWeek()) && !holidays.contains(date)).toList();
         validate(!dates.isEmpty(), "Choose a period that includes a working day.");

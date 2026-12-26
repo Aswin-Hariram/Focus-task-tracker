@@ -10,11 +10,183 @@
     const formatDate = date => new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' })
         .format(new Date(date + 'T00:00:00Z'));
 
+    const holidayDate = workspace.querySelector('#lw-holiday-date');
+    if (holidayDate) {
+        const dialog = workspace.querySelector('#lw-holiday-dialog');
+        const type = dialog.querySelector('#lw-holiday-type');
+        const reason = dialog.querySelector('#lw-holiday-reason');
+        const removeBtn = dialog.querySelector('[data-remove-holiday]');
+        const list = workspace.querySelector('#lw-holidays');
+        const gutter = workspace.querySelector('[data-holiday-gutter]');
+        const resetBtn = workspace.querySelector('[data-reset-holidays]');
+        const initialHolidays = list.value;
+        const weekdayInputs = [...workspace.querySelectorAll('.lw-working-week input[name="weekdays"]')];
+        const initialWeekdays = weekdayInputs.map(input => input.checked);
+        const holidayListEl = workspace.querySelector('[data-holiday-list]');
+        const holidayEmptyEl = workspace.querySelector('[data-holiday-empty]');
+        const holidayCountEl = workspace.querySelector('[data-holiday-count]');
+        const syncGutter = () => {
+            if (!gutter) return;
+            const count = Math.max(1, list.value.split(/\r?\n/).length);
+            gutter.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n');
+        };
+        const shortHolidayDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        const iconUse = name => {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('aria-hidden', 'true');
+            const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+            use.setAttribute('href', `/images/icons.svg?v=8#${name}`);
+            svg.append(use);
+            return svg;
+        };
+        const parseEntries = () => list.value
+            .split(/\r?\n/)
+            .map(raw => raw.trim())
+            .filter(Boolean)
+            .map(line => {
+                const match = line.match(/^(\d{4}-\d{2}-\d{2})(?:\s*\|\s*([^|]*))?(?:\s*\|\s*(.*))?$/);
+                if (!match) return null;
+                const kind = match[2]?.trim().toLowerCase() === 'optional' ? 'Optional' : 'Company';
+                return { date: match[1], type: kind, reason: match[3]?.trim() || '' };
+            })
+            .filter(Boolean)
+            .sort((a, b) => a.date.localeCompare(b.date));
+        const formatHolidayShort = iso => {
+            const parsed = new Date(iso + 'T00:00:00Z');
+            return Number.isNaN(parsed.getTime()) ? iso : shortHolidayDate.format(parsed);
+        };
+        const lines = () => list.value.split(/\r?\n/);
+        const matchesDate = (line, target) => line.split('|', 1)[0].trim() === target;
+        const removeDate = target => {
+            list.value = lines().filter(line => line.trim() && !matchesDate(line, target)).join('\n');
+            renderHolidayList();
+        };
+        const renderHolidayList = () => {
+            syncGutter();
+            if (!holidayListEl) return;
+            const entries = parseEntries();
+            if (holidayCountEl) holidayCountEl.textContent = String(entries.length);
+            if (holidayEmptyEl) holidayEmptyEl.hidden = entries.length > 0;
+            holidayListEl.replaceChildren(...entries.map(entry => {
+                const li = document.createElement('li');
+                li.className = 'lw-holiday-item';
+
+                const dateEl = document.createElement('span');
+                dateEl.className = 'lw-holiday-item-date';
+                dateEl.textContent = formatHolidayShort(entry.date);
+
+                const badge = document.createElement('span');
+                badge.className = `lw-holiday-badge ${entry.type === 'Optional' ? 'is-optional' : 'is-company'}`;
+                badge.textContent = entry.type;
+
+                const reasonEl = document.createElement('span');
+                reasonEl.className = `lw-holiday-item-reason${entry.reason ? '' : ' is-empty'}`;
+                reasonEl.textContent = entry.reason || 'No reason added';
+                reasonEl.title = entry.reason || '';
+
+                const actions = document.createElement('span');
+                actions.className = 'lw-holiday-item-actions';
+
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'lw-holiday-item-btn';
+                editBtn.setAttribute('aria-label', `Edit ${entry.date}`);
+                editBtn.title = 'Edit holiday';
+                editBtn.append(iconUse('edit'));
+                editBtn.addEventListener('click', () => {
+                    holidayDate.value = entry.date;
+                    openHoliday(entry.date);
+                });
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'lw-holiday-item-btn is-danger';
+                delBtn.setAttribute('aria-label', `Remove ${entry.date}`);
+                delBtn.title = 'Remove holiday';
+                delBtn.append(iconUse('trash'));
+                delBtn.addEventListener('click', () => removeDate(entry.date));
+
+                actions.append(editBtn, delBtn);
+                li.append(dateEl, badge, reasonEl, actions);
+                return li;
+            }));
+        };
+        let opener = null;
+        let activeDate = '';
+        const closeHolidayDialog = () => {
+            if (dialog.open) dialog.close();
+            if (opener?.isConnected && opener.focus) opener.focus();
+            opener = null;
+        };
+        const openHoliday = (targetDate = holidayDate.value) => {
+            if (!targetDate) {
+                holidayDate.showPicker?.();
+                return;
+            }
+            if (dialog.open) return;
+            opener = document.activeElement;
+            activeDate = targetDate;
+            const existing = lines().find(line => matchesDate(line, activeDate));
+            const entry = existing?.match(/^[^|]+(?:\|([^|]*))?(?:\|(.*))?$/);
+            type.value = entry?.[1]?.trim().toLowerCase() === 'optional' ? 'Optional' : 'Company';
+            reason.value = entry?.[2]?.trim() || '';
+            if (removeBtn) removeBtn.hidden = !existing;
+            dialog.querySelector('[data-holiday-date-label]').textContent = formatDate(activeDate);
+            dialog.showModal();
+            reason.focus();
+        };
+        holidayDate.addEventListener('change', () => {
+            if (holidayDate.value) openHoliday(holidayDate.value);
+        });
+        workspace.querySelector('[data-edit-holiday]').addEventListener('click', () => openHoliday());
+        list.addEventListener('input', renderHolidayList);
+        list.addEventListener('scroll', () => {
+            if (gutter) gutter.scrollTop = list.scrollTop;
+        });
+        resetBtn?.addEventListener('click', () => {
+            list.value = initialHolidays;
+            weekdayInputs.forEach((input, idx) => { input.checked = initialWeekdays[idx]; });
+            renderHolidayList();
+        });
+        dialog.querySelector('[data-cancel-holiday]').addEventListener('click', closeHolidayDialog);
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            closeHolidayDialog();
+        });
+        dialog.addEventListener('click', event => {
+            if (event.target === dialog) closeHolidayDialog();
+        });
+        removeBtn?.addEventListener('click', () => {
+            if (activeDate) removeDate(activeDate);
+            closeHolidayDialog();
+        });
+        dialog.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.target === reason) {
+                event.preventDefault();
+                dialog.querySelector('[data-apply-holiday]').click();
+            }
+        });
+        dialog.querySelector('[data-apply-holiday]').addEventListener('click', () => {
+            const target = activeDate || holidayDate.value;
+            if (!target) return;
+            const entry = [target, type.value, reason.value.trim()].join(' | ');
+            const entries = lines();
+            const index = entries.findIndex(line => matchesDate(line, target));
+            if (index < 0) entries.push(entry);
+            else entries[index] = entry;
+            list.value = entries.filter(line => line.trim()).join('\n');
+            renderHolidayList();
+            closeHolidayDialog();
+        });
+        renderHolidayList();
+    }
+
     const calendar = workspace.querySelector('[data-work-log-url]');
     if (calendar) {
         const Tooltip = window.bootstrap?.Tooltip;
         if (Tooltip) {
-            for (const date of calendar.querySelectorAll('.lw-cell.LEAVE[title]')) {
+            for (const date of calendar.querySelectorAll('.lw-cell[title]:is(.LEAVE, .HOLIDAY, :has(.lw-optional-holiday))')) {
                 const tooltip = new Tooltip(date, { container: 'body', customClass: 'lw-leave-tooltip' });
                 date.addEventListener('keydown', (event) => {
                     if (event.key === 'Escape') tooltip.hide();
@@ -111,23 +283,162 @@
         });
     }
 
-    workspace.querySelector('.lw-settings')?.addEventListener('invalid', event => {
-        const disclosure = event.target.closest('details');
-        if (disclosure) disclosure.open = true;
-    }, true);
+    const settingsForm = workspace.querySelector('.lw-settings');
+    if (settingsForm) {
+        settingsForm.addEventListener('invalid', event => {
+            const disclosure = event.target.closest('details');
+            if (disclosure) disclosure.open = true;
+        }, true);
 
-    const reminder = workspace.querySelector('[data-reminder-switch]');
-    if (reminder) {
-        const toggle = reminder.querySelector('input');
-        const time = workspace.querySelector('[data-reminder-time]');
-        const sync = () => {
-            time.disabled = !toggle.checked;
-            time.required = toggle.checked;
-            if (toggle.checked && !time.value) time.value = '10:00';
+        const reminder = settingsForm.querySelector('[data-reminder-switch]');
+        if (reminder) {
+            const toggle = reminder.querySelector('input');
+            const time = settingsForm.querySelector('[data-reminder-time]');
+            const syncReminder = () => {
+                time.disabled = !toggle.checked;
+                time.required = toggle.checked;
+                if (toggle.checked && !time.value) time.value = '09:00';
+            };
+            reminder.hidden = false;
+            toggle.addEventListener('change', syncReminder);
+            syncReminder();
+        }
+
+        // Snapshot persisted form values so we can warn before discarding unsaved edits.
+        const snapshotSettings = () => {
+            const entries = [];
+            for (const el of settingsForm.elements) {
+                if (!el.name || el.name === '_csrf' || el.name === 'month') continue;
+                if (el.type === 'checkbox' || el.type === 'radio') {
+                    entries.push(`${el.name}:${el.value}=${el.checked}`);
+                } else {
+                    entries.push(`${el.name}=${el.disabled ? '' : el.value}`);
+                }
+            }
+            return entries.join('&');
         };
-        reminder.hidden = false;
-        toggle.addEventListener('change', sync);
-        sync();
+        const statusEl = settingsForm.querySelector('[data-settings-status]');
+        const statusText = statusEl?.querySelector('span');
+        let lastSaved = snapshotSettings();
+        let saveTimer = null;
+        let isSaving = false;
+        let pendingSave = false;
+        let hasUnsaved = false;
+
+        const setStatus = (message, state = '') => {
+            if (statusText) statusText.textContent = message;
+            if (statusEl) {
+                statusEl.classList.remove('is-dirty', 'is-saving', 'is-saved', 'is-error');
+                if (state) statusEl.classList.add(state);
+            }
+        };
+
+        const validateGroups = () => {
+            for (const [groupName, label] of [['locations', 'work location'], ['reasons', 'inactivity reason']]) {
+                const boxes = [...settingsForm.querySelectorAll(`input[name="${groupName}"]`)];
+                if (boxes.length && !boxes.some(box => box.checked)) {
+                    const disclosure = boxes[0].closest('details');
+                    if (disclosure) disclosure.open = true;
+                    setStatus(`Enable at least one ${label} to save.`, 'is-error');
+                    return false;
+                }
+            }
+            for (const el of settingsForm.elements) {
+                if (el.name && !el.disabled && !el.checkValidity()) {
+                    setStatus(el.validationMessage || 'Finish entering a valid value to save.', 'is-dirty');
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        const runAutoSave = async () => {
+            clearTimeout(saveTimer);
+            const current = snapshotSettings();
+            if (current === lastSaved) {
+                hasUnsaved = false;
+                return;
+            }
+            if (!validateGroups()) {
+                hasUnsaved = true;
+                return;
+            }
+            if (isSaving) {
+                pendingSave = true;
+                return;
+            }
+            isSaving = true;
+            hasUnsaved = true;
+            setStatus('Saving changes…', 'is-saving');
+            try {
+                const response = await fetch(settingsForm.action, {
+                    method: 'POST',
+                    body: new URLSearchParams(new FormData(settingsForm)),
+                    credentials: 'same-origin',
+                    headers: { Accept: 'text/html' }
+                });
+                if (!response.ok) throw new Error('Could not save settings.');
+                const html = await response.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const errorBanner = doc.querySelector('.alert-danger, [role="alert"].flash-error, .flash-message.is-error');
+                if (errorBanner) {
+                    const msg = errorBanner.textContent.trim() || 'Could not save settings.';
+                    setStatus(msg, 'is-error');
+                    hasUnsaved = true;
+                    return;
+                }
+                lastSaved = current;
+                hasUnsaved = snapshotSettings() !== lastSaved;
+                if (!hasUnsaved) {
+                    setStatus('All changes saved.', 'is-saved');
+                }
+            } catch (error) {
+                hasUnsaved = true;
+                setStatus(error.message || 'Could not save settings. Check your connection.', 'is-error');
+            } finally {
+                isSaving = false;
+                if (pendingSave) {
+                    pendingSave = false;
+                    runAutoSave();
+                }
+            }
+        };
+
+        const scheduleSave = delay => {
+            hasUnsaved = snapshotSettings() !== lastSaved;
+            if (!hasUnsaved) {
+                setStatus('All changes saved.', 'is-saved');
+                clearTimeout(saveTimer);
+                return;
+            }
+            setStatus('Saving changes…', 'is-saving');
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(runAutoSave, delay);
+        };
+
+        settingsForm.addEventListener('change', event => {
+            if (event.target.id === 'lw-holiday-date') return;
+            scheduleSave(150);
+        });
+        settingsForm.addEventListener('input', event => {
+            if (event.target.id === 'lw-holiday-date') return;
+            scheduleSave(450);
+        });
+        settingsForm.addEventListener('click', event => {
+            if (event.target.closest('[data-apply-holiday], [data-remove-holiday], [data-reset-holidays], .lw-holiday-item-btn.is-danger')) {
+                setTimeout(() => scheduleSave(100), 0);
+            }
+        });
+        settingsForm.addEventListener('submit', event => {
+            event.preventDefault();
+            runAutoSave();
+        });
+        window.addEventListener('beforeunload', event => {
+            if ((hasUnsaved || isSaving) && snapshotSettings() !== lastSaved) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
     }
 
     const previewLocation = workspace.querySelector('[data-preview-location]');

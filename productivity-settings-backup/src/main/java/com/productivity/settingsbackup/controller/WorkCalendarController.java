@@ -141,14 +141,20 @@ public class WorkCalendarController {
     public CurrentCheckIn currentCheckIn() {
         var now = java.time.ZonedDateTime.now();
         LocalDate today = now.toLocalDate();
+        calendar.autoCheckOutOverdue(today, now.toLocalTime(), now.getZone());
         var saved = calendar.locations(today, today).getOrDefault(today, new WorkCalendar.CheckIn(today, null, ""));
+        var coStatus = calendar.checkOutStatus(today, now.toLocalTime(), now.getZone());
         var reminder = calendar.checkInReminder(today, now.toLocalTime());
         return new CurrentCheckIn(today, saved.location(), saved.note(), reminder,
-                calendar.checkInRequiresWorkOverride(today), today.plusDays(1).atStartOfDay(now.getZone()).toInstant().toEpochMilli());
+                calendar.checkInRequiresWorkOverride(today),
+                today.plusDays(1).atStartOfDay(now.getZone()).toInstant().toEpochMilli(),
+                coStatus.canCheckOut(), coStatus.canReCheckIn(), coStatus.reminderDue());
     }
 
     public record CurrentCheckIn(LocalDate date, Location location, String note,
-                                 WorkCalendar.CheckInReminder reminder, boolean workOverrideRequired, long nextDay) {}
+                                 WorkCalendar.CheckInReminder reminder, boolean workOverrideRequired,
+                                 long nextDay, boolean canCheckOut, boolean canReCheckIn,
+                                 boolean checkOutReminderDue) {}
 
     @PostMapping("/work-log/check-in")
     @ResponseBody
@@ -165,6 +171,40 @@ public class WorkCalendarController {
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
+    }
+
+    @PostMapping("/work-log/check-out")
+    public String checkOut(@RequestParam(required = false) String returnTo, RedirectAttributes redirect) {
+        if (calendar.checkOut(LocalDate.now())) {
+            redirect.addFlashAttribute("success", "Checked out. Your work time was recorded.");
+        } else {
+            redirect.addFlashAttribute("error", "There is no open check-in for today.");
+        }
+        return safeReturnRedirect(returnTo);
+    }
+
+    @PostMapping("/work-log/check-in/resume")
+    public String reCheckIn(@RequestParam(required = false) String returnTo, RedirectAttributes redirect) {
+        if (calendar.reCheckIn(LocalDate.now())) {
+            redirect.addFlashAttribute("success", "Checked back in. Continuing today’s work log.");
+        } else {
+            redirect.addFlashAttribute("error", "No completed check-in found to resume for today.");
+        }
+        return safeReturnRedirect(returnTo);
+    }
+
+    @PostMapping("/work-log/check-out/snooze")
+    @ResponseBody
+    public ResponseEntity<Void> snoozeCheckOut() {
+        calendar.snoozeCheckOutReminder(LocalDate.now());
+        return ResponseEntity.noContent().build();
+    }
+
+    private String safeReturnRedirect(String returnTo) {
+        if (returnTo != null && returnTo.startsWith("/") && !returnTo.startsWith("//") && !returnTo.contains("\r") && !returnTo.contains("\n")) {
+            return "redirect:" + returnTo;
+        }
+        return "redirect:/leave-work-management";
     }
 
     @PostMapping("/settings/work-calendar/location")

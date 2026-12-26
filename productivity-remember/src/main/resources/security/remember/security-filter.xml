@@ -28,6 +28,7 @@
         <endpoint id="remember-vault-load" path="/remember/vault" methods="GET" cache-control="no-store" description="Load encrypted vault state"/>
         <endpoint id="remember-vault-setup" path="/remember/vault/setup" methods="POST" content-types="application/json" max-body-bytes="8192" max-json-depth="3" cache-control="no-store" description="Initialize encrypted vault"/>
         <endpoint id="remember-vault-save" path="/remember/vault/entries" methods="POST" content-types="application/json" max-body-bytes="139264" max-json-depth="3" cache-control="no-store" description="Save encrypted vault entry"/>
+        <endpoint id="remember-vault-pin" path="/remember/vault/entries/pin" methods="POST" content-types="application/json" max-body-bytes="1024" max-json-depth="2" cache-control="no-store" description="Pin or unpin encrypted vault entry"/>
         <endpoint id="remember-vault-delete" path="/remember/vault/entries/delete" methods="POST" content-types="application/json" max-body-bytes="4096" max-json-depth="3" cache-control="no-store" description="Delete encrypted vault entry"/>
         <endpoint id="remember-vault-files-upload" path="/remember/vault/files" methods="POST" cache-control="no-store" description="Upload encrypted vault file"/>
         <endpoint id="remember-vault-files-replace" path="/remember/vault/files/replace" methods="POST" cache-control="no-store" description="Replace encrypted vault file during re-key"/>

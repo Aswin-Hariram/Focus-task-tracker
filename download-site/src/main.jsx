@@ -5,7 +5,6 @@ import {
   Box,
   Check,
   ChevronDown,
-  ChevronUp,
   ClipboardList,
   Copy,
   FileText,
@@ -232,35 +231,6 @@ function SetupIllustration() {
   );
 }
 
-function scrollToSection(targetId) {
-  const target = document.getElementById(targetId);
-  if (!target) return;
-  const endY = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY));
-  const root = document.documentElement;
-  const prevBehavior = root.style.scrollBehavior;
-  root.style.scrollBehavior = 'auto';
-  window.scrollTo(0, endY);
-  root.scrollTop = endY;
-  document.body.scrollTop = endY;
-  root.style.scrollBehavior = prevBehavior;
-  window.history.replaceState(null, '', `#${targetId}`);
-}
-
-function SectionScrollButton({ targetId, label, direction = 'down', light = false }) {
-  const Icon = direction === 'up' ? ChevronUp : ChevronDown;
-  return (
-    <button
-      type="button"
-      className={`section-next-btn${light ? ' light' : ''}`}
-      aria-label={label}
-      title={label}
-      onClick={() => scrollToSection(targetId)}
-    >
-      <Icon size={22} aria-hidden="true" />
-    </button>
-  );
-}
-
 function useActiveSection() {
   const [activeSection, setActiveSection] = useState('download');
 
@@ -289,14 +259,14 @@ function useActiveSection() {
   return activeSection;
 }
 
-function getViewFromHash() {
-  if (window.location.hash === '#admin') return 'admin';
+function getViewFromLocation() {
+  if (/\/admin\/?$/.test(window.location.pathname)) return 'admin';
   if (window.location.hash === '#docs') return 'docs';
   return 'site';
 }
 
 function App() {
-  const [view, setView] = useState(getViewFromHash);
+  const [view, setView] = useState(getViewFromLocation);
   const [recommended] = useState(detectPlatform);
   const [selected, setSelected] = useState(() => recommended || 'mac');
   const activeSection = useActiveSection();
@@ -305,19 +275,17 @@ function App() {
   const active = platforms.find((platform) => platform.id === selected) || platforms[0];
 
   useEffect(() => {
-    const syncHash = () => setView(getViewFromHash());
+    const syncHash = () => setView(getViewFromLocation());
     window.addEventListener('hashchange', syncHash);
     return () => window.removeEventListener('hashchange', syncHash);
   }, []);
 
   if (view === 'admin') {
+    const downloadPath = window.location.pathname.replace(/admin\/?$/, '');
     return (
       <AdminPage
-        onBack={() => {
-          window.location.hash = 'top';
-          setView('site');
-          window.scrollTo({ top: 0, behavior: 'auto' });
-        }}
+        downloadPath={downloadPath}
+        onBack={() => window.location.assign(downloadPath)}
       />
     );
   }
@@ -422,9 +390,8 @@ function App() {
               <FeatureCarousel />
             </div>
           </div>
-          <SectionScrollButton targetId="download" label="Scroll to Downloads" light />
         </section>
-        <section className="platform-section full-section" id="download" aria-labelledby="downloads-title">
+        <section className="platform-section" id="download" aria-labelledby="downloads-title">
           <div className="wrap section-inner">
             <div className="downloads-header">
               <span className="guide-badge">
@@ -444,15 +411,15 @@ function App() {
                 }[platform.id] || [];
                 return (
                   <article className={`platform-card platform-card-rich${isRecommended ? ' recommended' : ''}`} key={platform.id}>
-                    <div className="card-badge-slot">
-                      {isRecommended && <span className="recommendation">Recommended</span>}
-                    </div>
                     <div className="platform-card-heading">
                       <span className={`platform-icon platform-icon-lg ${platform.id}`} aria-hidden="true">
                         <PlatformLogo size={28} />
                       </span>
                       <div>
-                        <h3>{platform.name}</h3>
+                        <div className="platform-card-title">
+                          <h3>{platform.name}</h3>
+                          {isRecommended && <span className="recommendation">Recommended</span>}
+                        </div>
                         <p className="package-type">{platform.distribution}</p>
                       </div>
                     </div>
@@ -499,9 +466,8 @@ function App() {
               </div>
             </div>
           </div>
-          <SectionScrollButton targetId="setup" label="Scroll to Setup Guide" />
         </section>
-        <section className="setup-section full-section" id="setup" aria-labelledby="setup-title">
+        <section className="setup-section" id="setup" aria-labelledby="setup-title">
           <div className="wrap setup section-inner">
             <div className="setup-heading">
               <span className="guide-badge">
@@ -555,9 +521,8 @@ function App() {
               </ol>
             </div>
           </div>
-          <SectionScrollButton targetId="requirements" label="Scroll to System Requirements" />
         </section>
-        <section className="requirements-section full-section" id="requirements" aria-labelledby="requirements-title">
+        <section className="requirements-section" id="requirements" aria-labelledby="requirements-title">
           <div className="wrap section-inner">
             <div className="requirements-header">
               <span className="guide-badge">
@@ -605,9 +570,8 @@ function App() {
               </p>
             </div>
           </div>
-          <SectionScrollButton targetId="releases" label="Scroll to Release History" />
         </section>
-        <section className="releases-section full-section" id="releases" aria-labelledby="releases-title">
+        <section className="releases-section" id="releases" aria-labelledby="releases-title">
           <div className="wrap section-inner">
             <div className="releases-header">
               <div>
@@ -644,7 +608,6 @@ function App() {
               </article>
             </div>
           </div>
-          <SectionScrollButton targetId="top" label="Back to top" direction="up" />
         </section>
       </main>
       <footer className="site-footer">
@@ -658,7 +621,6 @@ function App() {
             <a href="#setup">Setup Guide</a>
             <a href="#requirements">Requirements</a>
             <a href="#releases">Release History</a>
-            <a href="#admin" onClick={() => setView('admin')}>Admin</a>
           </nav>
         </div>
       </footer>

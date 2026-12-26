@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 360 160"
+     preserveAspectRatio="xMaxYMax meet"
+     fill="none">
+
+  <defs>
+    <linearGradient id="calendarLight" x2="1" y2="1">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DBE4FF"/>
+    </linearGradient>
+
+    <clipPath id="boundsLight">
+      <rect width="360" height="160"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#boundsLight)">
+
+    <!-- Background waves -->
+    <path d="M0 160 Q100 20 230 95
+             T360 15 V160Z"
+          fill="#D2D9FC" opacity=".85"/>
+
+    <path d="M90 160 Q210 0 360 85 V160Z"
+          fill="#B9C5FA" opacity=".55"/>
+
+    <!-- Calendar -->
+    <g transform="translate(165 27) rotate(9 55 55)">
+
+      <rect x="4" y="7" width="110" height="116"
+            rx="14" fill="#A6B4EF"/>
+
+      <rect width="110" height="116" rx="14"
+            fill="url(#calendarLight)" stroke="#8596EF"/>
+
+      <path d="M0 14 Q0 0 14 0 H96
+               Q110 0 110 14 V29 H0Z"
+            fill="#6477EC"/>
+
+      <g stroke="#4057CF" stroke-width="4"
+         stroke-linecap="round">
+        <path d="M20 8 V-6 A6 6 0 0 1 32-6 V2"/>
+        <path d="M48 8 V-6 A6 6 0 0 1 60-6 V2"/>
+        <path d="M76 8 V-6 A6 6 0 0 1 88-6 V2"/>
+      </g>
+
+      <g fill="#BFC9F8">
+        <rect x="10" y="41" width="17" height="16" rx="3"/>
+        <rect x="34" y="41" width="17" height="16" rx="3"/>
+        <rect x="58" y="41" width="17" height="16" rx="3"/>
+        <rect x="82" y="41" width="17" height="16" rx="3"/>
+
+        <rect x="10" y="63" width="17" height="16" rx="3"/>
+        <rect x="34" y="63" width="17" height="16" rx="3"/>
+        <rect x="58" y="63" width="17" height="16" rx="3"/>
+        <rect x="82" y="63" width="17" height="16" rx="3"/>
+
+        <rect x="10" y="85" width="17" height="16" rx="3"/>
+        <rect x="34" y="85" width="17" height="16" rx="3"/>
+        <rect x="58" y="85" width="17" height="16" rx="3"/>
+      </g>
+
+      <circle cx="90" cy="94" r="17"
+              fill="#28B68A" stroke="white"
+              stroke-width="2"/>
+
+      <path d="M82 94 L88 100 L98 88"
+            stroke="white" stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"/>
+    </g>
+
+    <!-- Island and palm tree -->
+    <ellipse cx="325" cy="160" rx="39" ry="16"
+             fill="#FFCE78"/>
+
+    <path d="M325 153 Q337 130 325 96"
+          stroke="#B67C43" stroke-width="8"/>
+
+    <g fill="#36AC91">
+      <path d="M325 100 Q288 66 285 101 Q306 90 325 100"/>
+      <path d="M325 100 Q339 62 359 84 Q340 84 325 100"/>
+      <path d="M325 100 Q365 89 364 118 Q344 102 325 100"/>
+      <path d="M325 100 Q296 96 301 125Z"/>
+    </g>
+
+  </g>
+</svg>

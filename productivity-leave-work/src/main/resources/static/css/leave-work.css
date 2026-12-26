@@ -53,7 +53,7 @@
 .lw .LEAVE { --lw-color: #d97706; }
 .lw .HOLIDAY { --lw-color: #e11d48; }
 .lw .NON_WORKING, .lw .OTHERS { --lw-color: #64748b; }
-.lw-icon, .lw-tag, .lw-cell, .lw-metric {
+.lw-icon, .lw-tag, .lw-cell {
     --lw-tint: color-mix(in srgb, var(--lw-color, transparent) 10%, var(--lw-surface));
 }
 .lw-icon {
@@ -67,29 +67,23 @@
     place-items: center;
 }
 .lw-icon svg { width: 23px; height: 23px; }
-.lw-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; }
+@media (min-width: 1025px) {
+    .lw-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .lw-request-metrics:has(> :nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.lw-metrics .metric-card-label,
+.lw-metrics .metric-card-note { white-space: normal; }
+.lw-metrics .metric-icon-box svg { width: 1.65rem; height: 1.65rem; }
 .lw-panel {
     border: 1px solid var(--lw-line);
     border-radius: 14px;
     background: var(--lw-surface);
     box-shadow: 0 2px 5px rgba(15, 23, 42, .045);
 }
-.lw-metric {
-    border-radius: 1.15rem;
-    padding: 1.1rem 1.2rem;
-    display: block;
-}
-.lw-metric.metric-card-slate {
-    background: linear-gradient(135deg, var(--color-surface) 72%, #f1f5f9 100%);
-}
+.lw-metric.metric-card-slate { --metric-accent: #64748b; }
 .lw-metric .icon-box-slate {
     background: #f1f5f9;
     color: #475569;
-}
-:root[data-theme="dark"] .lw-metric.metric-card-slate,
-[data-bs-theme="dark"] .lw-metric.metric-card-slate {
-    background: linear-gradient(135deg, #18181b 70%, #1e2430 100%);
-    border-color: #27272a;
 }
 :root[data-theme="dark"] .lw-metric .icon-box-slate,
 [data-bs-theme="dark"] .lw-metric .icon-box-slate {
@@ -201,7 +195,7 @@
 .lw-options, .lw-form-grid, .lw-entitlements { display: grid; gap: 9px; margin-bottom: 12px; }
 .lw-options { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
 .lw-options legend, .lw-settings legend { float: none; font-size: .9rem; font-weight: 700; margin-bottom: 5px; }
-.lw-option, .lw-dialog label:not(.form-check), .lw-settings label:not(.form-check) { display: block; }
+.lw-option, .lw-dialog label:not(.form-check), .lw-settings label:not(.form-check, .lw-day-pill) { display: block; }
 .lw-option { position: relative; cursor: pointer; border: 1px solid var(--lw-line); border-radius: 10px; padding: 8px; }
 .lw-option:has(input:checked) { border-color: var(--lw-blue); background: var(--bs-primary-bg-subtle); }
 .lw-option input { position: absolute; top: 8px; right: 8px; accent-color: var(--lw-blue); }
@@ -274,15 +268,11 @@
 .lw-settings .lw-settings-actions { grid-column: 1 / -1; }
 .lw-table tr:target { background: var(--bs-primary-bg-subtle); }
 
-@media (max-width: 1200px) {
-    .lw-metric .lw-icon { display: none; }
-}
 @media (max-width: 1000px) {
     .lw-overview { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
     .lw-header { align-items: flex-start; flex-direction: column; }
-    .lw-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .lw-settings, .lw-request-body { grid-template-columns: 1fr; }
     .lw-request-aside { border-left: 0; padding-left: 0; }
     .leave-request-illustration { max-width: 200px; }
@@ -354,9 +344,7 @@
 }
 .lw-new-request { display: inline-flex; gap: 7px; align-items: center; white-space: nowrap; border-radius: 9px; min-height: 40px; }
 .lw-new-request svg { width: 17px; height: 17px; }
-.lw-request-metrics { gap: 1rem; margin-bottom: 18px; }
-.lw-request-metrics .lw-metric { min-height: 0; padding: 1.05rem 1.15rem; }
-.lw-request-metrics .metric-card-value { font-size: clamp(1.35rem, 2vw, var(--text-3xl)); }
+.lw-request-metrics { margin-bottom: 18px; }
 .lw-request-panel { padding: 9px; margin-bottom: 14px; scroll-margin-block-start: 12px; }
 .lw-request-panel .lw-section-head { margin: 0 0 7px; min-height: 30px; padding-inline: 10px; }
 .lw-request-panel .lw-section-head h2 { font-size: 1.1rem; letter-spacing: -.02em; }
@@ -419,9 +407,6 @@
 .lw-action-menu .btn { display: block; width: 100%; text-align: left; }
 .lw-action-menu .btn:hover { background: var(--bs-tertiary-bg); }
 
-@media (max-width: 1050px) {
-    .lw-request-metrics .lw-metric { padding-inline: 8px; gap: 7px; }
-}
 @media (max-width: 680px) {
     .lw-shell .lw-header { flex-direction: row; align-items: center; flex-wrap: wrap; padding-block: 10px; }
     .lw-request-toolbar { justify-content: flex-start; }
@@ -434,14 +419,8 @@
     background: color-mix(in srgb, var(--lw-blue) 12%, var(--lw-surface));
 }
 .lw-new-request { --bs-btn-bg: #0b53f6; --bs-btn-border-color: #0b53f6; }
-.lw-request-metrics .lw-metric strong { display: block; line-height: 1.2; }
 .lw-request-table thead { background: color-mix(in srgb, var(--bs-secondary-color) 8%, var(--lw-surface)); }
-@media (min-width: 1180px) and (max-width: 1380px) {
-    .lw-request-metrics .lw-metric { gap: 8px; padding-inline: 9px; }
-    .lw-request-metrics .lw-metric strong { font-size: .76rem; }
-}
 
-.lw-overview-metrics .lw-metric { min-height: 0; padding: 1.05rem 1.15rem; }
 .lw-overview { grid-template-columns: minmax(0, .96fr) minmax(0, 1fr); gap: clamp(14px, 1.6vw, 24px); align-items: stretch; }
 .lw-calendar .lw-section-head { margin-bottom: 14px; }
 .lw-calendar h2 { font-size: 1.2rem; letter-spacing: -.025em; }
@@ -577,7 +556,6 @@
         white-space: normal;
         padding-inline: .4rem;
     }
-    .lw-overview-metrics .lw-metric { min-height: 0; }
     .lw-metrics > .lw-metric:last-child:nth-child(odd) {
         grid-column: 1 / -1;
     }
@@ -764,3 +742,711 @@
 }
 .lw-update-redirect { text-decoration: none; }
 .lw-update-redirect-trash { color: var(--bs-danger-text-emphasis, #b4232d); }
+
+/* ---------- Enhanced Working Days & Holidays Card ---------- */
+.lw-settings-card.lw-wd-card {
+    padding: 0;
+    overflow: hidden;
+}
+
+.lw-wd-banner {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 108px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 34%);
+    align-items: stretch;
+    border-bottom: 1px solid var(--lw-line);
+    background: linear-gradient(90deg, #f8fafc 0%, #eff6ff 55%, #dfe5ff 100%);
+}
+.lw-wd-banner-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 18px 16px 18px 20px;
+}
+.lw-banner-art-slot {
+    position: relative;
+    min-width: 0;
+    align-self: stretch;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+}
+.lw-banner-art {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: right bottom;
+    pointer-events: none;
+    user-select: none;
+}
+.lw-banner-art-dark { display: none; }
+.lw-banner-art-light { display: block; }
+.lw-wd-banner-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--lw-blue) 12%, #ffffff);
+    color: var(--lw-blue);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+}
+.lw-wd-banner-icon svg { width: 20px; height: 20px; }
+.lw-wd-banner h3 {
+    margin: 0 0 2px;
+    font-size: 1.12rem;
+    font-weight: 760;
+    letter-spacing: -.02em;
+    color: #0f172a;
+}
+.lw-wd-banner p {
+    margin: 0;
+    font-size: .82rem;
+    color: #475569;
+}
+
+.lw-settings .lw-wd-card .lw-wd-section {
+    padding: 14px 18px;
+    margin: 0;
+    border: 0;
+    border-bottom: 1px solid var(--lw-line);
+}
+.lw-wd-section-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 10px !important;
+    padding: 0;
+    float: none;
+    font-size: .92rem !important;
+    font-weight: 720;
+    color: var(--bs-body-color);
+}
+.lw-wd-section-icon-wrap {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--lw-blue) 10%, var(--lw-surface));
+    color: var(--lw-blue);
+}
+.lw-wd-section-icon {
+    width: 17px !important;
+    height: 17px !important;
+    color: var(--lw-blue);
+    flex-shrink: 0;
+}
+
+.lw-working-week .lw-day-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.lw-settings label.lw-day-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 62px;
+    height: 33px;
+    padding: 0 11px;
+    border-radius: 9px;
+    border: 1px solid var(--lw-line);
+    background: var(--lw-surface);
+    color: var(--bs-body-color);
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.lw-day-checkbox {
+    appearance: auto;
+    accent-color: #1d4ed8;
+    inline-size: 14px;
+    block-size: 14px;
+    flex: none;
+    margin: 0;
+}
+.lw-settings label.lw-day-pill:hover {
+    border-color: color-mix(in srgb, var(--lw-blue) 48%, var(--lw-line));
+}
+.lw-settings label.lw-day-pill:has(:checked) {
+    background: var(--bs-primary-bg-subtle);
+    border-color: var(--lw-blue);
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 650;
+}
+.lw-day-pill:has(:focus-visible) {
+    outline: 2px solid var(--lw-blue);
+    outline-offset: 2px;
+}
+
+.lw-settings .lw-wd-card .lw-wd-holiday-summary {
+    padding: 14px 18px;
+}
+.lw-wd-holiday-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.lw-wd-holiday-heading strong { font-size: .92rem; }
+.lw-wd-holiday-heading small { font-size: .78rem; }
+.lw-wd-manage-btn {
+    padding: 6px 11px;
+    border-radius: 9px;
+    font-size: .78rem;
+    background: var(--lw-surface);
+}
+
+.lw-holiday-editor {
+    display: grid;
+    gap: 14px;
+    padding: 0 18px 16px;
+    margin: 0;
+    border: 0;
+    background: transparent;
+}
+
+.lw-holiday-banner {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    background: linear-gradient(90deg, #f8fafc 0%, #eff6ff 55%, #dfe5ff 100%);
+    display: grid;
+    gap: 0;
+}
+.lw-holiday-banner-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 34%);
+    align-items: stretch;
+    min-height: 108px;
+}
+.lw-holiday-banner-body {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    align-content: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 14px 12px 12px 16px;
+}
+.lw-holiday-banner .lw-holiday-info {
+    position: relative;
+    z-index: 1;
+    margin: 0 14px 14px;
+}
+.lw-holiday-banner-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.lw-holiday-plus-badge {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--lw-blue) 13%, #ffffff);
+    color: var(--lw-blue);
+    flex-shrink: 0;
+}
+.lw-holiday-plus-badge svg { width: 14px !important; height: 14px !important; }
+.lw-holiday-picker-label {
+    font-size: .88rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+.lw-holiday-picker,
+.lw-holiday-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+.lw-holiday-picker .focus-datepicker-wrap {
+    width: 12.5rem;
+    max-width: 100%;
+    flex: 0 1 12.5rem;
+    margin-top: 0;
+}
+.lw-holiday-picker .form-control {
+    margin-top: 0;
+    width: 100%;
+    background: #ffffff;
+    border-color: color-mix(in srgb, var(--lw-blue) 18%, #cbd5e1);
+    border-radius: 9px;
+    min-height: 36px;
+}
+.lw-holiday-picker > input[type="date"] {
+    width: 12.5rem;
+    max-width: 100%;
+}
+.lw-holiday-edit-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    border-radius: 9px;
+    min-height: 36px;
+    padding-inline: 14px;
+    font-weight: 600;
+}
+.lw-holiday-edit-btn svg {
+    width: 15px !important;
+    height: 15px !important;
+}
+.lw-holiday-info {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    font-size: .78rem;
+    line-height: 1.45;
+    padding: 9px 12px;
+    border-radius: 10px;
+    color: #1e3a5f;
+    background: rgb(230 238 255 / 78%);
+    border: 1px solid rgb(147 180 250 / 45%);
+
+}
+.lw-holiday-info-icon {
+    width: 16px !important;
+    height: 16px !important;
+    flex-shrink: 0;
+    margin-top: 1px;
+    color: var(--lw-blue);
+}
+
+.lw-holiday-list-wrap {
+    display: grid;
+    gap: 8px;
+}
+.lw-holiday-list-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: .84rem;
+}
+.lw-holiday-subicon {
+    width: 16px !important;
+    height: 16px !important;
+    color: var(--lw-blue);
+    flex-shrink: 0;
+}
+.lw-holiday-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--lw-blue) 12%, var(--lw-surface));
+    color: var(--bs-body-color);
+    font-size: .72rem;
+    font-weight: 700;
+}
+.lw-holiday-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+.lw-holiday-item {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--lw-line);
+    background: var(--lw-surface);
+    font-size: .8rem;
+}
+.lw-holiday-item-date {
+    font-weight: 650;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.lw-holiday-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: .69rem;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid transparent;
+}
+.lw-holiday-badge.is-company {
+    color: color-mix(in srgb, #e11d48 76%, var(--bs-body-color));
+    background: color-mix(in srgb, #e11d48 11%, var(--lw-surface));
+    border-color: color-mix(in srgb, #e11d48 24%, var(--lw-line));
+}
+.lw-holiday-badge.is-optional {
+    color: color-mix(in srgb, #d97706 78%, var(--bs-body-color));
+    background: color-mix(in srgb, #d97706 12%, var(--lw-surface));
+    border-color: color-mix(in srgb, #d97706 24%, var(--lw-line));
+}
+.lw-holiday-item-reason {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--lw-muted);
+}
+.lw-holiday-item-reason.is-empty { font-style: italic; }
+.lw-holiday-item-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+.lw-holiday-item-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--lw-muted);
+    cursor: pointer;
+}
+.lw-holiday-item-btn:hover,
+.lw-holiday-item-btn:focus-visible {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+}
+.lw-holiday-item-btn.is-danger:hover,
+.lw-holiday-item-btn.is-danger:focus-visible {
+    color: var(--bs-danger-text-emphasis, #dc2626);
+    background: color-mix(in srgb, #dc2626 12%, var(--lw-surface));
+}
+.lw-holiday-item-btn svg { width: 14px !important; height: 14px !important; }
+.lw-holiday-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 0 !important;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px dashed color-mix(in srgb, var(--lw-line) 90%, var(--lw-muted));
+    background: color-mix(in srgb, var(--bs-tertiary-bg) 42%, var(--lw-surface));
+    color: var(--lw-muted);
+    font-size: .79rem;
+}
+.lw-holiday-empty[hidden] { display: none; }
+.lw-holiday-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--lw-blue) 10%, var(--lw-surface));
+    color: var(--lw-blue);
+    flex-shrink: 0;
+}
+.lw-holiday-empty-icon svg { width: 20px !important; height: 20px !important; }
+.lw-holiday-empty strong {
+    display: block;
+    color: var(--bs-body-color);
+    font-size: .83rem;
+}
+.lw-holiday-empty div > span {
+    display: block;
+    font-size: .76rem;
+}
+
+.lw-holiday-raw-wrap {
+    padding-top: 2px;
+}
+.lw-holiday-raw-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .84rem;
+    font-weight: 700;
+    color: var(--bs-body-color);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+}
+.lw-holiday-raw-summary::-webkit-details-marker { display: none; }
+.lw-holiday-raw-summary::after {
+    content: "";
+    width: .45rem;
+    height: .45rem;
+    margin-inline-start: .25rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+.lw-holiday-raw[open] .lw-holiday-raw-summary::after { transform: rotate(45deg); }
+.lw-holiday-raw[open] .lw-holiday-raw-summary { margin-bottom: 8px; }
+.lw-holiday-codebox {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    border-radius: 10px;
+    border: 1px solid var(--lw-line);
+    background: var(--lw-surface);
+    overflow: hidden;
+}
+.lw-holiday-codebox:focus-within {
+    border-color: var(--lw-blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lw-blue) 16%, transparent);
+}
+.lw-holiday-gutter {
+    padding: 8px 6px;
+    text-align: right;
+    font-family: var(--bs-font-monospace);
+    font-size: .76rem;
+    line-height: 1.55;
+    color: var(--lw-muted);
+    background: color-mix(in srgb, var(--bs-tertiary-bg) 75%, var(--lw-surface));
+    border-right: 1px solid var(--lw-line);
+    white-space: pre;
+    user-select: none;
+}
+.lw-holiday-codebox .lw-holiday-text {
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 8px 10px;
+    font-family: var(--bs-font-monospace);
+    font-size: .79rem;
+    line-height: 1.55;
+    background: transparent;
+    resize: vertical;
+}
+.lw-holiday-help {
+    display: block;
+    margin-top: 6px;
+    font-size: .74rem;
+    color: var(--lw-muted);
+}
+.lw-holiday-help code {
+    font-size: .72rem;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--lw-muted) 12%, var(--lw-surface));
+    color: var(--bs-body-color);
+}
+
+.lw-wd-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--lw-line);
+}
+.lw-holiday-save-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .76rem;
+    color: var(--lw-muted);
+}
+.lw-holiday-save-hint.is-dirty {
+    color: #b45309;
+    font-weight: 600;
+}
+.lw-holiday-save-hint.is-saving {
+    color: var(--lw-blue);
+    font-weight: 600;
+}
+.lw-holiday-save-hint.is-saved {
+    color: #15803d;
+    font-weight: 600;
+}
+.lw-holiday-save-hint.is-error {
+    color: #dc2626;
+    font-weight: 600;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-save-hint.is-dirty {
+    color: #fbbf24;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-save-hint.is-saving {
+    color: #93c5fd;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-save-hint.is-saved {
+    color: #86efac;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-save-hint.is-error {
+    color: #fca5a5;
+}
+.lw-holiday-save-hint svg { width: 14px !important; height: 14px !important; }
+.lw-wd-footer-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.lw-wd-reset-btn,
+.lw-wd-save-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 9px;
+    padding: 6px 13px;
+    font-weight: 600;
+}
+.lw-wd-reset-btn svg,
+.lw-wd-save-btn svg {
+    width: 14px !important;
+    height: 14px !important;
+}
+
+.lw-cell :is(.lw-optional-holiday, .lw-holiday-name) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--bs-emphasis-color);
+}
+
+#lw-holiday-dialog.lw-holiday-dialog {
+    width: min(26rem, calc(100% - 2rem));
+    padding: 1.25rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 14px;
+    color: var(--bs-body-color);
+    background: var(--lw-surface);
+}
+.lw-holiday-dialog-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--lw-line);
+}
+.lw-holiday-dialog-head h3 { margin: 0 0 2px; font-size: 1rem; }
+.lw-holiday-dialog-head p { margin: 0; font-size: .8rem; color: var(--lw-muted); }
+.lw-holiday-dialog-body {
+    display: grid;
+    gap: 10px;
+    padding-top: 12px;
+}
+.lw-holiday-dialog-body label {
+    font-size: .8rem;
+    font-weight: 600;
+    margin: 0;
+}
+.lw-holiday-actions { justify-content: flex-end; margin-bottom: 0; }
+
+/* Dark theme harmony for illustrated banners (dedicated SVGs, zero filters) */
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-wd-banner,
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-banner {
+    background: linear-gradient(90deg, #111827 0%, #172033 55%, #252c51 100%);
+    border-color: rgb(51 65 85 / 70%);
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-banner-art-light { display: none; }
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-banner-art-dark { display: block; }
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-wd-banner h3,
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-picker-label {
+    color: #f1f5f9;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-wd-banner p {
+    color: #94a3b8;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-wd-banner-icon,
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-plus-badge {
+    background: rgb(59 130 246 / 15%);
+    color: #60a5fa;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-picker .form-control {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-holiday-info {
+    background: rgb(30 58 95 / 45%);
+    border-color: rgb(96 165 250 / 28%);
+    color: #dbeafe;
+}
+:is(:root[data-theme="dark"], [data-bs-theme="dark"]) .lw-settings label.lw-day-pill:has(:checked) {
+    background: #1e3a5f;
+    border-color: #3b82f6;
+    color: #dbeafe;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .lw-wd-banner,
+    :root:not([data-theme="light"]) .lw-holiday-banner {
+        background: linear-gradient(90deg, #111827 0%, #172033 55%, #252c51 100%);
+        border-color: rgb(51 65 85 / 70%);
+    }
+    :root:not([data-theme="light"]) .lw-banner-art-light { display: none; }
+    :root:not([data-theme="light"]) .lw-banner-art-dark { display: block; }
+    :root:not([data-theme="light"]) .lw-wd-banner h3,
+    :root:not([data-theme="light"]) .lw-holiday-picker-label { color: #f1f5f9; }
+    :root:not([data-theme="light"]) .lw-wd-banner p { color: #94a3b8; }
+    :root:not([data-theme="light"]) .lw-wd-banner-icon,
+    :root:not([data-theme="light"]) .lw-holiday-plus-badge {
+        background: rgb(59 130 246 / 15%);
+        color: #60a5fa;
+    }
+    :root:not([data-theme="light"]) .lw-holiday-picker .form-control {
+        background: #1e293b;
+        border-color: #334155;
+        color: #f1f5f9;
+    }
+    :root:not([data-theme="light"]) .lw-holiday-info {
+        background: rgb(30 58 95 / 45%);
+        border-color: rgb(96 165 250 / 28%);
+        color: #dbeafe;
+    }
+    :root:not([data-theme="light"]) .lw-settings label.lw-day-pill:has(:checked) {
+        background: #1e3a5f;
+        border-color: #3b82f6;
+        color: #dbeafe;
+    }
+}
+
+@media (max-width: 600px) {
+    .lw-wd-banner,
+    .lw-holiday-banner-grid {
+        grid-template-columns: 1fr;
+    }
+    .lw-banner-art-slot {
+        display: none;
+    }
+    .lw-wd-banner-content,
+    .lw-holiday-banner-body {
+        padding-right: 16px;
+    }
+    .lw-holiday-picker > :is(.focus-datepicker-wrap, input[type="date"]) { flex: 1 1 10rem; min-width: 0; }
+    .lw-holiday-item {
+        grid-template-columns: auto auto auto;
+    }
+    .lw-holiday-item-reason {
+        grid-column: 1 / -1;
+        order: 3;
+    }
+    .lw-holiday-item-actions {
+        justify-self: end;
+    }
+}

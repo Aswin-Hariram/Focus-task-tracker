@@ -148,7 +148,9 @@ h1, h2, h3, p { margin-top: 0; }
 
 /* Hero */
 .hero {
-  padding-block: clamp(36px, 5vw, 60px);
+  display: grid;
+  gap: clamp(20px, 2.5vw, 32px);
+  padding-block: 20px clamp(28px, 4vw, 52px);
   background: #101c3d url('/hero-banner.svg') center / cover no-repeat;
   border-radius: 0;
   color: #f8faff;
@@ -507,9 +509,10 @@ h1, h2, h3, p { margin-top: 0; }
 
 /* Platform Downloads */
 .platform-section {
-  background: linear-gradient(#fafbff, #f5f8ff);
+  background:
+    url('/downloads-background.svg') center / 100% 100% no-repeat,
+    linear-gradient(180deg, #fafbff 0%, #f3f6ff 100%);
   border-bottom: 1px solid var(--line);
-  padding-block: 40px 56px;
 }
 
 .platform-section h2,
@@ -550,11 +553,11 @@ h1, h2, h3, p { margin-top: 0; }
   background: #f6f6ff;
 }
 
-.card-badge-slot {
-  min-height: 26px;
-  margin-bottom: 8px;
+.platform-card-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 4px 8px;
 }
 
 .recommendation {
@@ -703,10 +706,8 @@ h1, h2, h3, p { margin-top: 0; }
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(620px 280px at 96% 8%, rgba(168, 178, 255, 0.28), transparent 65%),
-    radial-gradient(560px 280px at 4% 96%, rgba(164, 152, 255, 0.24), transparent 65%),
+    url('/setup-background.svg') center / 100% 100% no-repeat,
     linear-gradient(180deg, #f8faff 0%, #f4f6ff 100%);
-  padding-block: 58px 68px;
 }
 
 .setup {
@@ -1045,9 +1046,10 @@ pre {
 
 /* System Requirements Section */
 .requirements-section {
-  background: linear-gradient(180deg, #ffffff 0%, #f6f8ff 100%);
+  background:
+    url('/requirements-background.svg') center / 100% 100% no-repeat,
+    linear-gradient(180deg, #ffffff 0%, #f6f8ff 100%);
   border-top: 1px solid var(--line);
-  padding-block: 56px 64px;
 }
 
 .requirements-header {
@@ -1175,10 +1177,9 @@ pre {
 /* Release History Section */
 .releases-section {
   background:
-    radial-gradient(540px 240px at 94% 12%, rgba(168, 178, 255, 0.2), transparent 65%),
+    url('/releases-background.svg') center / 100% 100% no-repeat,
     #f6f8ff;
   border-top: 1px solid var(--line);
-  padding-block: 56px 64px;
 }
 
 .releases-header {
@@ -2015,10 +2016,6 @@ pre {
     border-left: 0;
     padding-left: 0;
   }
-  .hero { padding-block: 32px 28px; }
-  .platform-section,
-  .setup-section { padding-block: 36px; }
-  .setup-illustration { margin-inline: auto; }
   .req-divider { display: none; }
   .steps::before { left: 13px; }
   .steps li { gap: 10px; }
@@ -2082,6 +2079,7 @@ pre {
 
 .feature-dots {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -2172,36 +2170,15 @@ pre {
   }
 }
 
-/* Full-screen sections with balanced content and next-section arrow */
-.hero {
-  position: relative;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-block: clamp(40px, 5vw, 64px) 84px;
-}
-
-.full-section {
-  position: relative;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding-block: clamp(40px, 5vw, 64px) 84px;
-}
-
-.platform-section {
-  background:
-    radial-gradient(640px 300px at 95% 10%, rgba(168, 178, 255, 0.2), transparent 65%),
-    radial-gradient(560px 260px at 5% 95%, rgba(164, 152, 255, 0.16), transparent 65%),
-    linear-gradient(180deg, #fafbff 0%, #f3f6ff 100%);
+.platform-section,
+.setup-section,
+.requirements-section,
+.releases-section {
+  padding-block: clamp(28px, 4vw, 48px);
 }
 
 .downloads-header {
   max-width: 620px;
-  margin-bottom: 28px;
 }
 
 .downloads-header h2 {
@@ -2216,7 +2193,7 @@ pre {
 }
 
 .platform-card-rich {
-  padding: 26px;
+  padding: clamp(16px, 2vw, 22px);
   border-radius: 20px;
   box-shadow: 0 12px 30px rgba(28, 52, 130, 0.06);
 }
@@ -2232,8 +2209,8 @@ pre {
 }
 
 .platform-highlights {
-  margin: 0 0 22px;
-  padding: 14px 0 0;
+  margin: 0 0 16px;
+  padding: 12px 0 0;
   border-top: 1px solid #e6edfa;
   list-style: none;
   display: flex;
@@ -2256,8 +2233,8 @@ pre {
 }
 
 .download-trust-strip {
-  margin-top: 26px;
-  padding: 16px 22px;
+  margin-top: 16px;
+  padding: 12px 16px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px 24px;
@@ -2293,10 +2270,6 @@ pre {
 }
 
 .hero-top {
-  position: absolute;
-  top: 24px;
-  left: 0;
-  right: 0;
   width: min(1440px, calc(100% - 64px));
   margin-inline: auto;
   display: flex;
@@ -2776,9 +2749,7 @@ pre {
 
 @media (max-width: 900px) {
   .hero-top {
-    position: static;
     width: calc(100% - 40px);
-    margin-bottom: 24px;
   }
 }
 
@@ -2793,49 +2764,9 @@ pre {
   margin-inline: auto;
 }
 
-.section-next-btn {
-  position: absolute;
-  left: 50%;
-  bottom: 20px;
-  z-index: 20;
-  transform: translateX(-50%);
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 999px;
-  border: 1px solid #c3d2f5;
-  background: #ffffff;
-  color: var(--accent);
-  display: inline-grid;
-  place-items: center;
-  cursor: pointer;
-  text-decoration: none;
-  box-shadow: 0 8px 20px rgba(22, 59, 204, 0.14);
-  transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
-}
-
-.section-next-btn:hover {
-  background: #eef2ff;
-  transform: translateX(-50%) translateY(2px);
-  box-shadow: 0 10px 24px rgba(22, 59, 204, 0.22);
-}
-
-.section-next-btn.light {
-  border-color: rgba(168, 194, 246, 0.45);
-  background: rgba(16, 28, 61, 0.72);
-  color: #ffffff;
-  box-shadow: 0 8px 22px rgba(4, 9, 24, 0.35);
-}
-
-.section-next-btn.light:hover {
-  background: rgba(38, 63, 118, 0.92);
-}
-
 @media (max-width: 900px) {
-  .hero,
-  .full-section {
-    min-height: auto;
-    padding-block: 44px 78px;
+  .setup-illustration {
+    display: none;
   }
   .download-trust-strip {
     grid-template-columns: 1fr;
@@ -2855,5 +2786,61 @@ pre {
   .header-content {
     flex-wrap: wrap;
     padding-block: 8px;
+  }
+}
+
+/* Wide displays have room for a larger preview and download cards. */
+@media (min-width: 1600px) {
+  .hero-top,
+  .hero-layout {
+    width: min(1680px, 90%);
+  }
+
+  .section-inner {
+    width: min(1440px, 90%);
+  }
+
+  .hero h1 {
+    font-size: clamp(3.4rem, 3.2vw, 4.6rem);
+  }
+}
+
+@media (max-width: 650px) {
+  .hero-layout {
+    gap: 24px;
+  }
+
+  .hero h1 {
+    font-size: clamp(2rem, 8vw, 2.75rem);
+    text-wrap: balance;
+  }
+
+  .hero-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .hero-split-cta .split-primary {
+    flex: 1;
+  }
+
+  .hero-docs-link,
+  .carousel-pause {
+    min-height: 44px;
+  }
+
+  .carousel-pause {
+    min-width: 44px;
+  }
+
+  .platform-card-rich,
+  .download-trust-strip {
+    padding: 18px;
+  }
+
+  .download-trust-strip > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }

@@ -13,232 +13,28 @@
   const runDialog = byId('run');
   const vaultDialog = byId('vault-dialog');
   const vaultRekeyDialog = byId('vault-rekey-dialog');
-  const previewDialog = byId('preview-dialog');
   const statusWrap = byId('status-wrap');
   const statusText = byId('status');
-  let activePreviewUrl = null;
-  let activePreviewToken = 0;
-
-  const PREVIEW_TEXT_EXTS = new Set([
-    'txt', 'md', 'markdown', 'log', 'csv', 'tsv', 'json', 'xml', 'yaml', 'yml',
-    'sql', 'java', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'rb', 'go',
-    'rs', 'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'sh', 'bash', 'zsh', 'css',
-    'scss', 'html', 'htm', 'properties', 'ini', 'conf', 'cfg', 'env', 'toml',
-    'gradle', 'gitignore', 'dockerfile', 'Makefile'
-  ]);
-  const PREVIEW_MAX_TEXT_BYTES = 512 * 1024;
-
-  function fileExt(name) {
-    if (!name || !name.includes('.')) return '';
-    return name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-  }
-
-  function detectPreviewKind(name, contentType) {
-    const type = (contentType || '').split(';')[0].trim().toLowerCase();
-    const ext = fileExt(name);
-    if (type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg'].includes(ext)) {
-      return { kind: 'image', mime: type.startsWith('image/') ? type : (ext === 'svg' ? 'image/svg+xml' : `image/${ext === 'jpg' ? 'jpeg' : ext}`) };
-    }
-    if (type === 'application/pdf' || ext === 'pdf') {
-      return { kind: 'pdf', mime: 'application/pdf' };
-    }
-    if (type.startsWith('video/') || ['mp4', 'webm', 'mov', 'ogv', 'm4v'].includes(ext)) {
-      return { kind: 'video', mime: type.startsWith('video/') ? type : `video/${ext === 'ogv' ? 'ogg' : ext === 'mov' ? 'mp4' : ext}` };
-    }
-    if (type.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'flac'].includes(ext)) {
-      return { kind: 'audio', mime: type.startsWith('audio/') ? type : `audio/${ext === 'mp3' ? 'mpeg' : ext}` };
-    }
-    if (type.startsWith('text/') || ['application/json', 'application/xml', 'application/javascript', 'application/x-yaml'].includes(type) || PREVIEW_TEXT_EXTS.has(ext)) {
-      return { kind: 'text', mime: type || 'text/plain' };
-    }
-    return { kind: 'unsupported', mime: type || 'application/octet-stream' };
-  }
 
   function closeFilePreview() {
-    activePreviewToken++;
-    if (activePreviewUrl) {
-      URL.revokeObjectURL(activePreviewUrl);
-      activePreviewUrl = null;
-    }
-    const body = byId('preview-body');
-    if (body) body.replaceChildren();
-    const openTab = byId('preview-open-tab');
-    if (openTab) {
-      openTab.hidden = true;
-      openTab.removeAttribute('href');
-    }
-    const dlBtn = byId('preview-download');
-    if (dlBtn) {
-      dlBtn.hidden = true;
-      dlBtn.onclick = null;
-    }
-    if (previewDialog?.open) previewDialog.close();
+    window.FocusFilePreview?.close();
   }
 
-  if (previewDialog) {
-    byId('preview-close')?.addEventListener('click', closeFilePreview);
-    previewDialog.addEventListener('cancel', event => {
-      event.preventDefault();
-      closeFilePreview();
-    });
-    previewDialog.addEventListener('click', event => {
-      if (event.target === previewDialog) closeFilePreview();
-    });
-  }
-
-  async function previewFile({ name = 'file', contentType = '', sizeBytes = 0, sourceLabel = '', loadBlob, onDownload }) {
-    if (!previewDialog || typeof loadBlob !== 'function') return;
-    const token = ++activePreviewToken;
-    if (activePreviewUrl) {
-      URL.revokeObjectURL(activePreviewUrl);
-      activePreviewUrl = null;
-    }
-    const titleEl = byId('preview-title');
-    const metaEl = byId('preview-meta');
-    const body = byId('preview-body');
-    const openTab = byId('preview-open-tab');
-    const dlBtn = byId('preview-download');
-    const iconBox = byId('preview-icon');
-
-    const { kind, mime } = detectPreviewKind(name, contentType);
-    const metaParts = [];
-    if (sizeBytes > 0) metaParts.push(formatBytes(sizeBytes));
-    if (mime && mime !== 'application/octet-stream') metaParts.push(mime);
-    if (sourceLabel) metaParts.push(sourceLabel);
-
-    titleEl.textContent = name;
-    titleEl.title = name;
-    metaEl.textContent = metaParts.join(' · ') || 'Attachment';
-    if (iconBox) {
-      iconBox.replaceChildren(svg(kind === 'image' ? 'eye' : kind === 'text' ? 'code' : kind === 'pdf' ? 'file-text' : 'paperclip'));
-    }
-    openTab.hidden = true;
-    openTab.removeAttribute('href');
-    if (typeof onDownload === 'function') {
-      dlBtn.hidden = false;
-      dlBtn.onclick = () => onDownload();
-    } else {
-      dlBtn.hidden = true;
-      dlBtn.onclick = null;
-    }
-
-    const loading = node('div', '', 'remember-preview-loading');
-    loading.append(svg('clock'), node('span', sourceLabel === 'Decrypted locally' ? 'Decrypting preview…' : 'Loading preview…'));
-    body.replaceChildren(loading);
-    if (!previewDialog.open) previewDialog.showModal();
-
-    if (kind === 'unsupported') {
-      const box = node('div', '', 'remember-preview-fallback');
-      const fIcon = node('div', '', 'remember-empty-icon is-slate');
-      fIcon.append(svg('paperclip'));
-      box.append(
-        fIcon,
-        node('h3', 'Preview not available'),
-        node('p', `This file type (${mime || 'binary'}) cannot be previewed inline. Download it to open on your device.`)
-      );
-      if (typeof onDownload === 'function') {
-        box.append(button('Download file', () => onDownload(), 'btn-primary', 'download'));
-      }
-      body.replaceChildren(box);
-      return;
-    }
-
-    try {
-      const rawBlob = await loadBlob();
-      if (token !== activePreviewToken) return;
-      const typedBlob = rawBlob.type === mime ? rawBlob : new Blob([rawBlob], { type: mime });
-      if (kind === 'text') {
-        const sliced = typedBlob.size > PREVIEW_MAX_TEXT_BYTES ? typedBlob.slice(0, PREVIEW_MAX_TEXT_BYTES) : typedBlob;
-        const text = await sliced.text();
-        if (token !== activePreviewToken) return;
-        const wrap = node('div', '', 'remember-preview-text-wrap');
-        if (typedBlob.size > PREVIEW_MAX_TEXT_BYTES) {
-          wrap.append(node('div', `Showing first ${formatBytes(PREVIEW_MAX_TEXT_BYTES)} of ${formatBytes(typedBlob.size)}. Download to view the full file.`, 'remember-preview-text-note'));
-        }
-        const pre = node('pre', '', 'remember-preview-code');
-        const code = document.createElement('code');
-        code.textContent = text;
-        pre.append(code);
-        wrap.append(pre);
-        body.replaceChildren(wrap);
-        return;
-      }
-
-      const url = URL.createObjectURL(typedBlob);
-      activePreviewUrl = url;
-      if (kind === 'image' || kind === 'pdf' || kind === 'audio' || kind === 'video') {
-        // Avoid opening SVG directly in a new browsing context for script safety.
-        if (mime !== 'image/svg+xml') {
-          openTab.href = url;
-          openTab.hidden = false;
-        }
-      }
-
-      if (kind === 'image') {
-        const img = document.createElement('img');
-        img.src = url;
-        img.alt = name;
-        img.className = 'remember-preview-image';
-        body.replaceChildren(img);
-      } else if (kind === 'pdf') {
-        const frame = document.createElement('iframe');
-        frame.src = url;
-        frame.title = `Preview of ${name}`;
-        frame.className = 'remember-preview-frame';
-        body.replaceChildren(frame);
-      } else if (kind === 'video') {
-        const video = document.createElement('video');
-        video.src = url;
-        video.controls = true;
-        video.playsInline = true;
-        video.className = 'remember-preview-video';
-        body.replaceChildren(video);
-      } else if (kind === 'audio') {
-        const wrap = node('div', '', 'remember-preview-audio-wrap');
-        wrap.append(node('strong', name));
-        const audio = document.createElement('audio');
-        audio.src = url;
-        audio.controls = true;
-        wrap.append(audio);
-        body.replaceChildren(wrap);
-      }
-    } catch (error) {
-      if (token !== activePreviewToken) return;
-      const box = node('div', '', 'remember-preview-fallback');
-      const eIcon = node('div', '', 'remember-empty-icon is-amber');
-      eIcon.append(svg('alert'));
-      box.append(
-        eIcon,
-        node('h3', 'Could not load preview'),
-        node('p', error.message || 'Please try downloading the file instead.')
-      );
-      if (typeof onDownload === 'function') {
-        box.append(button('Download file', () => onDownload(), 'btn-primary', 'download'));
-      }
-      body.replaceChildren(box);
-    }
+  function previewFile(options) {
+    return window.FocusFilePreview?.open(options);
   }
 
   function previewAttachment(file) {
     const downloadUrl = `${root.dataset.url}/attachments/download?id=${encodeURIComponent(file.id)}`;
+    const revealUrl = `${root.dataset.url}/attachments/reveal?id=${encodeURIComponent(file.id)}`;
     previewFile({
       name: file.fileName,
       contentType: file.contentType,
       sizeBytes: file.sizeBytes,
       sourceLabel: 'Attachment',
-      loadBlob: async () => {
-        const response = await fetch(downloadUrl, { credentials: 'same-origin', cache: 'no-store' });
-        if (!response.ok) throw new Error(`Could not load attachment (${response.status}).`);
-        return response.blob();
-      },
-      onDownload: () => {
-        const a = document.createElement('a');
-        a.href = downloadUrl;
-        a.download = file.fileName || 'file';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
+      url: downloadUrl,
+      downloadUrl,
+      revealUrl
     });
   }
 
@@ -288,6 +84,7 @@
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
     key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
     eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/>',
     alert: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -300,7 +97,7 @@
   const BLOCK_META = {
     text: { label: 'Text', desc: 'Notes & descriptions', icon: 'file-text', color: '#64748b' },
     checklist: { label: 'Checklist', desc: 'Interactive to-do list', icon: 'check-square', color: '#0891b2' },
-    procedure: { label: 'Procedure', desc: 'Runnable step-by-step guide', icon: 'play', color: '#2563eb' },
+    procedure: { label: 'Procedure', desc: 'Step-by-step guide', icon: 'list', color: '#2563eb' },
     step: { label: 'Step', desc: 'Single step inside a procedure', icon: 'list', color: '#3b82f6' },
     section: { label: 'Section', desc: 'Group related blocks', icon: 'layers', color: '#7c3aed' },
     date: { label: 'Date', desc: 'Important upcoming date', icon: 'calendar', color: '#16a34a' },
@@ -310,6 +107,8 @@
     warning: { label: 'Warning', desc: 'Important caution callout', icon: 'warning', color: '#d97706' },
     table: { label: 'Table', desc: 'Structured CSV / pipe table', icon: 'table', color: '#0d9488' },
     contact: { label: 'Contact', desc: 'Person, email, or phone', icon: 'user', color: '#9333ea' },
+    fields: { label: 'Fields', desc: 'Field name & value input boxes', icon: 'list', color: '#0284c7' },
+    password: { label: 'Password', desc: 'Locked secret from Secure vault', icon: 'lock', color: '#dc2626' },
     location: { label: 'Location', desc: 'Address or place details', icon: 'pin_map', color: '#e11d48' },
     number: { label: 'Number', desc: 'Key value, ID, or metric', icon: 'hash', color: '#4f46e5' },
     divider: { label: 'Divider', desc: 'Visual horizontal break', icon: 'minus', color: '#64748b' }
@@ -321,8 +120,7 @@
     { key: 'All items', icon: 'book' },
     { key: 'Pinned', icon: 'pin' },
     { key: 'Upcoming', icon: 'calendar' },
-    { key: 'Collections', icon: 'folder' },
-    { key: 'Recent', icon: 'clock' }
+    { key: 'Collections', icon: 'folder' }
   ];
   const NAV_SECONDARY = [
     { key: 'Archived', icon: 'archive' },
@@ -330,31 +128,18 @@
     { key: 'Secure vault', icon: 'lock' }
   ];
 
-  const RECENT_KEY = 'focus-remember-recent';
   const LAYOUT_KEY = 'focus-remember-layout';
 
-  function loadRecent() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-      return new Set(Array.isArray(raw) ? raw.slice(0, 30) : []);
-    } catch { return new Set(); }
-  }
-  function persistRecent() {
-    try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify([...recent].slice(-30)));
-    } catch { /* ignore */ }
-  }
   function loadLayout() {
     try {
       const saved = localStorage.getItem(LAYOUT_KEY);
-      return saved ? saved === 'list' : true;
-    } catch { return true; }
+      return saved ? saved === 'list' : false;
+    } catch { return false; }
   }
   function persistLayout() {
     try { localStorage.setItem(LAYOUT_KEY, listView ? 'list' : 'grid'); } catch { /* ignore */ }
   }
 
-  const recent = loadRecent();
   let library;
   let searchTimer;
   let resultLimit = 48;
@@ -405,30 +190,66 @@
     }
   }
 
+  function getFileBadgeMeta(fileName = '', contentType = '') {
+    const ext = (fileName.includes('.') ? fileName.split('.').pop() : '').toLowerCase().slice(0, 5);
+    const mime = (contentType || '').toLowerCase();
+    if (ext === 'pdf' || mime.includes('pdf')) return { kind: 'pdf', label: 'PDF', icon: 'file-text' };
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(ext) || mime.startsWith('image/')) {
+      return { kind: 'image', label: ext ? ext.toUpperCase() : 'IMG', icon: 'image' };
+    }
+    if (['xls', 'xlsx', 'csv', 'ods'].includes(ext) || mime.includes('spreadsheet') || mime.includes('excel') || mime.includes('csv')) {
+      return { kind: 'sheet', label: ext ? ext.toUpperCase() : 'XLS', icon: 'table' };
+    }
+    if (['doc', 'docx', 'odt', 'rtf', 'txt', 'md'].includes(ext) || mime.includes('word') || mime.startsWith('text/plain')) {
+      return { kind: 'doc', label: ext ? ext.toUpperCase() : 'DOC', icon: 'file-text' };
+    }
+    if (['zip', 'tar', 'gz', 'rar', '7z'].includes(ext) || mime.includes('zip') || mime.includes('compressed')) {
+      return { kind: 'archive', label: ext ? ext.toUpperCase() : 'ZIP', icon: 'archive' };
+    }
+    if (['json', 'xml', 'yaml', 'yml', 'js', 'ts', 'sql', 'sh', 'py', 'java', 'html', 'css'].includes(ext)) {
+      return { kind: 'code', label: ext.toUpperCase(), icon: 'code' };
+    }
+    return { kind: 'other', label: ext ? ext.toUpperCase() : 'FILE', icon: 'paperclip' };
+  }
+
   function buildAttachmentRow(file, { onDelete, onReplace, deleteTitle } = {}) {
-    const row = node('div', '', 'attachment-row');
-    const typeBadge = node('span', '', 'task-editor-file-type remember-file-type');
+    const row = node('div', '', 'attachment-row remember-file-row');
+    const badgeMeta = getFileBadgeMeta(file.fileName, file.contentType);
+    const typeBadge = node('span', '', `task-editor-file-type remember-file-type is-${badgeMeta.kind}`);
     typeBadge.setAttribute('aria-hidden', 'true');
     typeBadge.dataset.filename = file.fileName || '';
     typeBadge.dataset.contentType = file.contentType || '';
-    typeBadge.append(svg('file-text'));
+    typeBadge.append(node('span', badgeMeta.label, 'remember-file-ext'));
 
     const info = node('div', '', 'attachment-name');
-    const nameEl = node('button', file.fileName, 'attachment-filename attachment-filename-btn fw-semibold');
+    const nameEl = node('button', file.fileName, 'attachment-filename attachment-filename-btn');
     nameEl.type = 'button';
     nameEl.title = `Preview ${file.fileName}`;
     nameEl.addEventListener('click', () => previewAttachment(file));
-    const metaEl = node('small', `${formatBytes(file.sizeBytes)}${file.createdAt ? ` · Uploaded ${formatDate(file.createdAt)}` : ''}`, 'attachment-filesize');
+    const metaEl = node('div', '', 'remember-file-meta');
+    metaEl.append(node('span', badgeMeta.label, `remember-file-kind-pill is-${badgeMeta.kind}`));
+    metaEl.append(node('span', formatBytes(file.sizeBytes), 'remember-file-size'));
+    if (file.createdAt) {
+      metaEl.append(node('span', `Uploaded ${formatDate(file.createdAt)}`, 'remember-file-date'));
+    }
     info.append(nameEl, metaEl);
 
-    const actions = node('div', '', 'inline-actions');
-    const previewBtn = node('button', '', 'icon-button');
+    const actions = node('div', '', 'inline-actions remember-file-actions');
+    const previewBtn = node('button', '', 'icon-button preview-action');
     previewBtn.type = 'button';
     previewBtn.title = 'Preview file';
     previewBtn.setAttribute('aria-label', `Preview ${file.fileName}`);
     previewBtn.append(svg('eye'));
     previewBtn.addEventListener('click', () => previewAttachment(file));
     actions.append(previewBtn);
+
+    const revealBtn = node('button', '', 'icon-button reveal-action');
+    revealBtn.type = 'button';
+    revealBtn.title = 'Show in Finder / Explorer';
+    revealBtn.setAttribute('aria-label', `Show ${file.fileName} in folder`);
+    revealBtn.dataset.openExplorer = `${root.dataset.url}/attachments/reveal?id=${encodeURIComponent(file.id)}`;
+    revealBtn.append(svg('folder'));
+    actions.append(revealBtn);
 
     const dl = node('a', '', 'icon-button download-action');
     dl.href = `${root.dataset.url}/attachments/download?id=${encodeURIComponent(file.id)}`;
@@ -438,7 +259,7 @@
     actions.append(dl);
 
     if (onReplace) {
-      const repBtn = node('button', '', 'icon-button');
+      const repBtn = node('button', '', 'icon-button replace-action');
       repBtn.type = 'button';
       repBtn.title = 'Replace file';
       repBtn.setAttribute('aria-label', `Replace ${file.fileName}`);
@@ -591,12 +412,13 @@
     return element;
   }
 
-  function toast(message, tone = 'info') {
+  function toast(message, tone = 'info', { announce = true } = {}) {
     const stack = byId('toasts');
     if (!stack) return;
     while (stack.childElementCount >= 4) stack.firstElementChild.remove();
     const el = node('div', '', `remember-toast ${tone === 'success' ? 'is-success' : tone === 'error' ? 'is-error' : ''}`);
-    el.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    if (announce) el.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    else el.setAttribute('aria-hidden', 'true');
     const closeBtn = node('button', '', 'remember-toast-close');
     closeBtn.type = 'button';
     closeBtn.setAttribute('aria-label', 'Dismiss notification');
@@ -619,6 +441,7 @@
 
   function confirmAction({ title, message, confirmLabel = 'Confirm', danger = true }) {
     return new Promise(resolve => {
+      const opener = document.activeElement;
       const ok = byId('confirm-ok');
       const cancel = byId('confirm-cancel');
       const badge = byId('confirm-badge');
@@ -632,6 +455,7 @@
         cancel.removeEventListener('click', onCancel);
         confirmDialog.removeEventListener('cancel', onCancel);
         if (confirmDialog.open) confirmDialog.close();
+        if (opener?.isConnected && opener.focus) opener.focus();
         resolve(value);
       };
       const onOk = () => finish(true);
@@ -645,6 +469,7 @@
   }
 
   function openCollectionModal(oldName) {
+    const opener = document.activeElement;
     const input = byId('collection-input');
     const err = byId('collection-error');
     const form = byId('collection-form');
@@ -672,6 +497,7 @@
       form.onsubmit = null;
       input.oninput = null;
       saveBtn.disabled = false;
+      if (opener?.isConnected && opener.focus) opener.focus();
     };
     const onCancel = event => {
       event.preventDefault();
@@ -864,7 +690,7 @@
       if (successMessage) toast(successMessage, 'success');
       renderLibrary();
     } catch (error) {
-      toast(error.message, 'error');
+      toast(error.message, 'error', { announce: false });
       status(error.message, 'error');
     } finally {
       mutatingItems.delete(entry.id);
@@ -921,8 +747,6 @@
     try {
       await request('items/delete', { id: entry.id, revision: entry.revision });
       library.items = library.items.filter(e => e.id !== entry.id);
-      recent.delete(entry.id);
-      persistRecent();
       toast('Item permanently deleted', 'success');
       renderLibrary();
     } catch (error) {
@@ -939,130 +763,105 @@
     return box;
   }
 
-  function buildItemCard(entry, matched) {
-    const card = node('article', '', 'remember-card remember-card-clickable');
-    const openEntry = () => open(entry, matched?.id);
-    card.addEventListener('click', event => {
-      if (event.target.closest('button')) return;
-      openEntry();
-    });
+  function relativeTime(value) {
+    if (!value) return '';
+    const d = new Date(value.length === 10 ? `${value}T00:00:00` : value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    const diffMs = Date.now() - d.getTime();
+    if (diffMs < 0) return formatDate(value);
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'Updated just now';
+    if (mins < 60) return `Updated ${mins}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `Updated ${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 30) return `Updated ${days}d ago`;
+    return `Updated ${formatDate(value)}`;
+  }
 
-    const main = node('div', '', 'remember-card-main');
-    const top = node('div', '', 'remember-card-top');
-    const titleBtn = node('button', '', 'remember-card-title remember-card-title-btn');
-    titleBtn.type = 'button';
-    const firstQueryTerm = searchTerms().find(t => !/^(type|collection|tag|is):/.test(t));
-    if (firstQueryTerm && entry.title.toLowerCase().includes(firstQueryTerm)) {
-      const idx = entry.title.toLowerCase().indexOf(firstQueryTerm);
-      titleBtn.append(
-        document.createTextNode(entry.title.slice(0, idx)),
-        node('mark', entry.title.slice(idx, idx + firstQueryTerm.length), 'remember-mark'),
-        document.createTextNode(entry.title.slice(idx + firstQueryTerm.length))
-      );
-    } else {
-      titleBtn.textContent = entry.title;
-    }
-    titleBtn.addEventListener('click', event => {
-      event.stopPropagation();
-      openEntry();
-    });
-    top.append(titleBtn);
-    main.append(top);
+  function calendarMonthDay(dateStr) {
+    const d = new Date(dateStr.length === 10 ? `${dateStr}T00:00:00` : dateStr);
+    if (Number.isNaN(d.getTime())) return { month: 'DATE', day: '—', full: dateStr || '' };
+    return {
+      month: d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
+      day: String(d.getDate()),
+      full: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    };
+  }
 
-    if (entry.description) {
-      main.append(node('p', entry.description, 'remember-card-desc'));
-    }
-    if (matched) {
-      const body = matched.body;
-      const term = searchTerms().find(value => !/^(type|collection|tag|is):/.test(value) &&
-        body.toLowerCase().includes(value));
-      const offset = term ? Math.max(0, body.toLowerCase().indexOf(term) - 24) : 0;
-      const snippet = term || !matched.title
-        ? `${offset ? '…' : ''}${body.slice(offset, offset + 90)}${body.length > offset + 90 ? '…' : ''}`
-        : matched.title;
-      const path = [matched.title || types[matched.type]];
-      let parent = matched.parentId;
-      while (parent && path.length < 8) {
-        const ancestor = entry.blocks.find(block => block.id === parent);
-        if (!ancestor) break;
-        path.unshift(ancestor.title || types[ancestor.type]);
-        parent = ancestor.parentId;
-      }
-      const context = path.join(' › ');
-      main.append(node('div', snippet && snippet !== context ? `${context}: ${snippet}` : context, 'remember-card-match'));
-    }
+  function daysUntilLabel(dateStr) {
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const d = new Date(dateStr.length === 10 ? `${dateStr}T00:00:00` : dateStr);
+    if (Number.isNaN(d.getTime())) return { text: '', tone: '' };
+    const startTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round((startTarget - startToday) / 86400000);
+    if (diffDays === 0) return { text: 'Today', tone: 'is-today' };
+    if (diffDays === 1) return { text: 'Tomorrow', tone: 'is-soon' };
+    if (diffDays > 1) return { text: `In ${diffDays} days`, tone: diffDays <= 7 ? 'is-soon' : '' };
+    return { text: `${Math.abs(diffDays)}d ago`, tone: 'is-past' };
+  }
 
-    const badges = node('div', '', 'remember-card-badges mt-2');
-    if (entry.collection && !collection) {
-      const b = node('span', '', 'remember-badge remember-badge-collection');
-      b.append(svg('folder'), node('span', entry.collection));
-      badges.append(b);
+  function activeRunFor(itemId, procId) {
+    const runs = library?.activeRuns || [];
+    return runs.find(r => r.itemId === itemId && (!procId || r.procedureId === procId)) || null;
+  }
+
+  function classifyCardKind(entry) {
+    const blks = entry.blocks || [];
+    if (blks.some(b => b.type === 'procedure')) return 'procedure';
+    if (blks.some(b => b.type === 'checklist' && b.body && b.body.trim())) return 'checklist';
+    if (blks.some(b => b.type === 'code' && b.body && b.body.trim())) return 'code';
+    if (dates(entry).length > 0) return 'date';
+    return 'note';
+  }
+
+  function buildCardEyebrow(iconName, label, statusText = '', statusTone = '') {
+    const row = node('div', '', 'remember-card-eyebrow-row');
+    const eyebrow = node('span', '', `remember-card-eyebrow ${statusTone ? `is-${statusTone}` : ''}`);
+    eyebrow.append(svg(iconName), node('span', label));
+    row.append(eyebrow);
+    if (statusText) {
+      const pill = node('span', '', `remember-status-pill is-${statusTone || 'active'}`);
+      pill.append(node('span', '', 'remember-status-pill-dot'), node('span', statusText));
+      row.append(pill);
     }
-    const procCount = entry.blocks.filter(b => b.type === 'procedure').length;
-    if (procCount > 0) {
-      const b = node('span', '', 'remember-badge remember-badge-proc');
-      b.append(svg('play'), node('span', `${procCount} procedure${procCount > 1 ? 's' : ''}`));
-      badges.append(b);
-    }
-    const checklistBlocks = entry.blocks.filter(b => b.type === 'checklist' && b.body);
-    if (checklistBlocks.length > 0) {
-      let done = 0;
-      let total = 0;
-      for (const cb of checklistBlocks) {
-        for (const line of cb.body.split('\n')) {
-          if (!line.replace(/^\[(?:x| )\]\s*/i, '').trim()) continue;
-          total++;
-          if (/^\[x\]/i.test(line)) done++;
-        }
-      }
-      if (total > 0) {
-        const b = node('span', '', 'remember-badge remember-badge-date');
-        b.append(svg('check-square'), node('span', `${done}/${total}`));
-        badges.append(b);
-      }
-    }
-    const upcomingDates = dates(entry).sort((a, b) => a.body.localeCompare(b.body));
-    if (upcomingDates.length > 0) {
-      const d = upcomingDates[0].body;
-      const b = node('span', '', `remember-badge remember-badge-date ${d === today() ? 'is-today' : ''}`);
-      b.append(svg('calendar'), node('span', d === today() ? 'Today' : formatDate(d)));
-      badges.append(b);
-    }
-    if (entry.state === 'archived') {
-      const b = node('span', 'Archived', 'remember-badge remember-badge-state-archived');
-      badges.append(b);
-    }
-    if (entry.state === 'trash') {
-      const b = node('span', 'In Trash', 'remember-badge remember-badge-state-trash');
-      badges.append(b);
+    return row;
+  }
+
+  function buildCardTagPills(entry, { includeCollection = true, maxTags = 3 } = {}) {
+    const pills = node('div', '', 'remember-card-pills');
+    if (includeCollection && entry.collection && !collection) {
+      const slug = entry.collection.toLowerCase().replace(/\s+/g, '-');
+      const b = node('span', `#${slug}`, 'remember-pill is-collection');
+      b.title = `Collection: ${entry.collection}`;
+      pills.append(b);
     }
     if (entry.tags) {
       const allTags = entry.tags.split(',').map(t => t.trim()).filter(Boolean);
-      for (const tag of allTags.slice(0, 2)) {
-        const b = node('span', '', 'remember-badge remember-badge-tag');
-        b.append(svg('tag'), node('span', tag));
-        badges.append(b);
+      for (const tag of allTags.slice(0, maxTags)) {
+        const b = node('span', `#${tag}`, 'remember-pill is-tag');
+        pills.append(b);
       }
-      if (allTags.length > 2) {
-        badges.append(node('span', `+${allTags.length - 2} more`, 'remember-badge remember-badge-tag'));
+      if (allTags.length > maxTags) {
+        pills.append(node('span', `+${allTags.length - maxTags}`, 'remember-pill is-muted'));
       }
     }
     const linkedIds = getLinkedTaskIds(entry);
     for (const tid of linkedIds.slice(0, 2)) {
-      const t = node('span', '', 'remember-badge remember-badge-proc');
-      t.append(svg('link'), node('span', `Task #${tid}`));
-      badges.append(t);
+      const t = node('span', `#task-${tid}`, 'remember-pill is-task');
+      pills.append(t);
     }
-    if (linkedIds.length > 2) {
-      badges.append(node('span', `+${linkedIds.length - 2} more`, 'remember-badge remember-badge-proc'));
+    if (entry.state === 'archived') {
+      pills.append(node('span', 'Archived', 'remember-badge remember-badge-state-archived'));
     }
-    if (badges.childElementCount) main.append(badges);
+    if (entry.state === 'trash') {
+      pills.append(node('span', 'In Trash', 'remember-badge remember-badge-state-trash'));
+    }
+    return pills;
+  }
 
-    const footer = node('div', '', 'remember-card-footer');
-    const blockCount = entry.blocks.length;
-    const countLabel = blockCount === 0 ? 'Empty draft' : `${blockCount} block${blockCount === 1 ? '' : 's'}`;
-    const meta = node('span', `${countLabel} · ${formatDate(entry.updatedAt)}`, 'remember-card-meta');
-
+  function buildCardActions(entry) {
     const actions = node('div', '', 'remember-card-actions');
     if (entry.state === 'active') {
       actions.append(iconButton('pin', entry.pinned ? 'Unpin' : 'Pin',
@@ -1086,8 +885,302 @@
       actions.append(iconButton('restore', 'Restore item', () => mutateItem(entry, { state: 'active' }, 'Item restored')));
       actions.append(iconButton('trash', 'Delete permanently', () => deleteItemForever(entry), 'is-danger'));
     }
-    footer.append(meta, actions);
-    card.append(main, footer);
+    return actions;
+  }
+
+  function buildTitleButton(entry, openEntry) {
+    const titleBtn = node('button', '', 'remember-card-title remember-card-title-btn');
+    titleBtn.type = 'button';
+    const firstQueryTerm = searchTerms().find(t => !/^(type|collection|tag|is):/.test(t));
+    if (firstQueryTerm && entry.title.toLowerCase().includes(firstQueryTerm)) {
+      const idx = entry.title.toLowerCase().indexOf(firstQueryTerm);
+      titleBtn.append(
+        document.createTextNode(entry.title.slice(0, idx)),
+        node('mark', entry.title.slice(idx, idx + firstQueryTerm.length), 'remember-mark'),
+        document.createTextNode(entry.title.slice(idx + firstQueryTerm.length))
+      );
+    } else {
+      titleBtn.textContent = entry.title;
+    }
+    titleBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      openEntry();
+    });
+    return titleBtn;
+  }
+
+  function buildItemCard(entry, matched, opts = {}) {
+    const kind = classifyCardKind(entry);
+    const useRich = opts.forceRich || !listView;
+    const card = node('article', '', `remember-card remember-card-clickable ${useRich ? `is-rich is-kind-${kind}` : ''} ${opts.spanWide && kind === 'procedure' ? 'is-span-2' : ''}`);
+    const openEntry = () => open(entry, matched?.id);
+    card.addEventListener('click', event => {
+      if (event.target.closest('button, a, input')) return;
+      openEntry();
+    });
+
+    if (!useRich) {
+      // Compact list row layout
+      const main = node('div', '', 'remember-card-main');
+      const top = node('div', '', 'remember-card-top');
+      top.append(buildTitleButton(entry, openEntry));
+      main.append(top);
+      if (entry.description) {
+        main.append(node('p', entry.description, 'remember-card-desc'));
+      }
+      if (matched) {
+        const body = matched.body;
+        const term = searchTerms().find(value => !/^(type|collection|tag|is):/.test(value) &&
+          body.toLowerCase().includes(value));
+        const offset = term ? Math.max(0, body.toLowerCase().indexOf(term) - 24) : 0;
+        const snippet = term || !matched.title
+          ? `${offset ? '…' : ''}${body.slice(offset, offset + 90)}${body.length > offset + 90 ? '…' : ''}`
+          : matched.title;
+        const path = [matched.title || types[matched.type]];
+        let parent = matched.parentId;
+        while (parent && path.length < 8) {
+          const ancestor = entry.blocks.find(block => block.id === parent);
+          if (!ancestor) break;
+          path.unshift(ancestor.title || types[ancestor.type]);
+          parent = ancestor.parentId;
+        }
+        const context = path.join(' › ');
+        main.append(node('div', snippet && snippet !== context ? `${context}: ${snippet}` : context, 'remember-card-match'));
+      }
+      const pills = buildCardTagPills(entry, { includeCollection: true, maxTags: 2 });
+      if (pills.childElementCount) main.append(pills);
+
+      const footer = node('div', '', 'remember-card-footer');
+      const blockCount = entry.blocks.length;
+      const countLabel = blockCount === 0 ? 'Empty draft' : `${blockCount} block${blockCount === 1 ? '' : 's'}`;
+      const meta = node('span', `${countLabel} · ${formatDate(entry.updatedAt)}`, 'remember-card-meta');
+      footer.append(meta, buildCardActions(entry));
+      card.append(main, footer);
+      return card;
+    }
+
+    // Rich Bento Card Layout (Grid view & Pinned highlights)
+    const bodyWrap = node('div', '', 'remember-card-body-rich');
+    const procBlock = entry.blocks.find(b => b.type === 'procedure');
+    const activeRun = procBlock ? activeRunFor(entry.id, procBlock.id) : null;
+
+    // Eyebrow header
+    if (kind === 'procedure') {
+      const label = entry.pinned ? 'Pinned · Runbook' : 'Runbook · Procedure';
+      bodyWrap.append(buildCardEyebrow(entry.pinned ? 'pin' : 'play', label,
+        activeRun ? 'Active Procedure' : '', activeRun ? 'success' : ''));
+    } else if (kind === 'checklist') {
+      bodyWrap.append(buildCardEyebrow('check-square', entry.pinned ? 'Pinned · Checklist' : 'Checklist · Guide', '', 'info'));
+    } else if (kind === 'code') {
+      bodyWrap.append(buildCardEyebrow('code', entry.pinned ? 'Pinned · Code Snippet' : 'Code Snippet', '', 'slate'));
+    } else if (kind === 'date') {
+      bodyWrap.append(buildCardEyebrow('calendar', entry.pinned ? 'Pinned · Event' : 'Upcoming Event', '', 'purple'));
+    } else {
+      const hasTasks = getLinkedTaskIds(entry).length > 0;
+      bodyWrap.append(buildCardEyebrow(entry.pinned ? 'pin' : 'file-text',
+        entry.pinned ? 'Pinned · Note' : (hasTasks ? 'Note · Task Reference' : 'Note'), '', 'amber'));
+    }
+
+    // Title & description
+    bodyWrap.append(buildTitleButton(entry, openEntry));
+    if (entry.description) {
+      bodyWrap.append(node('p', entry.description, 'remember-card-desc'));
+    }
+
+    // Search match snippet
+    if (matched && matched.body) {
+      const body = matched.body;
+      const term = searchTerms().find(value => !/^(type|collection|tag|is):/.test(value) &&
+        body.toLowerCase().includes(value));
+      const offset = term ? Math.max(0, body.toLowerCase().indexOf(term) - 24) : 0;
+      const snippet = `${offset ? '…' : ''}${body.slice(offset, offset + 90)}${body.length > offset + 90 ? '…' : ''}`;
+      bodyWrap.append(node('div', snippet, 'remember-card-match'));
+    }
+
+    // Kind-specific rich preview body
+    if (kind === 'procedure' && procBlock) {
+      const directSteps = entry.blocks.filter(b => b.type === 'step' && b.parentId === procBlock.id);
+      const steps = directSteps.length ? directSteps : entry.blocks.filter(b => b.type === 'step');
+
+      if (steps.length > 0) {
+        const stepper = node('div', '', 'remember-runbook-stepper');
+        const flow = node('div', '', 'remember-runbook-flow');
+        steps.slice(0, 3).forEach((step, idx) => {
+          const chip = node('span', '', 'remember-runbook-step');
+          const stepLabel = `${idx + 1}. ${step.title || 'Step'}`;
+          chip.title = stepLabel;
+          chip.append(node('span', stepLabel));
+          flow.append(chip);
+        });
+        if (steps.length > 3) {
+          flow.append(node('span', `+${steps.length - 3} more step${steps.length - 3 === 1 ? '' : 's'}`, 'remember-runbook-more'));
+        }
+        stepper.append(flow);
+        bodyWrap.append(stepper);
+      }
+
+      const codeBlock = entry.blocks.find(b => b.type === 'code' && b.body && b.body.trim());
+      if (codeBlock) {
+        const parsed = parseCodeBlock(codeBlock.body);
+        const previewLine = (parsed.code || codeBlock.body).trim().split('\n')[0].slice(0, 120);
+        if (previewLine) {
+          const cmd = node('pre', '', 'remember-card-code-line');
+          cmd.append(node('code', previewLine));
+          bodyWrap.append(cmd);
+        }
+      }
+    } else if (kind === 'checklist') {
+      const checkBlocks = entry.blocks.filter(b => b.type === 'checklist' && b.body);
+      const allLines = [];
+      for (const cb of checkBlocks) {
+        for (const line of cb.body.split('\n')) {
+          const text = line.replace(/^\[(?:x| )\]\s*/i, '').trim();
+          if (!text) continue;
+          allLines.push({ done: /^\[x\]/i.test(line), text });
+        }
+      }
+      if (allLines.length > 0) {
+        const doneCount = allLines.filter(l => l.done).length;
+        const remaining = allLines.length - doneCount;
+        const pct = Math.round((doneCount / allLines.length) * 100);
+        const list = node('ul', '', 'remember-card-checklist');
+        for (const itemLine of allLines.slice(0, 4)) {
+          const li = node('li', '', `remember-card-check-row ${itemLine.done ? 'is-done' : ''}`);
+          const box = node('span', '', `remember-mini-checkbox ${itemLine.done ? 'is-checked' : ''}`);
+          if (itemLine.done) box.append(svg('check'));
+          li.append(box, node('span', itemLine.text, 'remember-card-check-text'));
+          list.append(li);
+        }
+        const metaRow = node('div', '', 'remember-card-progress-meta');
+        metaRow.append(
+          node('span', `${remaining} remaining`),
+          node('span', `${pct}% complete`)
+        );
+        const track = node('div', '', 'remember-card-progress-track');
+        const fill = node('div', '', 'remember-card-progress-fill');
+        fill.style.width = `${pct}%`;
+        track.append(fill);
+        bodyWrap.append(list, metaRow, track);
+      }
+    } else if (kind === 'code') {
+      const codeBlock = entry.blocks.find(b => b.type === 'code' && b.body && b.body.trim());
+      if (codeBlock) {
+        const parsed = parseCodeBlock(codeBlock.body);
+        const rawCode = (parsed.code || codeBlock.body).trim();
+        const snippetText = rawCode.split('\n').slice(0, 4).join('\n').slice(0, 260);
+        const pre = node('pre', '', 'remember-card-code-box');
+        pre.append(node('code', snippetText));
+        bodyWrap.append(pre);
+
+        const ctaRow = node('div', '', 'remember-card-cta-row');
+        const copyBtn = button('Copy snippet', async () => {
+          try {
+            await navigator.clipboard.writeText(rawCode);
+            toast('Snippet copied to clipboard', 'success');
+          } catch {
+            toast('Open item to copy snippet', 'info');
+          }
+        }, 'btn-outline-secondary btn-sm', 'copy');
+        const openBtn = button('Open', () => open(entry, codeBlock.id), 'btn-outline-secondary btn-sm', 'external-link');
+        ctaRow.append(copyBtn, openBtn);
+        bodyWrap.append(ctaRow);
+      }
+    } else if (kind === 'date') {
+      const nextDate = dates(entry).sort((a, b) => a.body.localeCompare(b.body))[0];
+      if (nextDate) {
+        const cal = calendarMonthDay(nextDate.body);
+        const countdown = daysUntilLabel(nextDate.body);
+        const dateBox = node('div', '', 'remember-card-event-box');
+        const tile = node('div', '', `remember-cal-tile ${countdown.tone}`);
+        tile.append(node('span', cal.month, 'remember-cal-month'), node('span', cal.day, 'remember-cal-day'));
+        const info = node('div', '', 'remember-cal-info');
+        const timePart = nextDate.remindAt ? ` · ${new Date(nextDate.remindAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+        info.append(
+          node('strong', `${cal.full.toUpperCase()}${timePart}`, 'remember-cal-date'),
+          node('span', countdown.text || nextDate.title || 'Upcoming date', `remember-cal-countdown ${countdown.tone}`)
+        );
+        dateBox.append(tile, info);
+        bodyWrap.append(dateBox);
+      }
+    }
+
+    // Bottom pill row + footer
+    const footer = node('div', '', 'remember-card-footer is-rich');
+    const pills = buildCardTagPills(entry, { includeCollection: true, maxTags: 3 });
+    const rightMeta = node('div', '', 'remember-card-footer-right');
+    rightMeta.append(node('span', relativeTime(entry.updatedAt), 'remember-card-meta'));
+    const actions = buildCardActions(entry);
+    actions.classList.add('is-hover-reveal');
+    rightMeta.append(actions);
+    footer.append(pills, rightMeta);
+
+    card.append(bodyWrap, footer);
+    return card;
+  }
+
+  function buildPinnedVaultCard(vEntry) {
+    const card = node('article', '', 'remember-card is-rich');
+    card.dataset.pinnedVaultId = vEntry.id;
+    const bodyWrap = node('div', '', 'remember-card-body');
+    const eyebrowText = vEntry.locked ? 'Pinned · Locked Vault Secret' : `Pinned · Vault ${vEntry.type || 'secret'}`;
+    bodyWrap.append(buildCardEyebrow(vEntry.locked ? 'lock' : 'shield', eyebrowText, '', vEntry.locked ? 'slate' : 'purple'));
+
+    const title = node('h3', vEntry.locked ? 'Protected vault secret' : (vEntry.title || 'Untitled secret'), 'remember-card-title');
+    bodyWrap.append(title);
+
+    const desc = node(
+      'p',
+      vEntry.locked
+        ? 'Unlock Secure vault with your master passphrase to view the title and password.'
+        : (vEntry.username ? `Username: ${vEntry.username}` : 'Password hidden — unlock or open in Secure vault to view.'),
+      'remember-card-desc'
+    );
+    bodyWrap.append(desc);
+
+    const footer = node('div', '', 'remember-card-footer');
+    const meta = node('span', vEntry.updatedAt ? formatDate(vEntry.updatedAt.slice(0, 10)) : 'Secure vault', 'remember-card-meta');
+    const actions = node('div', '', 'remember-card-actions');
+
+    const unpinBtn = iconButton('pin', 'Unpin', async () => {
+      try {
+        await window.RememberVault?.togglePin?.(vEntry.id, false);
+        renderLibrary();
+      } catch (error) {
+        toast(error.message || 'Could not unpin secret.', 'error');
+      }
+    }, 'is-active');
+
+    if (vEntry.locked) {
+      const unlockBtn = button('Unlock to view', async () => {
+        const ok = await window.RememberVault?.promptUnlock?.(
+          'Unlock Secure vault',
+          'Enter your master passphrase to reveal this pinned secret.'
+        );
+        if (ok) renderLibrary();
+      }, 'btn-primary btn-sm', 'lock');
+      footer.append(meta, actions);
+      actions.append(unlockBtn, unpinBtn);
+    } else {
+      const copyBtn = iconButton('copy', 'Copy secret', async () => {
+        const full = window.RememberVault?.getEntry?.(vEntry.id);
+        if (!full) {
+          toast('Unlock Secure vault first.', 'error');
+          return;
+        }
+        await window.RememberVault.copySecret(full.secret || '', 'Secret', true);
+      });
+      const openBtn = button('View in Vault', async () => {
+        const ok = await window.RememberVault?.promptUnlock?.(
+          'Confirm master passphrase',
+          'Re-enter your master passphrase to view this password in Secure vault.'
+        );
+        if (ok) navigate('Secure vault');
+      }, 'btn-outline-primary btn-sm', 'eye');
+      footer.append(meta, actions);
+      actions.append(openBtn, copyBtn, unpinBtn);
+    }
+
+    card.append(bodyWrap, footer);
     return card;
   }
 
@@ -1095,18 +1188,18 @@
     syncLayoutButtons();
     const active = library.items.filter(entry => entry.state === 'active');
     const pinned = active.filter(entry => entry.pinned);
+    const pinnedVault = window.RememberVault?.getPinnedSummaries?.() || [];
+    const totalPinned = pinned.length + pinnedVault.length;
     const archived = library.items.filter(entry => entry.state === 'archived');
     const trashed = library.items.filter(entry => entry.state === 'trash');
     const upcoming = active.flatMap(entry => dates(entry).map(block => ({ entry, block })))
       .sort((a, b) => a.block.body.localeCompare(b.block.body));
-    const recentCount = active.filter(entry => recent.has(entry.id)).length;
 
     const counts = {
       'All items': active.length,
-      Pinned: pinned.length,
+      Pinned: totalPinned,
       Upcoming: upcoming.length,
       Collections: library.collections.length,
-      Recent: recentCount,
       Archived: archived.length,
       Trash: trashed.length
     };
@@ -1138,7 +1231,7 @@
 
     const statDefs = [
       { count: active.length, label: 'Saved items', note: 'Active notes & guides', icon: 'book', cardTone: 'metric-card-blue', iconTone: 'icon-box-blue', target: 'All items' },
-      { count: pinned.length, label: 'Pinned', note: 'Quick-access highlights', icon: 'pin', cardTone: 'metric-card-amber', iconTone: 'icon-box-amber', target: 'Pinned' },
+      { count: totalPinned, label: 'Pinned', note: 'Quick-access highlights', icon: 'pin', cardTone: 'metric-card-amber', iconTone: 'icon-box-amber', target: 'Pinned' },
       { count: upcoming.length, label: 'Upcoming dates', note: 'Scheduled reminders', icon: 'calendar', cardTone: 'metric-card-green', iconTone: 'icon-box-green', target: 'Upcoming' },
       { count: library.collections.length, label: 'Collections', note: 'Organized folders', icon: 'folder', cardTone: 'metric-card-purple', iconTone: 'icon-box-purple', target: 'Collections' }
     ];
@@ -1368,20 +1461,24 @@
         return;
       }
 
-      const grid = node('div', '', 'remember-grid');
+      const grid = node('div', '', 'remember-grid remember-collection-grid');
       for (const name of library.collections) {
-        const count = active.filter(entry => entry.collection === name).length;
-        const card = node('div', '', 'remember-collection-card');
-        const openBtn = node('button', '', 'remember-collection-open');
-        openBtn.type = 'button';
-        openBtn.addEventListener('click', () => navigate('Collections', name));
-        const iconBox = node('span', '', 'remember-collection-icon');
-        iconBox.append(svg('folder'));
-        const info = node('span', '', 'remember-collection-info');
-        info.append(node('strong', name), node('small', `${count} item${count === 1 ? '' : 's'}`));
-        openBtn.append(iconBox, info);
+        const members = active.filter(entry => entry.collection === name);
+        const count = members.length;
+        const procCount = members.filter(m => m.blocks?.some(b => b.type === 'procedure')).length;
+        const activeProcCount = members.filter(m => activeRunFor(m.id)).length;
+        const latestUpdated = members.map(m => m.updatedAt).filter(Boolean).sort().pop();
 
-        const acts = node('div', '', 'remember-card-actions');
+        const card = node('article', '', 'remember-card is-rich remember-collection-stack-card');
+        card.addEventListener('click', event => {
+          if (event.target.closest('button')) return;
+          navigate('Collections', name);
+        });
+
+        const topRow = node('div', '', 'remember-card-eyebrow-row');
+        const eyebrow = node('span', '', 'remember-card-eyebrow is-purple');
+        eyebrow.append(svg('folder'), node('span', 'Collection Stack'));
+        const acts = node('div', '', 'remember-card-actions is-hover-reveal');
         acts.append(
           iconButton('edit', `Rename ${name}`, () => openCollectionModal(name)),
           iconButton('trash', `Delete ${name}`, async () => {
@@ -1402,7 +1499,48 @@
             }
           }, 'is-danger')
         );
-        card.append(openBtn, acts);
+        topRow.append(eyebrow, acts);
+
+        const titleBtn = node('button', name, 'remember-card-title remember-card-title-btn');
+        titleBtn.type = 'button';
+        titleBtn.addEventListener('click', event => {
+          event.stopPropagation();
+          navigate('Collections', name);
+        });
+
+        const summaryParts = [`${count} item${count === 1 ? '' : 's'}`];
+        if (activeProcCount > 0) summaryParts.push(`${activeProcCount} active runbook${activeProcCount === 1 ? '' : 's'}`);
+        else if (procCount > 0) summaryParts.push(`${procCount} procedure${procCount === 1 ? '' : 's'}`);
+        const summary = node('p', summaryParts.join(' · '), 'remember-card-desc');
+
+        const stack = node('div', '', 'remember-stack-preview');
+        const previewMembers = members.slice(0, 3);
+        if (previewMembers.length === 0) {
+          stack.append(node('div', 'Empty collection — click to add items', 'remember-stack-empty'));
+        } else {
+          previewMembers.forEach((m, idx) => {
+            const mKind = classifyCardKind(m);
+            const iconName = mKind === 'procedure' ? 'play' : mKind === 'checklist' ? 'check-square'
+              : mKind === 'code' ? 'code' : mKind === 'date' ? 'calendar' : 'file-text';
+            const sheet = node('div', '', `remember-stack-sheet is-depth-${idx}`);
+            sheet.append(svg(iconName), node('span', m.title));
+            stack.append(sheet);
+          });
+        }
+
+        const footer = node('div', '', 'remember-card-footer is-rich');
+        const pills = node('div', '', 'remember-card-pills');
+        const slug = name.toLowerCase().replace(/\s+/g, '-');
+        pills.append(node('span', `#${slug}`, 'remember-pill is-collection'));
+        const tagSet = new Set();
+        for (const m of members) {
+          (m.tags || '').split(',').map(t => t.trim()).filter(Boolean).forEach(t => tagSet.add(t));
+        }
+        [...tagSet].slice(0, 2).forEach(tag => pills.append(node('span', `#${tag}`, 'remember-pill is-tag')));
+        pills.append(node('span', `${count} item${count === 1 ? '' : 's'}`, 'remember-pill is-muted'));
+        footer.append(pills, node('span', latestUpdated ? relativeTime(latestUpdated) : 'Empty', 'remember-card-meta'));
+
+        card.append(topRow, titleBtn, summary, stack, footer);
         grid.append(card);
       }
       collections.append(grid);
@@ -1412,7 +1550,26 @@
     // Secure vault view
     if (view === 'Secure vault') {
       if (window.RememberVault) {
-        window.RememberVault.render(results, { request, svg, toast, confirmAction, iconButton, csrfToken, baseUrl: root.dataset.url, previewFile, closeFilePreview });
+        window.RememberVault.render(results, {
+          request,
+          svg,
+          toast,
+          confirmAction,
+          iconButton,
+          csrfToken,
+          baseUrl: root.dataset.url,
+          previewFile,
+          closeFilePreview,
+          getCollections: () => [...(library?.collections || [])],
+          getItems: () => (library?.items || [])
+            .filter(entry => entry.state !== 'trash')
+            .map(entry => ({ id: entry.id, title: entry.title || 'Untitled item', collection: entry.collection || '' }))
+            .sort((a, b) => a.title.localeCompare(b.title)),
+          openItem: itemId => {
+            const target = library?.items?.find(entry => entry.id === itemId);
+            if (target) open(target);
+          }
+        });
       } else {
         results.append(renderEmptyState('lock', 'is-slate', 'Secure vault unavailable',
           'Reload the page to initialize client-side encryption.',
@@ -1429,24 +1586,42 @@
           'Add a Date block to any item to track important deadlines, renewals, and reminders here.'));
         return;
       }
+      results.classList.remove('is-list');
       for (const { entry, block } of filteredUpcoming) {
-        const card = node('article', '', 'remember-card remember-card-clickable');
+        const cal = calendarMonthDay(block.body);
+        const countdown = daysUntilLabel(block.body);
+        const card = node('article', '', 'remember-card is-rich is-kind-date remember-card-clickable');
         card.addEventListener('click', event => {
           if (event.target.closest('button')) return;
           open(entry, block.id);
         });
-        const top = node('div', '', 'remember-card-top');
+        const bodyWrap = node('div', '', 'remember-card-body-rich');
+        bodyWrap.append(buildCardEyebrow('calendar', 'Upcoming Event', countdown.text === 'Today' ? 'Today' : '', countdown.text === 'Today' ? 'warning' : 'purple'));
+
+        const dateBox = node('div', '', 'remember-card-event-box');
+        const tile = node('div', '', `remember-cal-tile ${countdown.tone}`);
+        tile.append(node('span', cal.month, 'remember-cal-month'), node('span', cal.day, 'remember-cal-day'));
+        const info = node('div', '', 'remember-cal-info');
+        const timePart = block.remindAt ? ` · ${new Date(block.remindAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+        info.append(
+          node('strong', `${cal.full.toUpperCase()}${timePart}`, 'remember-cal-date'),
+          node('span', countdown.text || 'Scheduled', `remember-cal-countdown ${countdown.tone}`)
+        );
+        dateBox.append(tile, info);
+        bodyWrap.append(dateBox);
+
         const titleBtn = node('button', block.title || entry.title, 'remember-card-title remember-card-title-btn');
         titleBtn.type = 'button';
         titleBtn.addEventListener('click', event => {
           event.stopPropagation();
           open(entry, block.id);
         });
-        top.append(titleBtn);
-        const badge = node('span', '', `remember-badge remember-badge-date ${block.body === today() ? 'is-today' : ''}`);
-        badge.append(svg('calendar'), node('span', block.body === today() ? 'Today' : formatDate(block.body)));
-        top.append(badge);
-        card.append(top, node('p', `From: ${entry.title}`, 'remember-card-desc'));
+        bodyWrap.append(titleBtn, node('p', entry.description || `From: ${entry.title}`, 'remember-card-desc'));
+
+        const footer = node('div', '', 'remember-card-footer is-rich');
+        footer.append(buildCardTagPills(entry, { includeCollection: true, maxTags: 2 }),
+          node('span', relativeTime(entry.updatedAt), 'remember-card-meta'));
+        card.append(bodyWrap, footer);
         results.append(card);
       }
       return;
@@ -1456,7 +1631,6 @@
     let entries = view === 'Archived' ? archived
       : view === 'Trash' ? trashed : active;
     if (view === 'Pinned') entries = pinned;
-    if (view === 'Recent') entries = entries.filter(entry => recent.has(entry.id));
     if (collection) entries = entries.filter(entry => entry.collection === collection);
 
     const sort = byId('sort').value;
@@ -1467,14 +1641,18 @@
       return String(b[sort] || '').localeCompare(String(a[sort] || ''));
     });
 
-    if (view === 'All items' && !search.value.trim() && !byId('filter').value && !collection && pinned.length > 0) {
+    if (view === 'All items' && !search.value.trim() && !byId('filter').value && !collection && totalPinned > 0) {
       const secHeader = node('div', '', 'remember-section-header');
       const secTitle = node('h2', '', 'remember-section-title');
       secTitle.append(svg('pin'), node('span', 'Pinned highlights'));
-      secHeader.append(secTitle, node('span', `${pinned.length}`, 'remember-section-count'));
-      const grid = node('div', '', listView ? 'remember-grid is-list' : 'remember-grid');
-      for (const p of pinned.slice(0, 3)) {
-        grid.append(buildItemCard(p, null));
+      secHeader.append(secTitle, node('span', `${totalPinned}`, 'remember-section-count'));
+      const grid = node('div', '', 'remember-grid remember-bento-grid');
+      const pinnedCards = [
+        ...pinned.map(p => buildItemCard(p, null, { forceRich: true, spanWide: true })),
+        ...pinnedVault.map(v => buildPinnedVaultCard(v))
+      ];
+      for (const cardEl of pinnedCards.slice(0, 6)) {
+        grid.append(cardEl);
       }
       overview.append(secHeader, grid);
     }
@@ -1484,10 +1662,15 @@
       const hTitle = node('h2', '', 'remember-section-title');
       hTitle.append(svg(NAV_PRIMARY.concat(NAV_SECONDARY).find(n => n.key === view)?.icon || 'book'),
         node('span', view));
-      resultsHeader.append(hTitle, node('span', `${entries.length}`, 'remember-section-count'));
+      resultsHeader.append(hTitle, node('span', `${view === 'Pinned' ? entries.length + pinnedVault.length : entries.length}`, 'remember-section-count'));
     }
 
     const terms = searchTerms().filter(term => !/^(collection|tag|is):/.test(term));
+    if (view === 'Pinned' && pinnedVault.length > 0 && !search.value.trim() && !byId('filter').value) {
+      for (const vEntry of pinnedVault) {
+        results.append(buildPinnedVaultCard(vEntry));
+      }
+    }
     for (const entry of entries.slice(0, resultLimit)) {
       const matched = entry.blocks.find(block => terms.some(term => blockMatches(block, term)));
       results.append(buildItemCard(entry, matched));
@@ -1500,7 +1683,7 @@
       }, 'btn-outline-primary'));
     }
 
-    if (!entries.length) {
+    if (!entries.length && !(view === 'Pinned' && pinnedVault.length > 0)) {
       const hasFilters = Boolean(search.value.trim() || byId('filter').value);
       if (hasFilters) {
         results.append(renderEmptyState('search', 'is-amber', 'No matching items',
@@ -1526,7 +1709,7 @@
     }
   }
 
-  async function open(entry, blockId) {
+  async function open(entry, blockId, options = {}) {
     if (item && !await closeEditor()) return;
     const opening = ++editorOpen;
     if (entry) {
@@ -1546,10 +1729,6 @@
         optionalStep: false, requiredStepId: null, remindAt: null
       }] : []
     };
-    if (entry) {
-      recent.add(entry.id);
-      persistRecent();
-    }
     undo = [];
     redo = [];
     collapsed = new Set();
@@ -1561,7 +1740,10 @@
     renderEditor();
     loadAttachments(item.id);
     status(entry ? '' : 'Ready to edit', 'saved');
-    if (blockId) {
+    if (options.openRuns) {
+      const proc = item.blocks.find(b => b.id === options.openRuns && b.type === 'procedure');
+      if (proc) showRuns(proc);
+    } else if (blockId) {
       const block = document.getElementById(`remember-block-${blockId}`);
       if (block) {
         if ('open' in block) block.open = true;
@@ -1592,7 +1774,7 @@
     to.push(snapshot());
     item = { ...from.pop(), revision: item.revision };
     changed();
-    renderEditor();
+    renderEditorPreserveScroll();
   }
 
   function syncHistoryButtons() {
@@ -1651,8 +1833,6 @@
       const index = library.items.findIndex(entry => entry.id === saved.id);
       if (index < 0) library.items.unshift(saved);
       else library.items[index] = saved;
-      recent.add(saved.id);
-      persistRecent();
       if (!dirty) {
         const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         status(`All changes saved · ${t}`, 'saved');
@@ -1665,7 +1845,7 @@
         renderEditorPreserveScroll();
         const banner = editor.querySelector('.remember-conflict-banner');
         banner?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        toast('This item changed in another window. Review options at the top.', 'error');
+        toast('This item changed in another window. Review options at the top.', 'error', { announce: false });
       }
       status(`Could not save: ${error.message}`, 'error');
       return false;
@@ -1845,7 +2025,7 @@
   }
 
   const PICKER_GROUPS = [
-    ['Content', ['text', 'checklist', 'code', 'warning', 'table', 'number']],
+    ['Content', ['text', 'checklist', 'fields', 'password', 'code', 'warning', 'table', 'number']],
     ['Reference', ['date', 'link', 'file', 'contact', 'location']],
     ['Structure', ['section', 'procedure', 'step', 'divider']]
   ];
@@ -2215,10 +2395,12 @@
     }
 
     if (!await save() || dirty) return;
+    const runOpener = document.activeElement;
     runDialog.addEventListener('cancel', cancelRun);
     runDialog.addEventListener('close', () => {
       runNotesDirty = false;
       runDialog.removeEventListener('cancel', cancelRun);
+      if (runOpener?.isConnected && runOpener.focus) runOpener.focus();
     }, { once: true });
     if (!runDialog.open) runDialog.showModal();
     await history();
@@ -2240,6 +2422,32 @@
   ];
 
   const CODE_LANG_LABEL = Object.fromEntries(CODE_LANGS.filter(([k]) => k).map(([k, v]) => [k, v]));
+
+  function parseFieldsBlock(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return [];
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) {
+        return parsed.map(entry => ({
+          name: String(entry?.name ?? ''),
+          value: String(entry?.value ?? '')
+        }));
+      }
+    } catch { /* fallback to line parsing */ }
+    return text.split(/\r?\n/).filter(line => line.trim()).map(line => {
+      const idx = line.indexOf(':');
+      if (idx === -1) return { name: line.trim(), value: '' };
+      return { name: line.slice(0, idx).trim(), value: line.slice(idx + 1).trim() };
+    });
+  }
+
+  function serializeFieldsBlock(rows) {
+    const cleaned = rows
+      .filter(r => (r.name || '').trim() || (r.value || '').trim())
+      .map(r => ({ name: String(r.name ?? ''), value: String(r.value ?? '') }));
+    return cleaned.length ? JSON.stringify(cleaned) : '';
+  }
 
   function parseContactBlock(raw) {
     const text = String(raw || '');
@@ -2452,6 +2660,7 @@
       const bar = node('div', '', 'remember-divider-bar');
       bar.id = `remember-block-${block.id}`;
       const grip = node('span', '', 'remember-drag-handle');
+      grip.setAttribute('aria-hidden', 'true');
       grip.append(svg('grip'));
       bar.append(grip, node('hr'),
         iconButton('arrow-up', 'Move up', () => move(block, -1)),
@@ -2487,6 +2696,7 @@
     wireDragAndDrop(block, details, summary);
 
     const handle = node('span', '', 'remember-drag-handle');
+    handle.setAttribute('aria-hidden', 'true');
     handle.append(svg('grip'));
     const iconBadge = node('span', '', 'remember-block-icon');
     iconBadge.style.setProperty('--block-accent', meta.color);
@@ -2505,6 +2715,17 @@
     } else if (block.type === 'file' && block.body) {
       const fMeta = itemAttachments.find(a => a.id === block.body);
       if (fMeta) summary.append(node('span', fMeta.fileName, 'remember-section-count'));
+    } else if (block.type === 'password') {
+      const badge = node('span', '', 'remember-section-count');
+      badge.dataset.passwordBadgeId = block.id;
+      const updateBadge = () => {
+        const unlocked = Boolean(window.RememberVault?.isUnlocked?.());
+        const linked = unlocked && block.body ? window.RememberVault.getEntry(block.body) : null;
+        badge.textContent = !block.body ? 'Not linked' : unlocked ? (linked ? 'Linked' : 'Missing secret') : 'Locked';
+      };
+      badge._refreshPasswordBadge = updateBadge;
+      updateBadge();
+      summary.append(badge);
     } else if (containers.has(block.type)) {
       const nestedCount = children(block.id).length;
       if (nestedCount > 0) {
@@ -2521,7 +2742,10 @@
       iconButton('copy', 'Duplicate block', () => duplicate(block)),
       iconButton('file-text', 'Copy content', async () => {
         try {
-          await navigator.clipboard.writeText([block.title, block.body].filter(Boolean).join('\n'));
+          const text = block.type === 'password'
+            ? [block.title || 'Protected password', 'Locked in Secure vault — unlock to view'].join('\n')
+            : [block.title, block.body].filter(Boolean).join('\n');
+          await navigator.clipboard.writeText(text);
           toast('Copied to clipboard', 'success');
         } catch {
           toast('Clipboard unavailable', 'error');
@@ -2554,12 +2778,6 @@
     details.append(summary);
 
     const bodyWrap = node('div', '', 'remember-block-body');
-
-    if (block.type === 'procedure' && item.state === 'active' && children(block.id).some(c => c.type === 'step')) {
-      const procBar = node('div', '', 'remember-block-toolbar');
-      procBar.append(button('Run procedure', () => showRuns(block), 'btn-primary', 'play'));
-      bodyWrap.append(procBar);
-    }
 
     const heading = field(`${meta.label} heading`, block, 'title', {
       length: 160,
@@ -2705,8 +2923,169 @@
         });
         bodyWrap.append(enableBtn);
       }
-    } else if (block.type !== 'checklist' && block.type !== 'file' && block.type !== 'code' && block.type !== 'contact') {
+    } else if (block.type !== 'checklist' && block.type !== 'file' && block.type !== 'code' && block.type !== 'contact' && block.type !== 'fields' && block.type !== 'password') {
       bodyWrap.append(contentField);
+    }
+
+    if (block.type === 'password') {
+      const shell = node('div', '', 'remember-password-editor');
+      const vaultHelpers = () => ({ request, svg, toast, confirmAction, iconButton, csrfToken, baseUrl: root.dataset.url, previewFile, closeFilePreview });
+      const renderPasswordEditor = () => {
+        shell.replaceChildren();
+        const unlocked = Boolean(window.RememberVault?.isUnlocked?.());
+        if (!unlocked) {
+          const lockedRow = node('div', '', 'remember-password-locked');
+          const info = node('div', '', 'remember-password-locked-info');
+          const icon = node('span', '', 'remember-password-icon');
+          icon.append(svg('lock'));
+          const copy = node('div', '', 'remember-password-meta');
+          copy.append(
+            node('strong', block.body ? 'Protected password linked' : 'Secure vault is locked'),
+            node('small', block.body
+              ? 'Unlock Secure vault to preview, copy, or change the linked secret.'
+              : 'Unlock Secure vault to choose a secret for this block.')
+          );
+          info.append(icon, copy);
+          const unlockBtn = button('Unlock vault', async () => {
+            if (window.RememberVault?.promptUnlock) {
+              const ok = await window.RememberVault.promptUnlock(vaultHelpers());
+              if (ok) renderPasswordEditor();
+            }
+          }, 'btn-primary btn-sm', 'lock');
+          lockedRow.append(info, unlockBtn);
+          shell.append(lockedRow);
+          return;
+        }
+        const entries = window.RememberVault.listEntries();
+        const pickerRow = node('div', '', 'remember-password-picker-row');
+        const label = node('label', 'Secure vault secret', 'remember-field-label');
+        const select = node('select', '', 'form-select form-select-sm');
+        select.setAttribute('aria-label', 'Linked Secure vault secret');
+        const emptyOpt = node('option', 'Select a secret from Secure vault…');
+        emptyOpt.value = '';
+        select.append(emptyOpt);
+        for (const entry of entries) {
+          const opt = node('option', entry.username ? `${entry.title} (${entry.username})` : entry.title);
+          opt.value = entry.id;
+          select.append(opt);
+        }
+        if (block.body && !entries.some(e => e.id === block.body)) {
+          const missingOpt = node('option', 'Previously linked secret (not found)');
+          missingOpt.value = block.body;
+          select.append(missingOpt);
+        }
+        select.value = block.body || '';
+        select.addEventListener('change', () => {
+          checkpoint();
+          block.body = select.value;
+          const chosen = entries.find(e => e.id === block.body);
+          if (chosen && !block.title.trim()) {
+            block.title = chosen.title.slice(0, 160);
+            headingInput.value = block.title;
+            titleSpan.textContent = block.title;
+            titleSpan.classList.remove('is-placeholder');
+          }
+          changed();
+          renderPasswordEditor();
+          for (const b of document.querySelectorAll(`[data-password-badge-id="${block.id}"]`)) {
+            b._refreshPasswordBadge?.();
+          }
+        });
+        const lockBtn = button('Lock', () => {
+          window.RememberVault?.lock?.();
+          toast('Secure vault locked', 'info');
+        }, 'btn-outline-secondary btn-sm', 'lock');
+        pickerRow.append(select, lockBtn);
+        shell.append(label, pickerRow);
+
+        const linked = block.body ? window.RememberVault.getEntry(block.body) : null;
+        if (linked) {
+          shell.append(buildPasswordSecretRow(linked, vaultHelpers));
+        } else if (!entries.length) {
+          shell.append(node('p', 'No secrets found in Secure vault yet. Add one in the Secure vault tab first.', 'form-text mt-1 mb-0'));
+        }
+      };
+      shell.dataset.passwordBlockId = block.id;
+      shell._refreshPasswordBlock = renderPasswordEditor;
+      renderPasswordEditor();
+      bodyWrap.append(shell);
+    }
+
+    if (block.type === 'fields') {
+      let rows = parseFieldsBlock(block.body);
+      if (!rows.length) rows = [{ name: '', value: '' }];
+      const shell = node('div', '', 'remember-fields-editor');
+      const headerRow = node('div', '', 'remember-fields-header');
+      headerRow.append(
+        node('span', 'Field name', 'remember-field-label'),
+        node('span', 'Value (for input box)', 'remember-field-label'),
+        node('span', '', 'remember-fields-spacer')
+      );
+      const list = node('div', '', 'remember-fields-list');
+
+      let editingFields = false;
+      const syncFields = () => {
+        if (!editingFields) checkpoint();
+        editingFields = true;
+        block.body = serializeFieldsBlock(rows);
+        changed();
+      };
+
+      const renderRows = focusLast => {
+        list.replaceChildren();
+        rows.forEach((row, idx) => {
+          const rowEl = node('div', '', 'remember-fields-row');
+          const nameInput = node('input', '', 'form-control form-control-sm');
+          nameInput.type = 'text';
+          nameInput.maxLength = 120;
+          nameInput.placeholder = 'e.g. Username, API URL, Account ID';
+          nameInput.setAttribute('aria-label', `Field name ${idx + 1}`);
+          nameInput.value = row.name;
+
+          const valInput = node('input', '', 'form-control form-control-sm remember-fields-val-input');
+          valInput.type = 'text';
+          valInput.maxLength = 1000;
+          valInput.placeholder = 'Value to enter';
+          valInput.setAttribute('aria-label', `Field value ${idx + 1}`);
+          valInput.value = row.value;
+
+          const removeBtn = iconButton('trash', 'Remove field', () => {
+            checkpoint();
+            rows.splice(idx, 1);
+            if (!rows.length) rows.push({ name: '', value: '' });
+            block.body = serializeFieldsBlock(rows);
+            changed();
+            renderRows(false);
+          }, 'is-danger');
+
+          for (const el of [nameInput, valInput]) {
+            el.addEventListener('blur', () => { editingFields = false; });
+          }
+          nameInput.addEventListener('input', () => {
+            row.name = nameInput.value;
+            syncFields();
+          });
+          valInput.addEventListener('input', () => {
+            row.value = valInput.value;
+            syncFields();
+          });
+
+          rowEl.append(nameInput, valInput, removeBtn);
+          list.append(rowEl);
+          if (focusLast && idx === rows.length - 1) {
+            requestAnimationFrame(() => nameInput.focus());
+          }
+        });
+      };
+
+      const addBtn = button('Add field', () => {
+        rows.push({ name: '', value: '' });
+        renderRows(true);
+      }, 'btn-outline-primary btn-sm', 'plus');
+
+      renderRows(false);
+      shell.append(headerRow, list, addBtn);
+      bodyWrap.append(shell);
     }
 
     if (block.type === 'contact') {
@@ -3373,8 +3752,41 @@
 
   function renderEditorPreserveScroll() {
     const scrollY = window.scrollY;
+    const active = document.activeElement;
+    const activeBlock = active?.closest?.('[id^="remember-block-"]');
+    const blockId = activeBlock?.id || null;
+    const focusTitle = active?.getAttribute?.('aria-label') || active?.title || '';
+    const focusTag = active?.tagName || '';
+    const isInput = focusTag === 'INPUT' || focusTag === 'TEXTAREA' || focusTag === 'SELECT';
+    const selStart = isInput && typeof active.selectionStart === 'number' ? active.selectionStart : null;
+    const selEnd = isInput && typeof active.selectionEnd === 'number' ? active.selectionEnd : null;
+    const focusClass = active?.className && typeof active.className === 'string'
+      ? active.className.split(/\s+/).filter(Boolean).slice(0, 2).join('.')
+      : '';
     renderEditor();
     window.scrollTo({ top: scrollY, behavior: 'instant' });
+    if (blockId) {
+      const nextBlock = document.getElementById(blockId);
+      if (nextBlock) {
+        let nextTarget = null;
+        if (focusTitle) {
+          nextTarget = [...nextBlock.querySelectorAll('button, input, textarea, select')]
+            .find(el => (el.getAttribute('aria-label') || el.title || '') === focusTitle);
+        }
+        if (!nextTarget && focusClass) {
+          nextTarget = nextBlock.querySelector(`${focusTag.toLowerCase()}.${focusClass}`);
+        }
+        if (!nextTarget) {
+          nextTarget = nextBlock.querySelector('summary, button, input, textarea');
+        }
+        if (nextTarget?.focus) {
+          nextTarget.focus({ preventScroll: true });
+          if (selStart !== null && typeof nextTarget.setSelectionRange === 'function') {
+            try { nextTarget.setSelectionRange(selStart, selEnd ?? selStart); } catch { /* ignore non-selectable inputs */ }
+          }
+        }
+      }
+    }
   }
 
   const markdownBlockTypes = new Set(['text', 'step', 'warning', 'section', 'procedure']);
@@ -3495,11 +3907,6 @@
         head.append(node('span', `${nestedCount} ${unit}`, 'remember-section-count'));
       }
     }
-    if (block.type === 'procedure' && item.state === 'active' && children(block.id).some(c => c.type === 'step')) {
-      const runBtn = button('Run procedure', () => showRuns(block), 'btn-primary', 'play');
-      runBtn.classList.add('ms-auto');
-      head.append(runBtn);
-    }
     card.append(head);
 
     if (block.type === 'date') {
@@ -3598,6 +4005,102 @@
       const tbl = node('div', '', 'remember-table-preview');
       renderTablePreview(block.body, tbl);
       card.append(tbl);
+    } else if (block.type === 'password') {
+      const vaultHelpers = () => ({ request, svg, toast, confirmAction, iconButton, csrfToken, baseUrl: root.dataset.url, previewFile, closeFilePreview });
+      const wrap = node('div', '', 'remember-password-block');
+      wrap.dataset.passwordBlockId = block.id;
+      const renderPasswordView = () => {
+        wrap.replaceChildren();
+        if (!block.body) {
+          const empty = node('div', '', 'remember-password-locked');
+          const icon = node('span', '', 'remember-password-icon');
+          icon.append(svg('lock'));
+          const meta = node('div', '', 'remember-password-meta');
+          meta.append(node('strong', 'No password linked'), node('small', 'Edit this item to link a Secure vault secret.'));
+          empty.append(icon, meta);
+          wrap.append(empty);
+          return;
+        }
+        const unlocked = Boolean(window.RememberVault?.isUnlocked?.());
+        if (!unlocked) {
+          const lockedRow = node('div', '', 'remember-password-locked');
+          const info = node('div', '', 'remember-password-locked-info');
+          const icon = node('span', '', 'remember-password-icon');
+          icon.append(svg('lock'));
+          const meta = node('div', '', 'remember-password-meta');
+          meta.append(
+            node('strong', block.title || 'Protected password'),
+            node('small', '••••••••••••  ·  Unlock Secure vault to view or copy')
+          );
+          info.append(icon, meta);
+          const unlockBtn = button('Unlock to view', async () => {
+            if (window.RememberVault?.promptUnlock) {
+              await window.RememberVault.promptUnlock(vaultHelpers());
+            }
+          }, 'btn-primary btn-sm', 'lock');
+          lockedRow.append(info, unlockBtn);
+          wrap.append(lockedRow);
+          return;
+        }
+        const entry = window.RememberVault.getEntry(block.body);
+        if (!entry) {
+          const missing = node('div', '', 'remember-password-locked');
+          const icon = node('span', '', 'remember-password-icon is-warning');
+          icon.append(svg('warning'));
+          const meta = node('div', '', 'remember-password-meta');
+          meta.append(node('strong', 'Linked secret not found'), node('small', 'It may have been deleted from Secure vault.'));
+          missing.append(icon, meta);
+          wrap.append(missing);
+          return;
+        }
+        wrap.append(buildPasswordSecretRow(entry, vaultHelpers, true));
+      };
+      wrap._refreshPasswordBlock = renderPasswordView;
+      renderPasswordView();
+      card.append(wrap);
+    } else if (block.type === 'fields' && block.body) {
+      const fields = parseFieldsBlock(block.body).filter(f => f.name.trim() || f.value.trim());
+      if (fields.length > 0) {
+        const wrap = node('div', '', 'remember-fields-view');
+        const grid = node('div', '', 'remember-fields-view-grid');
+        for (const f of fields) {
+          const itemBox = node('div', '', 'remember-field-input-card');
+          const label = node('span', f.name || 'Field', 'remember-field-label');
+          const control = node('div', '', 'remember-field-input-box');
+          const valueInput = node('input', '', 'form-control form-control-sm remember-field-readonly');
+          valueInput.type = 'text';
+          valueInput.readOnly = true;
+          valueInput.value = f.value;
+          valueInput.setAttribute('aria-label', f.name || 'Field value');
+          valueInput.addEventListener('focus', () => valueInput.select());
+          const copyBtn = iconButton('copy', `Copy ${f.name || 'value'}`, async () => {
+            try {
+              await navigator.clipboard.writeText(f.value);
+              toast(`${f.name || 'Value'} copied`, 'success');
+            } catch {
+              toast('Clipboard unavailable', 'error');
+            }
+          });
+          control.append(valueInput, copyBtn);
+          itemBox.append(label, control);
+          grid.append(itemBox);
+        }
+        wrap.append(grid);
+        if (fields.length > 1) {
+          const copyAllRow = node('div', '', 'remember-fields-view-actions');
+          copyAllRow.append(button('Copy all', async () => {
+            const text = fields.map(f => `${f.name || 'Field'}: ${f.value}`).join('\n');
+            try {
+              await navigator.clipboard.writeText(text);
+              toast('All fields copied', 'success');
+            } catch {
+              toast('Clipboard unavailable', 'error');
+            }
+          }, 'btn-outline-secondary btn-sm', 'copy'));
+          wrap.append(copyAllRow);
+        }
+        card.append(wrap);
+      }
     } else if (block.type === 'contact' && block.body) {
       const parsed = parseContactBlock(block.body);
       const wrap = node('div', '', 'remember-contact-view');
@@ -4345,7 +4848,13 @@
   });
   byId('picker-close').addEventListener('click', () => picker.close());
   byId('shortcuts-btn').addEventListener('click', () => {
-    if (!shortcutsDialog.open) shortcutsDialog.showModal();
+    const opener = document.activeElement;
+    if (!shortcutsDialog.open) {
+      shortcutsDialog.addEventListener('close', () => {
+        if (opener?.isConnected && opener.focus) opener.focus();
+      }, { once: true });
+      shortcutsDialog.showModal();
+    }
   });
   byId('shortcuts-close').addEventListener('click', () => shortcutsDialog.close());
   for (const dlg of [picker, shortcutsDialog, collectionDialog]) {
@@ -4409,11 +4918,16 @@
   byId('layout-list').addEventListener('click', () => setListMode(true));
 
   document.addEventListener('keydown', event => {
-    if (!library || picker.open || runDialog.open || confirmDialog.open || collectionDialog.open || shortcutsDialog.open || vaultDialog?.open || vaultRekeyDialog?.open || previewDialog?.open) return;
+    if (!library || picker.open || runDialog.open || confirmDialog.open || collectionDialog.open || shortcutsDialog.open || vaultDialog?.open || vaultRekeyDialog?.open || window.FocusFilePreview?.isOpen()) return;
     if (!event.defaultPrevented && !event.isComposing && !event.altKey && !event.shiftKey &&
         (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
-      navigate('All items').then(() => { if (!item) search.focus(); });
+      if (!item && view !== 'Secure vault') {
+        search.focus();
+        search.select();
+      } else {
+        navigate('All items').then(() => { if (!item) { search.focus(); search.select(); } });
+      }
       return;
     }
     if (item && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
@@ -4468,15 +4982,269 @@
     }
   }
 
+  function buildPasswordSecretRow(entry, _vaultHelpers, showLock = false) {
+    const box = node('div', '', 'remember-password-unlocked');
+    const head = node('div', '', 'remember-password-unlocked-head');
+    const titleWrap = node('div', '', 'remember-password-unlocked-title');
+    const iconBadge = node('span', '', 'remember-password-icon is-unlocked');
+    iconBadge.append(svg('shield'));
+    const meta = node('div', '', 'remember-password-meta');
+    meta.append(node('strong', entry.title || 'Secret'));
+    if (entry.username) {
+      const userLine = node('small', '');
+      userLine.append(svg('user'), node('span', entry.username));
+      meta.append(userLine);
+    }
+    titleWrap.append(iconBadge, meta);
+    const actions = node('div', '', 'remember-password-unlocked-actions');
+    const statusPill = node('span', '', 'remember-password-status-pill');
+    statusPill.append(svg('check'), node('span', 'Unlocked'));
+    actions.append(statusPill);
+    if (showLock) {
+      actions.append(button('Lock', () => {
+        window.RememberVault?.lock?.();
+        toast('Secure vault locked', 'info');
+      }, 'btn-outline-secondary btn-sm', 'lock'));
+    }
+    head.append(titleWrap, actions);
+    const secretRow = node('div', '', 'remember-password-secret-row');
+    secretRow.append(svg('key', 'remember-password-secret-icon'));
+    const input = node('input', '', 'form-control form-control-sm remember-password-secret-input');
+    input.type = 'password';
+    input.readOnly = true;
+    input.value = entry.secret || '';
+    input.setAttribute('aria-label', `${entry.title || 'Password'} secret`);
+    input.addEventListener('focus', () => {
+      if (input.type === 'text') input.select();
+    });
+    const toggleBtn = iconButton('eye', 'Show password', () => {
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      toggleBtn.title = showing ? 'Show password' : 'Hide password';
+      toggleBtn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+      toggleBtn.setAttribute('aria-pressed', String(!showing));
+      const oldIcon = toggleBtn.querySelector('svg');
+      if (oldIcon) oldIcon.replaceWith(svg(showing ? 'eye' : 'eye-off'));
+    });
+    toggleBtn.setAttribute('aria-pressed', 'false');
+    const copyBtn = iconButton('copy', 'Copy password', async () => {
+      if (window.RememberVault?.copySecret) {
+        await window.RememberVault.copySecret(entry.secret || '', 'Password', true);
+      } else {
+        try {
+          await navigator.clipboard.writeText(entry.secret || '');
+          toast('Password copied', 'success');
+        } catch {
+          toast('Clipboard unavailable', 'error');
+        }
+      }
+    });
+    secretRow.append(input, toggleBtn, copyBtn);
+    box.append(head, secretRow);
+    return box;
+  }
+
+  window.addEventListener('remember-vault-change', () => {
+    for (const el of document.querySelectorAll('[data-password-block-id]')) {
+      el._refreshPasswordBlock?.();
+    }
+    for (const b of document.querySelectorAll('[data-password-badge-id]')) {
+      b._refreshPasswordBadge?.();
+    }
+    if (!item && library && view !== 'Secure vault') {
+      renderLibrary();
+    }
+  });
+
   window.addEventListener('hashchange', openFromHash);
 
-  loadLibrary().then(() => {
-    for (const [type, label] of Object.entries(types)) byId('filter').add(new Option(label, type));
-    byId('new').disabled = false;
-    renderLibrary();
-    openFromHash();
-  }).catch(error => {
-    status(`Could not load Remember. ${error.message}`, 'error');
-    toast(`Could not load Remember: ${error.message}`, 'error');
+  function bootLibrary() {
+    status('');
+    loadLibrary().then(() => {
+      const filterEl = byId('filter');
+      if (filterEl.options.length <= 1) {
+        for (const [type, label] of Object.entries(types)) filterEl.add(new Option(label, type));
+      }
+      byId('new').disabled = false;
+      const importBtn = byId('import-btn');
+      if (importBtn) importBtn.disabled = false;
+      renderLibrary();
+      openFromHash();
+      window.RememberVault?.ensureState?.({
+        request,
+        svg,
+        toast,
+        confirmAction,
+        iconButton,
+        csrfToken,
+        baseUrl: root.dataset.url,
+        previewFile,
+        closeFilePreview
+      }).then(() => {
+        if (!item && library && view !== 'Secure vault') renderLibrary();
+      }).catch(() => {});
+    }).catch(error => {
+      byId('new').disabled = true;
+      const importBtn = byId('import-btn');
+      if (importBtn) importBtn.disabled = true;
+      const results = byId('results');
+      if (results) {
+        results.replaceChildren(
+          renderEmptyState(
+            'alert',
+            'is-amber',
+            'Could not load Remember',
+            error.message || 'Check your connection and try again.',
+            button('Retry', bootLibrary, 'btn-primary')
+          )
+        );
+      }
+      status(`Could not load Remember. ${error.message}`, 'error');
+      toast(`Could not load Remember: ${error.message}`, 'error', { announce: false });
+    });
+  }
+
+  async function importJsonFiles(files) {
+    const fileList = Array.from(files || []).filter(Boolean);
+    if (!fileList.length) return;
+    const importBtn = byId('import-btn');
+    if (importBtn) importBtn.disabled = true;
+
+    const validTypes = new Set(Object.keys(types));
+    const knownCollections = new Set(library?.collections || []);
+    let importedCount = 0;
+    let lastImported = null;
+    const errors = [];
+
+    const normalizeItemPayload = (raw, fallbackTitle) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error('JSON must be a Remember item object or array of items.');
+      }
+      const title = typeof raw.title === 'string' && raw.title.trim()
+        ? raw.title.trim().slice(0, 140)
+        : (fallbackTitle || 'Imported item').slice(0, 140);
+      const description = typeof raw.description === 'string' ? raw.description : '';
+      const collection = typeof raw.collection === 'string' && raw.collection.trim()
+        ? raw.collection.trim().slice(0, 120)
+        : null;
+      const tags = typeof raw.tags === 'string' ? raw.tags : '';
+      const state = raw.state === 'archived' || raw.state === 'trash' ? raw.state : 'active';
+      const pinned = Boolean(raw.pinned);
+
+      const rawBlocks = Array.isArray(raw.blocks) ? raw.blocks : [];
+      const idMap = new Map();
+      for (const b of rawBlocks) {
+        if (b && typeof b === 'object' && typeof b.id === 'string' && b.id) {
+          idMap.set(b.id, crypto.randomUUID());
+        }
+      }
+      const blocks = rawBlocks
+        .filter(b => b && typeof b === 'object')
+        .map(b => {
+          const type = typeof b.type === 'string' && validTypes.has(b.type) ? b.type : 'text';
+          const newId = (typeof b.id === 'string' && idMap.get(b.id)) || crypto.randomUUID();
+          const parentId = typeof b.parentId === 'string' && idMap.has(b.parentId) ? idMap.get(b.parentId) : null;
+          const requiredStepId = typeof b.requiredStepId === 'string' && idMap.has(b.requiredStepId) ? idMap.get(b.requiredStepId) : null;
+          return {
+            id: newId,
+            parentId,
+            type,
+            title: typeof b.title === 'string' ? b.title : '',
+            body: typeof b.body === 'string' ? b.body : '',
+            optionalStep: Boolean(b.optionalStep),
+            requiredStepId,
+            remindAt: typeof b.remindAt === 'string' && b.remindAt ? b.remindAt : null
+          };
+        });
+
+      return {
+        id: crypto.randomUUID(),
+        title,
+        description,
+        collection,
+        tags,
+        state,
+        pinned,
+        sourceTaskId: null,
+        linkedTaskIds: [],
+        revision: -1,
+        blocks
+      };
+    };
+
+    try {
+      for (const file of fileList) {
+        const baseName = file.name.replace(/\.json$/i, '').replace(/[-_]+/g, ' ').trim() || 'Imported item';
+        let parsed;
+        try {
+          parsed = JSON.parse(await file.text());
+        } catch {
+          errors.push(`${file.name}: Invalid JSON file.`);
+          continue;
+        }
+        const entries = Array.isArray(parsed)
+          ? parsed
+          : (Array.isArray(parsed?.items) ? parsed.items : [parsed]);
+        if (!entries.length) {
+          errors.push(`${file.name}: No items found.`);
+          continue;
+        }
+        for (const entry of entries) {
+          try {
+            const payload = normalizeItemPayload(entry, entries.length === 1 ? baseName : 'Imported item');
+            if (payload.collection && !knownCollections.has(payload.collection)) {
+              try {
+                await request('collections', { name: payload.collection });
+                knownCollections.add(payload.collection);
+              } catch {
+                // Collection may already exist or be invalid; proceed without blocking import.
+                payload.collection = null;
+              }
+            }
+            const saved = await request('items', payload);
+            payload.revision = saved?.revision ?? 0;
+            importedCount++;
+            lastImported = payload;
+          } catch (err) {
+            errors.push(`${file.name}: ${err?.message || 'Could not import item.'}`);
+          }
+        }
+      }
+
+      if (importedCount > 0) {
+        await loadLibrary();
+        if (importedCount === 1 && lastImported && errors.length === 0) {
+          const fresh = library?.items?.find(entry => entry.id === lastImported.id) || lastImported;
+          toast(`Imported "${fresh.title}"`, 'success');
+          view = 'All items';
+          renderLibrary();
+          await open(fresh);
+        } else {
+          renderLibrary();
+          toast(
+            errors.length
+              ? `Imported ${importedCount} item(s), ${errors.length} failed.`
+              : `Imported ${importedCount} item(s)`,
+            errors.length ? 'warning' : 'success'
+          );
+        }
+      } else if (errors.length) {
+        toast(errors[0], 'error');
+      }
+    } finally {
+      if (importBtn) importBtn.disabled = false;
+    }
+  }
+
+  byId('import-btn')?.addEventListener('click', () => byId('import-input')?.click());
+  byId('import-input')?.addEventListener('change', event => {
+    const input = event.target;
+    if (input.files?.length) {
+      importJsonFiles(input.files).finally(() => {
+        input.value = '';
+      });
+    }
   });
+
+  bootLibrary();
 })();

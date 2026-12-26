@@ -51,22 +51,15 @@
     return `${year}-${pad(month + 1)}-${pad(day)}`;
   }
 
-  // Tamil Nadu state office holidays: G.O. 708 (2026), G.O. 613 (2027),
-  // plus the statewide assembly election on 2026-04-23. April 1 is bank-only.
-  const stateHolidays = new Set(`
-    2026-01-01 2026-01-15 2026-01-16 2026-01-17 2026-01-26 2026-02-01
-    2026-03-19 2026-03-21 2026-03-31 2026-04-03 2026-04-14 2026-04-23
-    2026-05-01 2026-05-28 2026-06-26 2026-08-15 2026-08-26 2026-09-04
-    2026-09-14 2026-10-02 2026-10-19 2026-10-20 2026-11-08 2026-12-25
-    2027-01-01 2027-01-15 2027-01-16 2027-01-17 2027-01-22 2027-01-26
-    2027-03-10 2027-03-26 2027-04-07 2027-04-14 2027-04-19 2027-05-01
-    2027-05-17 2027-06-15 2027-08-15 2027-08-25 2027-09-04 2027-10-02
-    2027-10-08 2027-10-09 2027-10-28 2027-12-25
-  `.trim().split(/\s+/));
+  const holidayDates = document.currentScript?.dataset.holidayDates || '';
+  const stateHolidays = new Set(holidayDates.trim().split(/\s+/));
+
+  const workspaceHolidays = new Set((document.currentScript?.dataset.workspaceHolidayDates || '').trim().split(/\s+/));
 
   function markCalendarDay(element, date) {
     const isoDate = formatIsoDate(date.getFullYear(), date.getMonth(), date.getDate());
-    if (stateHolidays.has(isoDate)) element.dataset.dayKind = 'holiday';
+    if (stateHolidays.has(isoDate) || workspaceHolidays.has(isoDate)) element.dataset.dayKind = 'holiday';
+    else if (workspaceHolidays.has('?' + isoDate)) element.dataset.dayKind = 'optional-holiday';
     else if ([0, 6].includes(date.getDay())) element.dataset.dayKind = 'weekend';
     else delete element.dataset.dayKind;
   }

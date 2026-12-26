@@ -759,7 +759,8 @@ function Register-FocusTray([string]$UserSid, [string]$JavaPath) {
     $powerShell = Join-Path $PSHOME 'powershell.exe'
     $action.Arguments = '"-Dfocus.tray.icon={4}" "{0}" http://localhost:{1} "{2}" -NoProfile -ExecutionPolicy Bypass -File "{3}"' -f
         $source, (Get-FocusPort), $powerShell, $controller, $logo
-    $registration = $scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-Tray', $task, 6, $UserSid, $null, 3, $null)
+    $permissions = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGX;;;LS)(A;;GRGX;;;${UserSid})"
+    $registration = $scheduler.GetFolder('\').RegisterTaskDefinition('FocusTracker-Tray', $task, 6, $UserSid, $null, 3, $permissions)
     # A fetched release registers the task before the updater publishes its desktop files.
     # Sync-FocusCheckoutScripts starts it after the new Java source is in place.
     $installedScripts = [IO.Path]::GetFullPath($script:WindowsDir)

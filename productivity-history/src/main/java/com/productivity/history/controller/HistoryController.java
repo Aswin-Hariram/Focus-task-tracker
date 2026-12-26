@@ -79,6 +79,10 @@ public class HistoryController {
                           @RequestParam(defaultValue = "50") int limit,
                           Model model) {
         LocalDate today = LocalDate.now();
+        if (from == null && to == null) {
+            from = today.withDayOfMonth(1);
+            to = today.withDayOfMonth(today.lengthOfMonth());
+        }
         String search = query == null ? "" : query.strip();
         boolean invalidRange = from != null && to != null && to.isBefore(from);
         LocalDateTime start = from == null ? LocalDate.of(1, 1, 1).atStartOfDay() : from.atStartOfDay();

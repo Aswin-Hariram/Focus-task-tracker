@@ -146,7 +146,7 @@ public class WorkCalendar {
         Map<LocalDate, Day> days = new LinkedHashMap<>();
         dates("""
                 select holiday.work_date from work_holidays holiday
-                where holiday.work_date between ? and ?
+                where not holiday.optional and holiday.work_date between ? and ?
                   and not exists (
                       select 1 from daily_work_log log where log.work_date = holiday.work_date and log.location is not null
                   )
@@ -166,8 +166,20 @@ public class WorkCalendar {
                 (rs, row) -> new Day(rs.getObject(1, LocalDate.class), Reason.valueOf(rs.getString(2)), true));
     }
 
+    public record Holiday(LocalDate date, boolean optional, String reason) {
+        public String entry() {
+            if (!optional && reason.isEmpty()) return date.toString();
+            return date + " | " + (optional ? "Optional" : "Company") + " | " + reason;
+        }
+    }
+
+    public List<Holiday> holidayDetails() {
+        return jdbc.query("select work_date, optional, reason from work_holidays order by work_date",
+                (rs, row) -> new Holiday(rs.getObject(1, LocalDate.class), rs.getBoolean(2), rs.getString(3)));
+    }
+
     public List<LocalDate> holidays() {
-        return dates("select work_date from work_holidays order by work_date");
+        return dates("select work_date from work_holidays where not optional order by work_date");
     }
 
     public Set<LocalDate> excludedDays(LocalDate start, LocalDate end) {
@@ -224,12 +236,23 @@ public class WorkCalendar {
 
     @Transactional
     public void configure(boolean enabled, Set<DayOfWeek> workingDays, Set<LocalDate> holidays) {
+        var existing = holidayDetails().stream().collect(Collectors.toMap(Holiday::date, holiday -> holiday));
+        var details = holidays.stream()
+                .map(date -> existing.getOrDefault(date, new Holiday(date, false, "")))
+                .collect(Collectors.toCollection(java.util.ArrayList::new));
+        existing.values().stream().filter(holiday -> holiday.optional() && !holidays.contains(holiday.date()))
+                .forEach(details::add);
+        configure(enabled, workingDays, details);
+    }
+
+    @Transactional
+    public void configure(boolean enabled, Set<DayOfWeek> workingDays, List<Holiday> holidays) {
         int mask = workingDays.stream().mapToInt(day -> 1 << (day.getValue() - 1)).sum();
         jdbc.update("update workspace_settings set inactivity_reminders = ?, working_days = ? where id = 1",
                 enabled, mask);
         jdbc.update("delete from work_holidays");
-        jdbc.batchUpdate("insert into work_holidays (work_date) values (?)",
-                holidays.stream().map(day -> new Object[] {day}).toList());
+        jdbc.batchUpdate("insert into work_holidays (work_date, optional, reason) values (?, ?, ?)",
+                holidays.stream().map(day -> new Object[] {day.date(), day.optional(), day.reason()}).toList());
     }
 
     public CheckInReminder checkInReminder(LocalDate today, LocalTime now) {
@@ -239,7 +262,7 @@ public class WorkCalendar {
         }
         Preferences prefs = preferences();
         boolean eligible = prefs.worksOn(today.getDayOfWeek()) && Boolean.TRUE.equals(jdbc.queryForObject("""
-                select not exists (select 1 from work_holidays where work_date = ?)
+                select not exists (select 1 from work_holidays where not optional and work_date = ?)
                    and not exists (
                        select 1 from daily_work_log
                        where work_date = ?
@@ -255,7 +278,7 @@ public class WorkCalendar {
                 update daily_work_log set prompted_revision = activity_revision
                 where work_date = ? and location is null and leave_request_id is null
                   and (reason is null or reason = 'WEEKEND')
-                  and not exists (select 1 from work_holidays where work_date = ?)
+                  and not exists (select 1 from work_holidays where not optional and work_date = ?)
                   and (activity_revision > prompted_revision or (? and remind_on_task_update))
                   and exists (
                       select 1 from workspace_settings
@@ -296,7 +319,7 @@ public class WorkCalendar {
                     select 1 from daily_work_log
                     where work_date = ? and (location is not null or leave_request_id is not null)
                 ) and (
-                    exists (select 1 from work_holidays where work_date = ?)
+                    exists (select 1 from work_holidays where not optional and work_date = ?)
                     or exists (
                         select 1 from daily_work_log
                         where work_date = ? and reason in ('PUBLIC_HOLIDAY', 'LEAVE', 'SICK')
@@ -325,15 +348,124 @@ public class WorkCalendar {
         jdbc.update("insert into daily_work_log (work_date) values (?) on conflict do nothing", day);
         if (jdbc.update("""
                 update daily_work_log set location = ?, note = ?, reason = null, leave_category = null, half_day = false,
-                                          remind_on_task_update = false
+                                          remind_on_task_update = false,
+                                          checked_in_at_ms = coalesce(checked_in_at_ms, ?)
                 where work_date = ? and leave_request_id is null
                   and (reason is null or reason = 'WEEKEND' or (? and reason in ('PUBLIC_HOLIDAY', 'LEAVE', 'SICK')))
                   and (location is not null or ? or not exists (
-                      select 1 from work_holidays where work_date = ?
+                      select 1 from work_holidays where not optional and work_date = ?
                   ))
-                """, location.name(), note.strip(), day, workOverride, workOverride, day) == 0) {
+                """, location.name(), note.strip(), System.currentTimeMillis(), day, workOverride, workOverride, day) == 0) {
             throw new IllegalArgumentException("This day is a public holiday or has a leave request or absence classification. Review it in Leave and Work Management.");
         }
+    }
+
+    public record Attendance(long checkedInAt, Long checkedOutAt, long workedMs) {
+        public Attendance(long checkedInAt, Long checkedOutAt) {
+            this(checkedInAt, checkedOutAt,
+                    checkedOutAt == null ? 0L : Math.max(0L, checkedOutAt - checkedInAt));
+        }
+
+        public String duration() {
+            if (checkedOutAt == null) {
+                return workedMs > 0 ? formatDuration(workedMs) + " · Checked in" : "Checked in";
+            }
+            long totalMs = workedMs > 0 ? workedMs : Math.max(0L, checkedOutAt - checkedInAt);
+            return formatDuration(totalMs);
+        }
+
+        private static String formatDuration(long ms) {
+            long minutes = Math.max(0L, ms) / 60_000;
+            return minutes < 1 ? "<1 min" : "%dh %02dm".formatted(minutes / 60, minutes % 60);
+        }
+    }
+
+    public record CheckOutStatus(boolean canCheckOut, boolean canReCheckIn, boolean reminderDue, long autoCheckOutAtMs) {}
+
+    public Map<LocalDate, Attendance> attendance(LocalDate start, LocalDate end) {
+        return jdbc.query("""
+                select work_date, checked_in_at_ms, checked_out_at_ms, worked_ms from daily_work_log
+                where work_date between ? and ? and checked_in_at_ms is not null
+                """, (rs, row) -> Map.entry(rs.getObject(1, LocalDate.class),
+                new Attendance(rs.getLong(2), rs.getObject(3, Long.class), rs.getLong(4))), start, end)
+                .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    public boolean checkOut(LocalDate today) {
+        long now = System.currentTimeMillis();
+        return jdbc.update("""
+                update daily_work_log
+                set worked_ms = worked_ms + greatest(0, ? - checked_in_at_ms),
+                    checked_out_at_ms = ?
+                where work_date = ? and checked_in_at_ms is not null and checked_out_at_ms is null
+                """, now, now, today) == 1;
+    }
+
+    public boolean reCheckIn(LocalDate today) {
+        long now = System.currentTimeMillis();
+        return jdbc.update("""
+                update daily_work_log
+                set checked_in_at_ms = ?,
+                    checked_out_at_ms = null,
+                    checkout_snoozed_on = null
+                where work_date = ? and checked_in_at_ms is not null and checked_out_at_ms is not null
+                """, now, today) == 1;
+    }
+
+    public void snoozeCheckOutReminder(LocalDate today) {
+        jdbc.update("""
+                update daily_work_log set checkout_snoozed_on = ?
+                where work_date = ? and checked_in_at_ms is not null and checked_out_at_ms is null
+                """, today, today);
+    }
+
+    public int autoCheckOutOverdue(LocalDate today, LocalTime now, java.time.ZoneId zone) {
+        String dateFilter = !now.isBefore(LocalTime.of(21, 5)) ? "work_date <= ?" : "work_date < ?";
+        List<Map.Entry<LocalDate, Long>> openRows = jdbc.query("""
+                select work_date, checked_in_at_ms from daily_work_log
+                where checked_in_at_ms is not null
+                  and checked_out_at_ms is null
+                  and checkout_snoozed_on is distinct from work_date
+                  and\s""" + dateFilter,
+                (rs, row) -> Map.entry(rs.getObject(1, LocalDate.class), rs.getLong(2)), today);
+        int updated = 0;
+        for (var entry : openRows) {
+            LocalDate day = entry.getKey();
+            long checkedInAt = entry.getValue();
+            long cutoffMs = day.atTime(21, 5).atZone(zone).toInstant().toEpochMilli();
+            if (day.equals(today) && checkedInAt >= cutoffMs) {
+                continue;
+            }
+            long closeAt = Math.max(checkedInAt, cutoffMs);
+            updated += jdbc.update("""
+                    update daily_work_log
+                    set worked_ms = worked_ms + greatest(0, ? - checked_in_at_ms),
+                        checked_out_at_ms = ?
+                    where work_date = ? and checked_in_at_ms is not null and checked_out_at_ms is null
+                    """, closeAt, closeAt, day);
+        }
+        return updated;
+    }
+
+    public CheckOutStatus checkOutStatus(LocalDate today, LocalTime now, java.time.ZoneId zone) {
+        List<CheckOutStatus> rows = jdbc.query("""
+                select checked_out_at_ms, checkout_snoozed_on from daily_work_log
+                where work_date = ? and checked_in_at_ms is not null
+                """, (rs, row) -> {
+            Long checkedOutAt = rs.getObject(1, Long.class);
+            LocalDate snoozedOn = rs.getObject(2, LocalDate.class);
+            boolean canCheckOut = checkedOutAt == null;
+            boolean canReCheckIn = checkedOutAt != null;
+            boolean reminderDue = canCheckOut
+                    && !today.equals(snoozedOn)
+                    && !now.isBefore(LocalTime.of(21, 0))
+                    && now.isBefore(LocalTime.of(21, 5));
+            long autoMs = today.atTime(21, 5).atZone(zone).toInstant().toEpochMilli();
+            return new CheckOutStatus(canCheckOut, canReCheckIn, reminderDue, autoMs);
+        }, today);
+        return rows.isEmpty()
+                ? new CheckOutStatus(false, false, false, today.atTime(21, 5).atZone(zone).toInstant().toEpochMilli())
+                : rows.get(0);
     }
 
     public Map<String, Long> monthlyCounts(LocalDate month) {

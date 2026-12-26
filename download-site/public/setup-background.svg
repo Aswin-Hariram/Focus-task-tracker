@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 600" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="fold" x1="0" y1="570" x2="438" y2="454" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9584ed" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#9584ed" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="1090" y1="90" x2="1440" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8c96ef" stop-opacity="0"/>
+      <stop offset="1" stop-color="#8c96ef" stop-opacity=".25"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 428l202 68 249 104H0z" fill="url(#fold)"/>
+  <path d="M0 483l189 34 211 83H0z" fill="url(#fold)"/>
+  <path d="M1100 99l218-99m-158 96L1370 0m-145 96L1435 0" stroke="url(#edge)" stroke-width="1.2"/>
+</svg>

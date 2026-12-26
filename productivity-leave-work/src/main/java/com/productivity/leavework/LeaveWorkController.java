@@ -1,5 +1,6 @@
 package com.productivity.leavework;
 
+import com.productivity.core.common.BuiltInHolidays;
 import com.productivity.leavework.LeaveWorkService.Category;
 import com.productivity.leavework.LeaveWorkService.Classification;
 import com.productivity.leavework.LeaveWorkService.Decision;
@@ -75,7 +76,6 @@ class LeaveWorkController {
         }
         var preferences = calendar.preferences();
         var settings = leave.settings();
-        var holidays = calendar.holidays();
         model.addAttribute("pageTitle", "Leave and Work Management");
         model.addAttribute("tab", view);
         model.addAttribute("month", selected);
@@ -85,12 +85,12 @@ class LeaveWorkController {
         model.addAttribute("preferences", preferences);
         model.addAttribute("workSettings", settings);
         model.addAttribute("weekdays", DayOfWeek.values());
-        model.addAttribute("holidayDates", holidays);
-        model.addAttribute("holidays", holidays.stream().map(LocalDate::toString).collect(Collectors.joining("\n")));
         model.addAttribute("pendingReminder", settings.pendingReminder() && !view.equals("requests") && leave.hasPendingRequests());
         model.addAttribute("inactiveReminder", settings.inactiveReminder() && !calendar.pending(today).isEmpty());
 
         if (view.equals("settings")) {
+            model.addAttribute("holidays", calendar.holidayDetails().stream()
+                    .map(WorkCalendar.Holiday::entry).collect(Collectors.joining("\n")));
             model.addAttribute("availableLocations", Location.values());
             model.addAttribute("availableReasons", java.util.Arrays.stream(Reason.values())
                     .filter(reason -> reason != Reason.WORK && reason != Reason.OFFICE).toList());
@@ -111,6 +111,10 @@ class LeaveWorkController {
                     !LocalTime.now().isBefore(LocalTime.parse(settings.reminderTime())) &&
                     (workLogDate.equals(today) ? workLog : leave.days(today, today).get(0)).classification() == null);
             model.addAttribute("days", days);
+            model.addAttribute("attendance", calendar.attendance(selected.atDay(1), selected.atEndOfMonth()));
+            model.addAttribute("publicHolidayNames", BuiltInHolidays.NAMES);
+            model.addAttribute("holidayDetails", calendar.holidayDetails().stream()
+                    .collect(Collectors.toMap(WorkCalendar.Holiday::date, holiday -> holiday)));
             model.addAttribute("logs", filteredDays.stream().filter(day -> day.logged() || day.activity() > 0 || day.seconds() > 0)
                     .sorted(Comparator.comparing(LeaveWorkService.Day::date).reversed()).toList());
             model.addAttribute("totals", totals);
@@ -119,6 +123,7 @@ class LeaveWorkController {
             model.addAttribute("leading", selected.atDay(1).getDayOfWeek().getValue() - 1);
         }
         if (view.equals("requests")) {
+            model.addAttribute("holidayDates", leave.holidayDates());
             var requests = leave.requests(rangeStart, rangeEnd);
             model.addAttribute("pending", requests.stream()
                     .filter(request -> request.status() == Status.PENDING).toList());
@@ -296,15 +301,29 @@ class LeaveWorkController {
                      @RequestParam(defaultValue = "false") boolean inactiveReminder,
                      @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month, RedirectAttributes redirect) {
         return change("settings", month, redirect, "Settings saved.", () -> {
-            Set<LocalDate> dates;
-            try {
-                dates = holidays.lines().map(String::strip).filter(line -> !line.isEmpty())
-                        .map(LocalDate::parse).collect(Collectors.toSet());
-            } catch (DateTimeParseException ex) {
-                throw new IllegalArgumentException("Enter one holiday per line in YYYY-MM-DD format.");
+            var dates = new java.util.LinkedHashMap<LocalDate, WorkCalendar.Holiday>();
+            for (String line : holidays.lines().map(String::strip).filter(line -> !line.isEmpty()).toList()) {
+                String[] fields = line.split("\\|", 3);
+                LocalDate date;
+                try {
+                    date = LocalDate.parse(fields[0].strip());
+                } catch (DateTimeParseException ex) {
+                    throw new IllegalArgumentException("Enter each holiday date in YYYY-MM-DD format.");
+                }
+                String type = fields.length > 1 ? fields[1].strip() : "Company";
+                String reason = fields.length > 2 ? fields[2].strip() : "";
+                if (!type.equalsIgnoreCase("Company") && !type.equalsIgnoreCase("Optional")) {
+                    throw new IllegalArgumentException("Use Company or Optional as the holiday type for " + date + ".");
+                }
+                if (reason.length() > 200) {
+                    throw new IllegalArgumentException("Keep the holiday reason for " + date + " within 200 characters.");
+                }
+                if (dates.putIfAbsent(date, new WorkCalendar.Holiday(date, type.equalsIgnoreCase("Optional"), reason)) != null) {
+                    throw new IllegalArgumentException("Enter only one holiday for " + date + ".");
+                }
             }
             leave.configure(new Settings(checkIn, minimumDays, annual, sick, casual, alternative,
-                    reminderTime, pendingReminder, inactiveReminder), inactivity, weekdays == null ? Set.of() : weekdays, dates, locations, reasons);
+                    reminderTime, pendingReminder, inactiveReminder), inactivity, weekdays == null ? Set.of() : weekdays, List.copyOf(dates.values()), locations, reasons);
         });
     }
 

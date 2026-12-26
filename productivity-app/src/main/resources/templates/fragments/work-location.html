@@ -43,6 +43,10 @@
     <div class="text-end small text-body-secondary" data-location-counter>0 / 200</div>
     <p data-location-error class="text-danger mb-0" role="alert" hidden></p>
     <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+      <button class="btn btn-outline-danger me-auto" type="submit" formaction="/work-log/check-out" formnovalidate
+              data-location-check-out th:hidden="${canCheckOut != true}">Check out</button>
+      <button class="btn btn-outline-success me-auto" type="submit" formaction="/work-log/check-in/resume" formnovalidate
+              data-location-recheck-in th:hidden="${canReCheckIn != true}">Re-check in</button>
       <button class="btn btn-outline-secondary" type="button" data-location-disable>Don’t ask again today</button>
       <button class="btn btn-outline-secondary" type="button" data-location-close data-location-dismiss-label>Remind me later</button>
       <button class="btn btn-primary" type="submit">Save &amp; continue</button>

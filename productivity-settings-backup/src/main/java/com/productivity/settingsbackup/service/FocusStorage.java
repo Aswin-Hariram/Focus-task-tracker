@@ -127,6 +127,7 @@ public class FocusStorage implements ExportArchivePort {
         }
 
         syncAll(selected, reconcileDeletions);
+        writeWorkspaceIndex(root);
         Files.deleteIfExists(rebuildMarker);
         Files.createDirectories(state());
         if (Workspace.current() != null) {
@@ -286,7 +287,10 @@ public class FocusStorage implements ExportArchivePort {
     public synchronized void syncAll() throws IOException {
         if (initializeDefault()) return;
         Path selected = location();
-        if (selected != null && !rebuildMissingWorkspace(selected)) syncAll(selected, true);
+        if (selected != null && !rebuildMissingWorkspace(selected)) {
+            syncAll(selected, true);
+            writeWorkspaceIndex(workspaceFolder(selected));
+        }
     }
 
     private void syncAll(Path selected, boolean reconcileDeletions) throws IOException {
@@ -304,7 +308,64 @@ public class FocusStorage implements ExportArchivePort {
     public synchronized void sync(long taskId) throws IOException {
         if (initializeDefault()) return;
         Path selected = location();
-        if (selected != null && !rebuildMissingWorkspace(selected)) sync(selected, taskId, true);
+        if (selected != null && !rebuildMissingWorkspace(selected)) {
+            sync(selected, taskId, true);
+            writeWorkspaceIndex(workspaceFolder(selected));
+        }
+    }
+
+    public synchronized Path attachmentPath(long taskId, String storedName) throws IOException {
+        if (storedName == null || storedName.isBlank()) return null;
+        if (initializeDefault()) return null;
+        Path selected = location();
+        if (selected == null) return null;
+        Path root = workspaceFolder(selected);
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return null;
+        Path index = indexDirectory(selected).resolve(Long.toString(taskId));
+        if (!Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS)) return null;
+        Properties props = new Properties();
+        try (InputStream input = Files.newInputStream(index)) {
+            props.load(input);
+        }
+        String relative = props.getProperty("file-" + storedName);
+        if (relative == null || relative.isBlank()) return null;
+        Path target = managedPath(root, relative);
+        return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) ? target : null;
+    }
+
+    public synchronized Path stageRememberAttachment(UUID attachmentId, String fileName, byte[] content) throws IOException {
+        if (attachmentId == null || content == null) {
+            throw new IllegalArgumentException("Invalid Remember attachment.");
+        }
+        initializeDefault();
+        Path selected = location();
+        if (selected == null) {
+            throw new IOException("No Focus workspace folder is configured.");
+        }
+        Path root = workspaceFolder(selected);
+        Path rememberDir = managedPath(root, "Remember");
+        ensureDirectory(rememberDir);
+        String safe = attachmentName(fileName == null || fileName.isBlank() ? "attachment" : fileName);
+        Path target = managedPath(root, "Remember/" + safe);
+        if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] existing = Files.readAllBytes(target);
+            if (java.util.Arrays.equals(existing, content)) {
+                return target;
+            }
+            String shortId = attachmentId.toString().substring(0, 8);
+            int dot = safe.lastIndexOf('.');
+            String disambiguated = (dot <= 0 ? safe : safe.substring(0, dot))
+                    + " [" + shortId + "]" + (dot <= 0 ? "" : safe.substring(dot));
+            target = managedPath(root, "Remember/" + disambiguated);
+        }
+        Path temp = Files.createTempFile(rememberDir, ".focus-remember-", ".tmp");
+        try {
+            Files.write(temp, content);
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+        return target;
     }
 
     private boolean rebuildMissingWorkspace(Path selected) throws IOException {
@@ -498,6 +559,30 @@ public class FocusStorage implements ExportArchivePort {
                 .map(event -> new TimelineMessage(event.getOccurredAt(), event.getSummary(), event.getNote()))
                 .forEach(messages::add);
         writeText(root, current, "created", created + "message.txt", task.getName() + "\n\n" + description);
+        if (account) {
+            StringBuilder details = new StringBuilder();
+            details.append("Task: ").append(task.getName()).append('\n');
+            details.append("ID: ").append(id).append('\n');
+            if (task.getStatus() != null) details.append("Status: ").append(task.getStatus().name()).append('\n');
+            if (task.getPriority() != null) details.append("Priority: ").append(task.getPriority().name()).append('\n');
+            details.append("Iteration: ").append(task.getIteration()).append('\n');
+            if (task.getPlannedDate() != null) details.append("Planned Date: ").append(task.getPlannedDate()).append('\n');
+            if (task.getDeadline() != null) details.append("Deadline: ").append(task.getDeadline()).append('\n');
+            if (task.getCreatedAt() != null) details.append("Created: ").append(STAMP.format(task.getCreatedAt())).append('\n');
+            if (task.getCompletedAt() != null) details.append("Completed: ").append(STAMP.format(task.getCompletedAt())).append('\n');
+            details.append("\nDescription\n-----------\n").append(description.isBlank() ? "(none)" : description).append('\n');
+            if (task.getCompletionNote() != null && !task.getCompletionNote().isBlank()) {
+                details.append("\nCompletion Note\n---------------\n").append(task.getCompletionNote()).append('\n');
+            }
+            var allTaskLinks = links.findByTaskIdOrderByCreatedAtDesc(id);
+            if (!allTaskLinks.isEmpty()) {
+                details.append("\nReference Links\n---------------\n");
+                for (var ref : allTaskLinks) {
+                    details.append("- ").append(ref.getLabel()).append(": ").append(ref.getUrl()).append('\n');
+                }
+            }
+            writeText(root, current, "details", folder + "Task Details.txt", details.toString());
+        }
         if (task.getCompletedAt() != null) {
             String completion = task.getCompletionNote() == null ? "" : task.getCompletionNote();
             writeText(root, current, "completed",
@@ -650,11 +735,229 @@ public class FocusStorage implements ExportArchivePort {
                     : base.substring(0, dot) + " (" + n + ")" + base.substring(dot));
             try {
                 Files.write(dir.resolve(name), content, java.nio.file.StandardOpenOption.CREATE_NEW);
+                writeWorkspaceIndex(root);
                 return;
             } catch (java.nio.file.FileAlreadyExistsException occupied) {
                 // Keep earlier exports.
             }
         }
+    }
+
+    private void writeWorkspaceIndex(Path root) {
+        if (root == null || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) return;
+        try {
+            String readme = buildWorkspaceReadme();
+            Path readmePath = managedPath(root, "README.txt");
+            if (!Files.isRegularFile(readmePath, LinkOption.NOFOLLOW_LINKS) || !Files.readString(readmePath).equals(readme)) {
+                replace(readmePath, readme);
+            }
+            String html = buildWorkspaceIndexHtml(root);
+            Path htmlPath = managedPath(root, "index.html");
+            if (!Files.isRegularFile(htmlPath, LinkOption.NOFOLLOW_LINKS) || !Files.readString(htmlPath).equals(html)) {
+                replace(htmlPath, html);
+            }
+        } catch (IOException | RuntimeException ex) {
+            // Keep sync resilient even if optional index files cannot be updated.
+        }
+    }
+
+    private String buildWorkspaceReadme() {
+        boolean account = Workspace.current() != null;
+        if (!account) {
+            return """
+                    Focus Workspace Folder
+                    ======================
+                    Open index.html in any browser for a quick searchable directory of your tasks and files.
+
+                    Each task folder contains:
+                      - message.txt          Task title and description
+                      - timeline.txt         Chronological activity history
+                      - attachments/         Task file attachments
+                      - links.txt            Saved reference links
+                      - Progress update .../ Timestamped progress updates, notes, and files
+                    """;
+        }
+        return """
+                Focus Workspace Folder
+                ======================
+                Open index.html in any browser for a quick searchable directory of your tasks, attachments, exports, and trash.
+
+                Folder Structure
+                ----------------
+                Tasks/
+                  <Task Name> [<id>]/
+                    Task Details.txt     Summary (status, priority, dates, description, links)
+                    message.txt          Task title and description
+                    timeline.txt         Chronological activity history
+                    links.txt            Saved reference links
+                    Attachments/         Files attached directly to the task
+                    Progress Updates/    Timestamped progress notes and update attachments
+                    Work Sessions/       Logged work session notes and durations
+                    Completion/          Completion note (when completed)
+                    Iterations/          Previous task iterations (for recurring/reopened tasks)
+
+                Exports/
+                  Tasks/                 Exported CSV and Excel task sheets
+                  Analytics/             Exported analytics reports
+
+                Remember/                Remember attachments revealed from the Focus app
+
+                Trash/                   Deleted tasks and their archived files
+                """;
+    }
+
+    private String buildWorkspaceIndexHtml(Path root) throws IOException {
+        boolean account = Workspace.current() != null;
+        List<Task> allTasks = new ArrayList<>(tasks.findAll());
+        allTasks.sort(Comparator.comparing(Task::getName, String.CASE_INSENSITIVE_ORDER));
+
+        StringBuilder taskRows = new StringBuilder();
+        for (Task task : allTasks) {
+            String folder = (account ? "Tasks/" : "") + fileComponent(task.getName()) + " [" + task.getId() + "]/";
+            Path taskDir = root.resolve(folder).normalize();
+            String status = task.getStatus() != null ? task.getStatus().name().replace('_', ' ') : "ACTIVE";
+            String priority = task.getPriority() != null ? task.getPriority().name() : "";
+            String due = task.getDeadline() != null ? task.getDeadline().toString() : "";
+            String searchText = (task.getName() + " " + status + " " + priority + " " + due + " " + task.getId()).toLowerCase(java.util.Locale.ROOT);
+
+            StringBuilder filesHtml = new StringBuilder();
+            if (Files.isDirectory(taskDir, LinkOption.NOFOLLOW_LINKS)) {
+                try (var walk = Files.walk(taskDir, 3)) {
+                    List<Path> files = walk.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
+                            .sorted(Comparator.comparing(p -> taskDir.relativize(p).toString().toLowerCase(java.util.Locale.ROOT)))
+                            .toList();
+                    for (Path file : files) {
+                        String rel = root.relativize(file).toString().replace('\\', '/');
+                        String label = taskDir.relativize(file).toString().replace('\\', '/');
+                        filesHtml.append("<a class=\"chip\" href=\"").append(escapeHtml(encodePath(rel))).append("\">")
+                                .append(escapeHtml(label)).append("</a>");
+                    }
+                }
+            }
+
+            taskRows.append("<article class=\"card\" data-search=\"").append(escapeHtml(searchText)).append("\">")
+                    .append("<div class=\"card-head\">")
+                    .append("<a class=\"card-title\" href=\"").append(escapeHtml(encodePath(folder))).append("\">")
+                    .append(escapeHtml(task.getName())).append(" <span class=\"muted\">#").append(task.getId()).append("</span></a>")
+                    .append("<div class=\"badges\">")
+                    .append("<span class=\"badge\">").append(escapeHtml(status)).append("</span>");
+            if (!priority.isEmpty()) {
+                taskRows.append("<span class=\"badge subtle\">").append(escapeHtml(priority)).append("</span>");
+            }
+            if (!due.isEmpty()) {
+                taskRows.append("<span class=\"badge subtle\">Due ").append(escapeHtml(due)).append("</span>");
+            }
+            taskRows.append("</div></div>");
+            if (filesHtml.length() > 0) {
+                taskRows.append("<div class=\"chips\">").append(filesHtml).append("</div>");
+            }
+            taskRows.append("</article>\n");
+        }
+
+        StringBuilder exportsHtml = new StringBuilder();
+        Path exportsDir = root.resolve("Exports");
+        if (Files.isDirectory(exportsDir, LinkOption.NOFOLLOW_LINKS)) {
+            try (var walk = Files.walk(exportsDir, 3)) {
+                for (Path file : walk.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
+                        .sorted(Comparator.reverseOrder()).toList()) {
+                    String rel = root.relativize(file).toString().replace('\\', '/');
+                    String label = exportsDir.relativize(file).toString().replace('\\', '/');
+                    exportsHtml.append("<a class=\"chip\" href=\"").append(escapeHtml(encodePath(rel))).append("\">")
+                            .append(escapeHtml(label)).append("</a>");
+                }
+            }
+        }
+
+        StringBuilder quickLinks = new StringBuilder();
+        if (account) {
+            for (String section : List.of("Tasks", "Exports", "Remember", "Trash")) {
+                if (Files.isDirectory(root.resolve(section), LinkOption.NOFOLLOW_LINKS)) {
+                    quickLinks.append("<a class=\"pill\" href=\"").append(escapeHtml(encodePath(section + "/")))
+                            .append("\">").append(escapeHtml(section)).append("</a>");
+                }
+            }
+        }
+
+        return """
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>Focus Workspace</title>
+                <style>
+                :root { color-scheme: light dark; --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --muted: #64748b; --border: #e2e8f0; --accent: #2563eb; --chip: #f1f5f9; }
+                @media (prefers-color-scheme: dark) { :root { --bg: #09090b; --card: #141416; --text: #f4f4f5; --muted: #a1a1aa; --border: #27272a; --accent: #60a5fa; --chip: #1f1f23; } }
+                * { box-sizing: border-box; }
+                body { margin: 0; padding: 24px; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+                .wrap { max-width: 980px; margin: 0 auto; }
+                header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+                h1 { margin: 0; font-size: 1.4rem; }
+                .sub { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+                .search { padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); min-width: 240px; font-size: .92rem; }
+                .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+                .pill { text-decoration: none; color: var(--accent); background: var(--card); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: .86rem; font-weight: 600; }
+                .pill:hover { border-color: var(--accent); }
+                h2 { font-size: 1rem; margin: 22px 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+                .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
+                .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+                .card-title { color: var(--text); text-decoration: none; font-weight: 700; font-size: .98rem; }
+                .card-title:hover { color: var(--accent); }
+                .muted { color: var(--muted); font-weight: 500; }
+                .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+                .badge { background: var(--chip); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600; }
+                .badge.subtle { color: var(--muted); }
+                .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+                .chip { text-decoration: none; color: var(--accent); background: var(--chip); border: 1px solid var(--border); padding: 3px 8px; border-radius: 7px; font-size: .78rem; }
+                .chip:hover { border-color: var(--accent); }
+                .empty { color: var(--muted); font-size: .9rem; }
+                </style>
+                </head>
+                <body>
+                <div class="wrap">
+                  <header>
+                    <div>
+                      <h1>Focus Workspace</h1>
+                      <p class="sub">%d task(s) synced · Updated %s</p>
+                    </div>
+                    <input class="search" id="q" type="search" placeholder="Filter tasks, status, priority..." aria-label="Filter tasks">
+                  </header>
+                  %s
+                  <h2>Tasks</h2>
+                  <div id="tasks">%s</div>
+                  %s
+                </div>
+                <script>
+                document.getElementById('q').addEventListener('input', e => {
+                  const term = e.target.value.trim().toLowerCase();
+                  document.querySelectorAll('#tasks .card').forEach(card => {
+                    card.hidden = term && !card.dataset.search.includes(term);
+                  });
+                });
+                </script>
+                </body>
+                </html>
+                """.formatted(
+                allTasks.size(),
+                escapeHtml(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))),
+                quickLinks.length() > 0 ? "<nav class=\"pills\">" + quickLinks + "</nav>" : "",
+                taskRows.length() > 0 ? taskRows.toString() : "<p class=\"empty\">No tasks synced yet.</p>",
+                exportsHtml.length() > 0 ? "<h2>Exports</h2><div class=\"card\"><div class=\"chips\" style=\"margin-top:0\">" + exportsHtml + "</div></div>" : "");
+    }
+
+    private static String encodePath(String path) {
+        return java.util.Arrays.stream(path.split("/", -1))
+                .map(segment -> java.net.URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20"))
+                .collect(Collectors.joining("/"));
+    }
+
+    private static String escapeHtml(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     private record TimelineMessage(LocalDateTime time, String title, String text) {}

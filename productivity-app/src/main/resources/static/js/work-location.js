@@ -22,6 +22,42 @@
   let pendingDay = null;
   let manualCheckIn = false;
   const modalOpen = () => Boolean(document.querySelector('dialog[open], .modal.show, .modal[aria-modal=true]'));
+  const greetingKey = 'focus.checkInGreeting';
+
+  if (!preview) {
+    try {
+      const greeting = sessionStorage.getItem(greetingKey);
+      if (greeting) {
+        sessionStorage.removeItem(greetingKey);
+        window.showToast?.(greeting, 'success');
+      }
+    } catch {
+      // Check-in works without browser storage.
+    }
+  }
+
+  function greetAfterCheckIn(reloadPage) {
+    const hour = new Date().getHours();
+    const title = hour < 12 ? 'Good morning!' : hour < 18 ? 'Good afternoon!' : 'Good evening!';
+    const body = 'You’re checked in. Have a great workday!';
+    if (window.Notification?.permission === 'granted') {
+      try {
+        new Notification(title, { body });
+      } catch {
+        // Keep the in-app greeting available.
+      }
+    }
+    const greeting = `${title} ${body}`;
+    if (reloadPage) {
+      try {
+        sessionStorage.setItem(greetingKey, greeting);
+        return;
+      } catch {
+        // Show the greeting before reloading if storage is unavailable.
+      }
+    }
+    window.showToast?.(greeting, 'success');
+  }
 
   function open(day, location = '', text = '', manual = false, workOverrideRequired = false) {
     if (dialog.open || modalOpen()) return false;
@@ -151,6 +187,9 @@
   });
 
   form.addEventListener('submit', async event => {
+    if (event.submitter?.hasAttribute('data-location-check-out') || event.submitter?.hasAttribute('data-location-recheck-in')) {
+      return;
+    }
     event.preventDefault();
     const selected = form.querySelector('[name=location]:checked');
     if (!selected || deferring || savingLocation) return;
@@ -177,6 +216,7 @@
         }
       }
       if (response.status !== 204) throw new Error('Could not save work location.');
+      const firstCheckIn = checkIn && !checkIn.dataset.location;
       pendingDay = null;
       if (checkIn) {
         checkIn.dataset.day = data.get('day');
@@ -189,11 +229,9 @@
       }
       const checkInLabel = document.querySelector('[data-location-check-in] .topbar-checkin-label');
       if (checkInLabel) checkInLabel.textContent = label;
-      const cell = document.querySelector(`.week-day-number[data-date="${data.get('day')}"]`);
       dialog.close();
-      if (cell?.closest('.week-day-col') || document.querySelector('.lw-overview, .work-calendar-settings')) {
-        window.location.reload();
-      }
+      if (firstCheckIn) greetAfterCheckIn(true);
+      window.location.reload();
     } catch {
       error.textContent = 'Could not save your location. Try again or choose Remind me later.';
       error.hidden = false;
@@ -259,7 +297,124 @@
     if (nextDay) rolloverTimer = setTimeout(syncRollover, Math.max(nextDay - Date.now(), 0) + 250);
   }
 
+  function buildTopbarActionForm(attrName, action, btnClass, title, text) {
+    const csrf = form?.elements?._csrf?.value || document.querySelector('meta[name="_csrf"]')?.content || '';
+    const actionForm = document.createElement('form');
+    actionForm.method = 'post';
+    actionForm.action = action;
+    actionForm.setAttribute(attrName, '');
+    const csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = '_csrf';
+    csrfInput.value = csrf;
+    const returnInput = document.createElement('input');
+    returnInput.type = 'hidden';
+    returnInput.name = 'returnTo';
+    returnInput.value = `${window.location.pathname}${window.location.search}`;
+    const btn = document.createElement('button');
+    btn.type = 'submit';
+    btn.className = `btn ${btnClass} btn-sm text-nowrap`;
+    btn.title = title;
+    btn.textContent = text;
+    actionForm.append(csrfInput, returnInput, btn);
+    return actionForm;
+  }
+
+  function syncTopbarAction(selector, attrName, show, action, btnClass, title, text) {
+    const existing = document.querySelector(selector);
+    if (!show) {
+      existing?.remove();
+      return;
+    }
+    const returnPath = `${window.location.pathname}${window.location.search}`;
+    if (existing) {
+      const returnInput = existing.querySelector('input[name="returnTo"]');
+      if (returnInput) returnInput.value = returnPath;
+      return;
+    }
+    if (!checkIn) return;
+    checkIn.after(buildTopbarActionForm(attrName, action, btnClass, title, text));
+  }
+
+  let checkOutReminderTimer;
+  let autoCheckOutTimer;
+
+  function showCheckOutReminderBanner() {
+    if (document.querySelector('[data-checkout-reminder-banner]')) return;
+    const stack = document.querySelector('.flash-stack') || document.body;
+    const banner = document.createElement('div');
+    banner.className = 'alert alert-warning alert-dismissible fade show d-flex flex-wrap align-items-center justify-content-between gap-2';
+    banner.setAttribute('role', 'alert');
+    banner.dataset.checkoutReminderBanner = '';
+    const msg = document.createElement('span');
+    msg.textContent = 'Forgot to check out? You’ll be automatically checked out at 9:05 PM if there is no response.';
+    const actions = document.createElement('span');
+    actions.className = 'd-inline-flex gap-2';
+    const snoozeBtn = document.createElement('button');
+    snoozeBtn.type = 'button';
+    snoozeBtn.className = 'btn btn-outline-secondary btn-sm';
+    snoozeBtn.textContent = 'Still working';
+    snoozeBtn.addEventListener('click', async () => {
+      const csrf = form?.elements?._csrf?.value || document.querySelector('meta[name="_csrf"]')?.content || '';
+      try {
+        await fetch('/work-log/check-out/snooze', { method: 'POST', headers: { 'X-CSRF-TOKEN': csrf } });
+        banner.remove();
+        clearTimeout(autoCheckOutTimer);
+      } catch { /* retry on next poll */ }
+    });
+    const outForm = buildTopbarActionForm('data-banner-check-out', '/work-log/check-out', 'btn-primary', 'Check out now', 'Check out now');
+    actions.append(snoozeBtn, outForm);
+    banner.append(msg, actions);
+    stack.prepend(banner);
+    if (window.Notification?.permission === 'granted') {
+      try {
+        new Notification('Focus check-out reminder', {
+          body: 'Still working? Respond before 9:05 PM to avoid automatic check-out.',
+          tag: 'focus-checkout-9pm'
+        });
+      } catch { /* ignore notification restrictions */ }
+    }
+  }
+
+  function scheduleCheckOutTimers(canCheckOut, reminderDue) {
+    clearTimeout(checkOutReminderTimer);
+    clearTimeout(autoCheckOutTimer);
+    if (!canCheckOut) {
+      document.querySelector('[data-checkout-reminder-banner]')?.remove();
+      return;
+    }
+    if (reminderDue) showCheckOutReminderBanner();
+    const now = new Date();
+    const at9pm = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 21, 0, 0, 0);
+    const at905pm = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 21, 5, 0, 0);
+    const to9pm = at9pm.getTime() - now.getTime();
+    const to905pm = at905pm.getTime() - now.getTime();
+    if (to9pm > 0 && to9pm <= 86400000) {
+      checkOutReminderTimer = setTimeout(async () => {
+        try { updateCurrentCheckIn(await fetchCurrentCheckIn()); } catch { /* retry later */ }
+      }, to9pm + 300);
+    }
+    if (to905pm > 0 && to905pm <= 86400000) {
+      autoCheckOutTimer = setTimeout(async () => {
+        try { updateCurrentCheckIn(await fetchCurrentCheckIn()); } catch { /* retry later */ }
+      }, to905pm + 500);
+    }
+  }
+
+  function syncCheckOutControl(canCheckOut, canReCheckIn = false, reminderDue = false) {
+    const dialogCheckOut = dialog?.querySelector('[data-location-check-out]');
+    if (dialogCheckOut) dialogCheckOut.hidden = !canCheckOut;
+    const dialogReCheckIn = dialog?.querySelector('[data-location-recheck-in]');
+    if (dialogReCheckIn) dialogReCheckIn.hidden = !canReCheckIn;
+    syncTopbarAction('[data-work-check-out]', 'data-work-check-out', canCheckOut,
+      '/work-log/check-out', 'btn-outline-primary', 'Record today’s check-out time', 'Check out');
+    syncTopbarAction('[data-work-recheck-in]', 'data-work-recheck-in', !canCheckOut && canReCheckIn,
+      '/work-log/check-in/resume', 'btn-outline-success', 'Resume today’s work check-in', 'Re-check in');
+    scheduleCheckOutTimers(canCheckOut, reminderDue);
+  }
+
   function updateCurrentCheckIn(data) {
+    syncCheckOutControl(Boolean(data.canCheckOut), Boolean(data.canReCheckIn), Boolean(data.checkOutReminderDue));
     checkIn.dataset.day = data.date;
     checkIn.dataset.nextDay = data.nextDay;
     checkIn.dataset.location = data.location || '';
@@ -299,6 +454,11 @@
 
   scheduleReminderTimer();
   scheduleRollover();
+  if (document.querySelector('[data-work-check-out]')) {
+    const now = new Date();
+    const hm = now.getHours() * 60 + now.getMinutes();
+    scheduleCheckOutTimers(true, hm >= 21 * 60 && hm < 21 * 60 + 5);
+  }
 
   async function openCurrentLocation() {
     if (dialog.open || modalOpen()) return;

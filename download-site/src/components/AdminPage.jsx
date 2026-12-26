@@ -249,7 +249,7 @@ function UploadSlot({ slot, entry, onSelect, onRemove, disabled }) {
   );
 }
 
-export default function AdminPage({ onBack }) {
+export default function AdminPage({ downloadPath, onBack }) {
   const headingRef = useRef(null);
   const [unlocked, setUnlocked] = useState(() => {
     try {
@@ -524,8 +524,8 @@ export default function AdminPage({ onBack }) {
       <div className="admin-page">
         <header className="site-header">
           <div className="wrap header-content">
-            <a className="brand" href="#top" onClick={(e) => { e.preventDefault(); onBack(); }}>
-              <img src="./focus-logo.svg" alt="" width="30" height="30" /> Focus
+            <a className="brand" href={downloadPath}>
+              <img src={`${downloadPath}focus-logo.svg`} alt="" width="30" height="30" /> Focus
             </a>
             <span className="admin-header-badge">
               <Lock size={13} aria-hidden="true" /> Release Admin
@@ -576,8 +576,8 @@ export default function AdminPage({ onBack }) {
     <div className="admin-page">
       <header className="site-header">
         <div className="wrap header-content">
-          <a className="brand" href="#top" onClick={(e) => { e.preventDefault(); onBack(); }}>
-            <img src="./focus-logo.svg" alt="" width="30" height="30" /> Focus
+          <a className="brand" href={downloadPath}>
+            <img src={`${downloadPath}focus-logo.svg`} alt="" width="30" height="30" /> Focus
           </a>
           <span className="admin-header-badge">
             <Lock size={13} aria-hidden="true" /> Release Admin

@@ -105,7 +105,7 @@ public class TaskController {
                        @RequestParam(required = false) Priority priority,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                       @RequestParam(defaultValue = "activity") String sort,
+                       @RequestParam(defaultValue = "planned-desc") String sort,
                        @RequestParam(required = false) Boolean archived,
                        @RequestParam(defaultValue = "1") int page,
                        @RequestParam(required = false) Integer size,

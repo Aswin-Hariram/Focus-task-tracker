@@ -16,6 +16,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -35,6 +36,9 @@ public class SettingsController {
         model.addAttribute("focusUpdateSupported", FocusStorageController.isLocal(request)
                 && updateCommand(findProjectRoot()) != null);
         model.addAttribute("focusUpdateNeedsDesktop", isWindowsService());
+        boolean traySupported = FocusStorageController.isLocal(request) && trayCommand() != null;
+        model.addAttribute("focusTraySupported", traySupported);
+        model.addAttribute("focusTrayVisible", traySupported && trayVisible());
         model.addAttribute("focusUpdateAvailable", focusUpdateAvailable());
         return "settings";
     }
@@ -83,6 +87,102 @@ public class SettingsController {
             redirect.addFlashAttribute("error", "Could not confirm that the Focus update started.");
         }
         return "redirect:/settings";
+    }
+
+    @PostMapping("/settings/tray")
+    public String setTrayVisibility(HttpServletRequest request, RedirectAttributes redirect,
+            @RequestParam boolean visible) {
+        FocusStorageController.requireLocal(request);
+        List<String> command = trayCommand();
+        if (command == null) {
+            redirect.addFlashAttribute("error", "The tray action is unavailable from this installation.");
+        } else if (visible ? runTrayCommand(command) : hideTray()) {
+            redirect.addFlashAttribute("success", visible ? "Tray launch requested." : "Focus tray hidden.");
+        } else {
+            redirect.addFlashAttribute("error", "Could not change the Focus tray. Check your desktop session.");
+        }
+        return "redirect:/settings#application";
+    }
+
+    private static boolean trayVisible() {
+        if (isWindowsService()) {
+            return runTrayCommand(List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                    "if ((Get-ScheduledTask -TaskName FocusTracker-Tray).State -eq 'Running') { exit 0 }; exit 1"));
+        }
+        return runTrayCommand(macTrayAgentCommand(
+                "/bin/launchctl print \"$service\" | /usr/bin/grep -Eq '^[[:space:]]*state = running$'"))
+                || macSourceTray().isPresent();
+    }
+
+    private static boolean hideTray() {
+        if (isWindowsService()) {
+            return runTrayCommand(List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                    "Stop-ScheduledTask -TaskName FocusTracker-Tray -ErrorAction Stop"));
+        }
+        boolean stoppedAgent = runTrayCommand(macTrayAgentCommand("/bin/launchctl bootout \"$service\""));
+        boolean stoppedSourceTray = macSourceTray().map(ProcessHandle::destroy).orElse(false);
+        return stoppedAgent || stoppedSourceTray;
+    }
+
+    private static List<String> macTrayAgentCommand(String action) {
+        return List.of("/bin/bash", "-c",
+                "service=gui/$(/usr/bin/id -u)/com.productivity.focus.tray\n" + action);
+    }
+
+    private static Optional<ProcessHandle> macSourceTray() {
+        Path project = findProjectRoot();
+        if (project == null) return Optional.empty();
+        String source = project.resolve("bin/desktop/FocusTray.java").toString();
+        String user = System.getProperty("user.name");
+        try (var processes = ProcessHandle.allProcesses()) {
+            return processes.filter(process -> {
+                ProcessHandle.Info info = process.info();
+                return info.user().filter(user::equals).isPresent()
+                        && info.command().filter(command -> command.endsWith("/bin/java")).isPresent()
+                        && info.arguments().map(args -> List.of(args).contains(source)).orElse(false);
+            }).findFirst();
+        }
+    }
+
+    private static boolean runTrayCommand(List<String> command) {
+        Process launcher = null;
+        try {
+            launcher = new ProcessBuilder(command)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            return launcher.waitFor(5, TimeUnit.SECONDS) && launcher.exitValue() == 0;
+        } catch (IOException ex) {
+            log.warn("Could not invoke the Focus tray launcher", ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (launcher != null && launcher.isAlive()) launcher.destroyForcibly();
+        }
+        return false;
+    }
+
+    private static List<String> trayCommand() {
+        if (isWindowsService()) {
+            return List.of("schtasks.exe", "/run", "/tn", "FocusTracker-Tray");
+        }
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
+            Path trayAgent = Path.of(System.getProperty("user.home"),
+                    "Library", "LaunchAgents", "com.productivity.focus.tray.plist");
+            if (Files.isRegularFile(trayAgent)) {
+                return List.of("/bin/bash", "-c", """
+                        domain="gui/$(/usr/bin/id -u)"
+                        /bin/launchctl kickstart "$domain/com.productivity.focus.tray" ||
+                            /bin/launchctl bootstrap "$domain" "$1"
+                        """, "focus-tray", trayAgent.toString());
+            }
+            Path project = findProjectRoot();
+            if (project != null) {
+                Path launcher = project.resolve("bin/mac/focus");
+                if (Files.isRegularFile(launcher)) return List.of("/bin/bash", launcher.toString(), "tray");
+            }
+        }
+        return null;
     }
 
     private static List<String> updateCommand(Path project) {

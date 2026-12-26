@@ -708,3 +708,6 @@ input[data-datepicker-enhanced]::-webkit-calendar-picker-indicator {
     font-size: 1rem;
   }
 }
+
+[data-day-kind="optional-holiday"] { --calendar-ink: #69419e; --calendar-pale-ink: #eee0ff; }
+:is([data-theme="dark"], [data-bs-theme="dark"]) [data-day-kind="optional-holiday"] { --calendar-ink: #d6b5ff; }

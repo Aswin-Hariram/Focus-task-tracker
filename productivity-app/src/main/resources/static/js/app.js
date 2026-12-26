@@ -1030,14 +1030,38 @@
   ]);
 
   function configureSelectedPreview(button, file) {
-    const type = file && (selectedTextTypes.has(file.type) ? 'text/plain' : file.type);
-    const canPreview = type === 'text/plain' || selectedPreviewTypes.has(type);
+    const canPreview = Boolean(file) && (
+      window.FocusFilePreview
+        ? window.FocusFilePreview.canPreview(file.name, file.type)
+        : (selectedTextTypes.has(file.type) || selectedPreviewTypes.has(file.type))
+    );
     button.hidden = !canPreview;
     button.onclick = null;
     if (!canPreview) return;
     button.title = 'Preview file';
-    button.setAttribute('aria-label', `Preview ${file.name} in a new tab`);
+    button.setAttribute('aria-label', `Preview ${file.name}`);
     button.onclick = () => {
+      if (window.FocusFilePreview) {
+        window.FocusFilePreview.open({
+          name: file.name,
+          contentType: file.type,
+          sizeBytes: file.size,
+          sourceLabel: 'Selected file',
+          loadBlob: async () => file,
+          onDownload: () => {
+            const url = URL.createObjectURL(file);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = file.name || 'file';
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }
+        });
+        return;
+      }
+      const type = selectedTextTypes.has(file.type) ? 'text/plain' : file.type;
       let url = selectedPreviewUrls.get(file);
       if (!url) {
         const preview = type === file.type ? file : file.slice(0, file.size, type);
@@ -3187,6 +3211,12 @@
           const url = new URL(file.href);
           url.searchParams.set('preview', 'true');
           preview.href = url.href;
+          preview.dataset.filePreview = '';
+          preview.dataset.previewName = name;
+          preview.dataset.previewType = file.dataset.contentType || '';
+          preview.dataset.previewSize = file.dataset.sizeBytes || '0';
+          preview.dataset.previewSource = 'Progress attachment';
+          preview.dataset.downloadUrl = file.href;
           preview.hidden = false;
           preview.setAttribute('aria-label', `Preview ${name}`);
         }
@@ -3767,6 +3797,38 @@
   // ==========================================================
   const topbarTimer = document.getElementById('topbarActiveTimer');
   if (topbarTimer) {
+    const waterReminderInterval = 150 * 60 * 1000;
+    const waterReminderKey = 'focus.waterReminder.nextAt';
+    let waterReminderAt = Date.now() + waterReminderInterval;
+
+    const checkWaterReminder = () => {
+      const now = Date.now();
+      try {
+        const saved = Number(localStorage.getItem(waterReminderKey));
+        if (Number.isFinite(saved) && saved > 0) waterReminderAt = saved;
+        else localStorage.setItem(waterReminderKey, String(waterReminderAt));
+      } catch {
+        // Use the in-memory schedule when browser storage is unavailable.
+      }
+      if (now < waterReminderAt) return;
+
+      waterReminderAt += (Math.floor((now - waterReminderAt) / waterReminderInterval) + 1) * waterReminderInterval;
+      try {
+        localStorage.setItem(waterReminderKey, String(waterReminderAt));
+      } catch {
+        // The in-memory schedule still prevents repeat reminders.
+      }
+      const body = 'Time to drink some water.';
+      window.showToast(body, 'info', { duration: 10000 });
+      if (document.hidden && window.Notification?.permission === 'granted') {
+        showSessionNotification({ title: 'Drink water', body });
+      }
+    };
+
+    checkWaterReminder();
+    setInterval(checkWaterReminder, 1000);
+    document.addEventListener('visibilitychange', checkWaterReminder);
+
     const clockEl = document.getElementById('topbarTimerClock');
     const taskLink = document.getElementById('topbarTimerTaskName');
     const pauseForm = document.getElementById('topbarPauseForm');
@@ -3784,6 +3846,8 @@
     let timerAccumulated = parseInt(topbarTimer.dataset.timerAccumulated || '0', 10);
 
     const secondsPerHour = 3600;
+    const hoursPerBreak = 2;
+    const breakInterval = hoursPerBreak * secondsPerHour;
     let reminderTimers = hasActive && activeCount === 1 ? [{
       taskId,
       taskName: taskLink?.textContent,
@@ -3797,11 +3861,12 @@
         if (!timer.timerStartedAtMillis) continue;
         const accumulated = timer.timerAccumulatedSeconds || 0;
         const elapsed = accumulated + Math.max(0, Date.now() - timer.timerStartedAtMillis) / 1000;
-        const hour = Math.floor(elapsed / secondsPerHour);
-        if (hour <= Math.floor(accumulated / secondsPerHour)) continue;
+        const interval = Math.floor(elapsed / breakInterval);
+        if (interval <= Math.floor(accumulated / breakInterval)) continue;
 
         const key = `focus.restReminder.${timer.taskId}`;
-        const reminder = `${timer.timerStartedAtMillis}:${hour}`;
+        const hours = interval * hoursPerBreak;
+        const reminder = `${timer.timerStartedAtMillis}:${hours}`;
         if (deliveredReminders.get(key) === reminder) continue;
         deliveredReminders.set(key, reminder);
         try {
@@ -3812,7 +3877,7 @@
         }
 
         const title = 'Time to take a break';
-        const body = `You’ve worked for ${hour} ${hour === 1 ? 'hour' : 'hours'}${timer.taskName ? ` on “${timer.taskName}”` : ''}. Take a short break.`;
+        const body = `You’ve worked for ${hours} hours${timer.taskName ? ` on “${timer.taskName}”` : ''}. Take a short break.`;
         window.showToast(body, 'success', { duration: 10000 });
         if (document.hidden && window.Notification?.permission === 'granted') {
           showSessionNotification({ title, body });

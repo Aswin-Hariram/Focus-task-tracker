@@ -36,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RememberController {
     public static final int SEARCH_PAGE_SIZE = 8;
     private static final Set<String> TYPES = Set.of("text", "date", "link", "file", "code", "checklist",
-            "procedure", "step", "contact", "warning", "table", "location", "number", "section", "divider");
+            "procedure", "step", "contact", "fields", "password", "warning", "table", "location", "number", "section", "divider");
     private static final Set<String> CONTAINERS = Set.of("section", "procedure", "step");
     private final JdbcTemplate database;
 
@@ -163,7 +163,7 @@ public class RememberController {
                 predicate.append(" or position(? in lower(body)) > 0");
                 parameters.add(term);
             }
-            body = "case when " + predicate + " then body else '' end as body";
+            body = "case when " + predicate + " then body when type = 'code' then left(body, 320) else '' end as body";
         }
         String itemFilter = itemId == null ? "" : " where item_id = ?";
         if (itemId != null) parameters.add(itemId);
@@ -172,6 +172,29 @@ public class RememberController {
             blocks.computeIfAbsent(row.getObject("item_id", UUID.class), key -> new ArrayList<>())
                     .add(readBlock(row));
         }, parameters.toArray());
+        Map<String, ActiveRun> activeRunByProc = new java.util.LinkedHashMap<>();
+        String runFilter = itemId == null ? "where finished_at is null" : "where finished_at is null and item_id = ?";
+        database.query("select id, item_id, procedure_id, snapshot, completed_steps, started_at from procedure_runs "
+                + runFilter + " order by started_at desc, id", row -> {
+            UUID runItemId = row.getObject("item_id", UUID.class);
+            UUID procId = row.getObject("procedure_id", UUID.class);
+            String key = runItemId + ":" + procId;
+            if (activeRunByProc.containsKey(key)) return;
+            RunSnapshot snap = snapshot(row.getString("snapshot"));
+            List<Block> steps = snap == null || snap.blocks() == null ? List.of()
+                    : snap.blocks().stream().filter(b -> "step".equals(b.type())).toList();
+            int completed = Math.min(Math.max(0, row.getInt("completed_steps")), steps.size());
+            String currentStepTitle = completed < steps.size() ? steps.get(completed).title() : "";
+            activeRunByProc.put(key, new ActiveRun(
+                    row.getObject("id", UUID.class),
+                    runItemId,
+                    procId,
+                    completed,
+                    steps.size(),
+                    currentStepTitle == null ? "" : currentStepTitle,
+                    iso(row.getTimestamp("started_at"))));
+        }, itemId == null ? new Object[0] : new Object[] {itemId});
+        List<ActiveRun> activeRuns = List.copyOf(activeRunByProc.values());
         Map<UUID, List<Long>> linkedTasks = new HashMap<>();
         String taskFilter = itemId == null ? "" : " where item_id = ?";
         database.query("select item_id, task_id from remember_item_tasks" + taskFilter + " order by sort_order, task_id",
@@ -196,7 +219,7 @@ public class RememberController {
                     row.getLong("revision"), iso(row.getTimestamp("created_at")), iso(row.getTimestamp("updated_at")),
                     blocks.getOrDefault(id, List.of()));
         }, itemId == null ? new Object[0] : new Object[] {itemId});
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Library(collections, items));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Library(collections, items, activeRuns));
     }
 
     @PostMapping("/remember/collections")
@@ -618,6 +641,13 @@ public class RememberController {
                 require(false, "Attach a valid file.");
             }
         }
+        if (block.type().equals("password")) {
+            try {
+                UUID.fromString(block.body());
+            } catch (IllegalArgumentException exception) {
+                require(false, "Link a valid Secure vault entry.");
+            }
+        }
         if (block.type().equals("link")) {
             try {
                 URI uri = URI.create(block.body());
@@ -661,7 +691,9 @@ public class RememberController {
     public record Item(UUID id, String title, String description, String collection, String tags,
                        String state, boolean pinned, Long sourceTaskId, List<Long> linkedTaskIds, long revision,
                        String createdAt, String updatedAt, List<Block> blocks) {}
-    public record Library(List<String> collections, List<Item> items) {}
+    public record ActiveRun(UUID runId, UUID itemId, UUID procedureId, int completedSteps, int totalSteps,
+                            String currentStepTitle, String startedAt) {}
+    public record Library(List<String> collections, List<Item> items, List<ActiveRun> activeRuns) {}
     public record CollectionInput(String name) {}
     public record CollectionRename(String oldName, String newName) {}
     public record ItemDelete(UUID id, long revision) {}

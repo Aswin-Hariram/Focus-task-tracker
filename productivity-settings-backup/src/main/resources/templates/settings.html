@@ -98,6 +98,28 @@
               <small id="workspaceFolderHint" class="workspace-hint" th:if="${localStorageAccess}">
                 Select Edit to change where Focus stores your workspace files.
               </small>
+              <div class="d-flex flex-wrap gap-2 mt-2" th:if="${localStorageAccess and !#strings.isEmpty(focusWorkspaceFolder)}">
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        th:data-open-explorer="@{/settings/storage/open(section='Tasks')}"
+                        title="Open Tasks folder">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>Tasks
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        th:data-open-explorer="@{/settings/storage/open(section='Exports')}"
+                        title="Open Exports folder">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>Exports
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        th:data-open-explorer="@{/settings/storage/open(section='Remember')}"
+                        title="Open Remember folder">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>Remember
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                        th:data-open-explorer="@{/settings/storage/open(section='Trash')}"
+                        title="Open Trash folder">
+                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>Trash
+                </button>
+              </div>
               <small class="workspace-hint" th:if="${localStorageAccess and windowsServiceStorage}">
                 Focus runs as a Windows service and cannot show a permission prompt. If saving a folder fails, use the administrator command in the error message to grant access.
               </small>
@@ -251,6 +273,22 @@
                 <button type="submit" class="btn btn-outline-primary btn-sm" th:disabled="${!focusUpdateSupported}">
                   <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>Update Focus
                 </button>
+              </form>
+            </div>
+            <div class="settings-tile settings-inline mb-3" aria-labelledby="settingsTray">
+              <div class="settings-heading">
+                <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='system-tray')} + '#system-tray'"/></svg>
+                <div>
+                  <h4 id="settingsTray">System tray</h4>
+                  <p th:if="${focusTraySupported}">Show or hide the Focus icon in your notification area or menu bar.</p>
+                  <p th:unless="${focusTraySupported}">Available from a supported local desktop installation.</p>
+                </div>
+              </div>
+              <form method="post" th:action="@{/settings/tray}">
+                <input type="hidden" name="_csrf" th:value="${_csrf}">
+                <input type="hidden" name="visible" th:value="${!focusTrayVisible}">
+                <button type="submit" class="btn btn-outline-primary btn-sm" th:disabled="${!focusTraySupported}"
+                        th:text="${focusTrayVisible ? 'Hide system tray' : 'Show system tray'}">Show system tray</button>
               </form>
             </div>
             <div id="appearance" class="settings-tile settings-inline mb-3" aria-labelledby="settingsAppearance">

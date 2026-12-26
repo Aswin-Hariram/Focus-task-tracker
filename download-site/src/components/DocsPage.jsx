@@ -27,6 +27,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { appVersion } from '../platforms';
+import { docsScreenshots } from '../docsScreenshots';
 
 const DOC_SECTIONS = [
   { id: 'overview', label: 'Overview & Architecture', Icon: BookOpen },
@@ -60,10 +61,6 @@ const MODULES = [
     Icon: BookOpen,
     title: 'Sign In, Registration & Account Restore',
     subtitle: 'Create isolated local accounts or restore directly from a backup ZIP.',
-    images: [
-      { src: './features/auth-register.jpg', alt: 'Focus Create Account screen in light theme.', caption: 'Create a new isolated account with password validation' },
-      { src: './features/auth-restore.jpg', alt: 'Focus Restore from Backup screen in light theme.', caption: 'Restore an entire account directly from a backup ZIP' },
-    ],
     overview: 'Focus supports multiple independent local accounts. Open /register to create a fresh workspace, /login to sign in, or /restore-account to import a user directly from a backup ZIP.',
     items: [
       { label: 'Create Account', text: 'Each new account gets its own isolated PostgreSQL schema and dedicated workspace folder.' },
@@ -75,12 +72,6 @@ const MODULES = [
     Icon: LayoutDashboard,
     title: 'Dashboard',
     subtitle: 'Your daily command center for planned, active, completed, and overdue work.',
-    images: [
-      { src: './features/dashboard-demo.jpg', alt: 'Focus Dashboard showing greeting banner, monthly calendar, 4 summary metric cards, and daily task table.', caption: 'Dashboard overview with calendar, metrics, and daily task table' },
-      { src: './features/popup-work-location.jpg', alt: 'Focus Work Location Check-In popup asking Where are you working today?', caption: 'Daily Work Location Check-In popup (Office, WFH, Others)' },
-      { src: './features/popup-theme-prompt.jpg', alt: 'Focus Theme Prompt dialog asking Do you want to use Dark Mode?', caption: 'Morning / Evening theme switch suggestion dialog' },
-      { src: './features/popup-confirm.jpg', alt: 'Focus Confirm Action dialog asking Are you sure you want to proceed?', caption: 'Global confirmation popup for destructive actions' },
-    ],
     overview: 'The Dashboard gives you an instant snapshot of the selected date alongside a live monthly calendar, four summary metric cards, and a quick-action table for today’s tasks.',
     items: [
       { label: 'Calendar Date Picker', text: 'Click any date to inspect planned and completed work for that day, or click Today to jump back.' },
@@ -94,8 +85,6 @@ const MODULES = [
     Icon: FolderKanban,
     title: 'Daily Board',
     subtitle: 'Three-column Kanban workflow with date navigation and live active timers.',
-    image: './features/board-demo.jpg',
-    alt: 'Focus Daily Board showing Active timers bar, category and date filters, and three Kanban columns.',
     overview: 'Use the Daily Board to execute your day visually. Move tasks cleanly across Yet to start, In progress, and Completed and blocked while keeping active work timers visible at the top.',
     items: [
       { label: 'Active Timers Panel', text: 'Displays every running work session across your tasks. Add a task to the timer, pause, or stop without leaving the board.' },
@@ -109,11 +98,6 @@ const MODULES = [
     Icon: ListChecks,
     title: 'Tasks',
     subtitle: 'Create, search, filter, prioritize, edit, archive, and manage all tasks in one list.',
-    images: [
-      { src: './features/tasks-demo.jpg', alt: 'Focus Tasks page with search bar, filters, and populated list.', caption: 'Searchable Tasks list with status and category filters' },
-      { src: './features/tasks-new-demo.jpg', alt: 'Focus Create task form with description, Markdown preview, category, priority, dates, and Supporting Materials panel.', caption: 'Create task form with Markdown preview, files, and links' },
-      { src: './features/popup-quick-category.jpg', alt: 'Focus Create Category quick modal inside Create Task with icon picker and color accent selector.', caption: 'Inline Quick-Create Category popup inside New / Edit Task' },
-    ],
     overview: 'The Tasks page is the full directory of every task in your workspace. Use it to create tasks, bulk-review priorities and deadlines, and drill into any task’s details.',
     items: [
       { label: 'Creating a Task (+ New task)', text: 'Enter a title, Markdown description with preview, category (or quick-create one inline), priority (Low / Medium / High), planned date, and optional due date.' },
@@ -127,10 +111,6 @@ const MODULES = [
     Icon: Activity,
     title: 'Progress Timeline, Work Sessions & Files',
     subtitle: 'Track task updates, reminders, live timer sessions, local attachments, and reference links.',
-    images: [
-      { src: './features/progress-demo.jpg', alt: 'Focus task detail page showing Progress Timeline, task timer work session controls, notes, attachments, and reference links.', caption: 'Task detail workspace with Progress Timeline, timer, and materials' },
-      { src: './features/popup-progress-update.jpg', alt: 'Focus Log progress update modal with Markdown preview, Things to remember, date/time, attachments, and links.', caption: 'Log Progress Update popup with Markdown, date/time, files, and links' },
-    ],
     overview: 'Every task has a rich detail workspace combining a chronological Progress Timeline, built-in work session timer, local file attachments, and validated reference links.',
     items: [
       { label: 'Work Sessions & Live Timer', text: 'Start, pause, or stop the built-in task timer with live status polling and Active Timers sync. Elapsed minutes roll into Analytics automatically.' },
@@ -144,11 +124,6 @@ const MODULES = [
     Icon: Tags,
     title: 'Attachments & Reference Links',
     subtitle: 'Keep supporting files, uploads, and validated URLs organized with every task and update.',
-    images: [
-      { src: './features/tasks-new-demo.jpg', alt: 'Supporting Materials panel on Create Task showing drag-and-drop Files upload and Links tab.', caption: 'Attach files or add links while creating a task' },
-      { src: './features/progress-demo.jpg', alt: 'Task details showing notes, attached files, and reference links panel.', caption: 'Manage attachments and links inside task details' },
-      { src: './features/popup-file-upload.jpg', alt: 'Focus Upload files modal showing selected file count, size, Cancel upload, and Start upload button.', caption: 'File Upload progress popup' },
-    ],
     overview: 'Focus stores all attached files locally inside your workspace folder — never on an external server — and keeps reference links validated and editable right alongside your work.',
     items: [
       { label: 'Upload & Drag-and-Drop', text: 'Attach PDF, PNG, JPG, XLSX, DOCX, TXT, and other supported file types during task creation, on task details, or directly on a progress update.' },
@@ -162,8 +137,6 @@ const MODULES = [
     Icon: History,
     title: 'History',
     subtitle: 'Chronological audit trail of completed tasks, status transitions, and updates.',
-    image: './features/history-demo.jpg',
-    alt: 'Focus History page showing searchable activity timeline with task status and progress updates.',
     overview: 'History keeps a permanent record of everything you worked on, when statuses changed, and what notes you wrote — ideal for daily standups, weekly reviews, and retrospectives.',
     items: [
       { label: 'Activity Timeline & Work Summary', text: 'View completed tasks with full retained progress timelines, plus the dedicated Work Summary view (/history/work-summary).' },
@@ -176,10 +149,6 @@ const MODULES = [
     Icon: Tags,
     title: 'Categories',
     subtitle: 'Organize tasks by project or area of work with custom colors and icons.',
-    images: [
-      { src: './features/categories-demo.jpg', alt: 'Focus Categories page displaying color-coded categories with icons.', caption: 'Categories directory with status tabs and search' },
-      { src: './features/popup-category-dialog.jpg', alt: 'Focus Create Category modal with 50 searchable icons and color accent picker.', caption: 'Create / Edit Category popup with 50 icons and color picker' },
-    ],
     overview: 'Categories group related work across your entire Focus workspace so you can filter instantly and see where your time goes inside Analytics.',
     items: [
       { label: 'Create, Quick-Create & Toggle', text: 'Create categories from Categories or inline via Quick-create inside New Task. Give each a color and icon, and toggle active/disabled without deleting existing tasks.' },
@@ -192,12 +161,6 @@ const MODULES = [
     Icon: CalendarClock,
     title: 'Leave & Work Management',
     subtitle: 'Log Office / WFH days, track leave requests and balances, and export PDFs.',
-    images: [
-      { src: './features/leave-work-demo.jpg', alt: 'Focus Leave and Work Management overview with monthly calendar, work location totals, and leave balances.', caption: 'Monthly calendar, work location totals, and leave balances' },
-      { src: './features/popup-leave-day.jpg', alt: 'Focus Update Work & Leave day popup with Office, WFH, Leave, Non-working, and Other options.', caption: 'Update Work & Leave day popup' },
-      { src: './features/popup-leave-balance.jpg', alt: 'Focus Leave Balance breakdown popup showing Annual, Sick, and Casual leave bars.', caption: 'Leave Balance details popup' },
-      { src: './features/popup-leave-request.jpg', alt: 'Focus New Leave Request popup with request type, dates, half-day toggle, and balance preview.', caption: 'New Leave Request popup' },
-    ],
     overview: 'Manage attendance and leave right alongside your daily tasks — switch your current work location from the top bar or review the full monthly calendar here.',
     items: [
       { label: 'Office / WFH & Daily Check-In', text: 'Toggle Office / WFH location and respond to the Daily Work-Log Check-In prompt (Claim, Defer, or Disable), plus snooze or record calendar reasons.' },
@@ -210,8 +173,6 @@ const MODULES = [
     Icon: BarChart3,
     title: 'Analytics',
     subtitle: 'Measure completion trends, task status breakdowns, and time worked by category.',
-    image: './features/analytics-demo.jpg',
-    alt: 'Focus Analytics page showing date-range filters, activity totals, status chart, and category time breakdown.',
     overview: 'Turn your daily tasks and logged timer sessions into clear productivity insights across any custom date range.',
     items: [
       { label: 'Date-Range Filtering', text: 'Inspect weekly, monthly, or custom date windows to compare completed tasks, activity volume, and hours worked.' },
@@ -225,8 +186,6 @@ const MODULES = [
     Icon: Star,
     title: 'Starred',
     subtitle: 'Quick-access list of your pinned high-priority or recurring tasks.',
-    image: './features/starred-demo.jpg',
-    alt: 'Focus Starred tasks page in light theme.',
     overview: 'Pin important tasks with the star toggle from any list or board so they stay one click away in your Starred view.',
     items: [
       { label: 'Instant Pinning & Unstar', text: 'Toggle stars on or off (or quickly unstar directly from the Starred list) without altering a task’s status or planned date.' },
@@ -238,8 +197,6 @@ const MODULES = [
     Icon: CalendarClock,
     title: 'Overdue',
     subtitle: 'Every unfinished task past its deadline collected in one place.',
-    image: './features/overdue-demo.jpg',
-    alt: 'Focus Overdue tasks page in light theme.',
     overview: 'Focus automatically gathers unfinished tasks whose due date has passed so nothing slips through the cracks.',
     items: [
       { label: 'Oldest First', text: 'Review overdue tasks prioritized so you can reschedule, update, or close them fast.' },
@@ -251,8 +208,6 @@ const MODULES = [
     Icon: Trash2,
     title: 'Trash & Recovery',
     subtitle: 'Safely restore accidentally deleted tasks with full history intact.',
-    image: './features/trash-demo.jpg',
-    alt: 'Focus Trash and recovery page in light theme showing deleted tasks summary, filters, and empty state.',
     overview: 'Deleted tasks move to Trash with dedicated Preview, Review, and Trash Activity views before permanent removal.',
     items: [
       { label: 'Safe Restore', text: 'Recover deleted tasks along with their progress timeline, attachments, and reference links.' },
@@ -264,11 +219,6 @@ const MODULES = [
     Icon: BookOpen,
     title: 'In-App Instructions',
     subtitle: 'Built-in OS-specific setup and usage guide available offline at /instructions.',
-    images: [
-      { src: './features/instructions-win-demo.jpg', alt: 'Focus Instructions page showing Windows setup tab.', caption: 'Windows setup & service commands' },
-      { src: './features/instructions-mac-demo.jpg', alt: 'Focus Instructions page showing Mac setup tab.', caption: 'macOS DMG, source run, and upgrade guide' },
-      { src: './features/instructions-linux-demo.jpg', alt: 'Focus Instructions page showing Linux setup tab.', caption: 'Linux setup and update instructions' },
-    ],
     overview: 'Focus ships with a dedicated Instructions page inside the sidebar so you can look up platform setup, updates, and workflows offline.',
     items: [
       { label: 'OS Switcher', text: 'Quickly toggle between Windows, Mac, and Linux instructions directly in the app.' },
@@ -287,12 +237,7 @@ const ENV_VARS = [
   { name: 'DB_URL / DB_USERNAME / DB_PASSWORD', def: 'unset locally', purpose: 'External PostgreSQL connection settings (bypasses bundled DB).' },
 ];
 
-function DocsImageCarousel({ images = [], singleImage, singleAlt }) {
-  const slides = images.length
-    ? images
-    : singleImage
-      ? [{ src: singleImage, alt: singleAlt || '' }]
-      : [];
+function DocsImageCarousel({ images: slides = [] }) {
   const [index, setIndex] = useState(0);
 
   if (!slides.length) return null;
@@ -492,7 +437,7 @@ export default function DocsPage({ onBack }) {
             </ul>
           </section>
 
-          {MODULES.map(({ id, Icon, title, subtitle, image, images, alt, overview, items }) => (
+          {MODULES.map(({ id, Icon, title, subtitle, overview, items }) => (
             <section id={`doc-${id}`} className="docs-card" key={id}>
               <div className="docs-card-head">
                 <span className="docs-icon-box"><Icon size={20} aria-hidden="true" /></span>
@@ -501,7 +446,7 @@ export default function DocsPage({ onBack }) {
                   <p>{subtitle}</p>
                 </div>
               </div>
-              <DocsImageCarousel images={images} singleImage={image} singleAlt={alt} />
+              <DocsImageCarousel images={docsScreenshots[id]} />
               <p className="docs-p">{overview}</p>
               <div className="docs-detail-grid">
                 {items.map((item) => (
@@ -587,14 +532,7 @@ export default function DocsPage({ onBack }) {
                 <p>Workspace folder, full ZIP backup/restore, CSV/Excel exports, theme, and modules.</p>
               </div>
             </div>
-            <DocsImageCarousel
-              images={[
-                { src: './features/settings-general-demo.jpg', alt: 'Focus Settings General & Data Backup view in light theme.', caption: 'Workspace folder path, Download full backup (ZIP), and Restore backup' },
-                { src: './features/settings-backup-demo.jpg', alt: 'Focus Settings Data & Backup and CSV/Excel exports in light theme.', caption: 'Restore options and CSV / Excel data exports' },
-                { src: './features/popup-sign-out.jpg', alt: 'Focus Sign out confirmation dialog.', caption: 'Sign out of Focus? confirmation popup' },
-                { src: './features/popup-reset-app.jpg', alt: 'Focus Reset app confirmation modal warning about permanent deletion.', caption: 'Reset app? confirmation popup' },
-              ]}
-            />
+            <DocsImageCarousel images={docsScreenshots.settings} />
             <ul className="docs-list">
               <li><strong>General (Workspace Folder):</strong> View, copy, open in Finder/Explorer, browse via native folder picker, edit, or reset the local folder where Focus stores task files.</li>
               <li><strong>Download Full Backup (ZIP):</strong> Save all account records, Trash, attachments, exports, and workspace files in one portable ZIP.</li>

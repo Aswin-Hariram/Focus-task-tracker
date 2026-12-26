@@ -57,13 +57,14 @@ public class RememberVaultController {
                     .body(new VaultState(false, null, List.of(), List.of()));
         }
         var entries = database.query("""
-                select id, iv, ciphertext, revision, created_at, updated_at
-                from remember_vault_entries order by updated_at desc, id
+                select id, iv, ciphertext, revision, pinned, created_at, updated_at
+                from remember_vault_entries order by pinned desc, updated_at desc, id
                 """, (row, index) -> new VaultEntry(
                 row.getObject("id", UUID.class),
                 row.getString("iv"),
                 row.getString("ciphertext"),
                 row.getLong("revision"),
+                row.getBoolean("pinned"),
                 iso(row.getTimestamp("created_at")),
                 iso(row.getTimestamp("updated_at"))));
         var files = database.query("""
@@ -316,13 +317,30 @@ public class RememberVaultController {
         }
     }
 
+    @PostMapping("/remember/vault/entries/pin")
+    @Transactional
+    public ResponseEntity<Void> pinEntry(@RequestBody VaultEntryPin input) {
+        require(input != null && input.id() != null, "Invalid vault entry.");
+        requireVaultInitialized();
+        int updated = database.update("""
+                update remember_vault_entries
+                set pinned = ?
+                where id = ?
+                """, input.pinned(), input.id());
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Vault entry not found.");
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     public record VaultConfig(String salt, int iterations, String verifierIv, String verifierCt) {}
-    public record VaultEntry(UUID id, String iv, String ciphertext, long revision, String createdAt, String updatedAt) {}
+    public record VaultEntry(UUID id, String iv, String ciphertext, long revision, boolean pinned, String createdAt, String updatedAt) {}
     public record VaultFileMeta(UUID id, UUID entryId, String metaIv, String metaCt, String fileIv,
                                 long sizeBytes, String createdAt) {}
     public record VaultState(boolean initialized, VaultConfig config, List<VaultEntry> entries,
                              List<VaultFileMeta> files) {}
     public record VaultEntryInput(UUID id, String iv, String ciphertext, long revision) {}
+    public record VaultEntryPin(UUID id, boolean pinned) {}
     public record VaultEntryDelete(UUID id, long revision) {}
     public record VaultFileDelete(UUID id) {}
     public record VaultRekeyInput(VaultConfig config, List<VaultEntryInput> entries) {}

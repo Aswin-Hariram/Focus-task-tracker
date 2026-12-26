@@ -1,0 +1,33 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dialog">
+  <dialog id="focusFilePreviewDialog" class="focus-preview-dialog" aria-labelledby="focusFilePreviewTitle">
+    <div class="focus-preview-header">
+      <div class="focus-dialog-heading focus-preview-heading">
+        <span class="focus-dialog-icon focus-preview-icon" aria-hidden="true" id="focusFilePreviewIcon">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#file-text}"/></svg>
+        </span>
+        <div class="focus-preview-title-wrap">
+          <h2 id="focusFilePreviewTitle" class="focus-preview-title">File preview</h2>
+          <p class="focus-preview-meta" id="focusFilePreviewMeta"></p>
+        </div>
+      </div>
+      <div class="focus-preview-actions">
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="focusFilePreviewReveal" title="Show in Finder / Explorer" hidden>
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>
+          <span>Show in folder</span>
+        </button>
+        <a class="btn btn-outline-secondary btn-sm" id="focusFilePreviewOpenTab" target="_blank" rel="noopener noreferrer" hidden>
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>
+          <span>Open</span>
+        </a>
+        <button class="btn btn-primary btn-sm" type="button" id="focusFilePreviewDownload" hidden>
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>
+          <span>Download</span>
+        </button>
+        <button class="icon-button focus-preview-close" type="button" id="focusFilePreviewClose" aria-label="Close preview">
+          <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="focus-preview-body" id="focusFilePreviewBody"></div>
+  </dialog>
+</th:block>

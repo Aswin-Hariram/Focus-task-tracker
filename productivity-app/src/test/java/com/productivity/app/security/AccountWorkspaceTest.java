@@ -723,6 +723,83 @@ class AccountWorkspaceTest {
     }
 
     @Test
+    void checkOutRecordsDailyAttendanceOnTheCalendar() throws Exception {
+        var user = submit("/register", "checkout@example.org");
+        LocalDate today = LocalDate.now();
+        var home = mvc.perform(get("/").cookie(user.jwtCookie())).andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) home.getRequest().getSession();
+        String csrf = (String) home.getRequest().getAttribute("_csrf");
+
+        mvc.perform(post("/work-log/check-in").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("day", today.toString()).param("location", "OFFICE")
+                        .param("workOverride", "true"))
+                .andExpect(status().isNoContent());
+        var checkedIn = mvc.perform(get("/").cookie(user.jwtCookie())).andExpect(status().isOk()).andReturn();
+        assertThat(org.jsoup.Jsoup.parse(checkedIn.getResponse().getContentAsString())
+                .select("[data-work-check-out]")).hasSize(1);
+
+        Workspace.enter(user.accountId());
+        try {
+            jdbc.update("update daily_work_log set checked_in_at_ms = ? where work_date = ?",
+                    System.currentTimeMillis() - 125 * 60_000L, today);
+        } finally {
+            Workspace.leave();
+        }
+        mvc.perform(post("/work-log/check-out").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", "Checked out. Your work time was recorded."));
+        mvc.perform(post("/work-log/check-out").cookie(user.jwtCookie()).session(session).param("_csrf", csrf))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("error", "There is no open check-in for today."));
+
+        var result = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                        .param("date", today.toString())).andExpect(status().isOk()).andReturn();
+        var overview = org.jsoup.Jsoup.parse(result.getResponse().getContentAsString());
+        assertThat(overview.select(".lw-cell[data-day=" + today + "] .lw-attendance-time").text()).isEqualTo("2h 05m");
+        assertThat(overview.select("[data-work-check-out]")).isEmpty();
+    }
+
+    @Test
+    void companyAndOptionalHolidaysAppearInBothCalendars() throws Exception {
+        var user = submit("/register", "company-holidays@example.org");
+        var settings = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("tab", "settings"))
+                .andExpect(status().isOk()).andReturn();
+        var session = (MockHttpSession) settings.getRequest().getSession();
+        String csrf = (String) settings.getRequest().getAttribute("_csrf");
+        String entries = "2026-12-29 | Company | Office closure\n2026-12-30 | Optional | Personal observance";
+        mvc.perform(post("/leave-work-management/settings").cookie(user.jwtCookie()).session(session)
+                        .param("_csrf", csrf).param("month", "2026-12")
+                        .param("minimumDays", "2").param("weekdays", "MONDAY", "TUESDAY", "WEDNESDAY")
+                        .param("locations", "OFFICE").param("reasons", "WEEKEND")
+                        .param("annual", "12").param("sick", "4").param("casual", "2").param("holidays", entries))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("success", "Settings saved."));
+
+        var result = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("month", "2026-12"))
+                .andExpect(status().isOk()).andReturn();
+        var overview = org.jsoup.Jsoup.parse(result.getResponse().getContentAsString());
+        assertThat(overview.select(".lw-cell[data-day=2026-12-29][data-classification=HOLIDAY]").text())
+                .contains("Office closure");
+        assertThat(overview.select(".lw-cell[data-day=2026-12-30] .lw-optional-holiday").text())
+                .isEqualTo("Optional · Personal observance");
+        assertThat(overview.select(".lw-cell[data-day=2026-12-25] .lw-holiday-name").text())
+                .isEqualTo("Christmas");
+        assertThat(overview.select(".lw-cell[title][data-day=2026-12-25], "
+                + ".lw-cell[title][data-day=2026-12-29], .lw-cell[title][data-day=2026-12-30]")).isEmpty();
+
+        var requests = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie())
+                        .param("tab", "requests").param("month", "2026-12"))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(org.jsoup.Jsoup.parse(requests.getResponse().getContentAsString())
+                .select("template[data-holidays] span").eachText()).contains("2026-12-29").doesNotContain("2026-12-30");
+
+        var dashboard = mvc.perform(get("/").cookie(user.jwtCookie()))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(org.jsoup.Jsoup.parse(dashboard.getResponse().getContentAsString())
+                .select("script[data-workspace-holiday-dates]").attr("data-workspace-holiday-dates"))
+                .isEqualTo("2026-12-29 ?2026-12-30");
+    }
+
+    @Test
     void leaveRequestDecisionsSynchronizeCalendarAndBalance() throws Exception {
         var user = submit("/register", "leave-work@example.org");
         String month = "2026-12";
@@ -732,6 +809,8 @@ class AccountWorkspaceTest {
         var overview = org.jsoup.Jsoup.parse(page.getResponse().getContentAsString());
         assertThat(overview.select(".lw-cell")).hasSize(31);
         assertThat(overview.select("#leaveWorkMonthPicker")).hasSize(1);
+        assertThat(overview.select(".lw-cell[data-day=2026-12-25][data-classification=HOLIDAY]")).hasSize(1);
+        assertThat(overview.select("script[data-holiday-dates]").attr("data-holiday-dates")).contains("2026-12-25");
         String panelHtml = mvc.perform(get("/leave-work-management/work-log-panel")
                         .cookie(user.jwtCookie()).param("date", date))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -745,6 +824,7 @@ class AccountWorkspaceTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var filtered = org.jsoup.Jsoup.parse(filteredPage);
         assertThat(filtered.select(".lw-header #leaveWorkMonthPicker")).isEmpty();
+        assertThat(filtered.select("template[data-holidays] span").eachText()).contains("2026-12-25");
         assertThat(filtered.selectFirst(".lw-header .lw-range-filter input[name=category]").val()).isEqualTo("ANNUAL");
         assertThat(filtered.selectFirst(".lw-header .lw-range-filter input[name=from]").val()).isEqualTo("2026-12-01");
         assertThat(filtered.selectFirst(".lw-header .lw-range-filter input[name=to]").val()).isEqualTo("2026-12-31");
@@ -753,6 +833,7 @@ class AccountWorkspaceTest {
         var settings = mvc.perform(get("/leave-work-management").cookie(user.jwtCookie()).param("tab", "settings"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(settings).contains("Working Days &amp; Holidays");
+        assertThat(org.jsoup.Jsoup.parse(settings).select("#lw-holidays").val()).isEmpty();
 
         mvc.perform(post("/leave-work-management/request").cookie(user.jwtCookie()).session(session)
                         .param("_csrf", csrf).param("month", month).param("kind", "LEAVE").param("category", "ANNUAL")

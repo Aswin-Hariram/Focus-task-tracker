@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 520" preserveAspectRatio="none" fill="none">
+  <defs>
+    <radialGradient id="halo">
+      <stop stop-color="#90b7ec" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#90b7ec" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="1425" cy="0" rx="380" ry="245" fill="url(#halo)"/>
+  <g stroke="#7ea3d8" stroke-opacity=".25" stroke-width="1.2">
+    <ellipse cx="1425" cy="0" rx="253" ry="119"/>
+    <ellipse cx="1425" cy="0" rx="222" ry="98"/>
+    <circle cx="1216" cy="67" r="4" fill="#f7faff"/>
+    <path d="M0 447h45c55 0 100 32 100 73M0 465h37c43 0 78 24 78 55"/>
+  </g>
+</svg>

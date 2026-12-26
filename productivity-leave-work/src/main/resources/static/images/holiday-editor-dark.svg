@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 360 160"
+     preserveAspectRatio="xMaxYMax meet"
+     fill="none">
+
+  <defs>
+    <clipPath id="bounds">
+      <rect width="360" height="160"/>
+    </clipPath>
+
+    <linearGradient id="mountain" x2="0" y2="1">
+      <stop stop-color="#364C76"/>
+      <stop offset="1" stop-color="#25334F"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#bounds)">
+
+    <!-- Mountains -->
+    <path d="M0 160 L175 35 Q190 20 205 35 L360 160Z"
+          fill="#293D60"/>
+
+    <path d="M120 160 L300 25 Q315 10 330 25
+             L360 55 V160Z"
+          fill="url(#mountain)"/>
+
+    <!-- Clouds -->
+    <path d="M60 55 Q75 35 90 45 Q110 15 130 55Z"
+          fill="#364B71"/>
+
+    <path d="M15 96 Q30 70 45 85 Q60 65 78 96Z"
+          fill="#364B71"/>
+
+    <!-- Calendar -->
+    <g transform="translate(170 49) rotate(10 45 55)">
+
+      <rect width="95" height="115" rx="12"
+            fill="#3B496B" stroke="#6E85BC"/>
+
+      <path d="M0 12 Q0 0 12 0 H83
+               Q95 0 95 12 V28 H0Z"
+            fill="#687BDC"/>
+
+      <g stroke="#A1AFFF" stroke-width="3.5"
+         stroke-linecap="round">
+        <path d="M15 8 V-6 A5 5 0 0 1 25-6 V2"/>
+        <path d="M40 8 V-6 A5 5 0 0 1 50-6 V2"/>
+        <path d="M65 8 V-6 A5 5 0 0 1 75-6 V2"/>
+      </g>
+
+      <g fill="#7181AE">
+        <rect x="8" y="38" width="15" height="15" rx="3"/>
+        <rect x="29" y="38" width="15" height="15" rx="3"/>
+        <rect x="50" y="38" width="15" height="15" rx="3"/>
+        <rect x="71" y="38" width="15" height="15" rx="3"/>
+
+        <rect x="8" y="60" width="15" height="15" rx="3"/>
+        <rect x="29" y="60" width="15" height="15" rx="3"/>
+        <rect x="50" y="60" width="15" height="15" rx="3"/>
+        <rect x="71" y="60" width="15" height="15" rx="3"/>
+
+        <rect x="8" y="82" width="15" height="15" rx="3"/>
+        <rect x="29" y="82" width="15" height="15" rx="3"/>
+        <rect x="50" y="82" width="15" height="15" rx="3"/>
+        <rect x="71" y="82" width="15" height="15" rx="3"/>
+      </g>
+    </g>
+
+    <!-- Umbrella -->
+    <g transform="translate(295 95) rotate(17)">
+      <path d="M0 0 V75"
+            stroke="#9AA9CF" stroke-width="5"
+            stroke-linecap="round"/>
+
+      <path d="M-43 0 A43 43 0 0 1 43 0Z"
+            fill="#D69A61"/>
+
+      <path d="M0-43 Q-22-18-15 0 H15
+               Q22-18 0-43Z"
+            fill="#E8C7A0"/>
+    </g>
+
+    <!-- Plants -->
+    <g fill="#408D83">
+      <ellipse cx="149" cy="147" rx="9" ry="27"
+               transform="rotate(-35 149 147)"/>
+      <ellipse cx="161" cy="139" rx="9" ry="28"
+               transform="rotate(12 161 139)"/>
+      <ellipse cx="342" cy="147" rx="9" ry="28"
+               transform="rotate(30 342 147)"/>
+    </g>
+
+  </g>
+</svg>

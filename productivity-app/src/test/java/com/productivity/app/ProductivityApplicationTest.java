@@ -929,8 +929,8 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
                 .andExpect(content().string(org.hamcrest.Matchers.stringContainsInOrder(
                         "Resources", "Files <span class=\"task-resource-count\">1</span>", "brief.txt", "Uploaded",
                         "Links <span class=\"task-resource-count\">0</span>")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Preview notes.txt in a new tab")))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("Preview brief.txt in a new tab")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Preview notes.txt\"")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Preview brief.txt\"")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("aria-label=\"Remove notes.txt\"")));
 
         mvc.perform(post("/tasks/{taskId}/attachments/{attachmentId}/delete", task.getId(), saved.getId()))
@@ -5503,7 +5503,7 @@ class ProductivityApplicationTest extends ExistingWorkspaceFixture {
         updates.save(update);
 
         assertThat(searchTaskIds("release_100%")).containsExactly(exact.getId(), related.getId());
-        var recentActivity = mvc.perform(get("/tasks").param("query", "release"))
+        var recentActivity = mvc.perform(get("/tasks").param("query", "release").param("sort", "activity"))
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("sort", "activity"))
                 .andReturn();

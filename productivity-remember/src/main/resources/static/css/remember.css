@@ -2331,6 +2331,48 @@ button.remember-card-title-btn:focus-visible {
 [data-bs-theme="dark"] .remember-status-bar.is-error { background: rgb(225 29 72 / 18%); border-color: rgb(244 63 94 / 35%); color: #fda4af; }
 :root[data-theme="dark"] .remember-conflict-banner,
 [data-bs-theme="dark"] .remember-conflict-banner { background: rgb(245 158 11 / 14%); border-color: rgb(245 158 11 / 35%); color: #fde68a; }
+:root[data-theme="dark"] .remember-card-action-btn.is-danger:hover,
+[data-bs-theme="dark"] .remember-card-action-btn.is-danger:hover {
+  background: rgb(239 68 68 / 20%);
+  color: #fca5a5;
+}
+:root[data-theme="dark"] .remember-vault-status-pill,
+[data-bs-theme="dark"] .remember-vault-status-pill {
+  color: #86efac;
+  background: rgb(34 197 94 / 16%);
+  border-color: rgb(34 197 94 / 32%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .remember-card-action-btn:hover { background: #27272a; }
+  :root:not([data-theme="light"]) .remember-card-action-btn.is-danger:hover { background: rgb(239 68 68 / 20%); color: #fca5a5; }
+  :root:not([data-theme="light"]) .remember-empty-icon { background: rgb(59 130 246 / 15%); border-color: rgb(59 130 246 / 30%); color: #60a5fa; }
+  :root:not([data-theme="light"]) .remember-run-progress-track,
+  :root:not([data-theme="light"]) .remember-checklist-progress-bar { background: #27272a; }
+  :root:not([data-theme="light"]) .remember-block[data-block-type="code"] { --block-accent: #94a3b8; }
+  :root:not([data-theme="light"]) .remember-block[data-block-type="text"] { --block-accent: #cbd5e1; }
+  :root:not([data-theme="light"]) .remember-block[data-block-type="location"] { --block-accent: #fb7185; }
+  :root:not([data-theme="light"]) .remember-pin-badge { background: rgb(245 158 11 / 20%); color: #fbbf24; }
+  :root:not([data-theme="light"]) .remember-collection-icon { background: rgb(167 139 250 / 16%); border-color: rgb(167 139 250 / 32%); color: #c4b5fd; }
+  :root:not([data-theme="light"]) .remember-empty-icon.is-purple { background: rgb(167 139 250 / 16%); border-color: rgb(167 139 250 / 30%); color: #c4b5fd; }
+  :root:not([data-theme="light"]) .remember-empty-icon.is-amber { background: rgb(245 158 11 / 16%); border-color: rgb(245 158 11 / 30%); color: #fbbf24; }
+  :root:not([data-theme="light"]) .remember-empty-icon.is-green { background: rgb(34 197 94 / 16%); border-color: rgb(34 197 94 / 30%); color: #4ade80; }
+  :root:not([data-theme="light"]) .remember-empty-icon.is-slate { background: #27272a; border-color: #3f3f46; color: #d4d4d8; }
+  :root:not([data-theme="light"]) .remember-badge-date.is-today { background: rgb(249 115 22 / 18%); border-color: rgb(251 146 60 / 35%); color: #fdba74; }
+  :root:not([data-theme="light"]) .remember-source-link { background: rgb(59 130 246 / 16%); border-color: rgb(59 130 246 / 32%); color: #93c5fd; }
+  :root:not([data-theme="light"]) .remember-status-bar.is-error { background: rgb(225 29 72 / 18%); border-color: rgb(244 63 94 / 35%); color: #fda4af; }
+  :root:not([data-theme="light"]) .remember-conflict-banner { background: rgb(245 158 11 / 14%); border-color: rgb(245 158 11 / 35%); color: #fde68a; }
+  :root:not([data-theme="light"]) .remember-vault-status-pill { color: #86efac; background: rgb(34 197 94 / 16%); border-color: rgb(34 197 94 / 32%); }
+  :root:not([data-theme="light"]) .remember-status-pill.is-success { color: #86efac; }
+  :root:not([data-theme="light"]) .remember-status-pill.is-warning { color: #fcd34d; }
+  :root:not([data-theme="light"]) .remember-pill.is-collection,
+  :root:not([data-theme="light"]) .remember-pill.is-tag,
+  :root:not([data-theme="light"]) .remember-pill.is-task {
+    color: #93c5fd;
+    background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
+  }
+  :root:not([data-theme="light"]) .remember-stack-sheet { box-shadow: none; }
+}
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1024px) {
@@ -3278,19 +3320,92 @@ button.remember-card-title-btn:focus-visible {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 0.75rem;
+  gap: 0.85rem;
   margin: 0;
   padding: 0.72rem 0.9rem;
   border: 1px solid var(--color-border);
   border-radius: 12px;
   background: var(--color-surface);
   min-width: 0;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.remember .attachment-row:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+  box-shadow: 0 2px 10px color-mix(in srgb, #0f172a 6%, transparent);
 }
 
 .remember .attachment-name {
   flex: 1 1 auto;
   min-width: 0;
   text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.remember .attachment-filename-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--color-text);
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.remember .attachment-filename-btn:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.remember-file-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem 0.5rem;
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+  min-width: 0;
+}
+
+.remember-file-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.42rem;
+  border-radius: 5px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  color: var(--color-primary);
+}
+
+.remember-file-kind-pill.is-pdf { background: color-mix(in srgb, #dc2626 12%, var(--color-surface)); color: #dc2626; }
+.remember-file-kind-pill.is-image { background: color-mix(in srgb, #9333ea 12%, var(--color-surface)); color: #9333ea; }
+.remember-file-kind-pill.is-sheet { background: color-mix(in srgb, #16a34a 12%, var(--color-surface)); color: #15803d; }
+.remember-file-kind-pill.is-doc { background: color-mix(in srgb, #2563eb 12%, var(--color-surface)); color: #2563eb; }
+.remember-file-kind-pill.is-archive { background: color-mix(in srgb, #d97706 14%, var(--color-surface)); color: #b45309; }
+.remember-file-kind-pill.is-code { background: color-mix(in srgb, #0891b2 12%, var(--color-surface)); color: #0e7490; }
+
+.remember-file-size {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.remember-file-date::before {
+  content: '·';
+  margin-right: 0.45rem;
+  opacity: 0.55;
 }
 
 .remember .attachment-name strong {
@@ -3321,13 +3436,34 @@ button.remember-card-title-btn:focus-visible {
 }
 
 .remember .inline-actions .icon-button {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   border-color: transparent;
   background: transparent;
+  color: var(--color-text-muted);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.remember .inline-actions .icon-button svg {
+  width: 15px;
+  height: 15px;
 }
 
 .remember .inline-actions .icon-button:hover {
-  background: color-mix(in srgb, var(--color-muted) 12%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary);
   border-color: transparent;
+}
+
+.remember .inline-actions .download-action:hover {
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+  color: #15803d;
+}
+
+.remember .inline-actions .delete-action:hover {
+  background: color-mix(in srgb, #dc2626 12%, transparent);
+  color: #dc2626;
 }
 
 .remember-file-type,
@@ -3336,12 +3472,27 @@ button.remember-card-title-btn:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.35rem;
-  height: 2.35rem;
-  border-radius: var(--radius-sm);
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 10px;
   background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
   color: var(--color-primary);
   flex: none;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.remember-file-type.is-pdf { background: color-mix(in srgb, #dc2626 11%, var(--color-surface)); color: #dc2626; border-color: color-mix(in srgb, #dc2626 22%, transparent); }
+.remember-file-type.is-image { background: color-mix(in srgb, #9333ea 11%, var(--color-surface)); color: #9333ea; border-color: color-mix(in srgb, #9333ea 22%, transparent); }
+.remember-file-type.is-sheet { background: color-mix(in srgb, #16a34a 11%, var(--color-surface)); color: #15803d; border-color: color-mix(in srgb, #16a34a 22%, transparent); }
+.remember-file-type.is-doc { background: color-mix(in srgb, #2563eb 11%, var(--color-surface)); color: #2563eb; border-color: color-mix(in srgb, #2563eb 22%, transparent); }
+.remember-file-type.is-archive { background: color-mix(in srgb, #d97706 12%, var(--color-surface)); color: #b45309; border-color: color-mix(in srgb, #d97706 24%, transparent); }
+.remember-file-type.is-code { background: color-mix(in srgb, #0891b2 11%, var(--color-surface)); color: #0e7490; border-color: color-mix(in srgb, #0891b2 22%, transparent); }
+
+.remember-file-ext {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
 }
 
 .remember-link-icon:has(.reference-brand:not([hidden])) {
@@ -3417,11 +3568,16 @@ button.remember-card-title-btn:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .remember-stat,
   .remember-card,
+  .remember-card-action-btn,
   .remember-picker-item,
   .remember-toast,
+  .remember-dialog[open],
   .remember-block-chevron,
   .remember-checklist-progress-fill,
-  .remember-run-progress-fill {
+  .remember-run-progress-fill,
+  .remember-vault-meter-fill,
+  .remember-vault-pill,
+  .remember-vault-dropzone {
     transition: none;
     animation: none;
   }
@@ -3465,7 +3621,72 @@ button.remember-card-title-btn:focus-visible {
 .remember-vault-files-list {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.45rem;
+}
+
+.remember-vault-card-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  margin-top: 0.65rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--color-border);
+  width: 100%;
+  min-width: 0;
+}
+
+.remember-vault-card-files-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.remember-vault-card-files-head svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.remember-vault-file-item.is-pending {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+}
+
+.remember-vault-file-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.remember-vault-file-status::before {
+  content: '·';
+  margin-right: 0.28rem;
+  color: var(--color-text-muted);
+  opacity: 0.55;
+}
+
+.remember-vault-file-status svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+}
+
+.remember-vault-file-status.is-pending {
+  color: #b45309;
 }
 
 .remember-vault-file-row {
@@ -3588,181 +3809,74 @@ button.remember-card-title-btn:focus-visible {
   flex-wrap: wrap;
 }
 
-/* ---------- In-App File Preview Dialog ---------- */
-.remember-preview-dialog {
-  width: min(62rem, 95vw);
-  max-width: 95vw;
-  max-height: 90vh;
-  padding: 0;
-  overflow: hidden;
+.remember-vault-collection-select {
+  max-width: 11.5rem;
 }
 
-.remember-preview-dialog[open] {
+.remember-vault-mapping-row {
   display: flex;
-  flex-direction: column;
-}
-
-.remember-preview-header {
-  gap: 0.75rem;
+  align-items: center;
   flex-wrap: wrap;
-  flex-shrink: 0;
+  gap: 0.38rem;
+  margin-top: 0.42rem;
 }
 
-.remember-preview-heading {
-  min-width: 0;
-  flex: 1 1 14rem;
+.remember-vault-map-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-canvas) 60%, var(--color-surface));
+  color: var(--color-text);
+  cursor: pointer;
+  max-width: 16rem;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
-.remember-preview-title-wrap {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.remember-preview-title {
+.remember-vault-map-pill span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.remember-preview-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.remember-preview-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
+.remember-vault-map-pill svg {
+  width: 12px;
+  height: 12px;
   flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
 }
 
-.remember-preview-body {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 16rem;
-  max-height: calc(90vh - 5rem);
-  overflow: auto;
-  padding: 1rem 1.15rem;
-  background: var(--color-canvas);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
+.remember-vault-map-pill.is-collection {
+  border-color: color-mix(in srgb, #7c3aed 28%, var(--color-border));
+  background: color-mix(in srgb, #7c3aed 9%, var(--color-surface));
+  color: #6d28d9;
 }
 
-.remember-preview-loading {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
+.remember-vault-map-pill.is-collection:hover {
+  border-color: #7c3aed;
+  background: color-mix(in srgb, #7c3aed 16%, var(--color-surface));
 }
 
-.remember-preview-image {
-  display: block;
-  max-width: 100%;
-  max-height: calc(90vh - 7.5rem);
-  width: auto;
-  height: auto;
-  border-radius: 10px;
-  border: 1px solid var(--color-border);
-  background: #ffffff;
-  box-shadow: var(--shadow-card);
-  object-fit: contain;
+.remember-vault-map-pill.is-item {
+  border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  color: var(--color-primary);
 }
 
-.remember-preview-frame {
-  width: 100%;
-  height: min(72vh, 46rem);
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: #ffffff;
+.remember-vault-map-pill.is-item:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 15%, var(--color-surface));
 }
 
-.remember-preview-video {
-  max-width: 100%;
-  max-height: calc(90vh - 7.5rem);
-  border-radius: 10px;
-  background: #0f172a;
-  box-shadow: var(--shadow-card);
-}
-
-.remember-preview-audio-wrap {
-  width: min(32rem, 100%);
-  padding: 1.5rem 1.25rem;
-  border-radius: 12px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.85rem;
-}
-
-.remember-preview-audio-wrap audio {
-  width: 100%;
-}
-
-.remember-preview-text-wrap {
-  width: 100%;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.remember-preview-text-note {
-  font-size: var(--text-xs);
-  color: var(--color-secondary);
-  background: color-mix(in srgb, #f59e0b 10%, var(--color-surface));
-  border: 1px solid color-mix(in srgb, #f59e0b 30%, var(--color-border));
-  border-radius: 8px;
-  padding: 0.45rem 0.7rem;
-}
-
-.remember-preview-code {
-  width: 100%;
-  margin: 0;
-  padding: 0.9rem 1rem;
-  border-radius: 10px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.78rem;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow: auto;
-  max-height: calc(90vh - 8.5rem);
-  text-align: left;
-}
-
-.remember-preview-fallback {
-  text-align: center;
-  max-width: 24rem;
-  padding: 1.5rem 1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.remember-preview-fallback h3 {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--color-text);
-  margin: 0.25rem 0 0;
-}
-
-.remember-preview-fallback p {
-  font-size: var(--text-xs);
-  color: var(--color-muted);
-  margin: 0 0 0.5rem;
+.remember-vault-map-pill:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .attachment-filename-btn {
@@ -3783,4 +3897,1031 @@ button.remember-card-title-btn:focus-visible {
 .attachment-filename-btn:hover {
   color: var(--color-primary);
   text-decoration: underline;
+}
+
+/* ---------- Rich Bento Cards (Grid, Pinned, Upcoming, Collections) ---------- */
+.remember-grid:not(.is-list) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+
+.remember-bento-grid {
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 960px) {
+  .remember-bento-grid .remember-card.is-span-2 {
+    grid-column: span 2;
+  }
+}
+
+.remember-card.is-rich {
+  padding: 1.15rem 1.2rem;
+  border-radius: 14px;
+  gap: 0.72rem;
+  justify-content: space-between;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%), 0 2px 6px rgb(15 23 42 / 2%);
+  overflow: hidden;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.remember-card.is-rich:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--color-primary) 32%, var(--color-border));
+  box-shadow: 0 8px 24px rgb(15 23 42 / 8%), 0 2px 6px rgb(15 23 42 / 4%);
+}
+
+/* Uniform 1px border hover tints per card type (no thick single-side borders) */
+.remember-card.is-rich.is-kind-procedure:hover {
+  border-color: color-mix(in srgb, #2563eb 36%, var(--color-border));
+}
+
+.remember-card.is-rich.is-kind-checklist:hover {
+  border-color: color-mix(in srgb, #10b981 36%, var(--color-border));
+}
+
+.remember-card.is-rich.is-kind-code:hover {
+  border-color: color-mix(in srgb, #475569 38%, var(--color-border));
+}
+
+.remember-card.is-rich.is-kind-date:hover {
+  border-color: color-mix(in srgb, #7c3aed 36%, var(--color-border));
+}
+
+.remember-card.is-rich.is-kind-note:hover {
+  border-color: color-mix(in srgb, #d97706 36%, var(--color-border));
+}
+
+.remember-card.is-rich.remember-collection-stack-card:hover {
+  border-color: color-mix(in srgb, #8b5cf6 38%, var(--color-border));
+}
+
+.remember-card-body-rich {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.remember-card-eyebrow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 22px;
+}
+
+.remember-card-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  letter-spacing: 0.01em;
+}
+
+.remember-card-eyebrow svg {
+  width: 18px;
+  height: 18px;
+  padding: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-muted) 12%, transparent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.remember-card-eyebrow.is-success svg { color: #16a34a; background: color-mix(in srgb, #16a34a 12%, transparent); }
+.remember-card-eyebrow.is-info svg { color: #059669; background: color-mix(in srgb, #10b981 12%, transparent); }
+.remember-card-eyebrow.is-purple svg { color: #7c3aed; background: color-mix(in srgb, #8b5cf6 12%, transparent); }
+.remember-card-eyebrow.is-amber svg { color: #d97706; background: color-mix(in srgb, #f59e0b 12%, transparent); }
+.remember-card-eyebrow.is-slate svg { color: #475569; background: color-mix(in srgb, #64748b 12%, transparent); }
+
+.remember-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.remember-status-pill.is-success {
+  background: color-mix(in srgb, #16a34a 12%, var(--color-surface));
+  color: #15803d;
+  border: 1px solid color-mix(in srgb, #16a34a 24%, transparent);
+}
+
+.remember-status-pill.is-warning {
+  background: color-mix(in srgb, #d97706 12%, var(--color-surface));
+  color: #b45309;
+  border: 1px solid color-mix(in srgb, #d97706 24%, transparent);
+}
+
+.remember-status-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+/* Pills row */
+.remember-card-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.remember-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  font-weight: 500;
+  padding: 0.15rem 0.52rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remember-pill.is-collection,
+.remember-pill.is-tag,
+.remember-pill.is-task {
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface));
+  color: color-mix(in srgb, var(--color-primary) 88%, var(--color-text));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+
+.remember-pill.is-muted {
+  background: color-mix(in srgb, var(--color-muted) 11%, var(--color-surface));
+  color: var(--color-muted);
+  border: 1px solid var(--color-border);
+}
+
+.remember-card-footer.is-rich {
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding-top: 0.65rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+}
+
+.remember-card-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.remember-card-actions.is-hover-reveal {
+  opacity: 0.35;
+  transition: opacity 150ms ease;
+}
+
+.remember-card:hover .remember-card-actions.is-hover-reveal,
+.remember-card:focus-within .remember-card-actions.is-hover-reveal {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .remember-card-actions.is-hover-reveal { opacity: 1; }
+  .remember-divider-bar .remember-card-action-btn { opacity: 1; }
+}
+
+@media (pointer: coarse) {
+  .remember-card-action-btn,
+  .remember-block-action-btn,
+  .remember-view-btn,
+  .remember-file-actions .icon-button,
+  .remember-password-secret-row .icon-button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+/* Runbook Stepper */
+.remember-runbook-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.68rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-canvas) 75%, var(--color-surface));
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.remember-runbook-flow {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.28rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  flex: 1 1 100%;
+}
+
+.remember-runbook-more {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  margin-top: 0.1rem;
+}
+
+.remember-runbook-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.remember-runbook-step > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.remember-runbook-step.is-done {
+  color: var(--color-text);
+}
+
+.remember-runbook-step.is-done svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: #16a34a;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  fill: none;
+}
+
+.remember-runbook-step.is-current {
+  color: var(--color-primary);
+}
+
+.remember-runbook-arrow {
+  font-size: 0.72rem;
+  color: var(--color-muted);
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.remember-runbook-progress {
+  flex: 0 1 10rem;
+  min-width: 7.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.remember-runbook-progress-meta,
+.remember-card-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.71rem;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.remember-card-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-border) 90%, transparent);
+  overflow: hidden;
+}
+
+.remember-card-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width 240ms ease;
+}
+
+.remember-card.is-kind-checklist .remember-card-progress-fill {
+  background: #10b981;
+}
+
+.remember-card-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.remember-card-cta-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.remember-card-cta-row .btn svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.remember-card-code-line,
+.remember-card-code-box {
+  margin: 0;
+  padding: 0.6rem 0.78rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-canvas) 82%, var(--color-surface));
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.73rem;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.remember-card-code-line {
+  white-space: nowrap;
+}
+
+.remember-card-code-box {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 5.5rem;
+}
+
+/* Checklist Guide Preview */
+.remember-card-checklist {
+  list-style: none;
+  margin: 0.15rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.remember-card-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--color-text);
+  min-width: 0;
+}
+
+.remember-card-check-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remember-card-check-row.is-done .remember-card-check-text {
+  color: var(--color-secondary);
+}
+
+.remember-mini-checkbox {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--color-muted) 55%, var(--color-border));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--color-surface);
+}
+
+.remember-mini-checkbox.is-checked {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+
+.remember-mini-checkbox svg {
+  width: 10px;
+  height: 10px;
+  stroke: currentColor;
+  stroke-width: 3;
+  fill: none;
+}
+
+/* Upcoming Event Calendar Tile */
+.remember-card-event-box {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.78rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-canvas) 75%, var(--color-surface));
+}
+
+.remember-cal-tile {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: 0 2px 6px rgb(15 23 42 / 6%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.remember-cal-month {
+  width: 100%;
+  text-align: center;
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.remember-cal-tile.is-today .remember-cal-month {
+  background: #d97706;
+}
+
+.remember-cal-day {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-text);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.remember-cal-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.remember-cal-date {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-text);
+  letter-spacing: 0.01em;
+}
+
+.remember-cal-countdown {
+  font-size: 0.72rem;
+  color: var(--color-muted);
+}
+
+.remember-cal-countdown.is-today {
+  color: #c2410c;
+  font-weight: 600;
+}
+
+.remember-cal-countdown.is-soon {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* Collection Stack Card */
+.remember-collection-stack-card {
+  cursor: pointer;
+}
+
+.remember-stack-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.62rem 0.68rem;
+  margin-top: 0.1rem;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--color-canvas) 82%, var(--color-surface));
+  background-image: radial-gradient(color-mix(in srgb, var(--color-muted) 22%, transparent) 1px, transparent 1px);
+  background-size: 12px 12px;
+  border: 1px solid var(--color-border);
+}
+
+.remember-stack-sheet {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.34rem 0.55rem;
+  border-radius: 7px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-text);
+  min-width: 0;
+}
+
+.remember-stack-sheet svg {
+  width: 13px;
+  height: 13px;
+  color: #7c3aed;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  flex-shrink: 0;
+}
+
+.remember-stack-sheet span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remember-stack-sheet.is-depth-0 { margin-inline: 0.55rem; opacity: 0.78; }
+.remember-stack-sheet.is-depth-1 { margin-inline: 0.28rem; opacity: 0.9; }
+.remember-stack-sheet.is-depth-2 { margin-inline: 0; }
+
+.remember-stack-empty {
+  font-size: 0.74rem;
+  color: var(--color-muted);
+  text-align: center;
+  padding: 0.5rem 0;
+}
+
+:root[data-theme="dark"] .remember-card.is-rich {
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+}
+
+:root[data-theme="dark"] .remember-card.is-rich:hover {
+  box-shadow: 0 10px 26px rgb(0 0 0 / 35%);
+}
+
+:root[data-theme="dark"] .remember-runbook-stepper,
+:root[data-theme="dark"] .remember-card-event-box {
+  background: rgb(255 255 255 / 3%);
+  border-color: var(--color-border);
+}
+
+:root[data-theme="dark"] .remember-card-code-line,
+:root[data-theme="dark"] .remember-card-code-box {
+  background: rgb(15 23 42 / 48%);
+  border-color: var(--color-border);
+}
+
+:root[data-theme="dark"] .remember-stack-preview {
+  background-color: rgb(255 255 255 / 2.5%);
+  background-image: radial-gradient(rgb(148 163 184 / 16%) 1px, transparent 1px);
+  border-color: var(--color-border);
+}
+
+:root[data-theme="dark"] .remember-status-pill.is-success,
+[data-bs-theme="dark"] .remember-status-pill.is-success {
+  color: #86efac;
+}
+
+:root[data-theme="dark"] .remember-status-pill.is-warning,
+[data-bs-theme="dark"] .remember-status-pill.is-warning {
+  color: #fcd34d;
+}
+
+:root[data-theme="dark"] .remember-pill.is-collection,
+:root[data-theme="dark"] .remember-pill.is-tag,
+:root[data-theme="dark"] .remember-pill.is-task,
+[data-bs-theme="dark"] .remember-pill.is-collection,
+[data-bs-theme="dark"] .remember-pill.is-tag,
+[data-bs-theme="dark"] .remember-pill.is-task {
+  color: #93c5fd;
+  background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
+}
+
+:root[data-theme="dark"] .remember-stack-sheet,
+[data-bs-theme="dark"] .remember-stack-sheet {
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remember-card.is-rich:hover { transform: none; }
+  .remember-card-progress-fill { transition: none; }
+}
+
+/* ---------- Fields Block (Key/Value Input Boxes) ---------- */
+.remember-fields-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.remember-fields-header,
+.remember-fields-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr) 32px;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+}
+
+.remember-fields-header .remember-field-label {
+  margin: 0;
+}
+
+.remember-fields-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.remember-fields-val-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
+.remember-fields-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.remember-fields-view-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.65rem;
+}
+
+.remember-field-input-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.remember-field-input-box {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.28rem 0.22rem 0.22rem;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-canvas) 65%, var(--color-surface));
+}
+
+.remember-field-readonly {
+  border: none;
+  background: transparent;
+  box-shadow: none !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--color-text);
+  padding: 0.28rem 0.45rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.remember-fields-view-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Vault-linked Password Block */
+.remember-password-block,
+.remember-password-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.remember-password-locked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.78rem 0.9rem;
+  border-radius: 12px;
+  border: 1px dashed var(--color-border);
+  background: color-mix(in srgb, var(--color-canvas) 62%, var(--color-surface));
+}
+
+.remember-password-locked-info {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.remember-password-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, #dc2626 11%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, #dc2626 22%, transparent);
+  color: #dc2626;
+}
+
+.remember-password-icon.is-warning {
+  background: color-mix(in srgb, #d97706 12%, var(--color-surface));
+  border-color: color-mix(in srgb, #d97706 24%, transparent);
+  color: #d97706;
+}
+
+.remember-password-icon.is-unlocked {
+  background: color-mix(in srgb, #16a34a 11%, var(--color-surface));
+  border-color: color-mix(in srgb, #16a34a 26%, transparent);
+  color: #16a34a;
+}
+
+.remember-password-icon svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.remember-password-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.14rem;
+}
+
+.remember-password-meta strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remember-password-meta small {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.77rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remember-password-meta small svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.remember-password-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.remember-password-picker-row .form-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.remember-password-picker-row .btn,
+.remember-password-locked .btn,
+.remember-password-unlocked-actions .btn,
+.remember-password-secret-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.remember-password-picker-row .btn svg,
+.remember-password-locked .btn svg,
+.remember-password-unlocked-actions .btn svg,
+.remember-password-secret-row .btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.remember-password-unlocked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #16a34a 32%, var(--color-border));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #16a34a 5%, var(--color-surface)) 0%,
+    var(--color-surface) 100%
+  );
+}
+
+.remember-password-unlocked-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.remember-password-unlocked-title {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.remember-password-unlocked-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.remember-password-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 12%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, #16a34a 26%, transparent);
+  white-space: nowrap;
+}
+
+.remember-password-status-pill svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+}
+
+.remember-password-secret-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.32rem 0.28rem 0.55rem;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.remember-password-secret-row:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.remember-password-secret-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.remember-password-secret-input {
+  border: none;
+  background: transparent;
+  box-shadow: none !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
+  color: var(--color-text);
+  padding: 0.28rem 0.45rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.remember-password-secret-input[type="password"] {
+  letter-spacing: 0.14em;
+}
+
+.remember-password-secret-row .icon-button {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.remember-password-secret-row .icon-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.remember-vault-unlock-dialog {
+  max-width: 440px;
+  width: calc(100% - 2rem);
+}
+
+.remember-vault-unlock-dialog .remember-input-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.remember-vault-unlock-dialog .remember-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.85rem;
+  margin-top: 0.85rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.remember-vault-unlock-dialog .remember-dialog-footer .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.remember-vault-unlock-dialog .remember-dialog-footer .btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.remember-vault-unlock-dialog .remember-vault-trust-strip {
+  margin: 0.85rem 0 0;
+  justify-content: flex-start;
+}
+
+.remember-vault-unlock-dialog .focus-dialog-icon svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.remember-vault-unlock-dialog .remember-dialog-close svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.remember-vault-unlock-dialog .remember-input-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .remember-fields-header { display: none; }
+  .remember-fields-row {
+    grid-template-columns: minmax(0, 1fr) 32px;
+  }
+  .remember-fields-val-input {
+    grid-column: 1 / 2;
+  }
 }

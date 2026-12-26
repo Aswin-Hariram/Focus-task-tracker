@@ -76,9 +76,11 @@
       </div>
       <label class="tasks-filter-field tasks-sort">Sort by
         <select class="form-select" name="sort">
+          <option value="planned-desc" th:selected="${sort == 'planned-desc'}">Planned date (Desc)</option>
+          <option value="planned-asc" th:selected="${sort == 'planned-asc' or sort == 'planned'}">Planned date (Asc)</option>
           <option value="activity" th:selected="${sort == 'activity'}">Recent Activity</option>
           <option value="recent" th:selected="${sort == 'recent'}">Newest first</option>
-          <option th:if="${sort != 'activity' and sort != 'relevance' and sort != 'due' and sort != 'due-desc'}"
+          <option th:if="${sort != 'planned-desc' and sort != 'planned-asc' and sort != 'planned' and sort != 'activity' and sort != 'recent' and sort != 'relevance' and sort != 'due' and sort != 'due-desc'}"
                   th:value="${sort}" selected>Table column order</option>
           <option value="relevance" th:selected="${sort == 'relevance'}">Best match</option>
           <option value="due" th:selected="${sort == 'due'}">Due date (Asc)</option>

@@ -21,6 +21,11 @@
         </div>
       </div>
       <div class="remember-hero-actions">
+        <input type="file" id="remember-import-input" accept=".json,application/json" multiple hidden>
+        <button class="btn btn-outline-secondary btn-sm remember-hero-btn" id="remember-import-btn" type="button" title="Import item JSON" disabled>
+          <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#upload-cloud}"/></svg>
+          <span>Import JSON</span>
+        </button>
         <button class="btn btn-outline-secondary btn-sm remember-hero-btn" id="remember-shortcuts-btn" type="button" title="Keyboard shortcuts">
           <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>
@@ -70,13 +75,13 @@
                 </select>
               </div>
               <div class="remember-view-toggle" role="group" aria-label="Layout mode">
-                <button class="remember-view-btn active" type="button" id="remember-layout-list" aria-label="List view" aria-pressed="true" title="List view">
+                <button class="remember-view-btn" type="button" id="remember-layout-list" aria-label="List view" aria-pressed="false" title="List view">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                     <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
                     <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
                   </svg>
                 </button>
-                <button class="remember-view-btn" type="button" id="remember-layout-grid" aria-label="Grid view" aria-pressed="false" title="Grid view">
+                <button class="remember-view-btn active" type="button" id="remember-layout-grid" aria-label="Grid view" aria-pressed="true" title="Grid view">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
                     <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
@@ -90,7 +95,7 @@
           <div id="remember-view-banner"></div>
           <div id="remember-overview"></div>
           <div id="remember-results-header" class="remember-section-header" hidden></div>
-          <div id="remember-results" class="remember-grid is-list"></div>
+          <div id="remember-results" class="remember-grid"></div>
           <div id="remember-collections" hidden></div>
         </div>
 
@@ -284,7 +289,21 @@
             <div class="remember-vault-meter-fill" id="remember-vault-secret-meter"></div>
           </div>
           <div class="d-flex align-items-center justify-content-between mt-1 gap-2">
-            <small class="remember-field-hint m-0" id="remember-vault-secret-strength">Encrypted in your browser before leaving this device.</small>
+            <small class="remember-field-hint m-0" id="remember-vault-secret-strength" aria-live="polite">Encrypted in your browser before leaving this device.</small>
+          </div>
+        </div>
+        <div class="row g-2 mt-2">
+          <div class="col-sm-6">
+            <label class="remember-field-label" for="remember-vault-collection">Collection (optional)</label>
+            <select class="form-select form-select-sm" id="remember-vault-collection">
+              <option value="">No collection</option>
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label class="remember-field-label" for="remember-vault-item">Linked Remember item (optional)</label>
+            <select class="form-select form-select-sm" id="remember-vault-item">
+              <option value="">No linked item</option>
+            </select>
           </div>
         </div>
         <div class="mt-2">
@@ -338,19 +357,28 @@
       <form id="remember-vault-rekey-form" class="remember-dialog-body" novalidate autocomplete="off">
         <div>
           <label class="remember-field-label" for="remember-vault-rekey-current">Current passphrase</label>
-          <input class="form-control form-control-sm" id="remember-vault-rekey-current" type="password" autocomplete="off" placeholder="Enter current master passphrase…">
+          <div class="remember-vault-pw-group">
+            <input class="form-control form-control-sm" id="remember-vault-rekey-current" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="off" placeholder="Enter current master passphrase…">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-rekey-current-toggle" aria-pressed="false" aria-label="Show current passphrase">Show</button>
+          </div>
         </div>
         <div class="mt-2">
           <label class="remember-field-label" for="remember-vault-rekey-new">New passphrase</label>
-          <input class="form-control form-control-sm" id="remember-vault-rekey-new" type="password" autocomplete="off" placeholder="At least 8 characters…">
+          <div class="remember-vault-pw-group">
+            <input class="form-control form-control-sm" id="remember-vault-rekey-new" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" placeholder="At least 8 characters…">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-rekey-new-toggle" aria-pressed="false" aria-label="Show new passphrase">Show</button>
+          </div>
           <div class="remember-vault-meter"><div class="remember-vault-meter-fill" id="remember-vault-rekey-meter"></div></div>
-          <small class="text-muted d-block mt-1" id="remember-vault-rekey-strength">Enter a new passphrase to check strength</small>
+          <small class="text-muted d-block mt-1" id="remember-vault-rekey-strength" aria-live="polite">Enter a new passphrase to check strength</small>
         </div>
         <div class="mt-2">
           <label class="remember-field-label" for="remember-vault-rekey-confirm">Confirm new passphrase</label>
-          <input class="form-control form-control-sm" id="remember-vault-rekey-confirm" type="password" autocomplete="off" placeholder="Re-enter new passphrase…">
+          <div class="remember-vault-pw-group">
+            <input class="form-control form-control-sm" id="remember-vault-rekey-confirm" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" placeholder="Re-enter new passphrase…">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-rekey-confirm-toggle" aria-pressed="false" aria-label="Show confirm passphrase">Show</button>
+          </div>
         </div>
-        <p class="small text-muted mt-2 mb-0" id="remember-vault-rekey-progress" hidden></p>
+        <p class="small text-muted mt-2 mb-0" id="remember-vault-rekey-progress" aria-live="polite" hidden></p>
         <p class="small text-danger mt-2 mb-0" id="remember-vault-rekey-error" role="alert" hidden></p>
         <div class="d-flex justify-content-end gap-2 mt-3">
           <button type="button" class="btn btn-outline-secondary btn-sm" id="remember-vault-rekey-cancel">Cancel</button>
@@ -359,41 +387,12 @@
       </form>
     </dialog>
 
-    <!-- In-App File Preview Popup -->
-    <dialog id="remember-preview-dialog" class="remember-dialog remember-preview-dialog" aria-labelledby="remember-preview-title">
-      <div class="remember-dialog-header remember-preview-header">
-        <div class="focus-dialog-heading remember-preview-heading">
-          <span class="focus-dialog-icon remember-icon-blue" aria-hidden="true" id="remember-preview-icon">
-            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          </span>
-          <div class="remember-preview-title-wrap">
-            <h2 id="remember-preview-title" class="remember-dialog-title remember-preview-title">File preview</h2>
-            <p class="remember-dialog-subtitle remember-preview-meta" id="remember-preview-meta"></p>
-          </div>
-        </div>
-        <div class="remember-preview-actions">
-          <a class="btn btn-outline-secondary btn-sm" id="remember-preview-open-tab" target="_blank" rel="noopener noreferrer" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h6v6m0-6-8 8m6 0v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h5"/></svg>
-            <span>Open</span>
-          </a>
-          <button class="btn btn-primary btn-sm" type="button" id="remember-preview-download" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Download</span>
-          </button>
-          <button class="icon-button remember-dialog-close" type="button" id="remember-preview-close" aria-label="Close preview">
-            <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="remember-preview-body" id="remember-preview-body"></div>
-    </dialog>
-
     <!-- Toast Notification Container -->
     <div id="remember-toasts" class="remember-toast-stack" aria-live="polite" aria-atomic="true"></div>
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/remember-vault.js(v='2.2.0')}" defer></script>
-<script th:src="@{/js/remember.js(v='4.6.1')}" defer></script>
+<script th:src="@{/js/remember-vault.js(v='2.2.2')}" defer></script>
+<script th:src="@{/js/remember.js(v='4.8.5')}" defer></script>
 </body>
 </html>

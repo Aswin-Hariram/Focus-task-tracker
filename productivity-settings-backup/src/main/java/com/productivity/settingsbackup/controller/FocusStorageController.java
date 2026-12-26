@@ -18,10 +18,14 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,10 +41,14 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @ControllerAdvice(assignableTypes = SettingsController.class)
 public class FocusStorageController {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(FocusStorageController.class);
+    private static final Set<String> ALLOWED_SECTIONS = Set.of(
+            "Tasks", "Exports", "Exports/Tasks", "Exports/Analytics", "Remember", "Trash");
     private final FocusStorage storage;
 
     private final AttachmentService attachments;
     private final ReferenceLinkRepository links;
+    @Autowired(required = false)
+    private JdbcTemplate jdbc;
 
     public FocusStorageController(FocusStorage storage, AttachmentService attachments, ReferenceLinkRepository links) {
         this.storage = storage;
@@ -163,7 +171,9 @@ public class FocusStorageController {
 
     @PostMapping("/settings/storage/open")
     @ResponseBody
-    public ResponseEntity<Void> openWorkspaceFolder(HttpServletRequest request) throws IOException {
+    public ResponseEntity<Void> openWorkspaceFolder(
+            @RequestParam(required = false) String section,
+            HttpServletRequest request) throws IOException {
         requireLocal(request);
         storage.syncAll();
         Path location = storage.location();
@@ -171,9 +181,89 @@ public class FocusStorageController {
             return ResponseEntity.notFound().build();
         }
         Path folder = storage.workspaceFolder(location);
+        if (section != null && !section.isBlank()) {
+            String trimmed = section.strip();
+            if (!ALLOWED_SECTIONS.contains(trimmed)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown workspace section.");
+            }
+            Path target = folder.resolve(trimmed).normalize();
+            if (!target.startsWith(folder)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid workspace section.");
+            }
+            Files.createDirectories(target);
+            folder = target;
+        }
+        openFolderInOs(folder);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/tasks/{taskId}/attachments/{attachmentId}/reveal")
+    @ResponseBody
+    public ResponseEntity<Void> revealTaskAttachment(@PathVariable Long taskId,
+                                                     @PathVariable Long attachmentId,
+                                                     HttpServletRequest request) throws IOException {
+        requireLocal(request);
+        Attachment attachment = attachments.get(attachmentId);
+        if (!taskId.equals(attachment.getTaskId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Attachment does not belong to this task.");
+        }
+        Path file = storage.attachmentPath(taskId, attachment.getStoredName());
+        if (file == null) {
+            storage.sync(taskId);
+            file = storage.attachmentPath(taskId, attachment.getStoredName());
+        }
+        if (file == null || !Files.exists(file)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Synced file was not found in the workspace folder.");
+        }
+        revealFileInOs(file);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/trash/{taskId}/files/{fileId}/reveal")
+    @ResponseBody
+    public ResponseEntity<Void> revealTrashFile(@PathVariable Long taskId,
+                                                @PathVariable Long fileId,
+                                                HttpServletRequest request) throws IOException {
+        requireLocal(request);
+        Attachment attachment = attachments.get(fileId);
+        if (!taskId.equals(attachment.getTaskId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Attachment does not belong to this task.");
+        }
+        Path file = storage.attachmentPath(taskId, attachment.getStoredName());
+        if (file == null || !Files.exists(file)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Archived file was not found in the Trash folder.");
+        }
+        revealFileInOs(file);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/remember/attachments/reveal")
+    @ResponseBody
+    public ResponseEntity<Void> revealRememberAttachment(@RequestParam UUID id,
+                                                         HttpServletRequest request) throws IOException {
+        requireLocal(request);
+        if (jdbc == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+        }
+        var rows = jdbc.query("""
+                select file_name, content
+                from remember_attachments
+                where id = ?
+                """, (rs, idx) -> Map.entry(
+                rs.getString("file_name"),
+                rs.getBytes("content")), id);
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment was not found.");
+        }
+        Path file = storage.stageRememberAttachment(id, rows.get(0).getKey(), rows.get(0).getValue());
+        revealFileInOs(file);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static void openFolderInOs(Path folder) throws IOException {
         if (isWindows() && FocusStorage.isWindowsService()) {
             openInWindowsSession(folder);
-            return ResponseEntity.noContent().build();
+            return;
         }
         List<String> command;
         if (isMac()) {
@@ -188,7 +278,28 @@ public class FocusStorageController {
             command = List.of(xdgOpen.toString(), folder.toString());
         }
         new ProcessBuilder(command).start();
-        return ResponseEntity.noContent().build();
+    }
+
+    private static void revealFileInOs(Path file) throws IOException {
+        Path normalized = file.toAbsolutePath().normalize();
+        Path parent = normalized.getParent();
+        if (isWindows() && FocusStorage.isWindowsService()) {
+            openInWindowsSession(parent != null ? parent : normalized);
+            return;
+        }
+        List<String> command;
+        if (isMac()) {
+            command = List.of("/usr/bin/open", "-R", normalized.toString());
+        } else if (isWindows()) {
+            command = List.of("explorer.exe", "/select," + normalized);
+        } else {
+            Path xdgOpen = findBinary("xdg-open");
+            if (xdgOpen == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED);
+            }
+            command = List.of(xdgOpen.toString(), parent != null ? parent.toString() : normalized.toString());
+        }
+        new ProcessBuilder(command).start();
     }
 
     private static void openInWindowsSession(Path folder) throws IOException {

@@ -1,8 +1,10 @@
 package com.productivity.app.web;
 
+import com.productivity.core.common.BuiltInHolidays;
 import com.productivity.core.common.UploadLimitProvider;
 import com.productivity.core.port.WorkspacePreferencesPort;
 import com.productivity.core.security.Workspace;
+import com.productivity.settingsbackup.controller.FocusStorageController;
 import com.productivity.task.entity.Task;
 import com.productivity.task.enums.TaskTimerStatus;
 import com.productivity.task.repository.TaskRepository;
@@ -41,7 +43,9 @@ public class GlobalWebAdvice {
         LocalDate today = now.toLocalDate();
         model.addAttribute("checkInNextDay", today.plusDays(1).atStartOfDay(now.getZone()).toInstant().toEpochMilli());
         model.addAttribute("currentPath", request.getRequestURI());
+        model.addAttribute("localStorageAccess", FocusStorageController.isLocal(request));
         model.addAttribute("today", today);
+        model.addAttribute("builtInHolidayDates", BuiltInHolidays.ISO_DATES);
         model.addAttribute("todayCheckIn", null);
         model.addAttribute("checkInReminderTime", "");
         model.addAttribute("checkInReminderEligible", false);
@@ -58,6 +62,14 @@ public class GlobalWebAdvice {
             String accept = request.getHeader("Accept");
             if ("GET".equals(request.getMethod()) && (accept == null || accept.contains("text/html"))) {
                 model.addAttribute("taskRevision", tasks.workspaceTaskRevision());
+                workCalendar.autoCheckOutOverdue(today, now.toLocalTime(), now.getZone());
+                var coStatus = workCalendar.checkOutStatus(today, now.toLocalTime(), now.getZone());
+                model.addAttribute("canCheckOut", coStatus.canCheckOut());
+                model.addAttribute("canReCheckIn", coStatus.canReCheckIn());
+                model.addAttribute("checkOutReminderDue", coStatus.reminderDue());
+                model.addAttribute("workspaceHolidayDates", workCalendar.holidayDetails().stream()
+                        .map(day -> (day.optional() ? "?" : "") + day.date())
+                        .collect(java.util.stream.Collectors.joining(" ")));
             }
             model.addAttribute("workLocationChoices", workCalendar.locationChoices());
             model.addAttribute("todayCheckIn", workCalendar.locations(today, today).get(today));

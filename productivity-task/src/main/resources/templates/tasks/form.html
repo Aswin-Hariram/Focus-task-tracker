@@ -181,9 +181,21 @@
                   </div>
                   <a class="task-editor-item-action" th:if="${file.previewContentType != null}"
                      th:href="@{/tasks/{taskId}/attachments/{id}(taskId=${taskForm.id},id=${file.id},preview=true)}"
-                     target="_blank" rel="noopener noreferrer" th:aria-label="|Preview ${file.originalName} in a new tab|" title="Preview file">
+                     data-file-preview
+                     th:data-preview-name="${file.originalName}"
+                     th:data-preview-type="${file.previewContentType}"
+                     th:data-preview-size="${file.sizeBytes}"
+                     data-preview-source="Task attachment"
+                     th:data-download-url="@{/tasks/{taskId}/attachments/{id}(taskId=${taskForm.id},id=${file.id})}"
+                     th:data-reveal-url="${localStorageAccess ? '/tasks/' + taskForm.id + '/attachments/' + file.id + '/reveal' : null}"
+                     target="_blank" rel="noopener noreferrer" th:aria-label="|Preview ${file.originalName}|" title="Preview file">
                     <svg class="btn-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
                   </a>
+                  <button th:if="${localStorageAccess}" class="task-editor-item-action reveal-action" type="button"
+                          th:data-open-explorer="@{/tasks/{taskId}/attachments/{id}/reveal(taskId=${taskForm.id},id=${file.id})}"
+                          th:aria-label="|Show ${file.originalName} in folder|" title="Show in Finder / Explorer">
+                    <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#folder}"/></svg>
+                  </button>
                   <a class="task-editor-item-action" th:href="@{/tasks/{taskId}/attachments/{id}(taskId=${taskForm.id},id=${file.id})}"
                      th:aria-label="|Download ${file.originalName}|" title="Download file">
                     <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>

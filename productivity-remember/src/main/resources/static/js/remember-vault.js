@@ -28,6 +28,7 @@
   let decrypted = [];
   let decryptedFiles = [];
   let filterType = 'all';
+  let filterCollection = 'all';
   let searchQuery = '';
   let vaultSort = 'updatedAt';
   let vaultListView = loadVaultLayout();
@@ -51,6 +52,78 @@
     const arr = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     return arr;
+  }
+
+  function getVaultFileBadgeMeta(fileName = '', contentType = '') {
+    const ext = (fileName.includes('.') ? fileName.split('.').pop() : '').toLowerCase().slice(0, 5);
+    const mime = (contentType || '').toLowerCase();
+    if (ext === 'pdf' || mime.includes('pdf')) return { kind: 'pdf', label: 'PDF' };
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(ext) || mime.startsWith('image/')) {
+      return { kind: 'image', label: ext ? ext.toUpperCase() : 'IMG' };
+    }
+    if (['xls', 'xlsx', 'csv', 'ods'].includes(ext) || mime.includes('spreadsheet') || mime.includes('excel') || mime.includes('csv')) {
+      return { kind: 'sheet', label: ext ? ext.toUpperCase() : 'XLS' };
+    }
+    if (['doc', 'docx', 'odt', 'rtf', 'txt', 'md'].includes(ext) || mime.includes('word') || mime.startsWith('text/plain')) {
+      return { kind: 'doc', label: ext ? ext.toUpperCase() : 'DOC' };
+    }
+    if (['zip', 'tar', 'gz', 'rar', '7z'].includes(ext) || mime.includes('zip') || mime.includes('compressed')) {
+      return { kind: 'archive', label: ext ? ext.toUpperCase() : 'ZIP' };
+    }
+    if (['json', 'xml', 'yaml', 'yml', 'js', 'ts', 'sql', 'sh', 'py', 'java', 'html', 'css', 'pem', 'key', 'crt'].includes(ext)) {
+      return { kind: 'code', label: ext.toUpperCase() };
+    }
+    return { kind: 'other', label: ext ? ext.toUpperCase() : 'FILE' };
+  }
+
+  function buildVaultFileRow(f, { pending = false, onDelete } = {}) {
+    const badgeMeta = getVaultFileBadgeMeta(f.name, f.type);
+    const row = makeEl('div', '', `attachment-row remember-file-row remember-vault-file-item${pending ? ' is-pending' : ''}`);
+    const typeBadge = makeEl('span', '', `remember-file-type is-${badgeMeta.kind}`);
+    typeBadge.setAttribute('aria-hidden', 'true');
+    typeBadge.append(makeEl('span', badgeMeta.label, 'remember-file-ext'));
+
+    const info = makeEl('div', '', 'attachment-name');
+    if (pending) {
+      const nameEl = makeEl('strong', f.name, 'attachment-filename');
+      nameEl.title = f.name;
+      info.append(nameEl);
+    } else {
+      const nameEl = makeEl('button', f.name, 'attachment-filename attachment-filename-btn');
+      nameEl.type = 'button';
+      nameEl.title = `Preview ${f.name}`;
+      nameEl.addEventListener('click', () => previewVaultFile(f));
+      info.append(nameEl);
+    }
+
+    const metaEl = makeEl('div', '', 'remember-file-meta');
+    metaEl.append(makeEl('span', badgeMeta.label, `remember-file-kind-pill is-${badgeMeta.kind}`));
+    metaEl.append(makeEl('span', formatBytes(f.size ?? f.sizeBytes ?? 0), 'remember-file-size'));
+    if (pending) {
+      metaEl.append(makeEl('span', 'Pending upload', 'remember-vault-file-status is-pending'));
+    } else {
+      const encPill = makeEl('span', '', 'remember-vault-file-status');
+      encPill.append(helpersRef.svg('lock'), makeEl('span', 'Encrypted'));
+      metaEl.append(encPill);
+    }
+    info.append(metaEl);
+
+    const actions = makeEl('div', '', 'inline-actions remember-file-actions');
+    if (!pending) {
+      const previewBtn = helpersRef.iconButton('eye', `Preview ${f.name}`, () => previewVaultFile(f));
+      previewBtn.classList.add('preview-action');
+      const dlBtn = helpersRef.iconButton('download', `Download ${f.name}`, () => downloadAndDecryptFile(f));
+      dlBtn.classList.add('download-action');
+      actions.append(previewBtn, dlBtn);
+    }
+    if (onDelete) {
+      const delBtn = helpersRef.iconButton('trash', pending ? `Remove ${f.name}` : `Delete ${f.name}`, onDelete, 'is-danger');
+      delBtn.classList.add('delete-action');
+      actions.append(delBtn);
+    }
+
+    row.append(typeBadge, info, actions);
+    return row;
   }
 
   function formatBytes(bytes) {
@@ -170,6 +243,12 @@
     }
   }
 
+  function emitVaultChange(detail) {
+    try {
+      window.dispatchEvent(new CustomEvent('remember-vault-change', { detail: { unlocked: Boolean(cryptoKey), ...detail } }));
+    } catch { /* ignore */ }
+  }
+
   function lock() {
     clearTimeout(lockTimer);
     clearInterval(countdownInterval);
@@ -181,7 +260,8 @@
     decryptedFiles = [];
     searchQuery = '';
     filterType = 'all';
-    for (const dlgId of ['remember-vault-dialog', 'remember-vault-rekey-dialog']) {
+    filterCollection = 'all';
+    for (const dlgId of ['remember-vault-dialog', 'remember-vault-rekey-dialog', 'remember-vault-unlock-dialog']) {
       const dialog = document.getElementById(dlgId);
       if (dialog?.open) dialog.close();
     }
@@ -196,6 +276,7 @@
       const el = document.getElementById(id);
       if (el) el.value = '';
     }
+    emitVaultChange({ unlocked: false });
   }
 
   function vaultBaseUrl() {
@@ -354,7 +435,7 @@
   async function copySecret(text, label, autoClear = false) {
     try {
       await navigator.clipboard.writeText(text);
-      helpersRef.toast(autoClear ? `${label} copied (clears in 30s)` : `${label} copied`, 'success');
+      helpersRef.toast(autoClear ? `${label} copied (attempts to clear in 30s)` : `${label} copied`, 'success');
       resetAutoLock();
       if (autoClear) {
         clearTimeout(clipboardTimer);
@@ -389,10 +470,34 @@
 
     let masked = true;
     setMasked(masked);
-    const toggle = makeBtn('Show', () => {
+    const makeEyeSvg = isMasked => {
+      const iconFn = helpersRef?.svg;
+      if (iconFn) return iconFn(isMasked ? 'eye' : 'eye-off');
+      const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      s.setAttribute('viewBox', '0 0 24 24');
+      s.setAttribute('fill', 'none');
+      s.setAttribute('stroke', 'currentColor');
+      s.setAttribute('stroke-width', '2');
+      s.setAttribute('stroke-linecap', 'round');
+      s.setAttribute('stroke-linejoin', 'round');
+      s.innerHTML = isMasked
+        ? '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'
+        : '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/>';
+      return s;
+    };
+    const toggle = makeEl('button', '', 'icon-button');
+    toggle.type = 'button';
+    toggle.title = 'Show passphrase';
+    toggle.setAttribute('aria-label', 'Show passphrase');
+    toggle.setAttribute('aria-pressed', 'false');
+    toggle.append(makeEyeSvg(true));
+    toggle.addEventListener('click', () => {
       masked = !masked;
       setMasked(masked);
-      toggle.querySelector('span').textContent = masked ? 'Show' : 'Hide';
+      toggle.title = masked ? 'Show passphrase' : 'Hide passphrase';
+      toggle.setAttribute('aria-label', masked ? 'Show passphrase' : 'Hide passphrase');
+      toggle.setAttribute('aria-pressed', String(!masked));
+      toggle.replaceChildren(makeEyeSvg(masked));
     });
     return { input, toggle };
   }
@@ -429,7 +534,32 @@
     const progressEl = document.getElementById('remember-vault-rekey-progress');
     const errEl = document.getElementById('remember-vault-rekey-error');
     const saveBtn = document.getElementById('remember-vault-rekey-save');
+    const closeBtn = document.getElementById('remember-vault-rekey-close');
+    const cancelBtn = document.getElementById('remember-vault-rekey-cancel');
     if (!dialog || !form) return;
+
+    const opener = document.activeElement;
+    let isRekeying = false;
+    const togglePairs = [
+      [curEl, document.getElementById('remember-vault-rekey-current-toggle'), 'current passphrase'],
+      [newEl, document.getElementById('remember-vault-rekey-new-toggle'), 'new passphrase'],
+      [confirmEl, document.getElementById('remember-vault-rekey-confirm-toggle'), 'confirm passphrase']
+    ];
+    for (const [input, btn, label] of togglePairs) {
+      input.type = 'password';
+      if (btn) {
+        btn.textContent = 'Show';
+        btn.setAttribute('aria-pressed', 'false');
+        btn.setAttribute('aria-label', `Show ${label}`);
+        btn.onclick = () => {
+          const showing = input.type === 'text';
+          input.type = showing ? 'password' : 'text';
+          btn.textContent = showing ? 'Show' : 'Hide';
+          btn.setAttribute('aria-pressed', String(!showing));
+          btn.setAttribute('aria-label', `${showing ? 'Show' : 'Hide'} ${label}`);
+        };
+      }
+    }
 
     curEl.value = '';
     newEl.value = '';
@@ -442,6 +572,10 @@
     errEl.hidden = true;
     errEl.textContent = '';
     saveBtn.disabled = false;
+    saveBtn.removeAttribute('aria-busy');
+    saveBtn.textContent = 'Update passphrase';
+    if (closeBtn) closeBtn.disabled = false;
+    if (cancelBtn) cancelBtn.disabled = false;
 
     const strengthLabels = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'];
     const onNewInput = () => {
@@ -450,7 +584,21 @@
       meterEl.dataset.strength = String(score);
       strengthEl.textContent = newEl.value ? `Strength: ${strengthLabels[score]}` : 'Enter a new passphrase to check strength';
     };
+    const setBusy = busy => {
+      isRekeying = busy;
+      saveBtn.disabled = busy;
+      if (closeBtn) closeBtn.disabled = busy;
+      if (cancelBtn) cancelBtn.disabled = busy;
+      if (busy) {
+        saveBtn.setAttribute('aria-busy', 'true');
+        saveBtn.textContent = 'Updating…';
+      } else {
+        saveBtn.removeAttribute('aria-busy');
+        saveBtn.textContent = 'Update passphrase';
+      }
+    };
     const close = () => {
+      if (isRekeying) return;
       newEl.removeEventListener('input', onNewInput);
       dialog.removeEventListener('cancel', onCancel);
       dialog.removeEventListener('click', onBackdrop);
@@ -458,19 +606,29 @@
       curEl.value = '';
       newEl.value = '';
       confirmEl.value = '';
+      for (const [, btn] of togglePairs) {
+        if (btn) btn.onclick = null;
+      }
       if (dialog.open) dialog.close();
+      if (opener?.isConnected && opener.focus) opener.focus();
     };
-    const onCancel = e => { e.preventDefault(); close(); };
-    const onBackdrop = e => { if (e.target === dialog) close(); };
+    const onCancel = e => {
+      e.preventDefault();
+      if (!isRekeying) close();
+    };
+    const onBackdrop = e => {
+      if (e.target === dialog && !isRekeying) close();
+    };
 
     newEl.addEventListener('input', onNewInput);
     dialog.addEventListener('cancel', onCancel);
     dialog.addEventListener('click', onBackdrop);
-    document.getElementById('remember-vault-rekey-close').onclick = close;
-    document.getElementById('remember-vault-rekey-cancel').onclick = close;
+    if (closeBtn) closeBtn.onclick = close;
+    if (cancelBtn) cancelBtn.onclick = close;
 
     form.onsubmit = async event => {
       event.preventDefault();
+      if (isRekeying) return;
       errEl.hidden = true;
       progressEl.hidden = true;
       const curPw = curEl.value;
@@ -493,7 +651,7 @@
         confirmEl.focus();
         return;
       }
-      saveBtn.disabled = true;
+      setBusy(true);
       try {
         progressEl.hidden = false;
         progressEl.textContent = 'Verifying current passphrase…';
@@ -519,7 +677,9 @@
             username: entry.username || '',
             secret: entry.secret || '',
             url: entry.url || '',
-            notes: entry.notes || ''
+            notes: entry.notes || '',
+            collection: entry.collection || '',
+            linkedItemId: entry.linkedItemId || ''
           };
           const enc = await encryptJson(newKey, payload);
           reencryptedEntries.push({
@@ -575,6 +735,7 @@
           return raw ? { ...f, metaIv: raw.metaIv, metaCt: raw.metaCt, fileIv: raw.fileIv, sizeBytes: raw.sizeBytes } : f;
         });
         resetAutoLock();
+        setBusy(false);
         close();
         helpersRef.toast('Master passphrase updated', 'success');
         renderView();
@@ -582,7 +743,7 @@
         errEl.textContent = error.message || 'Could not update passphrase.';
         errEl.hidden = false;
         progressEl.hidden = true;
-        saveBtn.disabled = false;
+        setBusy(false);
       }
     };
 
@@ -657,6 +818,9 @@
         return;
       }
       submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      const prevSubmitText = submit.textContent;
+      submit.textContent = 'Creating vault…';
       try {
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const key = await deriveKey(pw, salt, DEFAULT_ITERATIONS);
@@ -679,6 +843,8 @@
         err.textContent = error.message || 'Could not set up vault.';
         err.hidden = false;
         submit.disabled = false;
+        submit.removeAttribute('aria-busy');
+        submit.textContent = prevSubmitText;
       }
     });
 
@@ -729,13 +895,57 @@
     const resetBtn = makeEl('button', 'Forgot passphrase? Reset vault', 'btn btn-link btn-sm text-danger mt-3 p-0');
     resetBtn.type = 'button';
     resetBtn.addEventListener('click', async () => {
-      const ok = await helpersRef.confirmAction({
-        title: 'Reset Secure vault?',
-        message: `This permanently deletes your master passphrase, ${count} encrypted secret${count === 1 ? '' : 's'}, and ${fileCount} encrypted file${fileCount === 1 ? '' : 's'}. This cannot be undone.`,
-        confirmLabel: 'Delete vault',
-        danger: true
+      const confirmed = await new Promise(resolve => {
+        const opener = document.activeElement;
+        const dlg = makeEl('dialog', '', 'remember-dialog remember-confirm-dialog');
+        dlg.setAttribute('aria-labelledby', 'remember-vault-reset-title');
+        const body = makeEl('div', '', 'remember-dialog-body');
+        const heading = makeEl('h2', 'Reset Secure vault?', 'remember-dialog-title mb-2');
+        heading.id = 'remember-vault-reset-title';
+        const desc = makeEl(
+          'p',
+          `This permanently deletes your master passphrase, ${count} encrypted secret${count === 1 ? '' : 's'}, and ${fileCount} encrypted file${fileCount === 1 ? '' : 's'}. This cannot be undone.`,
+          'remember-dialog-subtitle mb-3'
+        );
+        const label = makeEl('label', 'Type RESET to confirm', 'remember-field-label');
+        const confirmInput = makeEl('input', '', 'form-control form-control-sm mt-1');
+        confirmInput.type = 'text';
+        confirmInput.autocomplete = 'off';
+        confirmInput.placeholder = 'RESET';
+        label.append(confirmInput);
+        const actions = makeEl('div', '', 'd-flex gap-2 justify-content-end mt-3');
+        const cancelB = makeEl('button', 'Cancel', 'btn btn-outline-secondary btn-sm');
+        cancelB.type = 'button';
+        const deleteB = makeEl('button', 'Delete vault', 'btn btn-danger btn-sm');
+        deleteB.type = 'button';
+        deleteB.disabled = true;
+        const finish = value => {
+          if (dlg.open) dlg.close();
+          dlg.remove();
+          if (opener?.isConnected && opener.focus) opener.focus();
+          resolve(value);
+        };
+        confirmInput.addEventListener('input', () => {
+          deleteB.disabled = confirmInput.value.trim() !== 'RESET';
+        });
+        confirmInput.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && !deleteB.disabled) {
+            e.preventDefault();
+            finish(true);
+          }
+        });
+        cancelB.addEventListener('click', () => finish(false));
+        deleteB.addEventListener('click', () => finish(true));
+        dlg.addEventListener('cancel', e => { e.preventDefault(); finish(false); });
+        dlg.addEventListener('click', e => { if (e.target === dlg) finish(false); });
+        actions.append(cancelB, deleteB);
+        body.append(heading, desc, label, actions);
+        dlg.append(body);
+        document.body.append(dlg);
+        dlg.showModal();
+        confirmInput.focus();
       });
-      if (!ok) return;
+      if (!confirmed) return;
       try {
         await helpersRef.request('vault/reset', {});
         lock();
@@ -758,6 +968,9 @@
         return;
       }
       submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      const prevSubmitText = submit.textContent;
+      submit.textContent = 'Unlocking…';
       try {
         const cfg = state.config;
         const key = await deriveKey(pw, fromBase64(cfg.salt), cfg.iterations);
@@ -767,9 +980,9 @@
         for (const row of state.entries) {
           try {
             const payload = await decryptJson(key, row.iv, row.ciphertext);
-            list.push({ id: row.id, revision: row.revision, updatedAt: row.updatedAt, ...payload });
+            list.push({ id: row.id, revision: row.revision, updatedAt: row.updatedAt, ...payload, pinned: Boolean(row.pinned) });
           } catch {
-            list.push({ id: row.id, revision: row.revision, updatedAt: row.updatedAt, type: 'note', title: 'Unreadable entry', username: '', secret: '', url: '', notes: '', corrupted: true });
+            list.push({ id: row.id, revision: row.revision, updatedAt: row.updatedAt, pinned: Boolean(row.pinned), type: 'note', title: 'Unreadable entry', username: '', secret: '', url: '', notes: '', corrupted: true });
           }
         }
         const filesList = [];
@@ -809,12 +1022,15 @@
         decryptedFiles = filesList;
         bindActivityListeners();
         resetAutoLock();
+        emitVaultChange({ unlocked: true });
         helpersRef.toast('Vault unlocked', 'success');
         renderView();
       } catch {
         err.textContent = 'Incorrect passphrase. Please try again.';
         err.hidden = false;
         submit.disabled = false;
+        submit.removeAttribute('aria-busy');
+        submit.textContent = prevSubmitText;
         pwInput.select();
       }
     });
@@ -854,7 +1070,15 @@
         const record = { id, revision: saved.revision, updatedAt: saved.updatedAt, ...payload };
         decrypted.unshift(record);
         state.entries.unshift({ id, iv: enc.iv, ciphertext: enc.ciphertext, revision: saved.revision, updatedAt: saved.updatedAt });
-        await uploadEncryptedFile(id, file);
+        try {
+          await uploadEncryptedFile(id, file);
+        } catch (uploadError) {
+          // Roll back the empty entry so failed quick uploads don't leave orphans.
+          decrypted = decrypted.filter(e => e.id !== id);
+          state.entries = state.entries.filter(e => e.id !== id);
+          try { await helpersRef.request('vault/entries/delete', { id }); } catch { /* best-effort rollback */ }
+          throw uploadError;
+        }
         uploaded++;
       } catch (error) {
         helpersRef.toast(error.message || `Could not encrypt "${file.name}".`, 'error');
@@ -885,7 +1109,38 @@
     const genBtn = document.getElementById('remember-vault-generate');
     const secretMeterEl = document.getElementById('remember-vault-secret-meter');
     const secretStrengthEl = document.getElementById('remember-vault-secret-strength');
+    const collectionSel = document.getElementById('remember-vault-collection');
+    const itemSel = document.getElementById('remember-vault-item');
     const saveBtn = document.getElementById('remember-vault-save');
+
+    if (collectionSel) {
+      collectionSel.replaceChildren(new Option('No collection', ''));
+      const collections = helpersRef?.getCollections?.() || [];
+      for (const name of collections) {
+        collectionSel.add(new Option(name, name));
+      }
+      if (entry?.collection && !collections.includes(entry.collection)) {
+        collectionSel.add(new Option(entry.collection, entry.collection));
+      }
+      collectionSel.value = entry?.collection || '';
+    }
+    if (itemSel) {
+      itemSel.replaceChildren(new Option('No linked item', ''));
+      const items = helpersRef?.getItems?.() || [];
+      for (const it of items) {
+        const label = it.collection ? `${it.title} (${it.collection})` : it.title;
+        itemSel.add(new Option(label, it.id));
+      }
+      if (entry?.linkedItemId && !items.some(it => it.id === entry.linkedItemId)) {
+        itemSel.add(new Option('Linked item (unavailable)', entry.linkedItemId));
+      }
+      itemSel.value = entry?.linkedItemId || '';
+      itemSel.onchange = () => {
+        if (!collectionSel || collectionSel.value) return;
+        const chosen = items.find(it => it.id === itemSel.value);
+        if (chosen?.collection) collectionSel.value = chosen.collection;
+      };
+    }
     const dropzone = document.getElementById('remember-vault-dropzone');
     const fileInput = document.getElementById('remember-vault-file-input');
     const filePickBtn = document.getElementById('remember-vault-file-pick');
@@ -929,18 +1184,8 @@
       filesCount.textContent = `${totalCount} file${totalCount === 1 ? '' : 's'}`;
 
       for (const f of existing) {
-        const row = makeEl('div', '', 'remember-vault-file-row');
-        const main = makeEl('div', '', 'remember-vault-file-row-main');
-        main.append(
-          helpersRef.svg('paperclip'),
-          makeEl('span', f.name, 'remember-vault-file-name'),
-          makeEl('span', formatBytes(f.size), 'remember-vault-file-size')
-        );
-        const acts = makeEl('div', '', 'd-flex align-items-center gap-1');
-        acts.append(
-          helpersRef.iconButton('eye', `Preview ${f.name}`, () => previewVaultFile(f)),
-          helpersRef.iconButton('download', `Download ${f.name}`, () => downloadAndDecryptFile(f)),
-          helpersRef.iconButton('trash', `Delete ${f.name}`, async () => {
+        filesList.append(buildVaultFileRow(f, {
+          onDelete: async () => {
             try {
               const removed = await deleteVaultFile(f);
               if (removed) {
@@ -950,28 +1195,19 @@
             } catch (error) {
               helpersRef.toast(error.message || 'Could not delete file.', 'error');
             }
-          }, 'is-danger')
-        );
-        row.append(main, acts);
-        filesList.append(row);
+          }
+        }));
       }
 
       for (let i = 0; i < pendingFiles.length; i++) {
         const f = pendingFiles[i];
-        const row = makeEl('div', '', 'remember-vault-file-row');
-        const main = makeEl('div', '', 'remember-vault-file-row-main');
-        main.append(
-          helpersRef.svg('upload'),
-          makeEl('span', f.name, 'remember-vault-file-name'),
-          makeEl('span', `${formatBytes(f.size)} · pending`, 'remember-vault-file-size')
-        );
-        const acts = makeEl('div', '', 'd-flex align-items-center gap-1');
-        acts.append(helpersRef.iconButton('trash', `Remove ${f.name}`, () => {
-          pendingFiles.splice(i, 1);
-          renderModalFiles();
-        }, 'is-danger'));
-        row.append(main, acts);
-        filesList.append(row);
+        filesList.append(buildVaultFileRow(f, {
+          pending: true,
+          onDelete: () => {
+            pendingFiles.splice(i, 1);
+            renderModalFiles();
+          }
+        }));
       }
     }
 
@@ -1002,7 +1238,12 @@
     secretEl.value = isMultiline ? '' : (entry?.secret || '');
     secretMultiEl.value = isMultiline ? (entry?.secret || '') : '';
     secretEl.type = 'password';
-    toggleBtn.textContent = 'Show';
+    toggleBtn.classList.add('icon-button');
+    toggleBtn.classList.remove('btn', 'btn-outline-secondary');
+    toggleBtn.title = 'Show secret';
+    toggleBtn.setAttribute('aria-label', 'Show secret');
+    toggleBtn.setAttribute('aria-pressed', 'false');
+    toggleBtn.replaceChildren(helpersRef.svg('eye'));
     syncMultilineUI();
     syncSecretStrength();
     urlEl.value = entry?.url || '';
@@ -1077,7 +1318,10 @@
     toggleBtn.onclick = () => {
       const hidden = secretEl.type === 'password';
       secretEl.type = hidden ? 'text' : 'password';
-      toggleBtn.textContent = hidden ? 'Hide' : 'Show';
+      toggleBtn.title = hidden ? 'Hide secret' : 'Show secret';
+      toggleBtn.setAttribute('aria-label', hidden ? 'Hide secret' : 'Show secret');
+      toggleBtn.setAttribute('aria-pressed', String(hidden));
+      toggleBtn.replaceChildren(helpersRef.svg(hidden ? 'eye-off' : 'eye'));
     };
     genBtn.onclick = () => {
       const len = Number.parseInt(genLengthSel?.value || '20', 10) || 20;
@@ -1088,7 +1332,10 @@
       }
       secretEl.value = pw;
       secretEl.type = 'text';
-      toggleBtn.textContent = 'Hide';
+      toggleBtn.title = 'Hide secret';
+      toggleBtn.setAttribute('aria-label', 'Hide secret');
+      toggleBtn.setAttribute('aria-pressed', 'true');
+      toggleBtn.replaceChildren(helpersRef.svg('eye-off'));
       syncSecretStrength();
       resetAutoLock();
     };
@@ -1127,7 +1374,9 @@
           username: userEl.value.trim(),
           secret: currentSecretValue(),
           url: rawUrl,
-          notes: notesEl.value
+          notes: notesEl.value,
+          collection: collectionSel ? collectionSel.value : (entry?.collection || ''),
+          linkedItemId: itemSel ? itemSel.value : (entry?.linkedItemId || '')
         };
         const enc = await encryptJson(cryptoKey, payload);
         if (enc.ciphertext.length > 131072) {
@@ -1271,6 +1520,22 @@
     searchWrap.append(searchInput, clearBtn);
 
     const toolbarControls = makeEl('div', '', 'remember-toolbar-controls');
+    const allCollections = new Set(helpersRef?.getCollections?.() || []);
+    for (const e of decrypted) {
+      if (e.collection) allCollections.add(e.collection);
+    }
+    const collectionFilterSel = makeEl('select', '', 'form-select form-select-sm remember-select remember-vault-collection-select');
+    collectionFilterSel.setAttribute('aria-label', 'Filter vault by collection');
+    collectionFilterSel.add(new Option('All collections', 'all', false, filterCollection === 'all'));
+    collectionFilterSel.add(new Option('Unassigned', '__none__', false, filterCollection === '__none__'));
+    for (const colName of [...allCollections].sort((a, b) => a.localeCompare(b))) {
+      collectionFilterSel.add(new Option(colName, colName, false, filterCollection === colName));
+    }
+    collectionFilterSel.addEventListener('change', () => {
+      filterCollection = collectionFilterSel.value;
+      resetAutoLock();
+      renderCards();
+    });
     const sortPill = makeEl('div', '', 'remember-sort-pill');
     sortPill.append(makeEl('span', 'Sort by:', 'remember-sort-prefix'));
     const sortSelect = makeEl('select', '', 'form-select form-select-sm remember-sort-select');
@@ -1327,7 +1592,7 @@
       resetAutoLock();
     });
     layoutToggle.append(listBtn, gridBtn);
-    toolbarControls.append(sortPill, layoutToggle);
+    toolbarControls.append(collectionFilterSel, sortPill, layoutToggle);
     barTop.append(searchWrap, toolbarControls);
 
     const pills = makeEl('div', '', 'remember-vault-pills');
@@ -1383,8 +1648,14 @@
         } else if (filterType !== 'all' && entry.type !== filterType) {
           return false;
         }
+        if (filterCollection === '__none__') {
+          if (entry.collection) return false;
+        } else if (filterCollection !== 'all' && entry.collection !== filterCollection) {
+          return false;
+        }
         if (!q) return true;
-        const textMatch = [entry.title, entry.username, entry.url, entry.notes].some(v => v?.toLowerCase().includes(q));
+        const linkedItem = entry.linkedItemId ? (helpersRef?.getItems?.() || []).find(it => it.id === entry.linkedItemId) : null;
+        const textMatch = [entry.title, entry.username, entry.url, entry.notes, entry.collection, linkedItem?.title].some(v => v?.toLowerCase().includes(q));
         const fileMatch = entryFiles.some(f => f.name?.toLowerCase().includes(q));
         return textMatch || fileMatch;
       }).sort((a, b) => {
@@ -1415,6 +1686,8 @@
             searchInput.value = '';
             clearBtn.hidden = true;
             filterType = 'all';
+            filterCollection = 'all';
+            collectionFilterSel.value = 'all';
             for (const [btnKey, btnEl] of pillButtons) {
               btnEl.classList.toggle('is-active', btnKey === 'all');
               btnEl.setAttribute('aria-pressed', String(btnKey === 'all'));
@@ -1451,16 +1724,49 @@
           titleLine.append(makeEl('span', `${entryFiles.length} file${entryFiles.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)}`, 'remember-badge remember-badge-tag'));
         }
         copy.append(titleLine, makeEl('p', subText, 'remember-card-desc'));
+        if (entry.collection || entry.linkedItemId) {
+          const mapRow = makeEl('div', '', 'remember-vault-mapping-row');
+          if (entry.collection) {
+            const colPill = makeEl('button', '', 'remember-vault-map-pill is-collection');
+            colPill.type = 'button';
+            colPill.title = `Filter by collection: ${entry.collection}`;
+            colPill.append(helpersRef.svg('folder'), makeEl('span', entry.collection));
+            colPill.addEventListener('click', () => {
+              filterCollection = entry.collection;
+              collectionFilterSel.value = entry.collection;
+              renderCards();
+            });
+            mapRow.append(colPill);
+          }
+          if (entry.linkedItemId) {
+            const linked = (helpersRef?.getItems?.() || []).find(it => it.id === entry.linkedItemId);
+            const itemPill = makeEl('button', '', 'remember-vault-map-pill is-item');
+            itemPill.type = 'button';
+            itemPill.title = linked ? `Open Remember item: ${linked.title}` : 'Linked Remember item unavailable';
+            itemPill.append(helpersRef.svg('link'), makeEl('span', linked ? linked.title : 'Linked item'));
+            if (linked && helpersRef?.openItem) {
+              itemPill.addEventListener('click', () => helpersRef.openItem(linked.id));
+            } else {
+              itemPill.disabled = true;
+            }
+            mapRow.append(itemPill);
+          }
+          copy.append(mapRow);
+        }
         if (entry.secret) {
           const maskedRow = makeEl('div', '', 'remember-vault-secret-row');
           const maskedVal = makeEl('code', '••••••••••••', 'remember-vault-secret-val');
           let shown = false;
-          const revealBtn = makeBtn('Reveal', () => {
+          const revealBtn = helpersRef.iconButton('eye', 'Reveal secret', () => {
             shown = !shown;
             maskedVal.textContent = shown ? entry.secret : '••••••••••••';
-            revealBtn.querySelector('span').textContent = shown ? 'Hide' : 'Reveal';
+            revealBtn.title = shown ? 'Hide secret' : 'Reveal secret';
+            revealBtn.setAttribute('aria-label', shown ? 'Hide secret' : 'Reveal secret');
+            revealBtn.setAttribute('aria-pressed', String(shown));
+            const oldIcon = revealBtn.querySelector('svg');
+            if (oldIcon) oldIcon.replaceWith(helpersRef.svg(shown ? 'eye-off' : 'eye'));
             resetAutoLock();
-          }, 'btn-outline-secondary');
+          });
           const inlineCopyBtn = helpersRef.iconButton('copy', 'Copy secret', () => copySecret(entry.secret, 'Secret', true));
           maskedRow.append(maskedVal, revealBtn, inlineCopyBtn);
           copy.append(maskedRow);
@@ -1481,13 +1787,23 @@
         }
         if (entryFiles.length > 0) {
           const filesWrap = makeEl('div', '', 'remember-vault-card-files');
+          const filesHead = makeEl('div', '', 'remember-vault-card-files-head');
+          filesHead.append(
+            helpersRef.svg('paperclip'),
+            makeEl('span', `${entryFiles.length} encrypted file${entryFiles.length === 1 ? '' : 's'}`)
+          );
+          filesWrap.append(filesHead);
           for (const f of entryFiles) {
-            const chip = makeEl('button', '', 'remember-vault-file-chip');
-            chip.type = 'button';
-            chip.title = `Preview ${f.name} (${formatBytes(f.size)})`;
-            chip.append(helpersRef.svg('eye'), makeEl('span', f.name));
-            chip.addEventListener('click', () => previewVaultFile(f));
-            filesWrap.append(chip);
+            filesWrap.append(buildVaultFileRow(f, {
+              onDelete: async () => {
+                try {
+                  const removed = await deleteVaultFile(f);
+                  if (removed) renderView();
+                } catch (error) {
+                  helpersRef.toast(error.message || 'Could not delete file.', 'error');
+                }
+              }
+            }));
           }
           copy.append(filesWrap);
         }
@@ -1498,6 +1814,14 @@
         footer.append(metaEl);
 
         const btns = makeEl('div', '', 'remember-card-actions');
+        btns.append(helpersRef.iconButton('pin', entry.pinned ? 'Unpin' : 'Pin', async () => {
+          try {
+            await togglePin(entry.id, !entry.pinned);
+            renderView();
+          } catch (error) {
+            helpersRef.toast(error.message || 'Could not update pin state.', 'error');
+          }
+        }, entry.pinned ? 'is-active' : ''));
         if (entry.url && /^https?:\/\//i.test(entry.url)) {
           const openSite = makeEl('a', '', 'remember-card-action-btn');
           openSite.href = entry.url;
@@ -1565,13 +1889,238 @@
       try {
         await loadState();
       } catch (error) {
-        containerRef.replaceChildren(makeEl('p', `Could not load Secure vault: ${error.message}`, 'text-danger small p-3'));
+        const errWrap = makeEl('div', '', 'p-3 d-flex flex-column align-items-start gap-2');
+        errWrap.append(
+          makeEl('p', `Could not load Secure vault: ${error.message}`, 'text-danger small m-0'),
+          makeBtn('Retry', () => renderView(), 'btn-outline-secondary')
+        );
+        containerRef.replaceChildren(errWrap);
         return;
       }
     }
     if (!state.initialized) renderSetup(containerRef);
     else if (!cryptoKey) renderLocked(containerRef);
     else renderUnlocked(containerRef);
+  }
+
+  async function unlockWithPassphrase(pw) {
+    if (!state) await loadState();
+    if (!state?.initialized) throw new Error('Secure vault is not set up yet. Open Secure vault to create a master passphrase.');
+    const cfg = state.config;
+    const key = await deriveKey(pw, fromBase64(cfg.salt), cfg.iterations);
+    const check = await decryptJson(key, cfg.verifierIv, cfg.verifierCt);
+    if (check?.check !== 'focus-vault-v1') throw new Error('Invalid passphrase.');
+    const list = [];
+    for (const row of state.entries) {
+      try {
+        const payload = await decryptJson(key, row.iv, row.ciphertext);
+        list.push({ id: row.id, revision: row.revision, updatedAt: row.updatedAt, ...payload, pinned: Boolean(row.pinned) });
+      } catch {
+        list.push({ id: row.id, revision: row.revision, updatedAt: row.updatedAt, pinned: Boolean(row.pinned), type: 'note', title: 'Unreadable entry', username: '', secret: '', url: '', notes: '', corrupted: true });
+      }
+    }
+    const filesList = [];
+    for (const f of state.files) {
+      try {
+        const meta = await decryptJson(key, f.metaIv, f.metaCt);
+        filesList.push({
+          id: f.id,
+          entryId: f.entryId,
+          metaIv: f.metaIv,
+          metaCt: f.metaCt,
+          fileIv: f.fileIv,
+          sizeBytes: f.sizeBytes,
+          createdAt: f.createdAt,
+          name: meta.name || 'encrypted-file',
+          type: meta.type || 'application/octet-stream',
+          size: meta.size ?? f.sizeBytes
+        });
+      } catch {
+        filesList.push({
+          id: f.id,
+          entryId: f.entryId,
+          metaIv: f.metaIv,
+          metaCt: f.metaCt,
+          fileIv: f.fileIv,
+          sizeBytes: f.sizeBytes,
+          createdAt: f.createdAt,
+          name: 'Unreadable file',
+          type: 'application/octet-stream',
+          size: f.sizeBytes,
+          corrupted: true
+        });
+      }
+    }
+    cryptoKey = key;
+    decrypted = list;
+    decryptedFiles = filesList;
+    bindActivityListeners();
+    resetAutoLock();
+    emitVaultChange({ unlocked: true });
+  }
+
+  function promptUnlock(helpers) {
+    if (helpers) helpersRef = helpers;
+    return new Promise(async resolve => {
+      try {
+        if (!state) await loadState();
+      } catch (error) {
+        helpersRef?.toast?.(`Could not load Secure vault: ${error.message}`, 'error');
+        resolve(false);
+        return;
+      }
+      if (cryptoKey) {
+        resolve(true);
+        return;
+      }
+      if (!state?.initialized) {
+        helpersRef?.toast?.('Set up your Secure vault first from the Secure vault tab.', 'info');
+        resolve(false);
+        return;
+      }
+      let dialog = document.getElementById('remember-vault-unlock-dialog');
+      if (dialog) dialog.remove();
+      dialog = document.createElement('dialog');
+      dialog.id = 'remember-vault-unlock-dialog';
+      dialog.className = 'remember-dialog remember-vault-unlock-dialog';
+      dialog.setAttribute('aria-labelledby', 'remember-vault-unlock-title');
+
+      const header = makeEl('div', '', 'remember-dialog-header');
+      const heading = makeEl('div', '', 'focus-dialog-heading');
+      const iconWrap = makeEl('span', '', 'focus-dialog-icon remember-icon-blue');
+      iconWrap.append(helpersRef?.svg?.('lock') || makeEl('span', '🔒'));
+      const titleBox = makeEl('div');
+      const h2 = makeEl('h2', 'Unlock Secure vault', 'remember-dialog-title');
+      h2.id = 'remember-vault-unlock-title';
+      titleBox.append(h2, makeEl('p', 'Enter your master passphrase to reveal or link protected passwords.', 'remember-dialog-subtitle'));
+      heading.append(iconWrap, titleBox);
+      const closeBtn = makeEl('button', '', 'icon-button remember-dialog-close');
+      closeBtn.type = 'button';
+      closeBtn.setAttribute('aria-label', 'Close unlock dialog');
+      closeBtn.append(helpersRef?.svg?.('close') || makeEl('span', '×'));
+      header.append(heading, closeBtn);
+
+      const form = makeEl('form', '', 'remember-dialog-body');
+      form.noValidate = true;
+      form.autocomplete = 'off';
+      const label = makeEl('label', '', 'd-block');
+      label.append(makeEl('span', 'Master passphrase', 'remember-field-label'));
+      const pwGroup = makeEl('div', '', 'remember-vault-pw-group mt-1');
+      const { input: pwInput, toggle: pwToggle } = makePassphraseInput('Enter your vault passphrase…');
+      const pwWrap = makeEl('div', '', 'remember-input-wrap');
+      pwWrap.append(helpersRef?.svg?.('lock', 'remember-input-icon') || makeEl('span'), pwInput);
+      pwGroup.append(pwWrap, pwToggle);
+      label.append(pwGroup);
+
+      const err = makeEl('p', '', 'small text-danger mt-2 mb-0');
+      err.setAttribute('role', 'alert');
+      err.hidden = true;
+
+      const trustStrip = makeEl('div', '', 'remember-vault-trust-strip');
+      for (const [icon, text] of [['shield', 'AES-256-GCM'], ['lock', 'Local decrypt'], ['clock', '10m auto-lock']]) {
+        const pill = makeEl('span', '', 'remember-vault-trust-pill');
+        pill.append(helpersRef?.svg?.(icon) || makeEl('span'), makeEl('span', text));
+        trustStrip.append(pill);
+      }
+
+      const footer = makeEl('div', '', 'remember-dialog-footer');
+      const cancelBtn = makeEl('button', 'Cancel', 'btn btn-outline-secondary btn-sm');
+      cancelBtn.type = 'button';
+      const submitBtn = makeEl('button', '', 'btn btn-primary btn-sm');
+      submitBtn.type = 'submit';
+      submitBtn.append(helpersRef?.svg?.('lock') || makeEl('span'), makeEl('span', 'Unlock vault'));
+      footer.append(cancelBtn, submitBtn);
+
+      form.append(label, err, trustStrip, footer);
+      dialog.append(header, form);
+      document.body.append(dialog);
+
+      let settled = false;
+      const finish = ok => {
+        if (settled) return;
+        settled = true;
+        pwInput.value = '';
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        resolve(ok);
+      };
+      closeBtn.addEventListener('click', () => finish(false));
+      cancelBtn.addEventListener('click', () => finish(false));
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        finish(false);
+      });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        err.hidden = true;
+        const pw = pwInput.value;
+        if (!pw) {
+          err.textContent = 'Enter your passphrase.';
+          err.hidden = false;
+          pwInput.focus();
+          return;
+        }
+        submitBtn.disabled = true;
+        try {
+          await unlockWithPassphrase(pw);
+          helpersRef?.toast?.('Secure vault unlocked', 'success');
+          finish(true);
+        } catch (error) {
+          err.textContent = error.message?.includes('decrypt') || error.name === 'OperationError'
+            ? 'Incorrect master passphrase. Try again.'
+            : (error.message || 'Could not unlock vault.');
+          err.hidden = false;
+          submitBtn.disabled = false;
+          pwInput.select();
+        }
+      });
+
+      dialog.showModal();
+      requestAnimationFrame(() => pwInput.focus());
+    });
+  }
+
+  async function togglePin(id, nextPinned) {
+    if (!helpersRef) throw new Error('Vault is not ready.');
+    await helpersRef.request('vault/entries/pin', { id, pinned: Boolean(nextPinned) });
+    if (state?.entries) {
+      const raw = state.entries.find(e => e.id === id);
+      if (raw) raw.pinned = Boolean(nextPinned);
+    }
+    const dec = decrypted.find(e => e.id === id);
+    if (dec) dec.pinned = Boolean(nextPinned);
+    if (cryptoKey) resetAutoLock();
+    emitVaultChange({ unlocked: Boolean(cryptoKey) });
+    helpersRef.toast(nextPinned ? 'Secret pinned' : 'Secret unpinned', 'success');
+  }
+
+  function getPinnedSummaries() {
+    if (!state?.initialized || !Array.isArray(state.entries)) return [];
+    const pinnedRows = state.entries.filter(row => Boolean(row.pinned));
+    if (!cryptoKey) {
+      return pinnedRows.map(row => ({
+        id: row.id,
+        pinned: true,
+        locked: true,
+        updatedAt: row.updatedAt
+      }));
+    }
+    return pinnedRows.map(row => {
+      const found = decrypted.find(e => e.id === row.id);
+      if (!found || found.corrupted) {
+        return { id: row.id, pinned: true, locked: false, type: 'note', title: 'Unreadable secret', username: '', updatedAt: row.updatedAt };
+      }
+      return {
+        id: row.id,
+        pinned: true,
+        locked: false,
+        type: found.type || 'password',
+        title: found.title || 'Untitled secret',
+        username: found.username || '',
+        url: found.url || '',
+        updatedAt: row.updatedAt
+      };
+    });
   }
 
   window.addEventListener('beforeunload', lock);
@@ -1582,6 +2131,35 @@
       await renderView();
     },
     isUnlocked: () => Boolean(cryptoKey),
+    isInitialized: () => (state ? Boolean(state.initialized) : null),
+    async ensureState(helpers) {
+      if (helpers) helpersRef = helpers;
+      if (!state && helpersRef) {
+        try { await loadState(); } catch { return { initialized: false, entryCount: 0, unlocked: Boolean(cryptoKey) }; }
+      }
+      return {
+        initialized: Boolean(state?.initialized),
+        entryCount: state?.entries?.length || 0,
+        unlocked: Boolean(cryptoKey)
+      };
+    },
+    listEntries() {
+      if (!cryptoKey) return [];
+      return decrypted
+        .filter(e => !e.corrupted)
+        .map(e => ({ id: e.id, title: e.title || 'Untitled secret', username: e.username || '', url: e.url || '', type: e.type || 'password', pinned: Boolean(e.pinned) }));
+    },
+    getEntry(id) {
+      if (!cryptoKey || !id) return null;
+      const found = decrypted.find(e => e.id === id && !e.corrupted);
+      return found ? { id: found.id, title: found.title || 'Untitled secret', username: found.username || '', secret: found.secret || '', url: found.url || '', notes: found.notes || '', type: found.type || 'password', pinned: Boolean(found.pinned) } : null;
+    },
+    togglePin,
+    getPinnedSummaries,
+    promptUnlock,
+    copySecret(text, label, autoClear = true) {
+      return copySecret(text, label, autoClear);
+    },
     lock
   };
 })();

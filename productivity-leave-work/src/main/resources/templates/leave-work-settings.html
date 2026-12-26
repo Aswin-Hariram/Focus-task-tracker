@@ -84,26 +84,157 @@
       </section>
     </div>
     <div class="lw-stack">
-      <section class="lw-panel lw-settings-card">
-        <header th:replace="~{:: settingsTitle('calendar', 'Working Days & Holidays', 'Set your workweek and holiday calendar.')}"></header>
-        <fieldset class="lw-setting-row lw-working-week">
-          <legend>Working days</legend>
-          <div class="lw-weekdays">
-            <label th:each="weekday : ${weekdays}" th:with="name=${#strings.capitalize(#strings.toLowerCase(weekday.name()))}">
-              <input class="form-check-input" type="checkbox" name="weekdays"
+      <section class="lw-panel lw-settings-card lw-wd-card">
+        <header class="lw-wd-banner">
+          <div class="lw-wd-banner-content">
+            <span class="lw-wd-banner-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg>
+            </span>
+            <div class="min-w-0">
+              <h3>Working Days &amp; Holidays</h3>
+              <p>Set your workweek and holiday calendar.</p>
+            </div>
+          </div>
+          <div class="lw-banner-art-slot" aria-hidden="true">
+            <img th:src="@{/images/working-days-banner.svg(v=2)}" alt="" draggable="false" class="lw-banner-art lw-banner-art-light">
+            <img th:src="@{/images/working-days-dark.svg(v=1)}" alt="" draggable="false" class="lw-banner-art lw-banner-art-dark">
+          </div>
+        </header>
+
+        <fieldset class="lw-wd-section lw-working-week">
+          <legend class="visually-hidden">Working days</legend>
+          <div class="lw-wd-section-title" aria-hidden="true">
+            <svg class="lw-wd-section-icon" viewBox="0 0 24 24" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg>
+            <span>Working days</span>
+          </div>
+          <div class="lw-weekdays lw-day-pills">
+            <label class="lw-day-pill" th:each="weekday : ${weekdays}" th:with="name=${#strings.capitalize(#strings.toLowerCase(weekday.name()))}">
+              <input class="lw-day-checkbox" type="checkbox" name="weekdays"
                      th:value="${weekday}" th:checked="${preferences.worksOn(weekday)}" th:aria-label="${name}">
-              <span th:text="${#strings.substring(name, 0, 3)}"></span>
+              <span th:text="${#strings.substring(name, 0, 3)}">Mon</span>
             </label>
           </div>
         </fieldset>
-        <details class="lw-setting-disclosure">
-          <summary class="lw-setting-row"><span><strong>Holiday calendar</strong><small>View and manage public holidays.</small></span>
-            <span class="lw-disclosure-button"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg> Manage holidays</span>
+
+        <details class="lw-setting-disclosure lw-wd-disclosure" open>
+          <summary class="lw-setting-row lw-wd-holiday-summary">
+            <span class="lw-wd-holiday-heading">
+              <span class="lw-wd-section-icon-wrap" aria-hidden="true">
+                <svg class="lw-wd-section-icon" viewBox="0 0 24 24"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg>
+              </span>
+              <span><strong>Holiday calendar</strong><small>Tamil Nadu public holidays are included automatically for 2026 and 2027.</small></span>
+            </span>
+            <span class="lw-disclosure-button lw-wd-manage-btn">
+              <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg>
+              <span>Manage holidays</span>
+            </span>
           </summary>
-          <div class="lw-setting-editor">
-            <label for="lw-holidays">Public holidays</label>
-            <textarea id="lw-holidays" class="form-control" name="holidays" rows="4" maxlength="20000" th:text="${holidays}" aria-describedby="lw-holiday-help"></textarea>
-            <small id="lw-holiday-help">Enter one date per line in YYYY-MM-DD format.</small>
+
+          <div class="lw-setting-editor lw-holiday-editor">
+            <div class="lw-holiday-banner">
+              <div class="lw-holiday-banner-grid">
+                <div class="lw-holiday-banner-body">
+                  <div class="lw-holiday-banner-title">
+                    <span class="lw-holiday-plus-badge" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+                    </span>
+                    <label class="lw-holiday-picker-label" for="lw-holiday-date">Add or edit a holiday</label>
+                  </div>
+                  <div class="lw-holiday-picker">
+                    <input type="date" class="form-control form-control-sm" id="lw-holiday-date">
+                    <button type="button" class="btn btn-primary btn-sm lw-holiday-edit-btn" data-edit-holiday>
+                      <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#edit'"/></svg>
+                      <span>Holiday details</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="lw-banner-art-slot" aria-hidden="true">
+                  <img th:src="@{/images/holiday-editor-banner.svg(v=3)}" alt="" draggable="false" class="lw-banner-art lw-banner-art-light">
+                  <img th:src="@{/images/holiday-editor-dark.svg(v=1)}" alt="" draggable="false" class="lw-banner-art lw-banner-art-dark">
+                </div>
+              </div>
+              <p class="lw-holiday-info">
+                <svg class="lw-holiday-info-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.75"/>
+                  <path d="M12 11v5M12 7.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <span>Company holidays are days off. Optional holidays count as working days unless they fall on a public holiday.</span>
+              </p>
+            </div>
+
+            <div class="lw-holiday-list-wrap">
+              <div class="lw-holiday-list-head">
+                <svg class="lw-holiday-subicon" viewBox="0 0 24 24" aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#tag'"/></svg>
+                <strong>Custom holidays</strong>
+                <span class="lw-holiday-count" data-holiday-count>0</span>
+              </div>
+              <ul class="lw-holiday-list" data-holiday-list aria-label="Company and optional holidays"></ul>
+              <div class="lw-holiday-empty" data-holiday-empty hidden>
+                <span class="lw-holiday-empty-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3" stroke="currentColor" stroke-width="1.7"/><path d="M8 2v4M16 2v4M3 9h18M12 12v6M9 15h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                </span>
+                <div>
+                  <strong>No custom holidays added yet</strong>
+                  <span>Pick a date above to add one.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="lw-holiday-raw-wrap">
+              <details class="lw-holiday-raw">
+                <summary class="lw-holiday-raw-summary">
+                  <svg class="lw-holiday-subicon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13.5 6l-3 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>Bulk edit holidays</span>
+                </summary>
+                <label class="visually-hidden" for="lw-holidays">Company and optional holidays</label>
+                <div class="lw-holiday-codebox">
+                  <div class="lw-holiday-gutter" data-holiday-gutter aria-hidden="true">1</div>
+                  <textarea id="lw-holidays" class="form-control form-control-sm lw-holiday-text" name="holidays" rows="3" maxlength="20000"
+                            th:text="${holidays}" aria-describedby="lw-holiday-help"
+                            placeholder="2026-12-31 | Optional | Year-end holiday"></textarea>
+                </div>
+                <small id="lw-holiday-help" class="lw-holiday-help">One entry per line: <code>YYYY-MM-DD | Company or Optional | Reason</code>. Changes sync with the list above.</small>
+              </details>
+            </div>
+
+            <div class="lw-wd-footer">
+              <span class="lw-holiday-save-hint" data-settings-status role="status" aria-live="polite">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>Changes save automatically.</span>
+              </span>
+              <div class="lw-wd-footer-actions">
+                <button type="button" class="btn btn-outline-secondary btn-sm lw-wd-reset-btn" data-reset-holidays>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36M3 3v6h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>Reset</span>
+                </button>
+              </div>
+            </div>
+
+            <dialog id="lw-holiday-dialog" class="lw-dialog lw-holiday-dialog" aria-labelledby="lw-holiday-title">
+              <div class="lw-holiday-dialog-head">
+                <span class="lw-icon HOLIDAY"><svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#calendar'"/></svg></span>
+                <div>
+                  <h3 id="lw-holiday-title">Holiday details</h3>
+                  <p data-holiday-date-label></p>
+                </div>
+              </div>
+              <div class="lw-holiday-dialog-body">
+                <label for="lw-holiday-type">Holiday type
+                  <select class="form-select form-select-sm" id="lw-holiday-type">
+                    <option value="Company">Company holiday</option>
+                    <option value="Optional">Optional holiday</option>
+                  </select>
+                </label>
+                <label for="lw-holiday-reason">Reason or holiday name
+                  <input class="form-control form-control-sm" id="lw-holiday-reason" maxlength="200" placeholder="e.g. Year-end holiday">
+                </label>
+              </div>
+              <div class="lw-dialog-actions lw-holiday-actions">
+                <button type="button" class="btn btn-outline-danger btn-sm me-auto" data-remove-holiday hidden>Remove</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-cancel-holiday>Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm px-3" data-apply-holiday>Apply to list</button>
+              </div>
+            </dialog>
           </div>
         </details>
       </section>
@@ -142,7 +273,7 @@
         </div>
       </section>
     </div>
-    <div class="lw-settings-actions"><button class="btn btn-primary">Save settings</button></div>
+    <noscript><div class="lw-settings-actions"><button class="btn btn-primary">Save settings</button></div></noscript>
   </form>
 </th:block>
 

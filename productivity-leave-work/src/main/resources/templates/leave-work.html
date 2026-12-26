@@ -7,7 +7,7 @@
 <div th:replace="~{fragments/layout :: flash}"></div>
 <main class="page-shell lw-shell" th:classappend="|lw-${tab}-shell|">
   <link rel="stylesheet" th:href="@{/css/task-detail.css(v='1.0.56')}">
-  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=22)}">
+  <link rel="stylesheet" th:href="@{/css/leave-work.css(v=32)}">
   <div class="page-container lw" th:attr="data-today=${workToday}">
     <header class="lw-header">
       <div class="lw-title">
@@ -54,8 +54,8 @@
 
     <th:block th:if="${tab == 'overview'}">
       <div th:if="${checkInReminder}" class="lw-callout">Your work location is due for today. Use Edit in Today’s Work Log to check in.</div>
-      <div class="lw-metrics lw-overview-metrics">
-        <div th:each="type : ${summaryTypes}"
+      <section class="dashboard-metrics-grid summary-metrics lw-metrics lw-overview-metrics" aria-label="Work and leave summary">
+        <article th:each="type : ${summaryTypes}"
              th:with="cardTone=${type.name() == 'OFFICE' ? 'metric-card-blue' : (type.name() == 'WFH_OFFERED' ? 'metric-card-green' : (type.name() == 'WFH_TAKEN' ? 'metric-card-purple' : (type.name() == 'LEAVE' ? 'metric-card-amber' : (type.name() == 'HOLIDAY' ? 'metric-card-red' : 'metric-card-slate'))))},
                       iconTone=${type.name() == 'OFFICE' ? 'icon-box-blue' : (type.name() == 'WFH_OFFERED' ? 'icon-box-green' : (type.name() == 'WFH_TAKEN' ? 'icon-box-purple' : (type.name() == 'LEAVE' ? 'icon-box-amber' : (type.name() == 'HOLIDAY' ? 'icon-box-red' : 'icon-box-slate'))))}"
              class="metric-card surface lw-metric" th:classappend="|${type} ${cardTone}|">
@@ -69,8 +69,8 @@
             <div class="metric-card-value" th:text="${#numbers.formatDecimal(totals.get(type), 1, 'NONE', totals.get(type) % 1 == 0 ? 0 : 1, 'POINT')}">0</div>
             <div class="metric-card-note" th:text="${(type == summaryTypes[4] ? 'Weekend/Holiday · ' : '') + (rangeFrom != null ? 'Selected range' : (month == T(java.time.YearMonth).from(workToday) ? 'This month' : #temporals.format(month.atDay(1), 'MMM yyyy')))}">This month</div>
           </div>
-        </div>
-      </div>
+        </article>
+      </section>
       <div class="lw-overview">
         <section class="lw-panel lw-calendar">
           <header class="lw-section-head">
@@ -90,16 +90,26 @@
             <span th:if="${leading > 0}" th:each="index : ${#numbers.sequence(1, leading)}" class="lw-blank" aria-hidden="true"></span>
             <th:block th:each="day : ${days}">
               <a class="lw-cell"
-                 th:with="isLeave=${day.classification != null and day.classification.name() == 'LEAVE'}, note=${#strings.isEmpty(day.note) ? null : day.note}"
-                 th:title="${isLeave ? (day.category?.label ?: 'Leave') + ' · ' + (day.halfDay ? 'Half day' : 'Full day') + (note == null ? '' : ' · ' + note) : note}"
+                 th:with="holiday=${holidayDetails.get(day.date)}, isLeave=${day.classification != null and day.classification.name() == 'LEAVE'}, note=${#strings.isEmpty(day.note) ? null : day.note},
+                          publicHolidayName=${day.classification?.name() == 'HOLIDAY' ? publicHolidayNames.get(day.date) : null},
+                          holidayType=${holiday != null ? (holiday.optional ? 'Optional holiday' : 'Company holiday') : (day.classification?.name() == 'HOLIDAY' ? (publicHolidayName ?: 'Public holiday') : null)},
+                          holidayText=${holidayType == null ? null : holidayType + (holiday != null and !#strings.isEmpty(holiday.reason) ? ' · ' + holiday.reason : (note == null ? '' : ' · ' + note)) + (holiday == null or publicHolidayName == null ? '' : ' · ' + publicHolidayName)}"
+                 th:title="${isLeave ? (day.category?.label ?: 'Leave') + ' · ' + (day.halfDay ? 'Half day' : 'Full day') + (note == null ? '' : ' · ' + note) : (note != publicHolidayName and (holiday == null or note != holiday.reason) ? note : null)}"
                  th:classappend="${(day.classification ?: '') + (rangeFrom != null and (day.date.isBefore(rangeFrom) or day.date.isAfter(rangeTo)) ? ' lw-outside-range' : '')}"
                  th:href="@{/leave-work-management(month=${month},from=${rangeFrom},to=${rangeTo},date=${day.date})}"
                  th:attr="data-day=${day.date},data-classification=${day.classification},
                      aria-current=${day.date == workLogDate ? 'date' : null},
-                     aria-label=${#temporals.format(day.date, 'd MMMM yyyy') + ' · ' + (day.classification?.label ?: 'Unclassified')}">
+                     aria-label=${#temporals.format(day.date, 'd MMMM yyyy') + ' · ' + (holidayText ?: (day.classification?.label ?: 'Unclassified'))}">
                 <strong th:text="${day.date.dayOfMonth}"></strong>
                 <small th:if="${day.classification != null}"
                        th:text="${(day.reason?.name() == 'WORK' ? day.reason.label : (day.classification.name() == 'NON_WORKING' and (day.reason == null or day.reason.name() == 'WEEKEND') ? 'Weekend' : day.classification.label)) + (day.halfDay ? ' · ½' : '')}"></small>
+                <small class="lw-holiday-name" th:if="${publicHolidayName != null}" th:text="${publicHolidayName}"></small>
+                <small class="lw-optional-holiday" th:if="${holiday != null and holiday.optional}"
+                       th:text="${#strings.isEmpty(holiday.reason) ? 'Optional holiday' : 'Optional · ' + holiday.reason}">Optional holiday</small>
+                <small class="lw-holiday-name" th:if="${holiday != null and !holiday.optional and !#strings.isEmpty(holiday.reason)}"
+                       th:text="${holiday.reason}"></small>
+                <small class="lw-attendance-time" th:if="${attendance.containsKey(day.date)}"
+                       th:text="${attendance.get(day.date).checkedOutAt() == null and day.date.isBefore(workToday) ? 'No checkout' : attendance.get(day.date).duration()}"></small>
               </a>
             </th:block>
             <th:block th:with="trailing=${(7 - (leading + days.size()) % 7) % 7}">
@@ -252,7 +262,7 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script defer th:src="@{/js/leave-work.js(v=13)}"></script>
+<script defer th:src="@{/js/leave-work.js(v=18)}"></script>
 <th:block th:remove="all">
 <th:block th:fragment="rangeFields">
   <input type="hidden" name="from" th:if="${rangeFrom != null}" th:value="${rangeFrom}">

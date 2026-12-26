@@ -235,4 +235,58 @@ class FocusStorageTest {
             com.productivity.core.security.Workspace.leave();
         }
     }
+
+    @Test
+    void writesReadmeIndexHtmlAndStageRememberAttachment(@TempDir Path directory) throws Exception {
+        var account = java.util.UUID.randomUUID();
+        Path documents = Files.createDirectory(directory.resolve("Documents"));
+        Path state = directory.resolve("storage");
+        var tasks = mock(TaskRepository.class);
+        var updates = mock(ProgressUpdateRepository.class);
+        var activity = mock(TaskActivityRepository.class);
+        var attachments = mock(AttachmentService.class);
+        var links = mock(ReferenceLinkRepository.class);
+        var sessions = mock(com.productivity.task.repository.TaskTimeLogRepository.class);
+
+        var task = new com.productivity.task.entity.Task();
+        task.setId(7L);
+        task.setName("Prepare Quarterly Report");
+        task.setDescription("Gather Q4 metrics");
+        task.restoreAuditTimestamps(java.time.LocalDateTime.of(2026, 12, 1, 9, 0, 0), null);
+
+        org.mockito.Mockito.when(tasks.findById(7L)).thenReturn(java.util.Optional.of(task));
+        org.mockito.Mockito.when(tasks.findAll()).thenReturn(java.util.List.of(task));
+        org.mockito.Mockito.when(updates.findByTaskIdOrderByRecordedAtDesc(7L)).thenReturn(java.util.List.of());
+        org.mockito.Mockito.when(links.findByTaskIdOrderByCreatedAtDesc(7L)).thenReturn(java.util.List.of());
+        org.mockito.Mockito.when(attachments.allFilesForTask(7L)).thenReturn(java.util.List.of());
+        org.mockito.Mockito.when(activity.findByTaskIdOrderByOccurredAtDescIdDesc(7L)).thenReturn(java.util.List.of());
+        org.mockito.Mockito.when(sessions.findByTaskIdOrderByStartedAtDesc(7L)).thenReturn(java.util.List.of());
+
+        var storage = new FocusStorage(state.toString(), documents.toString(), tasks, updates, activity, attachments, links);
+        var sessionsField = FocusStorage.class.getDeclaredField("sessions");
+        sessionsField.setAccessible(true);
+        sessionsField.set(storage, sessions);
+
+        com.productivity.core.security.Workspace.enter(account);
+        try {
+            storage.sync(7L);
+            Path root = storage.workspaceFolder(storage.location());
+            assertThat(root.resolve("README.txt")).isRegularFile();
+            assertThat(Files.readString(root.resolve("README.txt"))).contains("Folder Structure", "Tasks/", "Remember/");
+            assertThat(root.resolve("index.html")).isRegularFile();
+            assertThat(Files.readString(root.resolve("index.html"))).contains("Prepare Quarterly Report", "Tasks/", "Exports/", "Trash/");
+
+            Path details = root.resolve("Tasks/Prepare Quarterly Report [7]/Task Details.txt");
+            assertThat(details).isRegularFile();
+            assertThat(Files.readString(details)).contains("Task: Prepare Quarterly Report", "Gather Q4 metrics");
+
+            var rememberId = java.util.UUID.randomUUID();
+            Path staged = storage.stageRememberAttachment(rememberId, "notes.txt", "hello world".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThat(staged).isRegularFile();
+            assertThat(Files.readString(staged)).isEqualTo("hello world");
+            assertThat(staged.getParent().getFileName().toString()).isEqualTo("Remember");
+        } finally {
+            com.productivity.core.security.Workspace.leave();
+        }
+    }
 }

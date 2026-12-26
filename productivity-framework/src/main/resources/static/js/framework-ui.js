@@ -344,6 +344,31 @@
 
   initSvgSpriteHydration();
 
+  document.addEventListener('click', async event => {
+    const button = event.target?.closest?.('[data-open-explorer]');
+    if (!button || button.disabled) return;
+    const url = button.dataset.openExplorer;
+    if (!url) return;
+    event.preventDefault();
+    event.stopPropagation();
+    button.disabled = true;
+    button.classList.add('is-loading');
+    try {
+      const response = await fetchWithCsrf(url, { method: 'POST' });
+      if (!response.ok) {
+        let message = 'Could not open this file in your file manager.';
+        if (response.status === 404) message = 'File was not found in your local workspace folder yet.';
+        else if (response.status === 403) message = 'Opening files in Finder/Explorer is only available on this device.';
+        window.showToast?.(message, 'error');
+      }
+    } catch {
+      window.showToast?.('Could not open this file in your file manager.', 'error');
+    } finally {
+      button.disabled = false;
+      button.classList.remove('is-loading');
+    }
+  });
+
   window.FocusFramework = Object.freeze({
     csrfToken,
     csrfHeader,

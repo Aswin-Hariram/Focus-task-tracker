@@ -36,6 +36,14 @@ const downloads = Object.fromEntries(Object.entries(packages).map(([platform, pk
 export default defineConfig({
   base: './',
   plugins: [tailwindcss()],
+  build: {
+    rollupOptions: {
+      input: {
+        download: fileURLToPath(new URL('./index.html', import.meta.url)),
+        admin: fileURLToPath(new URL('./admin/index.html', import.meta.url)),
+      },
+    },
+  },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   define: {
     __FOCUS_DOWNLOADS__: JSON.stringify(downloads),

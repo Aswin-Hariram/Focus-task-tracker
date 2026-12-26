@@ -11,7 +11,7 @@
       </button>
     </div>
   </header>
-  <div class="lw-metrics lw-request-metrics" role="group"
+  <div class="dashboard-metrics-grid summary-metrics lw-metrics lw-request-metrics" role="group"
        th:aria-label="${rangeFrom == null ? 'Request summary for ' + #temporals.format(month.atDay(1), 'MMMM yyyy') : 'Request summary for selected range'}">
     <div th:replace="~{:: metric('LEAVE','hourglass','Pending Requests',${pending.size()})}"></div>
     <div th:replace="~{:: dayMetric('WFH_OFFERED','check-circle','Approved as Leave',${approvedDaysByStatus.getOrDefault('LEAVE', 0.0)})}"></div>
@@ -140,7 +140,7 @@
   <div th:replace="~{:: metric(${color},${icon},${label},${#numbers.formatDecimal(days, 1, 'NONE', days % 1 == 0 ? 0 : 1, 'POINT') + (days == 1 ? ' day' : ' days')})}"></div>
 </th:block>
 
-<div th:fragment="metric(color, icon, label, count)"
+<article th:fragment="metric(color, icon, label, count)"
      th:with="cardTone=${color == 'OFFICE' ? 'metric-card-blue' : (color == 'WFH_OFFERED' ? 'metric-card-green' : (color == 'WFH_TAKEN' ? 'metric-card-purple' : (color == 'LEAVE' ? 'metric-card-amber' : (color == 'HOLIDAY' ? 'metric-card-red' : 'metric-card-slate'))))},
               iconTone=${color == 'OFFICE' ? 'icon-box-blue' : (color == 'WFH_OFFERED' ? 'icon-box-green' : (color == 'WFH_TAKEN' ? 'icon-box-purple' : (color == 'LEAVE' ? 'icon-box-amber' : (color == 'HOLIDAY' ? 'icon-box-red' : 'icon-box-slate'))))}"
      class="metric-card surface lw-metric" th:classappend="|${color} ${cardTone}|">
@@ -153,7 +153,7 @@
     <span class="metric-card-label" th:text="${label}"></span>
     <div class="metric-card-value" th:text="${count}"></div>
   </div>
-</div>
+</article>
 
 <div th:fragment="requestTable(rows, isPending)" class="lw-table-wrap">
   <table class="lw-table lw-request-table">

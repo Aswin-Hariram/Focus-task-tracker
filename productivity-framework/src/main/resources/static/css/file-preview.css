@@ -1,0 +1,307 @@
+/* ---------- Shared In-App File Preview Dialog ---------- */
+.focus-preview-dialog {
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: 0;
+  width: min(62rem, 95vw);
+  max-width: 95vw;
+  max-height: 90vh;
+  max-height: 90dvh;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 24%);
+  overflow: hidden;
+  margin: auto;
+}
+
+.focus-preview-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: focusPreviewDialogIn 160ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+@keyframes focusPreviewDialogIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.focus-preview-dialog::backdrop {
+  background: rgb(15 23 42 / 48%);
+  backdrop-filter: blur(4px);
+}
+
+.focus-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.focus-preview-heading {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.focus-preview-icon {
+  background: color-mix(in srgb, #2563eb 14%, var(--color-surface));
+  color: #2563eb;
+}
+
+:root[data-theme="dark"] .focus-preview-icon,
+[data-bs-theme="dark"] .focus-preview-icon {
+  background: color-mix(in srgb, #60a5fa 18%, var(--color-surface));
+  color: #60a5fa;
+}
+
+.focus-preview-title-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.focus-preview-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  margin: 0;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-preview-meta {
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--color-muted);
+  margin: 0.1rem 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-preview-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.focus-preview-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.focus-preview-actions .btn svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.focus-preview-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.focus-preview-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.focus-preview-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 16rem;
+  max-height: calc(90vh - 5rem);
+  max-height: calc(90dvh - 5rem);
+  overflow: auto;
+  padding: 1rem 1.15rem;
+  background: var(--color-canvas);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.focus-preview-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--color-muted);
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 500;
+}
+
+.focus-preview-loading svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.focus-preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: calc(90vh - 7.5rem);
+  max-height: calc(90dvh - 7.5rem);
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  box-shadow: var(--shadow-card);
+  object-fit: contain;
+}
+
+.focus-preview-frame {
+  width: 100%;
+  height: min(72vh, 46rem);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.focus-preview-video {
+  max-width: 100%;
+  max-height: calc(90vh - 7.5rem);
+  max-height: calc(90dvh - 7.5rem);
+  border-radius: 10px;
+  background: #0f172a;
+  box-shadow: var(--shadow-card);
+}
+
+.focus-preview-audio-wrap {
+  width: min(32rem, 100%);
+  padding: 1.5rem 1.25rem;
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.focus-preview-audio-wrap audio {
+  width: 100%;
+}
+
+.focus-preview-text-wrap {
+  width: 100%;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.focus-preview-text-note {
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--color-secondary);
+  background: color-mix(in srgb, #f59e0b 10%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, #f59e0b 30%, var(--color-border));
+  border-radius: 8px;
+  padding: 0.45rem 0.7rem;
+}
+
+.focus-preview-code {
+  width: 100%;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  max-height: calc(90vh - 8.5rem);
+  max-height: calc(90dvh - 8.5rem);
+  text-align: left;
+}
+
+.focus-preview-fallback {
+  text-align: center;
+  max-width: 24rem;
+  padding: 1.5rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.focus-preview-fallback-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, #64748b 14%, var(--color-surface));
+  color: var(--color-muted);
+}
+
+.focus-preview-fallback-icon.is-warning {
+  background: color-mix(in srgb, #f59e0b 16%, var(--color-surface));
+  color: #d97706;
+}
+
+.focus-preview-fallback-icon svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.focus-preview-fallback h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0.25rem 0 0;
+}
+
+.focus-preview-fallback p {
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--color-muted);
+  margin: 0 0 0.5rem;
+}
+
+.focus-preview-fallback .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.focus-preview-fallback .btn svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
