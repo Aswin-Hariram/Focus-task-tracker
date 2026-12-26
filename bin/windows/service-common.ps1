@@ -95,9 +95,9 @@ function Initialize-FocusGit {
 function Initialize-FocusMaven {
     $version = '3.9.11'
     $base = Join-Path $env:ProgramFiles 'Focus Build Tools'
-    $home = Join-Path $base "apache-maven-$version"
+    $mavenHome = Join-Path $base "apache-maven-$version"
     $maven = Get-FocusTool 'mvn.cmd' @(
-        (Join-Path $home 'bin\mvn.cmd'),
+        (Join-Path $mavenHome 'bin\mvn.cmd'),
         "$env:ProgramFiles\Apache\maven*\bin\mvn.cmd",
         "$env:ProgramData\chocolatey\bin\mvn.cmd",
         "$env:LocalAppData\Programs\Apache\maven*\bin\mvn.cmd"
@@ -119,8 +119,8 @@ function Initialize-FocusMaven {
             if (-not [IO.File]::Exists((Join-Path $extracted 'bin\mvn.cmd'))) {
                 throw 'The Apache Maven archive is missing bin\mvn.cmd.'
             }
-            $maven = Join-Path $home 'bin\mvn.cmd'
-            try { [IO.Directory]::Move($extracted, $home) }
+            $maven = Join-Path $mavenHome 'bin\mvn.cmd'
+            try { [IO.Directory]::Move($extracted, $mavenHome) }
             catch { if (-not [IO.File]::Exists($maven)) { throw } }
         } finally {
             Remove-TempDirectory $staging
