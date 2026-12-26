@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 <head th:fragment="head(title)">
-  <script defer th:src="@{/js/maintenance-watch.js}" th:data-notice="@{/maintenance.html}"></script>
+  <script defer th:src="@{/js/maintenance-watch.js(v=2)}" th:data-notice="@{/maintenance.html}"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
@@ -55,7 +55,7 @@
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/overdue')}" rel="stylesheet" th:href="@{/css/overdue.css(v='1.0.8')}">
   <link rel="stylesheet" th:href="@{/css/workspace.css(v='1.0.15')}">
   <link th:if="${currentPath == '/instructions'}" rel="stylesheet" th:href="@{/css/instructions.css(v='1.0.1')}">
-  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.14')}">
+  <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/settings.css(v='1.0.15')}">
   <link th:if="${currentPath == '/settings'}" rel="stylesheet" th:href="@{/css/backup-progress.css(v='1.0.0')}">
   <link th:if="${currentPath != null and #strings.startsWith(currentPath, '/trash')}" rel="stylesheet" th:href="@{/css/trash.css(v='16')}">
   <link th:if="${currentPath != null and (#strings.startsWith(currentPath, '/history') or #strings.startsWith(currentPath, '/trash'))}" rel="stylesheet" th:href="@{/css/task-panel.css(v='2')}">

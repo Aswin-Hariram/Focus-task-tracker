@@ -381,6 +381,7 @@ try {
     Clear-FocusDefaultPort -Port $port
     [void](Wait-FocusPortFree -Port $port -TimeoutSeconds 15)
     $maintenance = Start-FocusMaintenance -Port $port -StaticRoot $staticRoot
+    $maintenanceElapsed = [Diagnostics.Stopwatch]::StartNew()
     Write-Host "Maintenance page is available at http://localhost:$port/maintenance."
     Stop-FocusPostgres
 
@@ -412,6 +413,11 @@ try {
     $service = Get-FocusService
     if (-not $service) { throw 'FocusTracker service installation failed.' }
 
+    # Give open workspace pages a chance to see the maintenance response after a fast install.
+    $remainingNoticeMs = 4000 - $maintenanceElapsed.ElapsedMilliseconds
+    if ($remainingNoticeMs -gt 0) {
+        Start-Sleep -Milliseconds $remainingNoticeMs
+    }
     Stop-FocusMaintenance $maintenance
     $maintenance = $null
     [void](Wait-FocusPortFree -Port $port -TimeoutSeconds 10)

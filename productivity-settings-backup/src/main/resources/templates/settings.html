@@ -268,12 +268,10 @@
                   <p th:unless="${focusUpdateSupported}">Follow the update instructions for your installed package.</p>
                 </div>
               </div>
-              <form th:if="${focusUpdateSupported}" method="post" th:action="@{/settings/update}" data-confirm="Update Focus now? The application will restart when the update completes.">
-                <input type="hidden" name="_csrf" th:value="${_csrf}">
-                <button type="submit" class="btn btn-outline-primary btn-sm">
-                  <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>Update Focus
-                </button>
-              </form>
+              <button th:if="${focusUpdateSupported}" type="button" class="btn btn-outline-primary btn-sm"
+                      data-bs-toggle="modal" data-bs-target="#focusUpdateDialog" aria-haspopup="dialog">
+                <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>Update Focus
+              </button>
               <a th:unless="${focusUpdateSupported}" class="btn btn-outline-primary btn-sm" th:href="@{/instructions}">
                 <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>Open update instructions
               </a>
@@ -380,6 +378,34 @@
     </div>
   </div>
 </main>
+<div th:if="${focusUpdateSupported}" class="modal fade" id="focusUpdateDialog" tabindex="-1"
+     aria-labelledby="focusUpdateTitle" aria-describedby="focusUpdateSummary" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <form class="modal-content focus-update-dialog" method="post" th:action="@{/settings/update}">
+      <input type="hidden" name="_csrf" th:value="${_csrf}">
+      <div class="modal-body">
+        <img class="focus-update-art" th:src="@{/images/focus-update-banner.svg}" alt="" width="520" height="148">
+        <div class="focus-update-heading">
+          <h2 id="focusUpdateTitle">Update Focus</h2>
+          <p>Installed version <strong th:text="${focusVersion}">Unavailable</strong></p>
+        </div>
+        <p id="focusUpdateSummary">Focus will fetch the latest source, build the update, and restart. Your workspace stays in place.</p>
+        <ol class="focus-update-steps">
+          <li><strong>Fetch</strong><span>Get the latest source from Git.</span></li>
+          <li><strong>Build</strong><span>Package the update with Maven.</span></li>
+          <li><strong>Restart</strong><span>Reopen Focus after installation.</span></li>
+        </ol>
+        <p class="focus-update-notice" th:if="${focusUpdateNeedsDesktop}">Approve the administrator prompt on the Windows desktop to continue.</p>
+        <p class="focus-update-notice" th:unless="${focusUpdateNeedsDesktop}">Focus may be unavailable while the update runs.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Start update</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <dialog id="signOutDialog" class="sign-out-dialog" aria-labelledby="signOutTitle" aria-describedby="signOutDescription">
   <button type="submit" form="signOutCancelForm" class="sign-out-close" aria-label="Close">
     <svg aria-hidden="true"><use th:href="@{/images/icons.svg#close}"/></svg>

@@ -1,28 +1,33 @@
 (() => {
-  const notice = document.currentScript.dataset.notice;
+  const notice = new URL(document.currentScript.dataset.notice, location.href);
+  const pollInterval = 1000;
   let timer;
   let checking = false;
   async function check() {
     if (checking) return;
     clearTimeout(timer);
     checking = true;
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 2500);
     try {
-      const response = await fetch(notice, { method: 'HEAD', cache: 'no-store' });
+      const response = await fetch(notice, { method: 'HEAD', cache: 'no-store', signal: request.signal });
       if (response.status === 503 && response.headers.get('X-Focus-Maintenance') === '1') {
         try {
           sessionStorage.setItem('focus.maintenance.returnPath', location.pathname + location.search + location.hash);
         } catch { /* The maintenance notice also works without browser storage. */ }
-        const destination = new URL(notice, location.href);
+        const destination = new URL(notice);
         destination.searchParams.set('update', Date.now());
         location.replace(destination.href);
         return;
       }
     } catch { /* Retry after a listener handoff. */ }
+    finally { clearTimeout(timeout); }
     checking = false;
-    timer = setTimeout(check, 2000);
+    timer = setTimeout(check, pollInterval);
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) check();
   });
+  window.addEventListener('pageshow', check);
   check();
 })();
