@@ -168,7 +168,7 @@
     initialized.add(element);
 
     if (element.hasAttribute('data-note-text')) {
-      addFoldButton(element);
+      if (!element.hasAttribute('data-note-preview')) addFoldButton(element);
       if (!markdown) return;
       const render = () => {
         element.innerHTML = markdown.render(element.textContent);

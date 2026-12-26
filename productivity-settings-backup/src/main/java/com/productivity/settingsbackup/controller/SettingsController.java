@@ -3,8 +3,10 @@ package com.productivity.settingsbackup.controller;
 import com.productivity.settingsbackup.service.FocusStorage;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -96,7 +98,7 @@ public class SettingsController {
         List<String> command = trayCommand();
         if (command == null) {
             redirect.addFlashAttribute("error", "The tray action is unavailable from this installation.");
-        } else if (visible ? runTrayCommand(command) : hideTray()) {
+        } else if (visible ? runTrayCommand(command, true) : hideTray()) {
             redirect.addFlashAttribute("success", visible ? "Tray launch requested." : "Focus tray hidden.");
         } else {
             redirect.addFlashAttribute("error", "Could not change the Focus tray. Check your desktop session.");
@@ -106,8 +108,7 @@ public class SettingsController {
 
     private static boolean trayVisible() {
         if (isWindowsService()) {
-            return runTrayCommand(List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                    "if ((Get-ScheduledTask -TaskName FocusTracker-Tray).State -eq 'Running') { exit 0 }; exit 1"));
+            return runTrayCommand(windowsTrayCommand("if ($task.State -ne 4) { exit 1 }"));
         }
         return runTrayCommand(macTrayAgentCommand(
                 "/bin/launchctl print \"$service\" | /usr/bin/grep -Eq '^[[:space:]]*state = running$'"))
@@ -116,8 +117,7 @@ public class SettingsController {
 
     private static boolean hideTray() {
         if (isWindowsService()) {
-            return runTrayCommand(List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                    "Stop-ScheduledTask -TaskName FocusTracker-Tray -ErrorAction Stop"));
+            return runTrayCommand(windowsTrayCommand("if ($task.State -eq 4) { $task.Stop(0) }"), true);
         }
         boolean stoppedAgent = runTrayCommand(macTrayAgentCommand("/bin/launchctl bootout \"$service\""));
         boolean stoppedSourceTray = macSourceTray().map(ProcessHandle::destroy).orElse(false);
@@ -145,13 +145,25 @@ public class SettingsController {
     }
 
     private static boolean runTrayCommand(List<String> command) {
+        return runTrayCommand(command, false);
+    }
+
+    private static boolean runTrayCommand(List<String> command, boolean logFailure) {
         Process launcher = null;
         try {
             launcher = new ProcessBuilder(command)
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .redirectErrorStream(true)
+                    .redirectOutput(logFailure ? ProcessBuilder.Redirect.PIPE : ProcessBuilder.Redirect.DISCARD)
                     .start();
-            return launcher.waitFor(5, TimeUnit.SECONDS) && launcher.exitValue() == 0;
+            if (!launcher.waitFor(10, TimeUnit.SECONDS)) {
+                if (logFailure) log.warn("Focus tray launcher timed out");
+                return false;
+            }
+            if (launcher.exitValue() == 0) return true;
+            if (logFailure) {
+                log.warn("Focus tray launcher exited with code {}: {}", launcher.exitValue(),
+                        new String(launcher.getInputStream().readNBytes(4096), StandardCharsets.UTF_8).strip());
+            }
         } catch (IOException ex) {
             log.warn("Could not invoke the Focus tray launcher", ex);
         } catch (InterruptedException ex) {
@@ -164,7 +176,11 @@ public class SettingsController {
 
     private static List<String> trayCommand() {
         if (isWindowsService()) {
-            return List.of("schtasks.exe", "/run", "/tn", "FocusTracker-Tray");
+            return windowsTrayCommand("""
+                    if ($task.State -ne 4) {
+                        if (-not $task.Run($null)) { throw 'Task Scheduler did not start FocusTracker-Tray.' }
+                    }
+                    """);
         }
         if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
             Path trayAgent = Path.of(System.getProperty("user.home"),
@@ -183,6 +199,18 @@ public class SettingsController {
             }
         }
         return null;
+    }
+
+    private static List<String> windowsTrayCommand(String operation) {
+        String script = """
+                $ErrorActionPreference = 'Stop'
+                $scheduler = New-Object -ComObject 'Schedule.Service'
+                $scheduler.Connect()
+                $task = $scheduler.GetFolder('\\').GetTask('FocusTracker-Tray')
+                """ + operation;
+        String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+        Path powerShell = Path.of(System.getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        return List.of(powerShell.toString(), "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded);
     }
 
     private static List<String> updateCommand(Path project) {

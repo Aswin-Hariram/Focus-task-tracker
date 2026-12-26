@@ -57,7 +57,8 @@
                   th:text="${(historical or status.name() == 'COMPLETED' ? 'Iteration ' : 'Reopened · Iteration ') + row.iteration()}">Iteration 1</span>
             <span class="tasks-iteration-badge tasks-rollover-badge"
                   th:if="${rolloverPaused}">Rollover paused</span>
-            <span class="tasks-description" th:if="${!#strings.isEmpty(row.description())}" th:text="${row.description()}"></span>
+            <div class="tasks-description" data-note-text data-note-preview
+                 th:if="${!#strings.isEmpty(row.description())}" th:text="${row.description()}"></div>
           </div>
         </div>
       </td>
