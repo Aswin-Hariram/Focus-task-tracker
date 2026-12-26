@@ -263,7 +263,7 @@
         <div class="lw-preview-tiles">
           <label class="lw-preview-tile OFFICE" data-location-preview>
             <svg aria-hidden="true"><use th:href="@{/images/icons.svg(v='8')} + '#work-office'"/></svg>
-            <select aria-label="Preview work location" data-preview-location>
+            <select class="form-select" aria-label="Preview work location" data-preview-location>
               <option th:each="location : ${availableLocations}" th:value="${location}" th:text="${location.label}"
                       th:attr="data-icon=@{/images/icons.svg(v='8')} + '#' + ${location.icon}"></option>
             </select>

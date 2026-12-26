@@ -148,9 +148,9 @@
             <span>Time</span>
           </div>
           <div class="fdp-time-inputs">
-            <select class="fdp-time-select fdp-hours" aria-label="Hour"></select>
+            <select class="form-select fdp-time-select fdp-hours" aria-label="Hour"></select>
             <span class="fdp-time-colon">:</span>
-            <select class="fdp-time-select fdp-minutes" aria-label="Minute"></select>
+            <select class="form-select fdp-time-select fdp-minutes" aria-label="Minute"></select>
           </div>
           <button type="button" class="fdp-now-btn" title="Set to current date and time">Now</button>
         </div>

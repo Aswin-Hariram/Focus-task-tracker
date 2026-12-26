@@ -239,13 +239,15 @@
         <div class="row g-2">
           <div class="col-sm-4">
             <label class="remember-field-label" for="remember-vault-type">Type</label>
-            <select class="form-select form-select-sm" id="remember-vault-type">
-              <option value="password">Password</option>
-              <option value="note">Secure note</option>
-              <option value="api">API key</option>
-              <option value="card">Card</option>
-              <option value="file">Encrypted file</option>
-            </select>
+            <span class="remember-vault-select-wrap">
+              <select class="form-select form-select-sm" id="remember-vault-type">
+                <option value="password">Password</option>
+                <option value="note">Secure note</option>
+                <option value="api">API key</option>
+                <option value="card">Card</option>
+                <option value="file">Encrypted file</option>
+              </select>
+            </span>
           </div>
           <div class="col-sm-8">
             <label class="remember-field-label" for="remember-vault-name">Title</label>
@@ -268,12 +270,14 @@
             <div class="d-flex align-items-center gap-1">
               <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none remember-vault-inline-link" id="remember-vault-multiline-toggle">Multiline</button>
               <span class="text-muted small">·</span>
-              <select class="form-select form-select-sm remember-vault-gen-len" id="remember-vault-gen-length" aria-label="Generated password length">
-                <option value="16">16</option>
-                <option value="20" selected>20</option>
-                <option value="28">28</option>
-                <option value="36">36</option>
-              </select>
+              <span class="remember-vault-select-wrap">
+                <select class="form-select form-select-sm remember-vault-gen-len" id="remember-vault-gen-length" aria-label="Generated password length">
+                  <option value="16">16</option>
+                  <option value="20" selected>20</option>
+                  <option value="28">28</option>
+                  <option value="36">36</option>
+                </select>
+              </span>
             </div>
           </div>
           <div class="remember-vault-pw-group">
@@ -295,15 +299,19 @@
         <div class="row g-2 mt-2">
           <div class="col-sm-6">
             <label class="remember-field-label" for="remember-vault-collection">Collection (optional)</label>
-            <select class="form-select form-select-sm" id="remember-vault-collection">
-              <option value="">No collection</option>
-            </select>
+            <span class="remember-vault-select-wrap">
+              <select class="form-select form-select-sm" id="remember-vault-collection">
+                <option value="">No collection</option>
+              </select>
+            </span>
           </div>
           <div class="col-sm-6">
             <label class="remember-field-label" for="remember-vault-item">Linked Remember item (optional)</label>
-            <select class="form-select form-select-sm" id="remember-vault-item">
-              <option value="">No linked item</option>
-            </select>
+            <span class="remember-vault-select-wrap">
+              <select class="form-select form-select-sm" id="remember-vault-item">
+                <option value="">No linked item</option>
+              </select>
+            </span>
           </div>
         </div>
         <div class="mt-2">
@@ -392,7 +400,7 @@
   </div>
 </main>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/remember-vault.js(v='2.2.2')}" defer></script>
+<script th:src="@{/js/remember-vault.js(v='2.2.4')}" defer></script>
 <script th:src="@{/js/remember.js(v='4.8.5')}" defer></script>
 </body>
 </html>

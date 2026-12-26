@@ -524,7 +524,16 @@
     white-space: nowrap;
 }
 .lw-preview-tile svg { color: var(--lw-color); }
-.lw-preview-tile select { font: inherit; border: 0; color: var(--bs-body-color); background: transparent; }
+.lw .lw-preview-tile select.form-select {
+    width: auto;
+    min-height: 0;
+    padding: .2rem 1.6rem .2rem 0;
+    font: inherit;
+    border: 0;
+    color: var(--bs-body-color);
+    background-color: transparent;
+    background-position: right .15rem center;
+}
 .lw-preview-tile option { background: var(--lw-surface); }
 
 @media (max-width: 1100px) {

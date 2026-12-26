@@ -4925,3 +4925,34 @@ button.remember-card-title-btn:focus-visible {
     grid-column: 1 / 2;
   }
 }
+
+/* Keep the Vault chevron outside the native control. */
+.remember-vault-select-wrap {
+  position: relative;
+  display: block;
+  min-width: 0;
+  color: var(--color-muted);
+}
+
+.remember-vault-select-wrap > select.form-select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+
+.remember-vault-select-wrap > select::before,
+.remember-vault-select-wrap > select::after { content: none; }
+.remember-vault-select-wrap > select::picker-icon { display: none; }
+
+.remember-vault-select-wrap::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-end: .7rem;
+  width: .42rem;
+  height: .42rem;
+  border-inline-end: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}

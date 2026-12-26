@@ -12,8 +12,10 @@ import {
   Globe,
   HardDrive,
   Monitor,
+  Moon,
   Settings,
   Shield,
+  Sun,
   Terminal,
   Zap,
 } from 'lucide-react';
@@ -259,6 +261,90 @@ function useActiveSection() {
   return activeSection;
 }
 
+function ThemeToggle() {
+  const [theme, setTheme] = useState(() => {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark' || attr === 'light') return attr;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.classList.add('theme-transition');
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem('focus-download-theme', next);
+    } catch {
+      // Ignore storage restrictions.
+    }
+    setTheme(next);
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('theme-transition');
+    }, 240);
+  }
+
+  return (
+    <button
+      type="button"
+      className="hero-theme-toggle"
+      onClick={toggleTheme}
+      aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+    >
+      {theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+    </button>
+  );
+}
+
+function useScrollReveal(deps) {
+  useEffect(() => {
+    const selectors = [
+      '.downloads-header',
+      '.platform-card',
+      '.download-trust-strip',
+      '.setup-heading',
+      '.requirements-header',
+      '.req-card',
+      '.req-shared-note',
+      '.releases-header',
+      '.release-card',
+      '.site-footer .footer-content',
+    ];
+    const elements = Array.from(document.querySelectorAll(selectors.join(',')));
+    if (!elements.length) return;
+
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion || typeof IntersectionObserver === 'undefined') {
+      elements.forEach((el) => el.classList.add('reveal', 'is-visible'));
+      return;
+    }
+
+    elements.forEach((el, idx) => {
+      el.classList.add('reveal');
+      const siblingIndex = Array.from(el.parentElement?.children || []).indexOf(el);
+      const delay = el.matches('.platform-card, .req-card')
+        ? Math.max(0, siblingIndex) * 85
+        : (idx % 3) * 40;
+      el.style.setProperty('--reveal-delay', `${delay}ms`);
+    });
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, deps);
+}
+
 function getViewFromLocation() {
   if (/\/admin\/?$/.test(window.location.pathname)) return 'admin';
   if (window.location.hash === '#docs') return 'docs';
@@ -270,6 +356,15 @@ function App() {
   const [recommended] = useState(detectPlatform);
   const [selected, setSelected] = useState(() => recommended || 'mac');
   const activeSection = useActiveSection();
+  const [scrolled, setScrolled] = useState(false);
+  useScrollReveal([view]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 36);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const preferred = recommended ? platforms.find((platform) => platform.id === recommended) : null;
   const PreferredLogo = recommended ? platformLogos[recommended] : ArrowDownToLine;
   const active = platforms.find((platform) => platform.id === selected) || platforms[0];
@@ -325,13 +420,20 @@ function App() {
   return (
     <>
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <main id="main-content" tabIndex={-1}>
-        <section className="hero" id="top" aria-labelledby="hero-title">
-          <div className="hero-top">
-            <a className="hero-brand" href="#top">
-              <img src="./focus-logo.svg" alt="" width="34" height="34" />
-              <span>Focus</span>
-            </a>
+      <header className={`floating-topbar${scrolled ? ' is-scrolled' : ''}`}>
+        <div className="hero-top">
+          <a className="hero-brand" href="#top">
+            <img src="./focus-logo.svg" alt="" width="34" height="34" />
+            <span>Focus</span>
+          </a>
+          <nav className="hero-nav" aria-label="Page sections">
+            <a href="#download" className={activeSection === 'download' ? 'is-active' : undefined} aria-current={activeSection === 'download' ? 'location' : undefined}>Downloads</a>
+            <a href="#setup" className={activeSection === 'setup' ? 'is-active' : undefined} aria-current={activeSection === 'setup' ? 'location' : undefined}>Setup</a>
+            <a href="#requirements" className={activeSection === 'requirements' ? 'is-active' : undefined} aria-current={activeSection === 'requirements' ? 'location' : undefined}>Requirements</a>
+            <a href="#releases" className={activeSection === 'releases' ? 'is-active' : undefined} aria-current={activeSection === 'releases' ? 'location' : undefined}>Releases</a>
+          </nav>
+          <div className="hero-top-actions">
+            <ThemeToggle />
             <a
               className="hero-docs-link"
               href="#docs"
@@ -345,6 +447,10 @@ function App() {
               <span>Docs</span>
             </a>
           </div>
+        </div>
+      </header>
+      <main id="main-content" tabIndex={-1}>
+        <section className="hero" id="top" aria-labelledby="hero-title">
           <div className="wrap hero-layout">
             <div className="hero-content">
               <span className="hero-label">v{appVersion}</span>

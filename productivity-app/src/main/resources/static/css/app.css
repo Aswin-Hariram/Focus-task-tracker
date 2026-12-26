@@ -309,6 +309,14 @@ body:has(> .app-topbar) > .page-shell { min-height: 0; }
 .form-label { margin-bottom: .35rem; color: var(--color-secondary); font-size: var(--text-xs); font-weight: 600; }
 .form-control, .form-select { min-height: 2.75rem; border-color: #cbd5e1; border-radius: var(--radius-sm); font-size: var(--text-sm); }
 .form-control:focus, .form-select:focus { border-color: var(--color-primary); box-shadow: var(--focus-ring); }
+
+/* Bootstrap paints the select chevron as a background image. */
+select.form-select {
+  -webkit-appearance: none;
+  appearance: none;
+}
+select.form-select::after { content: none; }
+select.form-select::picker-icon { display: none; }
 textarea.form-control { min-height: 8rem; resize: vertical; }
 .form-text { color: var(--color-muted); font-size: var(--text-xs); }
 .invalid-feedback { display: block; }

@@ -76,7 +76,7 @@
     return { kind: 'other', label: ext ? ext.toUpperCase() : 'FILE' };
   }
 
-  function buildVaultFileRow(f, { pending = false, onDelete } = {}) {
+  function buildVaultFileRow(f, { pending = false, showName = true, onDelete } = {}) {
     const badgeMeta = getVaultFileBadgeMeta(f.name, f.type);
     const row = makeEl('div', '', `attachment-row remember-file-row remember-vault-file-item${pending ? ' is-pending' : ''}`);
     const typeBadge = makeEl('span', '', `remember-file-type is-${badgeMeta.kind}`);
@@ -88,7 +88,7 @@
       const nameEl = makeEl('strong', f.name, 'attachment-filename');
       nameEl.title = f.name;
       info.append(nameEl);
-    } else {
+    } else if (showName) {
       const nameEl = makeEl('button', f.name, 'attachment-filename attachment-filename-btn');
       nameEl.type = 'button';
       nameEl.title = `Preview ${f.name}`;
@@ -97,7 +97,6 @@
     }
 
     const metaEl = makeEl('div', '', 'remember-file-meta');
-    metaEl.append(makeEl('span', badgeMeta.label, `remember-file-kind-pill is-${badgeMeta.kind}`));
     metaEl.append(makeEl('span', formatBytes(f.size ?? f.sizeBytes ?? 0), 'remember-file-size'));
     if (pending) {
       metaEl.append(makeEl('span', 'Pending upload', 'remember-vault-file-status is-pending'));
@@ -1554,7 +1553,12 @@
       resetAutoLock();
       renderCards();
     });
-    sortPill.append(sortSelect);
+    const wrapVaultSelect = select => {
+      const wrapper = makeEl('span', '', 'remember-vault-select-wrap');
+      wrapper.append(select);
+      return wrapper;
+    };
+    sortPill.append(wrapVaultSelect(sortSelect));
 
     const layoutToggle = makeEl('div', '', 'remember-view-toggle');
     layoutToggle.setAttribute('role', 'group');
@@ -1592,7 +1596,7 @@
       resetAutoLock();
     });
     layoutToggle.append(listBtn, gridBtn);
-    toolbarControls.append(collectionFilterSel, sortPill, layoutToggle);
+    toolbarControls.append(wrapVaultSelect(collectionFilterSel), sortPill, layoutToggle);
     barTop.append(searchWrap, toolbarControls);
 
     const pills = makeEl('div', '', 'remember-vault-pills');
@@ -1716,14 +1720,11 @@
           titleEl.title = 'Edit secret';
           titleEl.addEventListener('click', () => openEntryModal(entry));
         }
-        const subText = entry.username || entry.url || (entryFiles.length ? `${entryFiles.length} encrypted file${entryFiles.length === 1 ? '' : 's'}` : meta.label);
+        const subText = entry.username || entry.url;
         const titleLine = makeEl('div', '', 'remember-vault-entry-heading');
         titleLine.append(titleEl, makeEl('span', meta.label, 'remember-badge remember-badge-tag remember-vault-type-badge'));
-        if (entryFiles.length > 0) {
-          const totalBytes = entryFiles.reduce((sum, f) => sum + (f.size || 0), 0);
-          titleLine.append(makeEl('span', `${entryFiles.length} file${entryFiles.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)}`, 'remember-badge remember-badge-tag'));
-        }
-        copy.append(titleLine, makeEl('p', subText, 'remember-card-desc'));
+        copy.append(titleLine);
+        if (subText) copy.append(makeEl('p', subText, 'remember-card-desc'));
         if (entry.collection || entry.linkedItemId) {
           const mapRow = makeEl('div', '', 'remember-vault-mapping-row');
           if (entry.collection) {
@@ -1787,14 +1788,14 @@
         }
         if (entryFiles.length > 0) {
           const filesWrap = makeEl('div', '', 'remember-vault-card-files');
-          const filesHead = makeEl('div', '', 'remember-vault-card-files-head');
-          filesHead.append(
-            helpersRef.svg('paperclip'),
-            makeEl('span', `${entryFiles.length} encrypted file${entryFiles.length === 1 ? '' : 's'}`)
-          );
-          filesWrap.append(filesHead);
+          if (entryFiles.length > 1) {
+            const filesHead = makeEl('div', '', 'remember-vault-card-files-head');
+            filesHead.append(helpersRef.svg('paperclip'), makeEl('span', `${entryFiles.length} encrypted files`));
+            filesWrap.append(filesHead);
+          }
           for (const f of entryFiles) {
             filesWrap.append(buildVaultFileRow(f, {
+              showName: entryFiles.length > 1 || entry.title !== f.name,
               onDelete: async () => {
                 try {
                   const removed = await deleteVaultFile(f);

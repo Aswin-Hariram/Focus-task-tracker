@@ -13,7 +13,7 @@ export const docsScreenshots = {
     { src: './features/board-demo.jpg', alt: 'Focus Daily Board showing Active timers bar, category and date filters, and three Kanban columns.' },
   ],
   tasks: [
-    { src: './features/tasks-demo.jpg', alt: 'Focus Tasks page with search bar, filters, and populated list.', caption: 'Searchable Tasks list with status and category filters' },
+    { src: './features/tasks-demo.jpg', alt: 'Focus Tasks page with search bar, filters, and Planned date (Desc) default sort.', caption: 'Searchable Tasks list with Planned date (Desc) default sort' },
     { src: './features/tasks-new-demo.jpg', alt: 'Focus Create task form with description, Markdown preview, category, priority, dates, and Supporting Materials panel.', caption: 'Create task form with Markdown preview, files, and links' },
     { src: './features/popup-quick-category.jpg', alt: 'Focus Create Category quick modal inside Create Task with icon picker and color accent selector.', caption: 'Inline Quick-Create Category popup inside New / Edit Task' },
   ],
@@ -27,14 +27,24 @@ export const docsScreenshots = {
     { src: './features/popup-file-upload.jpg', alt: 'Focus Upload files modal showing selected file count, size, Cancel upload, and Start upload button.', caption: 'File Upload progress popup' },
   ],
   history: [
-    { src: './features/history-demo.jpg', alt: 'Focus History page showing searchable activity timeline with task status and progress updates.' },
+    { src: './features/history-demo.jpg', alt: 'Focus History page showing current month default date range and searchable activity timeline.', caption: 'Activity timeline defaulted to current month start and end dates' },
   ],
   categories: [
     { src: './features/categories-demo.jpg', alt: 'Focus Categories page displaying color-coded categories with icons.', caption: 'Categories directory with status tabs and search' },
     { src: './features/popup-category-dialog.jpg', alt: 'Focus Create Category modal with 50 searchable icons and color accent picker.', caption: 'Create / Edit Category popup with 50 icons and color picker' },
   ],
+  remember: [
+    { src: './features/remember-demo.jpg', alt: 'Focus Remember library in light theme showing view tabs, metric cards, search/filter bar, and pinned highlights.', caption: 'Remember library with views, stats, search, and pinned highlights' },
+    { src: './features/remember-collections-demo.jpg', alt: 'Focus Remember Collections view showing stacked collection cards.', caption: 'Organize notes, checklists, and runbooks into collections' },
+    { src: './features/remember-editor-demo.jpg', alt: 'Focus Remember block-based editor open in Edit mode on a runbook item.', caption: 'Block-based editor with notes, checklists, procedures, and dates' },
+    { src: './features/popup-remember-picker.jpg', alt: 'Focus Add a block picker dialog inside the Remember editor.', caption: 'Block picker dialog (/) for inserting structured content' },
+    { src: './features/remember-vault-locked-demo.jpg', alt: 'Focus Secure vault locked screen showing AES-256-GCM encryption badges and master passphrase prompt.', caption: 'Zero-knowledge Secure vault protected by your master passphrase' },
+    { src: './features/remember-vault-demo.jpg', alt: 'Focus Secure vault unlocked showing encrypted secret cards, pinning, and encrypted file storage.', caption: 'Unlocked Secure vault with masked secrets, pinning, and encrypted files' },
+    { src: './features/popup-remember-vault-entry.jpg', alt: 'Focus New secret modal with type selector, password generator, strength meter, and encrypted file dropzone.', caption: 'Add or edit AES-256-GCM encrypted secrets and files' },
+  ],
   'leave-work': [
     { src: './features/leave-work-demo.jpg', alt: 'Focus Leave and Work Management overview with monthly calendar, work location totals, and leave balances.', caption: 'Monthly calendar, work location totals, and leave balances' },
+    { src: './features/leave-work-settings-light.jpg', alt: 'Focus Leave and Work Management Settings showing Working Days & Holidays card with illustrated banners and auto-save.', caption: 'Working Days & Holidays settings with illustrated banners and auto-save' },
     { src: './features/popup-leave-day.jpg', alt: 'Focus Update Work & Leave day popup with Office, WFH, Leave, Non-working, and Other options.', caption: 'Update Work & Leave day popup' },
     { src: './features/popup-leave-balance.jpg', alt: 'Focus Leave Balance breakdown popup showing Annual, Sick, and Casual leave bars.', caption: 'Leave Balance details popup' },
     { src: './features/popup-leave-request.jpg', alt: 'Focus New Leave Request popup with request type, dates, half-day toggle, and balance preview.', caption: 'New Leave Request popup' },

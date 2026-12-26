@@ -13,16 +13,19 @@ import {
   Database,
   FolderKanban,
   History,
+  KeyRound,
   LayoutDashboard,
   ListChecks,
   Maximize,
   Monitor,
+  Moon,
   RefreshCw,
   Search,
   Server,
   Settings,
   SlidersHorizontal,
   Star,
+  Sun,
   Tags,
   Trash2,
 } from 'lucide-react';
@@ -39,6 +42,7 @@ const DOC_SECTIONS = [
   { id: 'attachments', label: 'Attachments & Links', Icon: Tags },
   { id: 'history', label: 'History', Icon: History },
   { id: 'categories', label: 'Categories', Icon: Tags },
+  { id: 'remember', label: 'Remember & Vault', Icon: KeyRound },
   { id: 'leave-work', label: 'Leave & Work', Icon: CalendarClock },
   { id: 'analytics', label: 'Analytics', Icon: BarChart3 },
   { id: 'starred', label: 'Starred', Icon: Star },
@@ -101,7 +105,7 @@ const MODULES = [
     overview: 'The Tasks page is the full directory of every task in your workspace. Use it to create tasks, bulk-review priorities and deadlines, and drill into any task’s details.',
     items: [
       { label: 'Creating a Task (+ New task)', text: 'Enter a title, Markdown description with preview, category (or quick-create one inline), priority (Low / Medium / High), planned date, and optional due date.' },
-      { label: 'Search, Suggestions & Filters', text: 'Live search preview, smart task suggestions, revision tracking, and multi-filters by status, category, or due state.' },
+      { label: 'Default Sort & Search', text: 'Tasks default to Planned date (Desc) with options for Planned date (Asc), Recent Activity, Newest first, Best match, and Due date (Asc/Desc). Includes live search preview and Ctrl/⌘+K global search.' },
       { label: 'Task Iterations', text: 'Split evolving work across numbered iterations with per-iteration reference links, deletion preview, and safe removal.' },
       { label: 'Inline Row Actions', text: 'Open a task to view its Progress Timeline, star it, update status/date, archive completed work, inspect storage materials, or move to Trash.' },
     ],
@@ -140,7 +144,7 @@ const MODULES = [
     overview: 'History keeps a permanent record of everything you worked on, when statuses changed, and what notes you wrote — ideal for daily standups, weekly reviews, and retrospectives.',
     items: [
       { label: 'Activity Timeline & Work Summary', text: 'View completed tasks with full retained progress timelines, plus the dedicated Work Summary view (/history/work-summary).' },
-      { label: 'Search & Date Narrowing', text: 'Search historical entries by keyword or narrow the timeline by date range and category.' },
+      { label: 'Search & Date Narrowing', text: 'Defaults to the current month’s start and end dates. Search historical entries by keyword or adjust the date range and category anytime.' },
       { label: 'Completed Context Preserved', text: 'Closing or archiving a task never wipes its updates, attachments, or reference links.' },
     ],
   },
@@ -157,15 +161,32 @@ const MODULES = [
     ],
   },
   {
+    id: 'remember',
+    Icon: KeyRound,
+    title: 'Remember & Secure Vault',
+    subtitle: 'Personal knowledge base for notes, checklists, runnable procedures, date reminders, and zero-knowledge encrypted secrets.',
+    overview: 'Remember organizes long-lived reference notes, structured checklists, code snippets, dates, attachments, and executable runbooks alongside a client-side AES-256-GCM encrypted Secure vault.',
+    items: [
+      { label: 'Library, Search & Shortcuts', text: 'Browse All items, Pinned, Upcoming, Collections, Archived, Trash, and Secure vault with grid/list toggle. Search with type:procedure, tag:prod, collection:"Name", and is:pinned, or use shortcuts (Ctrl/⌘+K, N, /, Alt+↑/↓, Ctrl/⌘+Z, Ctrl/⌘+S, Esc).' },
+      { label: 'Block-Based Editor', text: 'Compose rich items from Markdown notes, checklists with progress bars, code blocks, links, dates, key/value fields, dividers, sections, password blocks, and nested items with drag-and-drop or keyboard reordering, undo/redo, and autosave.' },
+      { label: 'Runnable Procedures & Reminders', text: 'Execute step-by-step runbooks with prerequisites, optional steps, progress tracking, completion notes, run history, and linked tasks. Due date blocks send browser desktop notifications when permitted.' },
+      { label: 'Zero-Knowledge Secure Vault', text: 'Encrypt passwords, secure notes, API keys, cards, and files (up to 10 MB each, 25 per entry) locally with AES-256-GCM before saving. Includes password generator, strength meter, clipboard auto-clear, 10-minute auto-lock, passphrase re-keying, encrypted JSON backup export, and type-to-confirm RESET.' },
+      { label: 'Pin Vault Items Safely', text: 'Pin secrets in Secure vault so they appear in All items → Pinned highlights and Pinned. Only a non-secret pin flag is stored; viewing a title or password always requires the master passphrase.' },
+      { label: 'Attachments & In-App Preview', text: 'Attach and preview images, PDFs, audio, video, text, and CSV/Markdown tables directly inside Focus.' },
+    ],
+  },
+  {
     id: 'leave-work',
     Icon: CalendarClock,
     title: 'Leave & Work Management',
-    subtitle: 'Log Office / WFH days, track leave requests and balances, and export PDFs.',
-    overview: 'Manage attendance and leave right alongside your daily tasks — switch your current work location from the top bar or review the full monthly calendar here.',
+    subtitle: 'Log Office / WFH days, check in & out, track leave requests and balances, and export PDFs.',
+    overview: 'Manage attendance and leave right alongside your daily tasks — switch your current work location from the top bar, check out or re-check in on the same day, or review the full monthly calendar here.',
     items: [
-      { label: 'Office / WFH & Daily Check-In', text: 'Toggle Office / WFH location and respond to the Daily Work-Log Check-In prompt (Claim, Defer, or Disable), plus snooze or record calendar reasons.' },
-      { label: 'Leave Requests & Decisions', text: 'Submit leave requests, track approvals/decisions, inspect day updates, use search preview, and manage running leave balances.' },
-      { label: 'Calendar Previews & PDF Export', text: 'Preview work location and calendar rules before saving, and export any date range as a printable PDF attendance report.' },
+      { label: 'Check-In, Check-Out & Same-Day Re-check-in', text: 'Log Office / WFH from the top bar or Leave & Work. Check out from the top bar or Work Location popup, and use Re-check in to resume the same day with cumulative duration tracking.' },
+      { label: '9:00 PM Reminder & Auto Check-Out', text: 'If a check-in is still open at 9:00 PM, Focus sends a reminder with Still working (snooze) and Check out now options. Unacknowledged open check-ins auto check out at 9:05 PM.' },
+      { label: 'Working Days & Holidays (Auto-Save)', text: 'Includes day pill toggles, built-in Tamil Nadu public holidays (2026–2027), Company vs. Optional rules, structured holiday list, bulk line-numbered editor, and dedicated light/dark banners. Settings auto-save on change with inline status and unsaved-change protection.' },
+      { label: 'Daily Check-In Reminder Default', text: 'Defaults to ON at 09:00 AM and prompts on or after the configured time whenever today’s location is unrecorded.' },
+      { label: 'Leave Requests & PDF Export', text: 'Submit leave requests, track approvals/decisions, inspect day updates, manage running balances, and export any date range as a printable PDF attendance report.' },
     ],
   },
   {
@@ -230,11 +251,16 @@ const MODULES = [
 const ENV_VARS = [
   { name: 'SERVER_PORT', def: '8484', purpose: 'HTTP port where Focus is served locally.' },
   { name: 'APP_STORAGE_ROOT', def: './storage', purpose: 'Root directory for attachments and exported files.' },
+  { name: 'APP_STORAGE_DEFAULT_LOCATION', def: '${user.home}/Documents', purpose: 'Default workspace folder shown when creating or resetting storage.' },
   { name: 'APP_POSTGRES_DATA_DIR', def: './postgres-data', purpose: 'Directory for the bundled PostgreSQL database.' },
   { name: 'EMBEDDED_POSTGRES_PORT', def: '5436', purpose: 'Local port used by the bundled PostgreSQL server.' },
   { name: 'APP_SEED_DEMO_DATA', def: 'false', purpose: 'Set to true before first launch to seed sample records.' },
   { name: 'APP_EMBEDDED_POSTGRES_ENABLED', def: 'true', purpose: 'Disable when connecting to an external PostgreSQL database.' },
-  { name: 'DB_URL / DB_USERNAME / DB_PASSWORD', def: 'unset locally', purpose: 'External PostgreSQL connection settings (bypasses bundled DB).' },
+  { name: 'DB_URL / DB_USERNAME / DB_PASSWORD / DB_DRIVER', def: 'unset / org.postgresql.Driver', purpose: 'External PostgreSQL connection settings (bypasses bundled DB).' },
+  { name: 'SESSION_COOKIE_SECURE', def: 'false', purpose: 'Mark session and JWT cookies as HTTPS-only when serving behind TLS.' },
+  { name: 'APP_SECURITY_CSRF_ENABLED', def: 'true', purpose: 'Enable or disable CSRF protection for state-changing requests.' },
+  { name: 'APP_SECURITY_JWT_SECRET', def: 'empty', purpose: 'Optional explicit signing secret for JWT cookies.' },
+  { name: 'APP_SECURITY_JWT_EXPIRATION_SECONDS', def: '86400', purpose: 'JWT cookie lifetime in seconds (default 24 hours).' },
 ];
 
 function DocsImageCarousel({ images: slides = [] }) {
@@ -342,6 +368,26 @@ function CodeBlock({ code }) {
 export default function DocsPage({ onBack }) {
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState('overview');
+  const [theme, setTheme] = useState(() => {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark' || attr === 'light') return attr;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.classList.add('theme-transition');
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem('focus-download-theme', next);
+    } catch {
+      // Ignore storage restrictions.
+    }
+    setTheme(next);
+    window.setTimeout(() => {
+      document.documentElement.classList.remove('theme-transition');
+    }, 240);
+  }
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -350,6 +396,27 @@ export default function DocsPage({ onBack }) {
     return () => {
       document.title = prevTitle;
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const targets = DOC_SECTIONS
+      .map(({ id }) => document.getElementById(`doc-${id}`))
+      .filter(Boolean);
+    if (!targets.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length) {
+          setActiveId(visible[0].target.id.replace(/^doc-/, ''));
+        }
+      },
+      { rootMargin: '-90px 0px -65% 0px', threshold: [0, 0.2] }
+    );
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
   }, []);
 
   const visibleSections = useMemo(() => {
@@ -363,13 +430,13 @@ export default function DocsPage({ onBack }) {
     const el = document.getElementById(`doc-${id}`);
     if (el) {
       const y = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 82));
-      window.scrollTo(0, y);
+      window.scrollTo({ top: y, behavior: 'smooth' });
     }
   }
 
   return (
     <div className="docs-page">
-      <header className="site-header">
+      <header className="site-header docs-header">
         <div className="wrap header-content">
           <a className="brand" href="#top" onClick={(e) => { e.preventDefault(); onBack(); }}>
             <img src="./focus-logo.svg" alt="" width="30" height="30" /> Focus
@@ -377,9 +444,20 @@ export default function DocsPage({ onBack }) {
           <span className="docs-header-badge">
             <BookOpen size={13} aria-hidden="true" /> User Guide · v{appVersion}
           </span>
-          <button type="button" className="admin-back-btn" onClick={onBack}>
-            <ArrowLeft size={16} aria-hidden="true" /> Back to Downloads
-          </button>
+          <div className="docs-header-actions">
+            <button
+              type="button"
+              className="docs-theme-toggle"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            >
+              {theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+            </button>
+            <button type="button" className="admin-back-btn" onClick={onBack}>
+              <ArrowLeft size={16} aria-hidden="true" /> Back to Downloads
+            </button>
+          </div>
         </div>
       </header>
 
@@ -391,22 +469,28 @@ export default function DocsPage({ onBack }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) setQuery('');
+              }}
               placeholder="Filter topics…"
               aria-label="Filter documentation topics"
             />
           </div>
           <nav className="docs-nav">
-            {visibleSections.map(({ id, label, Icon }) => (
+            {visibleSections.length ? visibleSections.map(({ id, label, Icon }) => (
               <button
                 type="button"
                 key={id}
                 className={activeId === id ? 'docs-nav-item active' : 'docs-nav-item'}
+                aria-current={activeId === id ? 'location' : undefined}
                 onClick={() => jumpTo(id)}
               >
                 <Icon size={16} aria-hidden="true" />
                 <span>{label}</span>
               </button>
-            ))}
+            )) : (
+              <p className="docs-nav-empty">No matching topics.</p>
+            )}
           </nav>
         </aside>
 
@@ -539,7 +623,7 @@ export default function DocsPage({ onBack }) {
               <li><strong>Restore Backup:</strong> Import or replace data from a backup ZIP with multi-user selection, conflict checking, and progress tracking.</li>
               <li><strong>Export Data (CSV &amp; Excel):</strong> Export tasks and analytics with progress history, links, and attachment details as <strong>CSV</strong> or <strong>Excel (.xlsx)</strong>.</li>
               <li><strong>Application, Upload Limit &amp; Preferences:</strong> Configure light/dark theme, maximum upload file size limit, workspace preferences, runtime options, and daily work-log rules.</li>
-              <li><strong>Reset &amp; Optional Modules:</strong> Clear workspace data when needed or toggle optional modules (<code>board</code>, <code>overdue</code>, <code>history</code>, <code>analytics</code>) via CLI.</li>
+              <li><strong>Reset &amp; Optional Modules:</strong> Clear workspace data when needed or toggle optional modules (<code>board</code>, <code>starred</code>, <code>overdue</code>, <code>history</code>, <code>analytics</code>) via CLI.</li>
             </ul>
             <CodeBlock code={`# Linux module toggles:\n./focus.sh modules list\n./focus.sh modules hide analytics\n./focus.sh modules show analytics`} />
           </section>
