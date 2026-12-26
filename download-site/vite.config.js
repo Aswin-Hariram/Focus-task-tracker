@@ -11,8 +11,8 @@ const releaseBaseUrl = `${repository}/releases/download/v${version}`;
 
 const packages = {
   mac: { filename: `Focus-${version}.dmg`, size: '153 MB' },
-  windows: { filename: `Focus-${version}-windows-x64.exe`, size: '320 MB' },
-  linux: { filename: `Focus-${version}-linux-x64.zip`, size: '269 MB' },
+  windows: { filename: `Focus-${version}-windows-x64.exe`, size: '145 MB' },
+  linux: { filename: `Focus-${version}-linux-x64.zip`, size: '271 MB' },
 };
 
 function formatFileSize(bytes) {
