@@ -265,15 +265,18 @@
                   <p>Installed version <strong th:text="${focusVersion}">Unavailable</strong></p>
                   <p th:if="${focusUpdateSupported and focusUpdateNeedsDesktop}">Approve the administrator prompt on the Windows desktop to install the update.</p>
                   <p th:if="${focusUpdateSupported and !focusUpdateNeedsDesktop}">Download the latest source changes, rebuild, and restart Focus.</p>
-                  <p th:unless="${focusUpdateSupported}">Automatic updates are unavailable from this installation.</p>
+                  <p th:unless="${focusUpdateSupported}">Follow the update instructions for your installed package.</p>
                 </div>
               </div>
-              <form method="post" th:action="@{/settings/update}" data-confirm="Update Focus now? The application will restart when the update completes.">
+              <form th:if="${focusUpdateSupported}" method="post" th:action="@{/settings/update}" data-confirm="Update Focus now? The application will restart when the update completes.">
                 <input type="hidden" name="_csrf" th:value="${_csrf}">
-                <button type="submit" class="btn btn-outline-primary btn-sm" th:disabled="${!focusUpdateSupported}">
+                <button type="submit" class="btn btn-outline-primary btn-sm">
                   <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#download}"/></svg>Update Focus
                 </button>
               </form>
+              <a th:unless="${focusUpdateSupported}" class="btn btn-outline-primary btn-sm" th:href="@{/instructions}">
+                <svg class="btn-icon" aria-hidden="true"><use th:href="@{/images/icons.svg#external-link}"/></svg>Open update instructions
+              </a>
             </div>
             <div class="settings-tile settings-inline mb-3" aria-labelledby="settingsTray">
               <div class="settings-heading">

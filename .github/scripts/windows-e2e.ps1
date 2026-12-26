@@ -246,7 +246,12 @@ $jdbcDriver = Join-Path $env:RUNNER_TEMP 'focus-ci-postgresql.jar'
 $databaseProbe = Join-Path $env:RUNNER_TEMP 'WindowsDatabaseProbe.java'
 Initialize-DatabaseProbe
 Assert-MigrationState $false
+$beforeFailedBuild = (Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId
 Invoke-ExpectedUpdateFailure 'focus-ci-build-failure'
+$afterFailedBuild = (Get-CimInstance Win32_Service -Filter "Name='FocusTracker'").ProcessId
+if ($beforeFailedBuild -eq 0 -or $afterFailedBuild -ne $beforeFailedBuild) {
+  throw 'The updater restarted the live service after a failed build.'
+}
 Assert-RecoveredApplication
 if (-not (Select-String -LiteralPath '.\bin\windows\logs\error.log' -Pattern 'WindowsCiBrokenBuild.java' -Quiet)) {
   throw 'The failed compilation was not captured in error.log.'

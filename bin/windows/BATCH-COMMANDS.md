@@ -21,7 +21,7 @@ without elevation.
 | `focus.bat unregister` | Stops Focus and its bundled PostgreSQL instance and removes the Windows service registration. Keeps the installation files and data. |
 | `focus.bat uninstall` | Unregisters Focus and deletes the installed JARs, WinSW, bundled PostgreSQL data, and database snapshots. Keeps local attachment files. |
 | `focus.bat uninstall -all` | Also deletes the checkout's local storage directory, including attachments and exports stored there. |
-| `focus.bat update` | Serves a maintenance page, builds the Git source, replaces the installed JAR, and starts and checks the Windows service. |
+| `focus.bat update` | Builds the Git source, then serves a maintenance page while it installs the JAR and restarts the Windows service. |
 | `focus.bat help` | Prints the available commands. |
 
 After pulling changes, run `focus.bat start` to rebuild and replace the service.
@@ -42,11 +42,12 @@ Standalone backups survive `focus.bat uninstall -all`.
 ## focus.bat update
 
 `focus.bat update` also works from the checkout root. It fetches the Git source
-first, then stops Focus and serves an HTTP 503 maintenance page on the configured
-port while it builds the Windows JAR. `/maintenance` serves the latest page and
+and builds the Windows JAR while Focus is running. After validation, it stops
+Focus and serves an HTTP 503 maintenance page during installation. `/maintenance` serves the latest page and
 its assets from the fetched source. It backs up the installed JAR, replaces it
 atomically, and restarts the existing `FocusTracker` service. The checkout's
-`origin` and its default branch are used unless overridden.
+`origin` is used unless overridden. Updates use the last branch installed from
+that remote when it is recorded, or the remote’s default branch on first run.
 
 | Command | What it does |
 | --- | --- |
@@ -59,7 +60,7 @@ atomically, and restarts the existing `FocusTracker` service. The checkout's
 Before replacing the JAR, the updater snapshots the stopped bundled PostgreSQL
 cluster and the installed JAR in `productivity-app\postgres-data.backups`.
 The new release starts with the existing database and can apply schema migrations.
-If the build fails, the updater attempts to restart the previous service. If
+If the build fails, the running service stays online. If
 installation or startup fails after replacement, it first restores the saved
 JAR and database. Attachments and configuration stay in their existing locations.
 

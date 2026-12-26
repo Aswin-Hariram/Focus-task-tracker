@@ -190,7 +190,9 @@ public class SettingsController {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (os.contains("mac")) {
             Path updater = project.resolve("bin/mac/update");
-            return Files.isExecutable(updater) ? List.of(updater.toString(), "--from-source") : null;
+            Path launcher = project.resolve("bin/mac/tray-service.sh");
+            return Files.isRegularFile(updater) && Files.isRegularFile(launcher)
+                    ? List.of("/bin/bash", launcher.toString(), "update") : null;
         }
         if (os.contains("win")) {
             Path updater = project.resolve("bin/windows/update.ps1");

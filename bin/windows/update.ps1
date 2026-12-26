@@ -79,7 +79,7 @@ Usage:
 
 Options:
   --repo <url>         Source repository (default: this checkout's origin)
-  --branch <branch>    Source branch to clone (default: remote default branch)
+  --branch <branch>    Source branch to clone (default: last installed branch, then remote default)
   --rollback           Restore the previous JAR and its matching database snapshot
   --no-restart         Install update without starting the FocusTracker service
   -h, --help           Show this help message
@@ -191,7 +191,7 @@ function Sync-FocusCheckoutScripts([string]$SourceRepo) {
         }
     }
     $revisionPath = Join-Path $script:WindowsDir '.focus-installed-revision'
-    [IO.File]::WriteAllLines($revisionPath, [string[]]@($sourceRevision, $sourceBranch))
+    [IO.File]::WriteAllLines($revisionPath, [string[]]@($sourceRevision, $sourceBranch, $sourceRepoId))
     $trayTaskName = 'FocusTracker-Tray'
     if (Get-ScheduledTask -TaskName $trayTaskName -ErrorAction SilentlyContinue) {
         try {
@@ -301,6 +301,19 @@ try {
             if ($LASTEXITCODE -eq 0 -and $originUrl) { $RepoUrl = $originUrl.Trim() }
             if (-not $RepoUrl) { $RepoUrl = 'https://github.com/Aswin-Hariram/Focus-task-tracker.git' }
         }
+        $sourceRepoHash = [Security.Cryptography.SHA256]::Create()
+        try {
+            $sourceRepoId = [BitConverter]::ToString($sourceRepoHash.ComputeHash([Text.Encoding]::UTF8.GetBytes($RepoUrl)))
+        } finally {
+            $sourceRepoHash.Dispose()
+        }
+        $revisionPath = Join-Path $script:WindowsDir '.focus-installed-revision'
+        if (-not $Branch -and [IO.File]::Exists($revisionPath)) {
+            $installedRevision = [IO.File]::ReadAllLines($revisionPath)
+            if ($installedRevision.Length -ge 3 -and $installedRevision[2] -ceq $sourceRepoId) {
+                $Branch = $installedRevision[1].Trim()
+            }
+        }
         if (-not [IO.File]::Exists($script:ConfigPath)) { throw "Missing service configuration: $($script:ConfigPath)" }
         [xml]$config = Get-Content -LiteralPath $script:ConfigPath -Raw
         [void](Get-FocusJava $config.service.executable -RequireJdk)
@@ -326,7 +339,7 @@ try {
     if ($service) { Assert-FocusServiceCheckout }
     $wasRunning = $service -and $service.Status -ne 'Stopped'
 
-    # Fetch and validate the remote source BEFORE stopping the live service.
+    # Fetch, build, and validate before stopping the live service.
     if ($Action -eq 'update') {
         $shortId = [Guid]::NewGuid().ToString('N').Substring(0, 12)
         $cloneDir = Join-Path ([IO.Path]::GetTempPath()) "fu-$PID-$shortId"
@@ -339,6 +352,9 @@ try {
         $sourceBranch = & $git -C $cloneDir branch --show-current
         if ($LASTEXITCODE -ne 0 -or -not $sourceBranch) { throw 'Could not identify the fetched Focus branch.' }
         Write-Host "Fetched Focus source revision $sourceRevision."
+        $artifact = Join-Path $cloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
+        Build-FocusJarFromDirectory -BuildRoot $cloneDir -ExpectedArtifact $artifact
+        Test-FocusJarArchive $artifact
     }
 
     $staticPath = 'productivity-app\src\main\resources\static'
@@ -360,20 +376,16 @@ try {
     Write-Host "Using maintenance page from $staticRoot."
 
     Write-Host 'Stopping Focus for maintenance.'
-    Stop-ServiceForJarUpdate
     $restoreRunningService = $wasRunning
+    Stop-ServiceForJarUpdate
     Clear-FocusDefaultPort -Port $port
     [void](Wait-FocusPortFree -Port $port -TimeoutSeconds 15)
     $maintenance = Start-FocusMaintenance -Port $port -StaticRoot $staticRoot
     Write-Host "Maintenance page is available at http://localhost:$port/maintenance."
     Stop-FocusPostgres
 
-    Set-FocusMaintenanceStage $maintenance 1
+    Set-FocusMaintenanceStage $maintenance 2
     if ($Action -eq 'update') {
-        $artifact = Join-Path $cloneDir 'productivity-app\target\productivity-app-1.0.0-SNAPSHOT.jar'
-        Build-FocusJarFromDirectory -BuildRoot $cloneDir -ExpectedArtifact $artifact
-        Set-FocusMaintenanceStage $maintenance 2
-        Test-FocusJarArchive $artifact
         $recoverySnapshot = Save-FocusSnapshot $snapshotRoot
         Set-FocusMaintenanceStage $maintenance 3
         Publish-FocusJar -SourcePath $artifact -CreateBackup
