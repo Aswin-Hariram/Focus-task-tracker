@@ -166,6 +166,11 @@
       queuedFromUpdate = false;
       pendingDay = null;
       clearNavigation();
+      if (skipToday && checkIn) {
+        delete checkIn.dataset.reminderEligible;
+        clearCheckInReminder();
+        scheduleReminderTimer();
+      }
       dialog.close();
     } catch {
       error.textContent = skipToday ? 'Could not skip automatic prompts for today. Try again.'
@@ -222,8 +227,8 @@
         checkIn.dataset.day = data.get('day');
         checkIn.dataset.location = data.get('location');
         checkIn.dataset.note = note.value.trim();
-        delete checkIn.dataset.reminderDue;
         delete checkIn.dataset.reminderEligible;
+        clearCheckInReminder();
         checkIn.title = 'Edit work location';
         checkIn.setAttribute('aria-label', `Work location: ${label}`);
       }
@@ -258,6 +263,29 @@
     checkIn.dataset.reminderDue = 'true';
     checkIn.title = 'Work location check-in is due for today';
     checkIn.setAttribute('aria-label', 'Check in work location (due today)');
+    if (document.querySelector('[data-checkin-reminder-banner]')) return;
+
+    const banner = document.createElement('div');
+    banner.className = 'alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2';
+    banner.dataset.checkinReminderBanner = '';
+    const message = document.createElement('span');
+    message.textContent = 'You haven’t checked in today.';
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'btn btn-primary btn-sm';
+    action.textContent = 'Check in now';
+    action.addEventListener('click', openCurrentLocation);
+    banner.append(message, action);
+    (document.querySelector('.flash-stack') || document.body).prepend(banner);
+  }
+
+  function clearCheckInReminder() {
+    delete checkIn.dataset.reminderDue;
+    if (!checkIn.dataset.location) {
+      checkIn.removeAttribute('title');
+      checkIn.setAttribute('aria-label', 'Check in work location');
+    }
+    document.querySelector('[data-checkin-reminder-banner]')?.remove();
   }
 
   function syncReminderDue() {
@@ -421,7 +449,7 @@
     checkIn.dataset.note = data.note || '';
     checkIn.dataset.reminderTime = data.reminder.time || '';
     checkIn.dataset.reminderEligible = String(data.reminder.eligible);
-    delete checkIn.dataset.reminderDue;
+    if (!data.reminder.due) clearCheckInReminder();
     if (data.location) checkIn.title = 'Edit work location';
     else checkIn.removeAttribute('title');
     const label = labelForLocation(data.location);
@@ -452,6 +480,7 @@
     }
   }
 
+  if (checkIn?.dataset.reminderDue === 'true') markReminderDue();
   scheduleReminderTimer();
   scheduleRollover();
   if (document.querySelector('[data-work-check-out]')) {

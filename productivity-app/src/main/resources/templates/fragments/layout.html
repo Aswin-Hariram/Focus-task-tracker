@@ -301,7 +301,7 @@
 <img th:fragment="heroIllustration" class="hero-banner-illustration" th:src="@{/images/good_morning_card.svg}" alt="">
 <th:block th:fragment="scripts">
   <th:block th:replace="~{fragments/work-location :: checkIn}"></th:block>
-  <script defer th:src="@{/js/work-location.js(v=17)}"></script>
+  <script defer th:src="@{/js/work-location.js(v=18)}"></script>
   <div class="sidebar-backdrop" data-sidebar-close aria-hidden="true"></div>
 
   <nav class="mobile-tab-bar" aria-label="Mobile quick navigation">
@@ -744,7 +744,7 @@
   <script th:if="${currentPath == '/analytics' or currentPath == '/history'}" th:src="@{/js/worked-duration.js(v=3)}"></script>
   <script th:if="${workspaceId != null}" th:src="@{/js/remember-reminders.js}"
           th:data-due="@{/remember/reminders/due}" th:data-page="@{/remember}"></script>
-  <script th:src="@{/js/app.js(v='1.0.132')}"></script>
+  <script th:src="@{/js/app.js(v='1.0.133')}"></script>
   <script th:src="@{/js/task-sync.js(v=1)}"></script>
   <script th:src="@{/js/category-search.js(v='2')}"></script>
   <script th:src="@{/js/datepicker.js(v='1.0.15')}"

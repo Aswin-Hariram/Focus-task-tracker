@@ -262,13 +262,17 @@ public class WorkCalendar {
         }
         Preferences prefs = preferences();
         boolean eligible = prefs.worksOn(today.getDayOfWeek()) && Boolean.TRUE.equals(jdbc.queryForObject("""
-                select not exists (select 1 from work_holidays where not optional and work_date = ?)
+                select exists (
+                       select 1 from workspace_settings
+                       where id = 1 and check_in_skipped_on is distinct from ?
+                   )
+                   and not exists (select 1 from work_holidays where not optional and work_date = ?)
                    and not exists (
                        select 1 from daily_work_log
                        where work_date = ?
                          and (location is not null or reason is not null or leave_request_id is not null)
                    )
-                """, Boolean.class, today, today));
+                """, Boolean.class, today, today, today));
         boolean due = eligible && !now.isBefore(LocalTime.parse(reminder));
         return new CheckInReminder(reminder, eligible, due);
     }

@@ -2215,6 +2215,8 @@
     form.classList.add('is-submitting');
     form.setAttribute('aria-busy', 'true');
     form.querySelectorAll('button[type="submit"]:enabled').forEach((button) => {
+      // Keep named submitters enabled so their name and value reach the server.
+      if (button === event.submitter && button.name) return;
       button.dataset.submitGuard = 'true';
       button.disabled = true;
     });
