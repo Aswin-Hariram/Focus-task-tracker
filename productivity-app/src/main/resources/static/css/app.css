@@ -469,6 +469,38 @@ textarea.form-control { min-height: 8rem; resize: vertical; }
   margin-bottom: 0;
 }
 
+.check-in-reminder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem;
+  align-items: start;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-sm);
+}
+.check-in-reminder-icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  color: var(--color-primary);
+}
+.check-in-reminder-icon svg { width: 1.125rem; height: 1.125rem; }
+.check-in-reminder p { margin: .2rem 0 0; color: var(--color-muted); }
+.check-in-reminder-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+}
+
 /* --- Undo Toast / Popup Notification --- */
 .undo-toast {
   position: relative;

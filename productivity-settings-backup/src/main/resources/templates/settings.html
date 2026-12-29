@@ -264,7 +264,7 @@
                   <h4 id="settingsUpdate">Update Focus <span th:if="${focusUpdateAvailable}" class="settings-update-bubble" aria-label="Update available">New update</span></h4>
                   <p>Installed version <strong th:text="${focusVersion}">Unavailable</strong></p>
                   <p th:if="${focusUpdateSupported and focusUpdateNeedsDesktop}">Approve the administrator prompt on the Windows desktop to install the update.</p>
-                  <p th:if="${focusUpdateSupported and !focusUpdateNeedsDesktop}">Download the latest source changes, rebuild, and restart Focus.</p>
+                  <p th:if="${focusUpdateSupported and !focusUpdateNeedsDesktop}">Install the latest version of Focus.</p>
                   <p th:unless="${focusUpdateSupported}">Follow the update instructions for your installed package.</p>
                 </div>
               </div>
@@ -389,12 +389,7 @@
           <h2 id="focusUpdateTitle">Update Focus</h2>
           <p>Installed version <strong th:text="${focusVersion}">Unavailable</strong></p>
         </div>
-        <p id="focusUpdateSummary">Focus will fetch the latest source, build the update, and restart. Your workspace stays in place.</p>
-        <ol class="focus-update-steps">
-          <li><strong>Fetch</strong><span>Get the latest source from Git.</span></li>
-          <li><strong>Build</strong><span>Package the update with Maven.</span></li>
-          <li><strong>Restart</strong><span>Reopen Focus after installation.</span></li>
-        </ol>
+        <p id="focusUpdateSummary">Focus will restart after the update. Your workspace data will be kept.</p>
         <p class="focus-update-notice" th:if="${focusUpdateNeedsDesktop}">Approve the administrator prompt on the Windows desktop to continue.</p>
         <p class="focus-update-notice" th:unless="${focusUpdateNeedsDesktop}">Focus may be unavailable while the update runs.</p>
       </div>

@@ -254,6 +254,14 @@
   }
 
   const checkIn = document.querySelector('[data-location-check-in]');
+  const reminderTemplate = document.getElementById('checkInReminderTemplate');
+  const hiddenReminderKey = `focus-checkin-banner:${document.querySelector('meta[name=workspace]')?.content}`;
+  let hiddenReminderDay;
+  try {
+    hiddenReminderDay = localStorage.getItem(hiddenReminderKey);
+  } catch {
+    // Hiding still works on this page when storage is unavailable.
+  }
   const labelForLocation = value => {
     const radio = value ? form.querySelector(`[name=location][value="${CSS.escape(value)}"]`) : null;
     return radio?.closest('label')?.querySelector('strong')?.textContent || 'Check in';
@@ -263,19 +271,21 @@
     checkIn.dataset.reminderDue = 'true';
     checkIn.title = 'Work location check-in is due for today';
     checkIn.setAttribute('aria-label', 'Check in work location (due today)');
-    if (document.querySelector('[data-checkin-reminder-banner]')) return;
+    if (!reminderTemplate || hiddenReminderDay === checkIn.dataset.day ||
+        document.querySelector('[data-checkin-reminder-banner]')) return;
 
-    const banner = document.createElement('div');
-    banner.className = 'alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2';
-    banner.dataset.checkinReminderBanner = '';
-    const message = document.createElement('span');
-    message.textContent = 'You haven’t checked in today.';
-    const action = document.createElement('button');
-    action.type = 'button';
-    action.className = 'btn btn-primary btn-sm';
-    action.textContent = 'Check in now';
-    action.addEventListener('click', openCurrentLocation);
-    banner.append(message, action);
+    const banner = reminderTemplate.content.firstElementChild.cloneNode(true);
+    banner.querySelector('[data-checkin-reminder-open]').addEventListener('click', openCurrentLocation);
+    banner.querySelector('[data-checkin-reminder-hide]').addEventListener('click', () => {
+      hiddenReminderDay = checkIn.dataset.day;
+      try {
+        localStorage.setItem(hiddenReminderKey, hiddenReminderDay);
+      } catch {
+        // Keep the dismissal in memory.
+      }
+      banner.remove();
+      checkIn.focus();
+    });
     (document.querySelector('.flash-stack') || document.body).prepend(banner);
   }
 

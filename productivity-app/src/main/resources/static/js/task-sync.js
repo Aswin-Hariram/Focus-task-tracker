@@ -2,7 +2,7 @@
   const revisionMeta = document.querySelector('meta[name="task-revision"]');
   if (!revisionMeta?.content) return;
 
-  const checkInterval = 2500;
+  const interactionGracePeriod = 2500;
   const editable = 'input:not([type="hidden"]), textarea, select, [contenteditable="true"]';
   let timerRevision = revisionMeta.content;
   let checking = false;
@@ -17,7 +17,7 @@
   }
 
   function canRefresh() {
-    if (document.hidden || Date.now() - lastInteraction < checkInterval
+    if (document.hidden || Date.now() - lastInteraction < interactionGracePeriod
         || document.activeElement?.matches(editable)
         || document.querySelector('.modal.show, dialog[open], [aria-modal="true"], .dropdown-menu.show, .sortable-chosen, [aria-busy="true"]')) {
       return false;
@@ -59,14 +59,15 @@
         timerRevision = revision;
       }
     } catch {
-      // Retry on the next check when the connection returns.
+      // A later lifecycle event can retry.
     } finally {
       checking = false;
     }
   }
 
-  setInterval(checkForChanges, checkInterval);
   document.addEventListener('visibilitychange', checkForChanges);
   window.addEventListener('online', checkForChanges);
-  window.addEventListener('pageshow', checkForChanges);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) checkForChanges();
+  });
 })();

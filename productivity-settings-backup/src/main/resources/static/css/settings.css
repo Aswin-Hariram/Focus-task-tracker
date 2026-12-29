@@ -801,16 +801,6 @@
 .focus-update-heading h2 { font-size: 1.35rem; margin-bottom: .25rem; }
 .focus-update-heading p { color: var(--bs-secondary-color); margin: 0; font-size: .875rem; }
 
-.focus-update-steps {
-    display: grid;
-    gap: .5rem;
-    margin-block: 1rem;
-    padding-inline-start: 1.5rem;
-}
-
-.focus-update-steps li::marker { color: var(--bs-primary-text-emphasis); font-weight: 700; }
-.focus-update-steps strong { margin-inline-end: .4rem; }
-
 .focus-update-notice {
     margin: 0;
     padding: .65rem .8rem;

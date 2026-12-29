@@ -1,11 +1,8 @@
 (() => {
   const notice = new URL(document.currentScript.dataset.notice, location.href);
-  const pollInterval = 1000;
-  let timer;
   let checking = false;
   async function check() {
-    if (checking) return;
-    clearTimeout(timer);
+    if (document.hidden || checking) return;
     checking = true;
     const request = new AbortController();
     const timeout = setTimeout(() => request.abort(), 2500);
@@ -20,14 +17,18 @@
         location.replace(destination.href);
         return;
       }
-    } catch { /* Retry after a listener handoff. */ }
-    finally { clearTimeout(timeout); }
-    checking = false;
-    timer = setTimeout(check, pollInterval);
+    } catch { /* The next lifecycle event can retry after a listener handoff. */ }
+    finally {
+      clearTimeout(timeout);
+      checking = false;
+    }
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) check();
   });
-  window.addEventListener('pageshow', check);
+  window.addEventListener('online', check);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) check();
+  });
   check();
 })();

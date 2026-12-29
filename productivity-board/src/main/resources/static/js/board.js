@@ -746,15 +746,18 @@
       iteration.textContent = `Iteration ${serverData.iteration}`;
     }
     if (serverData && Object.prototype.hasOwnProperty.call(serverData, 'taskDescription')) {
-      const nextDesc = (serverData.taskDescription || '').trim();
+      const nextDesc = serverData.taskDescription || '';
       let descEl = card.querySelector('.task-card-desc');
-      if (nextDesc) {
+      if (nextDesc.trim()) {
         if (!descEl) {
-          descEl = document.createElement('p');
+          descEl = document.createElement('div');
           descEl.className = 'task-card-desc';
+          descEl.setAttribute('data-note-text', '');
+          descEl.setAttribute('data-note-preview', '');
           card.querySelector('.task-card-title')?.after(descEl);
         }
         descEl.textContent = nextDesc;
+        descEl.dispatchEvent(new Event('notes:saved'));
       } else {
         descEl?.remove();
       }

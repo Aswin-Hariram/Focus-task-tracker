@@ -374,7 +374,8 @@
             </h3>
 
             <!-- Task Description -->
-            <p class="task-card-desc" th:if="${task.description != null and !task.description.isBlank()}" th:text="${task.description}">Description</p>
+            <div class="task-card-desc" data-note-text data-note-preview
+                 th:if="${task.description != null and !task.description.isBlank()}" th:text="${task.description}">Description</div>
 
             <!-- Status & Percentage Progress Row (Clickable to log progress) -->
             <div class="task-card-progress-section mt-2 mb-2" data-board-progress-trigger
@@ -490,6 +491,6 @@
 </main>
 
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:src="@{/js/board.js(v='1.0.55')}"></script>
+<script th:src="@{/js/board.js(v='1.0.56')}"></script>
 </body>
 </html>
